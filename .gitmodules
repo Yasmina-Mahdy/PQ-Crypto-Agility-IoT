@@ -1,0 +1,6 @@
+[submodule "extern/liboqs"]
+	path = extern/liboqs
+	url = https://github.com/open-quantum-safe/liboqs.git
+[submodule "extern/libsodium"]
+	path = extern/libsodium
+	url = https://github.com/jedisct1/libsodium.git
