@@ -1,0 +1,13 @@
+# Build artifacts
+build/
+extern/liboqs/build/
+extern/libsodium/src/libsodium/.libs/
+
+# Object files
+*.o
+*.a
+
+# Editor files
+*.swp
+*~
+.vscode/
