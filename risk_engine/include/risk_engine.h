@@ -6,6 +6,7 @@
  */
 
 #include <time.h>
+#include "../../common/session_ctx.h"
 
 /* -------------------------------------------------------------------------
  * Boundary Identifier
@@ -79,7 +80,10 @@ int risk_engine_stop(void);
  * PRECONDITION: the device must already be authenticated. Risk Engine never
  * performs authentication — that is Session Manager's responsibility.
  *
- * session_id:      unique session identifier (null-terminated, max 63 chars)
+ * session_id:      string session identifier for lookup (null-terminated, max 63 chars)
+ * ctx:             pointer to the session context allocated by Session Manager.
+ *                  Risk Engine writes ONLY the re_* fields; all crypto fields
+ *                  (aes_key, kem_mode, etc.) are untouched.
  * device_id:       stable device identifier used to look up cross-session profile
  * device_ip:       current IP address of the device (used for iptables counters)
  * boundary:        which network boundary this session crosses
@@ -87,11 +91,12 @@ int risk_engine_stop(void);
  *
  * Returns 0 on success, -1 if session store is full or session_id already exists.
  */
-int risk_session_start(const char *session_id,
-                       const char *device_id,
-                       const char *device_ip,
-                       BoundaryID  boundary,
-                       long        start_timestamp);
+int risk_session_start(const char    *session_id,
+                       session_ctx_t *ctx,
+                       const char    *device_id,
+                       const char    *device_ip,
+                       BoundaryID     boundary,
+                       long           start_timestamp);
 
 /*
  * risk_get_decision — retrieve the most recent risk decision for a session (pull API).
