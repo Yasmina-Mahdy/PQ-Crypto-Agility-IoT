@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
-#include "session_ctx.h"
+#include "Crypto/include/session_ctx.h"
 
 
 
@@ -21,7 +21,6 @@ typedef enum __attribute__((packed)) {
 MSG_GATEWAY_HELLO = 0x01, /* step 1: Server → Gateway */
 MSG_SERVER_HELLO = 0x02, /* step 3: Gateway → Server */
 MSG_CONFIRM_MODE = 0x03, /* step 4: Server → Gateway (mode selection confirmed) */
-MSG_ACK_MODE_LOCKED = 0x04, /* step 5: Gateway → Server */
 MSG_KEY_EXCHANGE = 0x05, /* step 6 & 7: bidirectional */
 MSG_SIGNED_CERTIFICATE = 0x06, /* step 10 & 12: bidirectional */
 MSG_FINISHED = 0x07, /* step 14 & 15: HMAC proof */
@@ -78,20 +77,19 @@ typedef sig_mode_t wire_sig_mode_t;
 /* MSG_GATEWAY_HELLO (Server → Gateway, step 1) */
 typedef struct __attribute__((packed)) {
 uint8_t version;
-uint8_t session_id[STUB_SESSION_ID_SIZE];
-/* Proposed KEM / sig modes – server decides based on risk */
-wire_kem_mode_t proposed_kem;
-wire_sig_mode_t proposed_sig;
+/* Server lists supported KEM / SIG algorithms (gateway will decide session_id)
+ * Note: session_id is now decided by the Gateway and returned in ServerHello */
+wire_kem_mode_t supported_kem;
+wire_sig_mode_t supported_sig;
 } msg_gateway_hello_t;
 
 /* MSG_SERVER_HELLO (Gateway → Server, step 3) */
 typedef struct __attribute__((packed)) {
 uint8_t version;
 uint8_t session_id[STUB_SESSION_ID_SIZE];
-/* Risk score evaluated by gateway (0-100) */
-uint8_t risk_score;
-wire_kem_mode_t accepted_kem;
-wire_sig_mode_t accepted_sig;
+/* Gateway returns the session_id it decided and the proposed KEM/SIG to use */
+wire_kem_mode_t proposed_kem;
+wire_sig_mode_t proposed_sig;
 } msg_server_hello_t;
 
 /* MSG_CONFIRM_MODE (Server → Gateway, step 4) */
@@ -100,10 +98,7 @@ wire_kem_mode_t kem_mode;
 wire_sig_mode_t sig_mode;
 } msg_confirm_mode_t;
 
-/* MSG_ACK_MODE_LOCKED (Gateway → Server, step 5) */
-typedef struct __attribute__((packed)) {
-uint8_t locked; /* 0x01 = confirmed */
-} msg_ack_mode_locked_t;
+/* ACK removed: Mode locking is implicit in confirm/response flow */
 
 /* MSG_KEY_EXCHANGE (bidirectional, steps 6 & 7) */
 typedef struct __attribute__((packed)) {
