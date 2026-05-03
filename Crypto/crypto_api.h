@@ -104,7 +104,7 @@ int session_destroy(session_ctx_t *ctx);
  * Routes to X25519 (classical) or Kyber-768 (PQ) based on ctx->kem_mode.
  * Called during handshake and after rekeying.
  * ───────────────────────────────────────── */
-3
+
 /*
  * kem_encapsulate — generate shared secret and ciphertext from peer public key
  *
@@ -243,7 +243,9 @@ int aead_encrypt(session_ctx_t *ctx,
                  uint8_t *plaintext,
                  size_t plaintext_len,
                  uint8_t *ciphertext_out,
-                 size_t *ciphertext_len_out);
+                 size_t *ciphertext_len_out,
+                 uint8_t *ad,
+                 size_t ad_len);
 
 /*
  * aead_decrypt — decrypt and verify a packet
@@ -263,6 +265,8 @@ int aead_decrypt(session_ctx_t *ctx,
                  uint8_t *ciphertext,
                  size_t ciphertext_len,
                  uint8_t *plaintext_out,
-                 size_t *plaintext_len_out);
+                 size_t *plaintext_len_out,
+                 uint8_t *ad,
+                 size_t ad_len);
 
 #endif /* CRYPTO_API_H */
