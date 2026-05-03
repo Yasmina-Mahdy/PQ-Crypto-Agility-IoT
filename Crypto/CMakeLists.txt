@@ -1,5 +1,6 @@
 # Crypto API library
 add_library(crypto_api
+    src/crypto_api.c
     src/kem.c
     src/kdf.c
 )

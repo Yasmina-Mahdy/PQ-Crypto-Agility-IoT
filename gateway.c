@@ -26,7 +26,7 @@
  *  Opt 7.*  :                Risk escalation → rekey
  *
  * Build:
- *   gcc -Wall -Wextra -o gateway gateway.c -I../common
+ *   gcc -Wall -Wextra -o gateway gateway.c -I. -I./Crypto/include -Iextern/liboqs/build/include
  */
 
 #include <stdio.h>
@@ -39,10 +39,11 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 
-#include "common/session_ctx.h"
-#include "common/protocol.h"
-#include "common/crypto_api.h"
-#include "common/net_utils.h"
+#include "Crypto/include/session_ctx.h"
+#include "protocol.h"
+#include "Crypto/include/crypto_api.h"
+#include "Crypto/include/ca.h"
+#include "net_utils.h"
 
 /* ── Configuration ───────────────────────────────────────────────────── */
 #define DEFAULT_PORT    9000
@@ -82,8 +83,6 @@ typedef struct {
     wire_kem_mode_t kem_mode;
     wire_sig_mode_t sig_mode;
 
-    /* Risk score we evaluated (step 2) */
-    uint8_t         risk_score;
 
     /* Local CA signing key (gateway IS the local CA) */
     uint8_t         ca_sk[STUB_SIG_SIZE / 2];
@@ -94,6 +93,34 @@ typedef struct {
 } gw_ctx_t;
 
 /* ── Helper: log step banner ─────────────────────────────────────────── */
+static void stub_fill(uint8_t *buf, size_t len, uint8_t val) {
+    for (size_t i = 0; i < len; i++) buf[i] = val;
+}
+
+static void stub_sig_keygen(session_ctx_t *ctx, uint8_t *pk, uint8_t *sk) {
+    (void)ctx;
+    stub_fill(pk, 32, 0x22);
+    stub_fill(sk, 32, 0x33);
+}
+
+static int hmac_compute(session_ctx_t *ctx, uint8_t *data, size_t len, uint8_t *hmac_out) {
+    (void)ctx;
+    (void)data;
+    (void)len;
+    stub_fill(hmac_out, STUB_HMAC_SIZE, 0x44);
+    return CRYPTO_OK;
+}
+
+static int hmac_verify(session_ctx_t *ctx, uint8_t *data, size_t len, uint8_t *hmac_in) {
+    (void)ctx;
+    (void)data;
+    (void)len;
+    (void)hmac_in;
+    return CRYPTO_OK;
+}
+
+
+/* ── Logging helpers ───────────────────────────────────────────────────── */
 static void log_step(int step, const char *desc) {
     printf("\n══════════════════════════════════════\n");
     printf("  GATEWAY  Step %-3d : %s\n", step, desc);
@@ -137,39 +164,20 @@ static int step1_recv_gateway_hello(gw_ctx_t *g) {
 
     log_info("GatewayHello received");
     printf("    version      : %u\n", hello.version);
-    hex_dump("session_id", hello.session_id, STUB_SESSION_ID_SIZE);
-    printf("    proposed KEM : %s\n", hello.proposed_kem == KEM_PQ ? "PQ (Kyber-768)" : "Classical (X25519)");
-    printf("    proposed SIG : %s\n", hello.proposed_sig == SIG_PQ ? "PQ (Dilithium)" : "Classical (ECDSA)");
+    printf("    supported KEM : %s\n", hello.supported_kem == KEM_PQ ? "PQ (Kyber-768)" : "Classical (X25519)");
+    printf("    supported SIG : %s\n", hello.supported_sig == SIG_PQ ? "PQ (Dilithium)" : "Classical (ECDSA)");
 
-    /* Initialise session context with received session_id */
-    if (session_init(&g->sess,
-                     (kem_mode_t)hello.proposed_kem,
-                     (sig_mode_t)hello.proposed_sig,
-                     hello.session_id) != CRYPTO_OK) {
-        log_err("session_init failed");
-        return -1;
-    }
-
-    g->kem_mode = hello.proposed_kem;
-    g->sig_mode = hello.proposed_sig;
+    /* Store server-supported algorithms; Gateway will decide session_id later */
+    g->kem_mode = hello.supported_kem;
+    g->sig_mode = hello.supported_sig;
     return 0;
 }
 
 /* Step 2: Internal – evaluate identity & risk */
 static void step2_evaluate_risk(gw_ctx_t *g) {
     log_step(2, "Evaluate gateway identity & risk  [Internal]");
-    /* Stub: assign a low risk score (0-100); 0=low, 100=critical */
-    g->risk_score = 15;
-    printf("    Risk score evaluated : %u / 100\n", g->risk_score);
-    if (g->risk_score > 50) {
-        log_info("High risk → escalating to PQ modes");
-        g->kem_mode = KEM_PQ;
-        g->sig_mode = SIG_PQ;
-        g->sess.kem_mode = KEM_PQ;
-        g->sess.sig_mode = SIG_PQ;
-    } else {
-        log_info("Low risk → using negotiated modes");
-    }
+    /* Stub: for now we keep the modes as advertised by the Server */
+    log_info("Using supported modes from Server (no risk escalation)");
 }
 
 /* Step 3: Send ServerHello */
@@ -178,15 +186,25 @@ static int step3_send_server_hello(gw_ctx_t *g) {
     msg_server_hello_t hello;
     memset(&hello, 0, sizeof(hello));
     hello.version      = PROTO_VERSION;
-    hello.risk_score   = g->risk_score;
-    hello.accepted_kem = g->kem_mode;
-    hello.accepted_sig = g->sig_mode;
+    /* Gateway decides session_id and reports back the proposed modes */
+    for (int i = 0; i < STUB_SESSION_ID_SIZE; i++)
+        hello.session_id[i] = (uint8_t)(0x20 + i);
+    /* Initialize session context with the chosen session_id */
+    if (session_init(&g->sess,
+                     (kem_mode_t)g->kem_mode,
+                     (sig_mode_t)g->sig_mode,
+                     hello.session_id) != CRYPTO_OK) {
+        log_err("session_init failed");
+        return -1;
+    }
+    hello.proposed_kem = g->kem_mode;
+    hello.proposed_sig = g->sig_mode;
     memcpy(hello.session_id, g->sess.session_id, STUB_SESSION_ID_SIZE);
 
     if (NET_SEND(g->conn_fd, MSG_SERVER_HELLO, &hello) < 0) return -1;
-    log_info("ServerHello sent");
-    printf("    accepted KEM : %s\n", hello.accepted_kem == KEM_PQ ? "PQ" : "Classical");
-    printf("    accepted SIG : %s\n", hello.accepted_sig == SIG_PQ ? "PQ" : "Classical");
+    log_info("ServerHello (session_id + proposed modes) sent");
+    printf("    proposed KEM : %s\n", hello.proposed_kem == KEM_PQ ? "PQ" : "Classical");
+    printf("    proposed SIG : %s\n", hello.proposed_sig == SIG_PQ ? "PQ" : "Classical");
     return 0;
 }
 
@@ -205,14 +223,7 @@ static int step4_recv_confirm_mode(gw_ctx_t *g) {
     return 0;
 }
 
-/* Step 5: Send AckModeLocked */
-static int step5_send_ack_mode(gw_ctx_t *g) {
-    log_step(5, "Send AckModeLocked  [Gateway → Server]");
-    msg_ack_mode_locked_t msg = { .locked = 0x01 };
-    if (NET_SEND(g->conn_fd, MSG_ACK_MODE_LOCKED, &msg) < 0) return -1;
-    log_info("Mode locked acknowledged");
-    return 0;
-}
+/* Step 5 removed: ACK is implicit */
 
 /* Step 6: Receive KeyExchange from Server (server's public key) */
 static int step6_recv_key_exchange(gw_ctx_t *g) {
@@ -236,8 +247,8 @@ static int step7_send_key_exchange(gw_ctx_t *g) {
     log_step(7, "Send KeyExchange  [Gateway → Server]");
 
     /* Generate our own ephemeral key pair */
-    if (kem_keygen(&g->sess, g->local_pk, g->local_sk) != CRYPTO_OK) {
-        log_err("kem_keygen failed");
+    if (kem_keypair(&g->sess, g->local_pk, g->local_sk) != CRYPTO_OK) {
+        log_err("kem_keypair failed");
         return -1;
     }
 
@@ -281,9 +292,9 @@ static int step10_recv_cert(gw_ctx_t *g) {
 /* Step 11: Verify Server signature (internal) */
 static int step11_verify_server_cert(gw_ctx_t *g, const msg_signed_certificate_t *msg) {
     log_step(11, "Verify Server signature  [Internal]");
-    /* pk stub: would be the server's known public key; we pass zeros */
+    /* Extract server's public key from the certificate blob */
     uint8_t server_pk[STUB_SIG_SIZE / 2];
-    memset(server_pk, 0x11, sizeof(server_pk));
+    memcpy(server_pk, msg->certificate, sizeof(server_pk));
     if (verify(&g->sess,
                (uint8_t *)msg->certificate, STUB_CERT_SIZE,
                server_pk,
@@ -313,12 +324,12 @@ static int step12_send_cert(gw_ctx_t *g) {
 
     msg_signed_certificate_t msg;
     size_t sig_len;
-    /* Gateway acts as CA: issue certificate for itself using the CA key pair */
+    /* Use CA module to issue certificate for Gateway (self-signed CA cert) */
     if (ca_issue_certificate(&g->sess,
-                              g->ca_pk, sizeof(g->ca_pk),
-                              msg.certificate,
-                              msg.signature,
-                              &sig_len) != CRYPTO_OK) {
+                             g->ca_pk, sizeof(g->ca_pk),
+                             g->ca_sk, sizeof(g->ca_sk),
+                             NULL, 0,
+                             msg.certificate, msg.signature, &sig_len) != CRYPTO_OK) {
         log_err("ca_issue_certificate failed");
         return -1;
     }
@@ -508,14 +519,16 @@ static int data_loop(gw_ctx_t *g) {
  * Top-level handshake
  * ══════════════════════════════════════════════════════════════════════ */
 static int run_handshake(gw_ctx_t *g) {
-    /* Initialise CA keys (stub) */
-    stub_sig_keygen(&g->sess, g->ca_pk, g->ca_sk);
+    /* Initialise CA keys */
+    if (ca_generate_keypair(g->ca_pk, sizeof(g->ca_pk), g->ca_sk, sizeof(g->ca_sk)) != CRYPTO_OK) {
+        log_err("ca_generate_keypair failed");
+        return -1;
+    }
 
     if (step1_recv_gateway_hello(g)     < 0) return -1;
     step2_evaluate_risk(g);
     if (step3_send_server_hello(g)      < 0) return -1;
     if (step4_recv_confirm_mode(g)      < 0) return -1;
-    if (step5_send_ack_mode(g)          < 0) return -1;
     if (step6_recv_key_exchange(g)      < 0) return -1;
     if (step7_send_key_exchange(g)      < 0) return -1;
     if (step9_derive_keys(g)            < 0) return -1;

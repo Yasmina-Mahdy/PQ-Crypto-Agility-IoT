@@ -26,7 +26,7 @@
  *  Opt 7.*  :                   Risk escalation → rekey
  *
  * Build:
- *   gcc -Wall -Wextra -o server server.c -I../common
+ *   gcc -Wall -Wextra -o server server.c -I. -I./Crypto/include -I./extern/liboqs/build/include
  *
  * Usage:
  *   ./server <gateway_ip> [port]
@@ -43,12 +43,37 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 
-#include "common/session_ctx.h"
-#include "common/protocol.h"
-#include "common/crypto_api.h"
-#include "common/net_utils.h"
+#include "Crypto/include/session_ctx.h"
+#include "protocol.h"
+#include "Crypto/include/crypto_api.h"
+#include "net_utils.h"
 
-void stub_fill(uint8_t *buf, size_t len, uint8_t val);
+/* ── Stub helper functions ─────────────────────────────────────────── */
+static void stub_fill(uint8_t *buf, size_t len, uint8_t val) {
+    for (size_t i = 0; i < len; i++) buf[i] = val;
+}
+
+static void stub_sig_keygen(session_ctx_t *ctx, uint8_t *pk, uint8_t *sk) {
+    (void)ctx;
+    stub_fill(pk, 32, 0x22);
+    stub_fill(sk, 32, 0x33);
+}
+
+static int hmac_compute(session_ctx_t *ctx, uint8_t *data, size_t len, uint8_t *hmac_out) {
+    (void)ctx;
+    (void)data;
+    (void)len;
+    stub_fill(hmac_out, STUB_HMAC_SIZE, 0x44);
+    return CRYPTO_OK;
+}
+
+static int hmac_verify(session_ctx_t *ctx, uint8_t *data, size_t len, uint8_t *hmac_in) {
+    (void)ctx;
+    (void)data;
+    (void)len;
+    (void)hmac_in;
+    return CRYPTO_OK;
+}
 
 
 /* ── Configuration ─────────────────────────────────────────────────────── */
@@ -138,28 +163,22 @@ static int recv_expect(srv_ctx_t *s, msg_type_t expected,
 /* Step 1: Send GatewayHello to Gateway (server proposes modes) */
 static int step1_send_gateway_hello(srv_ctx_t *s) {
     log_step(1, "Send GatewayHello  [Server → Gateway]");
-
-    /* Generate a random session ID (stub: incrementing pattern) */
-    for (int i = 0; i < STUB_SESSION_ID_SIZE; i++)
-        s->session_id[i] = (uint8_t)(0x10 + i);
-
-    /* Server proposes classical modes; gateway may escalate after risk eval */
+    /* Server advertises supported algorithms (Gateway will decide session_id)
+     * Default: support classical algorithms */
     s->kem_mode = KEM_CLASSICAL;
     s->sig_mode = SIG_CLASSICAL;
 
     msg_gateway_hello_t hello;
     memset(&hello, 0, sizeof(hello));
-    hello.version      = PROTO_VERSION;
-    hello.proposed_kem = s->kem_mode;
-    hello.proposed_sig = s->sig_mode;
-    memcpy(hello.session_id, s->session_id, STUB_SESSION_ID_SIZE);
+    hello.version       = PROTO_VERSION;
+    hello.supported_kem = s->kem_mode;
+    hello.supported_sig = s->sig_mode;
 
     if (NET_SEND(s->conn_fd, MSG_GATEWAY_HELLO, &hello) < 0) return -1;
-    log_info("GatewayHello sent");
-    printf("    version      : %u\n", hello.version);
-    hex_dump("session_id", hello.session_id, STUB_SESSION_ID_SIZE);
-    printf("    proposed KEM : %s\n", hello.proposed_kem == KEM_PQ ? "PQ (Kyber-768)" : "Classical (X25519)");
-    printf("    proposed SIG : %s\n", hello.proposed_sig == SIG_PQ ? "PQ (Dilithium)" : "Classical (ECDSA)");
+    log_info("GatewayHello (supported algorithms) sent");
+    printf("    version        : %u\n", hello.version);
+    printf("    supported KEM  : %s\n", hello.supported_kem == KEM_PQ ? "PQ (Kyber-768)" : "Classical (X25519)");
+    printf("    supported SIG  : %s\n", hello.supported_sig == SIG_PQ ? "PQ (Dilithium)" : "Classical (ECDSA)");
     return 0;
 }
 
@@ -172,18 +191,18 @@ static int step3_recv_server_hello(srv_ctx_t *s) {
     if (recv_expect(s, MSG_SERVER_HELLO, &hello, sizeof(hello), &len) < 0) return -1;
 
     log_info("ServerHello received");
-    printf("    risk_score   : %u / 100\n", hello.risk_score);
-    printf("    accepted KEM : %s\n", hello.accepted_kem == KEM_PQ ? "PQ (Kyber-768)" : "Classical (X25519)");
-    printf("    accepted SIG : %s\n", hello.accepted_sig == SIG_PQ ? "PQ (Dilithium)" : "Classical (ECDSA)");
+    printf("    session_id    : "); hex_dump("session_id", hello.session_id, STUB_SESSION_ID_SIZE);
+    printf("    proposed KEM  : %s\n", hello.proposed_kem == KEM_PQ ? "PQ (Kyber-768)" : "Classical (X25519)");
+    printf("    proposed SIG  : %s\n", hello.proposed_sig == SIG_PQ ? "PQ (Dilithium)" : "Classical (ECDSA)");
 
-    /* Accept the gateway's decision */
-    s->kem_mode = hello.accepted_kem;
-    s->sig_mode = hello.accepted_sig;
+    /* Accept the gateway's decision (gateway selected session_id and proposed modes) */
+    s->kem_mode = hello.proposed_kem;
+    s->sig_mode = hello.proposed_sig;
 
-    /* Initialize session context with the session_id the gateway echoed back */
+    /* Initialize session context with the session_id provided by the Gateway */
     if (session_init(&s->sess,
-                     (kem_mode_t)hello.accepted_kem,
-                     (sig_mode_t)hello.accepted_sig,
+                     (kem_mode_t)hello.proposed_kem,
+                     (sig_mode_t)hello.proposed_sig,
                      hello.session_id) != CRYPTO_OK) {
         log_err("session_init failed");
         return -1;
@@ -206,26 +225,14 @@ static int step4_send_confirm_mode(srv_ctx_t *s) {
     return 0;
 }
 
-/* Step 5: Receive AckModeLocked from Gateway */
-static int step5_recv_ack_mode(srv_ctx_t *s) {
-    log_step(5, "Receive AckModeLocked  [Gateway → Server]");
-
-    msg_ack_mode_locked_t msg;
-    if (recv_expect(s, MSG_ACK_MODE_LOCKED, &msg, sizeof(msg), NULL) < 0) return -1;
-    if (msg.locked != 0x01) {
-        log_err("Mode not confirmed by gateway");
-        return -1;
-    }
-    log_info("Mode lock acknowledged by gateway ✓");
-    return 0;
-}
+/* Step 5 removed: ACK is implicit */
 
 /* Step 6: Generate own KEM keypair and send public key to Gateway */
 static int step6_send_key_exchange(srv_ctx_t *s) {
     log_step(6, "Send KeyExchange  [Server → Gateway]");
 
     /* Generate server's ephemeral KEM keypair */
-    if (kem_keygen(&s->sess, s->local_pk, s->local_sk) != CRYPTO_OK) {
+    if (kem_keypair(&s->sess, s->local_pk, s->local_sk) != CRYPTO_OK) {
         log_err("kem_keygen failed");
         return -1;
     }
@@ -289,6 +296,8 @@ static int step10_send_cert(srv_ctx_t *s) {
      */
     uint8_t cert_buf[STUB_CERT_SIZE];
     stub_fill(cert_buf, STUB_CERT_SIZE, 0xAA);   /* stub cert blob */
+    /* Embed server's signing public key at start of certificate blob */
+    memcpy(cert_buf, s->sig_pk, sizeof(s->sig_pk));
 
     memcpy(msg.certificate, cert_buf, STUB_CERT_SIZE);
 
@@ -319,12 +328,9 @@ static int step12_13_recv_verify_cert(srv_ctx_t *s) {
 
     log_step(13, "Verify Gateway signature  [Internal]");
 
-    /*
-     * In a real system we'd use the Gateway's known CA public key.
-     * Stub: use the same stub CA pk pattern (0x11-filled).
-     */
+    /* Extract CA public key embedded in the Gateway certificate blob */
     uint8_t gw_ca_pk[STUB_SIG_SIZE / 2];
-    memset(gw_ca_pk, 0x11, sizeof(gw_ca_pk));
+    memcpy(gw_ca_pk, msg.certificate, sizeof(gw_ca_pk));
 
     if (verify(&s->sess,
                (uint8_t *)msg.certificate, STUB_CERT_SIZE,
@@ -516,7 +522,6 @@ static int run_handshake(srv_ctx_t *s) {
     if (step1_send_gateway_hello(s)       < 0) return -1;
     if (step3_recv_server_hello(s)        < 0) return -1;
     if (step4_send_confirm_mode(s)        < 0) return -1;
-    if (step5_recv_ack_mode(s)            < 0) return -1;
     if (step6_send_key_exchange(s)        < 0) return -1;
     if (step7_recv_key_exchange(s)        < 0) return -1;
     if (step8_derive_keys(s)              < 0) return -1;
