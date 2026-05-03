@@ -6,21 +6,18 @@
  */
 
 #include <time.h>
-#include "../../common/session_ctx.h"
 
 /* -------------------------------------------------------------------------
  * Boundary Identifier
- * TB1 = internal/trusted boundary, TB2 = external/untrusted boundary
+ * TB1 = internal/trusted boundary (Local), TB2 = external/untrusted boundary (Cloud)
  * ------------------------------------------------------------------------- */
 typedef enum {
-    TB1 = 0,  /* internal network boundary — lower base risk weight */
-    TB2 = 1   /* external network boundary — higher base risk weight */
+    TB1 = 0,  /* IoT boundary */
+    TB2 = 1   /* Cloud boundary */
 } BoundaryID;
 
 /* -------------------------------------------------------------------------
  * Crypto Modes
- * REVIEW LATER: confirm enum integer values with Crypto Engine team before
- * integration — they may need specific values for their dispatch table.
  * ------------------------------------------------------------------------- */
 typedef enum {
     CRYPTO_MODE_CLASSICAL = 0,  /* legacy symmetric/asymmetric only */
@@ -30,12 +27,10 @@ typedef enum {
 
 /* -------------------------------------------------------------------------
  * RiskDecision — returned to Session Manager after every scoring cycle
- *
- * Session Manager should act on recommended_mode and rekey_required.
- * The component_* fields are for logging and debugging only.
+ * All we need is to return the recommended crypto mode (REVIEW LATER)
  * ------------------------------------------------------------------------- */
 typedef struct {
-    char       session_id[64];           /* session this decision applies to */
+    char       session_id[16];           /* session this decision applies to */
     float      crs_score;                /* composite risk score [0.0, 100.0] */
     CryptoMode recommended_mode;         /* mode the engine recommends */
     int        rekey_required;           /* 1 if rekey should be triggered now when crypto mode changes*/
@@ -80,10 +75,7 @@ int risk_engine_stop(void);
  * PRECONDITION: the device must already be authenticated. Risk Engine never
  * performs authentication — that is Session Manager's responsibility.
  *
- * session_id:      string session identifier for lookup (null-terminated, max 63 chars)
- * ctx:             pointer to the session context allocated by Session Manager.
- *                  Risk Engine writes ONLY the re_* fields; all crypto fields
- *                  (aes_key, kem_mode, etc.) are untouched.
+ * session_id:      unique session identifier (null-terminated, max 16 chars)
  * device_id:       stable device identifier used to look up cross-session profile
  * device_ip:       current IP address of the device (used for iptables counters)
  * boundary:        which network boundary this session crosses
@@ -91,12 +83,11 @@ int risk_engine_stop(void);
  *
  * Returns 0 on success, -1 if session store is full or session_id already exists.
  */
-int risk_session_start(const char    *session_id,
-                       session_ctx_t *ctx,
-                       const char    *device_id,
-                       const char    *device_ip,
-                       BoundaryID     boundary,
-                       long           start_timestamp);
+int risk_session_start(const char *session_id,
+                       const char *device_id,
+                       const char *device_ip,
+                       BoundaryID  boundary,
+                       long        start_timestamp);
 
 /*
  * risk_get_decision — retrieve the most recent risk decision for a session (pull API).

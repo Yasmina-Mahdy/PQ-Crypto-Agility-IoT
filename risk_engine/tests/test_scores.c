@@ -19,14 +19,14 @@ static DeviceProfile make_profile(float rate_upper, float size_upper)
     return p;
 }
 
-static session_ctx_t make_session_with_baseline(float rate, float size,
-                                                  int window_complete)
+static SessionState make_session_with_baseline(float rate, float size,
+                                                int window_complete)
 {
-    session_ctx_t s;
+    SessionState s;
     memset(&s, 0, sizeof(s));
-    s.re_baseline_packet_rate     = rate;
-    s.re_baseline_packet_size_avg = size;
-    s.re_learning_window_complete = window_complete;
+    s.baseline_packet_rate     = rate;
+    s.baseline_packet_size_avg = size;
+    s.learning_window_complete = window_complete;
     return s;
 }
 
@@ -129,7 +129,7 @@ TEST(tx_null_current_returns_zero)
 TEST(tx_no_profile_learning_incomplete_returns_zero)
 {
     TxPatternInputs cur = {500.0f, 1000.0f};   /* wildly high — still 0 */
-    session_ctx_t   s   = make_session_with_baseline(100.0f, 500.0f, 0);
+    SessionState    s   = make_session_with_baseline(100.0f, 500.0f, 0);
     ASSERT_EQ_FLOAT(score_tx_pattern(&cur, NULL, &s), 0.0f, 1e-6f);
 }
 
@@ -137,7 +137,7 @@ TEST(tx_no_profile_baseline_complete_within_bounds_is_zero)
 {
     /* baseline=100 pps, upper=150; current=130 → within bounds → 0 */
     TxPatternInputs cur = {130.0f, 400.0f};
-    session_ctx_t   s   = make_session_with_baseline(100.0f, 500.0f, 1);
+    SessionState    s   = make_session_with_baseline(100.0f, 500.0f, 1);
     ASSERT_EQ_FLOAT(score_tx_pattern(&cur, NULL, &s), 0.0f, 1e-6f);
 }
 
@@ -147,7 +147,7 @@ TEST(tx_no_profile_baseline_complete_3x_rate_gives_nonzero)
      * size within bounds → size_dev=0
      * score = 0.6*100 + 0.4*0 = 60 */
     TxPatternInputs cur = {300.0f, 400.0f};
-    session_ctx_t   s   = make_session_with_baseline(100.0f, 500.0f, 1);
+    SessionState    s   = make_session_with_baseline(100.0f, 500.0f, 1);
     float score = score_tx_pattern(&cur, NULL, &s);
     ASSERT_EQ_INT(score > 0.0f, 1);
     ASSERT_EQ_FLOAT(score, 60.0f, 1.0f);
@@ -179,7 +179,7 @@ TEST(tx_profile_takes_priority_over_session_baseline)
      * The two cases produce different scores; profile must win. */
     DeviceProfile   p = make_profile(120.0f, 600.0f);
     TxPatternInputs cur = {160.0f, 400.0f};
-    session_ctx_t   s = make_session_with_baseline(100.0f, 500.0f, 1);
+    SessionState   s = make_session_with_baseline(100.0f, 500.0f, 1);
 
     float profile_score  = score_tx_pattern(&cur, &p, &s);
     float baseline_score = score_tx_pattern(&cur, NULL, &s);

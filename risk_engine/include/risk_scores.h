@@ -50,7 +50,7 @@ float score_behavioral_anomaly(const AnomalyInputs *inputs);
  */
 float score_tx_pattern(const TxPatternInputs *current,
                         const DeviceProfile  *profile,
-                        const session_ctx_t  *session);
+                        const SessionState   *session);
 
 /*
  * get_boundary_weight — Category 4: Network Boundary Context

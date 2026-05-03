@@ -24,7 +24,7 @@
  */
 RiskDecision compute_decision(const char          *session_id,
                                const ERSResult    *ers_result,
-                               const session_ctx_t *session,
+                               const SessionState  *session,
                                const GatewayConfig *config);
 
 #endif /* RISK_DECISION_H */
