@@ -35,6 +35,7 @@
 #include <stdint.h>
 #include <errno.h>
 #include <unistd.h>
+#include <time.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -81,6 +82,9 @@ typedef struct {
 
     /* KEM ciphertext produced during encapsulation */
     uint8_t         kem_ct[STUB_CT_SIZE];
+
+    /* Session creation timestamp (UTC epoch seconds) */
+    time_t          session_created;
 
     /* Negotiated modes (locked after step 5) */
     wire_kem_mode_t kem_mode;
@@ -255,7 +259,7 @@ static int step7_send_key_exchange(gw_ctx_t *g) {
     memcpy(msg.ciphertext, g->kem_ct, STUB_CT_SIZE);
 
     if (NET_SEND(g->conn_fd, MSG_KEY_EXCHANGE, &msg) < 0) return -1;
-    hex_dump("Gateway PK sent", g->local_pk, STUB_PK_SIZE);
+    hex_dump("Gateway PK sent", g->kem_ct, STUB_PK_SIZE);
     return 0;
 }
 
@@ -569,6 +573,17 @@ static int run_handshake(gw_ctx_t *g) {
     if (ca_generate_keypair(g->ca_pk, sizeof(g->ca_pk), g->ca_sk, sizeof(g->ca_sk)) != CRYPTO_OK) {
         log_err("ca_generate_keypair failed");
         return -1;
+    }
+
+    g->session_created = time(NULL);
+    {
+        char ts_buf[32];
+        struct tm *local = localtime(&g->session_created);
+        if (local && strftime(ts_buf, sizeof(ts_buf), "%Y-%m-%d %H:%M:%S", local) > 0) {
+            printf("  [GW]  Session created at %s\n", ts_buf);
+        } else {
+            printf("  [GW]  Session created at %lld\n", (long long)g->session_created);
+        }
     }
 
     if (step1_recv_gateway_hello(g)     < 0) return -1;
