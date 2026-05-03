@@ -5,18 +5,11 @@
 
 /*
  * risk_session.c — In-memory session store for the Risk Engine.
- *
- * The store is a flat array of SessionState values. The Risk Engine owns
- * this memory entirely — Session Manager does not need to allocate anything.
- * Slots are reused once a session ends (active flag cleared).
- *
- * Lookup is O(n) by session_id string. Acceptable for MAX_SESSIONS = 256.
+ * Flat array of SessionState values. Slots are freed by setting active = 0.
  */
 
 static SessionState g_store[MAX_SESSIONS];
-static int          g_initialized = 0;
-
-/* ── Public functions ────────────────────────────────────────────────────── */
+static int g_initialized = 0;
 
 /*
  * risk_session_store_init — zero the store.
@@ -30,15 +23,13 @@ void risk_session_store_init(void)
 
 /*
  * risk_session_create — initialise a new SessionState slot.
- *
- * Finds a free slot, copies identity fields, and zeros all scoring state.
  * Returns 0 on success, -1 if the store is full or session_id already exists.
  */
 int risk_session_create(const char *session_id,
                         const char *device_id,
                         const char *device_ip,
-                        BoundaryID  boundary,
-                        long        start_timestamp)
+                        BoundaryID boundary,
+                        long start_timestamp)
 {
     if (!g_initialized) {
         fprintf(stderr, "risk_session_create: store not initialised\n");
@@ -75,15 +66,15 @@ int risk_session_create(const char *session_id,
     memset(s, 0, sizeof(*s));
 
     strncpy(s->session_id, session_id, sizeof(s->session_id) - 1);
-    strncpy(s->device_id,  device_id,  sizeof(s->device_id)  - 1);
-    strncpy(s->device_ip,  device_ip,  sizeof(s->device_ip)  - 1);
+    strncpy(s->device_id, device_id, sizeof(s->device_id) - 1);
+    strncpy(s->device_ip, device_ip, sizeof(s->device_ip) - 1);
 
     s->boundary_id = boundary;
-    s->start_time  = start_timestamp;
+    s->start_time = start_timestamp;
 
     /* All scores start at 0; recommended_mode defaults to CLASSICAL (0) */
     s->last_recommended_mode = CRYPTO_MODE_CLASSICAL;
-    s->active                = 1;
+    s->active = 1;
 
     return 0;
 }
