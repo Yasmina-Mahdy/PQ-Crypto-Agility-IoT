@@ -31,7 +31,6 @@
 #define KYBER768_SK_SIZE        2400
 #define KYBER768_CT_SIZE        1088
 #define KYBER768_SHARED_SIZE    32
-#define KYBER_METHOD OQS_KEM_alg_ml_kem_768
 
 /* ECDSA (classical signature) */
 #define ECDSA_SIG_MAX_SIZE      72   /* DER-encoded ECDSA sig max size */
@@ -99,32 +98,6 @@ int session_rekey(session_ctx_t* ctx,
  */
 int session_destroy(session_ctx_t *ctx);
 
-
-/* ─────────────────────────────────────────
- * Key Generation
- * Generates a keypair for the selected KEM or signature algorithm.
- * Called before handshake begins.
- * ───────────────────────────────────────── */
-
-/*
- * kem_keypair — generate a KEM keypair
- *
- * Generates a public/private keypair for the KEM algorithm
- * specified by ctx->kem_mode. The public key is sent to the peer
- * during handshake; the private key is stored locally by the caller.
- *
- * @param ctx         session context (reads kem_mode)
- * @param pk_out      output buffer for public key
- *                      X25519: X25519_PK_SIZE bytes
- *                      Kyber768: KYBER768_PK_SIZE bytes
- * @param sk_out      output buffer for private key
- *                      X25519: X25519_SK_SIZE bytes
- *                      Kyber768: KYBER768_SK_SIZE bytes
- * @return            CRYPTO_OK on success, negative error code on failure
- */
-int kem_keypair(session_ctx_t *ctx,
-                uint8_t *pk_out,
-                uint8_t *sk_out);
 
 /* ─────────────────────────────────────────
  * Key Agreement (KEM)
@@ -270,7 +243,9 @@ int aead_encrypt(session_ctx_t *ctx,
                  uint8_t *plaintext,
                  size_t plaintext_len,
                  uint8_t *ciphertext_out,
-                 size_t *ciphertext_len_out);
+                 size_t *ciphertext_len_out,
+                 uint8_t *ad,
+                 size_t ad_len);
 
 /*
  * aead_decrypt — decrypt and verify a packet
@@ -290,6 +265,8 @@ int aead_decrypt(session_ctx_t *ctx,
                  uint8_t *ciphertext,
                  size_t ciphertext_len,
                  uint8_t *plaintext_out,
-                 size_t *plaintext_len_out);
+                 size_t *plaintext_len_out,
+                 uint8_t *ad,
+                 size_t ad_len);
 
 #endif /* CRYPTO_API_H */
