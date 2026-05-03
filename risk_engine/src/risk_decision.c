@@ -17,16 +17,13 @@ static int mode_available(const GatewayConfig *config, CryptoMode mode)
 
 /*
  * compute_decision — maps an ERSResult to a RiskDecision.
- *
- * IMPORTANT: this function does NOT write to session or any other state.
- * The scoring loop is responsible for updating re_last_crs_score,
- * re_recommended_mode, and re_rekey_required after calling this function.
- * Keeping this pure makes it independently unit-testable.
+ * Does NOT write to session or any other state.
+ * The scoring loop updates session state after calling this.
  */
-RiskDecision compute_decision(const char          *session_id,
-                               const ERSResult    *ers_result,
-                               const SessionState  *session,
-                               const GatewayConfig *config)
+RiskDecision compute_decision(const char *session_id,
+                              const ERSResult *ers_result,
+                              const SessionState *session,
+                              const GatewayConfig *config)
 {
     RiskDecision d;
     memset(&d, 0, sizeof(d));
@@ -38,13 +35,13 @@ RiskDecision compute_decision(const char          *session_id,
 
     float ers = ers_result->ers;
 
-    /* ── Mode mapping ──────────────────────────────────────────────────── */
+    /* Mode mapping */
     CryptoMode recommended;
-    if      (ers <= config->threshold_classical) recommended = CRYPTO_MODE_CLASSICAL;
-    else if (ers <= config->threshold_pq)        recommended = CRYPTO_MODE_PQ;
-    else                                          recommended = CRYPTO_MODE_HYBRID;
+    if (ers <= config->threshold_classical) recommended = CRYPTO_MODE_CLASSICAL;
+    else if (ers <= config->threshold_pq) recommended = CRYPTO_MODE_PQ;
+    else recommended = CRYPTO_MODE_HYBRID;
 
-    /* ── Availability downgrade ────────────────────────────────────────── */
+    /* Downgrade if hardware doesn't support the recommended mode */
     if (config->available_modes_count > 0) {
         while (!mode_available(config, recommended)) {
             if (recommended == CRYPTO_MODE_HYBRID) {
@@ -62,22 +59,19 @@ RiskDecision compute_decision(const char          *session_id,
         }
     }
 
-    /* ── Rekey logic ───────────────────────────────────────────────────── */
-    /* Skip both triggers on the first scoring cycle (re_last_scored == 0):
-     * there is no prior state to compute a meaningful delta against, and
-     * the absolute-crossing check from 0 → any-high-value would fire
-     * spuriously. The second cycle (10 s later) will catch any real threat. */
+    /* Rekey logic */
+    /* Skip both triggers on the first scoring cycle (last_scored == 0):
+     * no prior state to compare against, and an absolute-crossing check
+     * from 0 to a high value would fire spuriously. */
     d.rekey_required = 0;
     if (session != NULL && session->last_scored > 0) {
         float last_score = session->last_crs_score;
 
-        /* Trigger 1 — score delta since last cycle exceeds threshold */
-        float delta       = ers - last_score;
+        float delta = ers - last_score;
         int delta_trigger = (delta >= config->rekey_delta_threshold);
 
-        /* Trigger 2 — score crosses the absolute threshold upward (once only) */
-        int crossing_trigger = (ers       >= config->rekey_absolute_threshold) &&
-                               (last_score <  config->rekey_absolute_threshold);
+        int crossing_trigger = (ers >= config->rekey_absolute_threshold) &&
+                               (last_score < config->rekey_absolute_threshold);
 
         /* REVIEW LATER: we deliberately do not trigger rekey on score decrease
          * (de-escalation). Confirm with Session Manager team whether downward
@@ -86,12 +80,11 @@ RiskDecision compute_decision(const char          *session_id,
         d.rekey_required = delta_trigger || crossing_trigger;
     }
 
-    /* ── Populate result ───────────────────────────────────────────────── */
-    d.crs_score             = ers;
-    d.recommended_mode      = recommended;
+    d.crs_score = ers;
+    d.recommended_mode = recommended;
     d.component_session_age = ers_result->session_age_score;
-    d.component_anomaly     = ers_result->anomaly_score;
-    d.component_tx_pattern  = ers_result->tx_pattern_score;
+    d.component_anomaly = ers_result->anomaly_score;
+    d.component_tx_pattern = ers_result->tx_pattern_score;
     d.boundary_weight_applied = ers_result->boundary_weight;
     /* score_timestamp is set by the caller — only the scoring loop has the clock */
 

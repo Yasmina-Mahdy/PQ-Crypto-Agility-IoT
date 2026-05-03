@@ -13,13 +13,13 @@
 #define WEIGHT_SUM_TOL 0.001f
 
 /* ── Minimal flat-JSON helpers ───────────────────────────────────────────────
- * These only handle the top-level object in risk_config.json.
- * They are NOT a general-purpose JSON parser.
+ * Only handles the top-level object in risk_config.json.
+ * Not a general-purpose JSON parser.
  *
  * find_key: locates the value portion of "key": <value> in the buffer.
  * Returns a pointer to the first character of <value>, or NULL if not found.
- * Safe against substring matches because the search pattern includes both
- * surrounding quotes, so "w_anomaly" cannot match "w_anomaly_old".
+ * The search pattern includes surrounding quotes so "w_anomaly" won't match
+ * a key like "w_anomaly_old".
  * --------------------------------------------------------------------------- */
 static const char *find_key(const char *json, const char *key)
 {
@@ -47,7 +47,7 @@ static const char *find_key(const char *json, const char *key)
 }
 
 /* Reads a quoted string value into out[0..out_size-1] (null-terminated).
- * Returns 0 on success, -1 if key not found or value not a string. */
+ * Returns 0 on success, -1 if key not found or value is not a string. */
 static int json_get_string(const char *json, const char *key,
                             char *out, size_t out_size)
 {
@@ -87,9 +87,8 @@ static int json_get_int(const char *json, const char *key, int *out)
 
 /*
  * risk_config_set_defaults — fill config with compile-time safe defaults.
- *
- * Called first by risk_config_load so that any key absent from the JSON
- * file simply keeps its default. May also be called standalone in tests.
+ * Called first by risk_config_load so missing JSON keys keep their defaults.
+ * May also be called standalone in tests.
  */
 void risk_config_set_defaults(GatewayConfig *config)
 {
@@ -98,32 +97,31 @@ void risk_config_set_defaults(GatewayConfig *config)
     strncpy(config->tb1_interface, "eth0", IFACE_NAME_MAX - 1);
     strncpy(config->tb2_interface, "eth1", IFACE_NAME_MAX - 1);
 
-    config->boundary_risk_weight_tb1  = 1.0f;
-    config->boundary_risk_weight_tb2  = 1.3f;
-    config->learning_window_seconds   = 300;
-    config->scoring_interval_seconds  = 10;
-    config->profile_min_sessions      = 3;
+    config->boundary_risk_weight_tb1 = 1.0f;
+    config->boundary_risk_weight_tb2 = 1.3f;
+    config->learning_window_seconds = 300;
+    config->scoring_interval_seconds = 10;
+    config->profile_min_sessions = 3;
 
-    config->w_session_age             = 0.25f;
-    config->w_anomaly                 = 0.40f;
-    config->w_tx_pattern              = 0.35f;
+    config->w_session_age = 0.25f;
+    config->w_anomaly = 0.40f;
+    config->w_tx_pattern = 0.35f;
 
-    config->threshold_classical       = 40.0f;
-    config->threshold_pq              = 70.0f;
+    config->threshold_classical = 40.0f;
+    config->threshold_pq = 70.0f;
 
-    config->rekey_delta_threshold     = 15.0f;
-    config->rekey_absolute_threshold  = 70.0f;
+    config->rekey_delta_threshold = 15.0f;
+    config->rekey_absolute_threshold = 70.0f;
 
-    config->available_modes_count     = 0;
+    config->available_modes_count = 0;
     /* db_path is set by risk_engine_init, not from JSON */
 }
 
 /*
  * risk_config_load — load and parse a JSON config file into config.
- *
- * Calls risk_config_set_defaults first, then overrides only the keys
- * present in the file. Missing keys silently retain their defaults.
- * Does NOT call risk_config_validate — the caller must do that.
+ * Calls risk_config_set_defaults first, then overrides keys present in the file.
+ * Missing keys silently retain their defaults.
+ * Does NOT call risk_config_validate — caller must do that.
  *
  * Returns 0 on success, -1 on I/O or parse error (logged to stderr).
  */
@@ -173,18 +171,18 @@ int risk_config_load(const char *config_path, GatewayConfig *config)
      * A missing key is not an error — the default stands. */
     json_get_string(buf, "tb1_interface", config->tb1_interface, IFACE_NAME_MAX);
     json_get_string(buf, "tb2_interface", config->tb2_interface, IFACE_NAME_MAX);
-    json_get_float (buf, "boundary_risk_weight_tb1", &config->boundary_risk_weight_tb1);
-    json_get_float (buf, "boundary_risk_weight_tb2", &config->boundary_risk_weight_tb2);
-    json_get_int   (buf, "learning_window_seconds",  &config->learning_window_seconds);
-    json_get_int   (buf, "scoring_interval_seconds", &config->scoring_interval_seconds);
-    json_get_int   (buf, "profile_min_sessions",     &config->profile_min_sessions);
-    json_get_float (buf, "w_session_age",             &config->w_session_age);
-    json_get_float (buf, "w_anomaly",                 &config->w_anomaly);
-    json_get_float (buf, "w_tx_pattern",              &config->w_tx_pattern);
-    json_get_float (buf, "threshold_classical",       &config->threshold_classical);
-    json_get_float (buf, "threshold_pq",              &config->threshold_pq);
-    json_get_float (buf, "rekey_delta_threshold",     &config->rekey_delta_threshold);
-    json_get_float (buf, "rekey_absolute_threshold",  &config->rekey_absolute_threshold);
+    json_get_float(buf, "boundary_risk_weight_tb1", &config->boundary_risk_weight_tb1);
+    json_get_float(buf, "boundary_risk_weight_tb2", &config->boundary_risk_weight_tb2);
+    json_get_int(buf, "learning_window_seconds", &config->learning_window_seconds);
+    json_get_int(buf, "scoring_interval_seconds", &config->scoring_interval_seconds);
+    json_get_int(buf, "profile_min_sessions", &config->profile_min_sessions);
+    json_get_float(buf, "w_session_age", &config->w_session_age);
+    json_get_float(buf, "w_anomaly", &config->w_anomaly);
+    json_get_float(buf, "w_tx_pattern", &config->w_tx_pattern);
+    json_get_float(buf, "threshold_classical", &config->threshold_classical);
+    json_get_float(buf, "threshold_pq", &config->threshold_pq);
+    json_get_float(buf, "rekey_delta_threshold", &config->rekey_delta_threshold);
+    json_get_float(buf, "rekey_absolute_threshold", &config->rekey_absolute_threshold);
 
     free(buf);
     return 0;
@@ -192,7 +190,6 @@ int risk_config_load(const char *config_path, GatewayConfig *config)
 
 /*
  * risk_config_validate — check semantic correctness of a loaded config.
- *
  * Logs every violation to stderr so the operator can fix them all at once.
  * Returns 0 if all checks pass, -1 if any check fails.
  */
@@ -256,18 +253,18 @@ int risk_config_validate(const GatewayConfig *config)
 }
 
 /*
- * risk_config_print — dump config to stderr for operator verification at startup.
+ * risk_config_print — dump config to stderr for verification at startup.
  */
 void risk_config_print(const GatewayConfig *config)
 {
     fprintf(stderr, "=== GatewayConfig ===\n");
-    fprintf(stderr, "  tb1_interface:            %s\n",  config->tb1_interface);
-    fprintf(stderr, "  tb2_interface:            %s\n",  config->tb2_interface);
+    fprintf(stderr, "  tb1_interface:            %s\n", config->tb1_interface);
+    fprintf(stderr, "  tb2_interface:            %s\n", config->tb2_interface);
     fprintf(stderr, "  boundary_weight_tb1:      %.2f\n", config->boundary_risk_weight_tb1);
     fprintf(stderr, "  boundary_weight_tb2:      %.2f\n", config->boundary_risk_weight_tb2);
-    fprintf(stderr, "  learning_window_s:        %d\n",  config->learning_window_seconds);
-    fprintf(stderr, "  scoring_interval_s:       %d\n",  config->scoring_interval_seconds);
-    fprintf(stderr, "  profile_min_sessions:     %d\n",  config->profile_min_sessions);
+    fprintf(stderr, "  learning_window_s:        %d\n", config->learning_window_seconds);
+    fprintf(stderr, "  scoring_interval_s:       %d\n", config->scoring_interval_seconds);
+    fprintf(stderr, "  profile_min_sessions:     %d\n", config->profile_min_sessions);
     fprintf(stderr, "  w_session_age:            %.2f\n", config->w_session_age);
     fprintf(stderr, "  w_anomaly:                %.2f\n", config->w_anomaly);
     fprintf(stderr, "  w_tx_pattern:             %.2f\n", config->w_tx_pattern);
