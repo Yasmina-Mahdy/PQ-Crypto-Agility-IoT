@@ -5,15 +5,11 @@
  * risk_internal.h — Internal structs for the Risk Assessment Module
  *
  * NOT included by other teams. Only risk_engine source files include this.
- *
- * Session state is owned by the shared session_ctx_t from common/session_ctx.h.
- * All risk-engine-specific session fields are stored in the re_* fields of that
- * struct. The risk engine holds an array of pointers to session_ctx_t; it does
- * NOT own the memory — Session Manager allocates and frees the structs.
+ * The Risk Engine owns all session state in SessionState; it does not depend
+ * on the shared session_ctx_t from common/session_ctx.h.
  */
 
 #include "risk_engine.h"
-#include "../../common/session_ctx.h"
 
 /* Maximum concurrent sessions the prototype supports */
 #define MAX_SESSIONS 256
@@ -25,18 +21,57 @@
 #define MAX_CRYPTO_MODES 3
 
 /* -------------------------------------------------------------------------
+ * SessionState — one entry per active session, owned by the Risk Engine.
+ * Stored in a flat array in risk_session.c. Keyed by session_id string.
+ * Created on risk_session_start, cleared on risk_session_end.
+ * ------------------------------------------------------------------------- */
+typedef struct {
+    char       session_id[16];  /* string key used for all lookups */
+    char       device_id[128];  /* stable device identifier — used to look up DeviceProfile */
+    char       device_ip[46];   /* current device IP (IPv4 or IPv6) — used for iptables counters */
+    BoundaryID boundary_id;     /* which network boundary this session crosses */
+    long       start_time;      /* unix timestamp of session establishment */
+
+    /* ── Category 1: Session Age ────────────────────────────────────────── */
+    float      score_session_age;        /* last computed session age sub-score [0, 100] */
+
+    /* ── Category 2: Behavioral Anomaly Signal ──────────────────────────── */
+    float      score_behavioral_anomaly; /* last computed anomaly sub-score [0, 100] */
+
+    /* ── Category 3: Transmission Pattern ──────────────────────────────── */
+    float      baseline_packet_rate;     /* packets/sec mean learned during learning window */
+    float      baseline_packet_size_avg; /* bytes/packet mean learned during learning window */
+    int        learning_window_complete; /* 1 once learning_window_seconds has elapsed */
+    long       learning_window_end_time; /* unix time when learning window closed */
+    float      learning_rate_sum;        /* running sum for incremental mean computation */
+    float      learning_size_sum;        /* running sum for incremental mean computation */
+    int        learning_sample_count;    /* number of samples collected so far */
+    float      score_tx_pattern;         /* last computed tx pattern deviation sub-score [0, 100] */
+
+    /* ── Category 4: Network Boundary Context ───────────────────────────── */
+    float      boundary_weight_applied;  /* boundary multiplier used in last scoring cycle */
+
+    /* ── Scoring output — updated each scoring interval ─────────────────── */
+    float      last_crs_score;           /* last composite risk score [0, 100] */
+    CryptoMode last_recommended_mode;    /* last recommended crypto mode */
+    int        rekey_required;           /* 1 if rekey is needed this cycle */
+    long       last_scored;              /* unix time of last completed scoring cycle */
+
+    int        active;                   /* 1 if this slot is occupied, 0 if free */
+} SessionState;
+
+/* -------------------------------------------------------------------------
  * InterfaceStats — gateway-wide per-interface counters from /proc/net/dev
  * and /proc/net/snmp. One entry per monitored interface (tb1, tb2).
- * Keyed by interface_name.
  * ------------------------------------------------------------------------- */
 typedef struct {
     char interface_name[IFACE_NAME_MAX]; /* Linux interface name, e.g. "eth0" */
 
     /* previous poll snapshot — from /proc/net/dev on last read */
-    unsigned long long rx_packets_prev;  /* cumulative rx packet count */
-    unsigned long long rx_errors_prev;   /* cumulative rx error count */
-    unsigned long long rx_drop_prev;     /* cumulative rx drop count */
-    unsigned long long tx_packets_prev;  /* cumulative tx packet count */
+    unsigned long long rx_packets_prev;
+    unsigned long long rx_errors_prev;
+    unsigned long long rx_drop_prev;
+    unsigned long long tx_packets_prev;
 
     /* previous TCP retransmit count — from /proc/net/snmp RetransSegs */
     unsigned long long retransmit_prev;
@@ -56,89 +91,72 @@ typedef struct {
 /* -------------------------------------------------------------------------
  * DeviceIfaceState — per-device traffic counters from iptables.
  * One entry per active session (keyed by device_ip).
- * Requires an iptables counting rule to be inserted on session_start.
  * ------------------------------------------------------------------------- */
 typedef struct {
-    char device_ip[46];             /* device IP address used in iptables rule */
+    char device_ip[46];
 
-    /* previous iptables counter snapshot */
-    unsigned long long packets_prev;/* cumulative packet count for this device IP */
-    unsigned long long bytes_prev;  /* cumulative byte count for this device IP */
+    unsigned long long packets_prev;
+    unsigned long long bytes_prev;
 
-    /* current iptables counter snapshot — filled by risk_collect_device_iface_stats */
     unsigned long long packets_curr;
     unsigned long long bytes_curr;
 
-    long last_read_time;            /* unix time of the most recent iptables read */
+    long last_read_time;
 } DeviceIfaceState;
 
 /* -------------------------------------------------------------------------
  * DeviceProfile — persistent cross-session device behavior baseline.
- * Stored in SQLite, keyed by device_id (matches session_ctx_t.re_device_id).
- * Updated on every risk_session_end via incremental mean.
+ * Stored in SQLite, keyed by device_id.
  * ------------------------------------------------------------------------- */
 typedef struct {
-    char  device_id[128];           /* stable device identifier — primary key in SQLite */
+    char  device_id[128];
 
-    int   profile_established;      /* 1 once sessions_recorded >= profile_min_sessions */
-    int   sessions_recorded;        /* total sessions used to build this profile */
+    int   profile_established;       /* 1 once sessions_recorded >= profile_min_sessions */
+    int   sessions_recorded;
 
-    /* historical averages — updated via incremental mean each session end */
-    float hist_avg_packet_rate;     /* mean packets/sec across all recorded sessions */
-    float hist_avg_packet_size;     /* mean packet size (bytes) across all sessions */
-    float hist_avg_session_duration;/* mean session length (seconds) */
+    float hist_avg_packet_rate;      /* mean packets/sec across recorded sessions */
+    float hist_avg_packet_size;      /* mean packet size (bytes) across recorded sessions */
+    float hist_avg_session_duration; /* mean session duration (seconds) */
 
-    /* behavioral bounds — mean ± 2*stddev approximation, updated each session end */
-    float packet_rate_upper;        /* upper normal bound for packet rate */
-    float packet_rate_lower;        /* lower normal bound for packet rate */
-    float packet_size_upper;        /* upper normal bound for packet size */
-    float packet_size_lower;        /* lower normal bound for packet size */
+    float packet_rate_upper;         /* upper normal bound (mean + 2*stddev) */
+    float packet_rate_lower;         /* lower normal bound (mean - 2*stddev) */
+    float packet_size_upper;
+    float packet_size_lower;
 
-    /* running variance accumulators (Welford's method) for stable stddev estimation */
-    float packet_rate_m2;           /* sum of squared deviations for packet rate */
-    float packet_size_m2;           /* sum of squared deviations for packet size */
+    /* Welford running variance accumulators for stable stddev estimation */
+    float packet_rate_m2;
+    float packet_size_m2;
 
-    long  last_updated;             /* unix time of last profile update */
+    long  last_updated;
 } DeviceProfile;
 
 /* -------------------------------------------------------------------------
- * GatewayConfig — loaded from risk_config.json at startup, read-only after that
+ * GatewayConfig — loaded from risk_config.json at startup, read-only after
  * ------------------------------------------------------------------------- */
 typedef struct {
-    /* interface names used only for data collection — NOT routing config */
     char tb1_interface[IFACE_NAME_MAX]; /* Linux interface name for TB1 boundary */
     char tb2_interface[IFACE_NAME_MAX]; /* Linux interface name for TB2 boundary */
 
-    /* boundary risk multipliers — applied as final step in ERS computation */
-    float boundary_risk_weight_tb1; /* multiplier for TB1 sessions (typically 1.0) */
-    float boundary_risk_weight_tb2; /* multiplier for TB2 sessions (typically > 1.0) */
+    float boundary_risk_weight_tb1;
+    float boundary_risk_weight_tb2;
 
-    /* timing parameters */
-    int   learning_window_seconds;  /* seconds before intra-session baseline is trusted */
-    int   scoring_interval_seconds; /* how often the scoring loop runs (seconds) */
+    int   learning_window_seconds;
+    int   scoring_interval_seconds;
+    int   profile_min_sessions;
 
-    /* profile parameters */
-    int   profile_min_sessions;     /* sessions required before DeviceProfile is trusted */
+    float w_session_age;            /* ERS weight — must sum to 1.0 with the others */
+    float w_anomaly;
+    float w_tx_pattern;
 
-    /* ERS weights — must sum to 1.0, validated at load time */
-    float w_session_age;            /* weight for session age score */
-    float w_anomaly;                /* weight for behavioral anomaly score */
-    float w_tx_pattern;             /* weight for tx pattern deviation score */
+    float threshold_classical;      /* CRS ≤ this → CLASSICAL */
+    float threshold_pq;             /* CRS ≤ this → PQ; above → HYBRID */
 
-    /* CRS → CryptoMode thresholds */
-    float threshold_classical;      /* CRS below this → CLASSICAL */
-    float threshold_pq;             /* CRS below this (and above classical) → PQ */
-                                    /* CRS at or above threshold_pq → HYBRID */
+    float rekey_delta_threshold;
+    float rekey_absolute_threshold;
 
-    /* rekey trigger parameters */
-    float rekey_delta_threshold;    /* score change since last cycle that triggers rekey */
-    float rekey_absolute_threshold; /* absolute score level that triggers rekey on upward cross */
-
-    /* available hardware modes — populated by risk_set_available_modes */
     CryptoMode available_modes[MAX_CRYPTO_MODES];
     int        available_modes_count;
 
-    /* database path for device profiles */
     char db_path[256];
 } GatewayConfig;
 

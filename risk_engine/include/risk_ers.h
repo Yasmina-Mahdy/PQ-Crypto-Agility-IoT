@@ -23,7 +23,7 @@ typedef struct {
 /*
  * compute_ers — assemble ERS from pre-computed inputs.
  *
- * session_age_seconds: current_time - session->re_start_time (caller computes)
+ * session_age_seconds: current_time - session->start_time (caller computes)
  * anomaly:  pointer to rates derived from interface counter deltas
  * tx:       pointer to traffic measurements for this interval
  * profile:  device's cross-session profile (may be NULL)
@@ -34,11 +34,11 @@ typedef struct {
  * Returns a populated ERSResult. Does NOT read from any system files
  * or write any state. Caller is responsible for state updates after return.
  */
-ERSResult compute_ers(long                    session_age_seconds,
+ERSResult compute_ers(long                   session_age_seconds,
                       const AnomalyInputs    *anomaly,
                       const TxPatternInputs  *tx,
                       const DeviceProfile    *profile,
-                      const session_ctx_t    *session,
+                      const SessionState     *session,
                       const GatewayConfig    *config);
 
 /*

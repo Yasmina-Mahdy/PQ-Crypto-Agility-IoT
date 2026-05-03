@@ -77,7 +77,7 @@ static float deviation_score(float current, float upper)
 
 float score_tx_pattern(const TxPatternInputs *current,
                         const DeviceProfile  *profile,
-                        const session_ctx_t  *session)
+                        const SessionState   *session)
 {
     if (!current) return 0.0f;
 
@@ -92,11 +92,11 @@ float score_tx_pattern(const TxPatternInputs *current,
         size_dev = deviation_score(current->current_packet_size_avg,
                                    profile->packet_size_upper);
 
-    } else if (session && session->re_learning_window_complete) {
+    } else if (session && session->learning_window_complete) {
         /* Case 2 — No profile but intra-session baseline is ready.
          * Apply ±50% tolerance in the absence of historical variance data. */
-        float rate_upper = session->re_baseline_packet_rate     * 1.5f;
-        float size_upper = session->re_baseline_packet_size_avg * 1.5f;
+        float rate_upper = session->baseline_packet_rate     * 1.5f;
+        float size_upper = session->baseline_packet_size_avg * 1.5f;
 
         rate_dev = deviation_score(current->current_packet_rate,      rate_upper);
         size_dev = deviation_score(current->current_packet_size_avg,  size_upper);
