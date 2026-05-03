@@ -86,6 +86,9 @@ typedef struct {
     /* Session creation timestamp (UTC epoch seconds) */
     time_t          session_created;
 
+    /* Trust boundary: 0 = IoT boundary, 1 = Cloud boundary */
+    int             trust_boundary;
+
     /* Negotiated modes (locked after step 5) */
     wire_kem_mode_t kem_mode;
     wire_sig_mode_t sig_mode;
@@ -585,6 +588,8 @@ static int run_handshake(gw_ctx_t *g) {
             printf("  [GW]  Session created at %lld\n", (long long)g->session_created);
         }
     }
+    g->trust_boundary = 1;
+    printf("  [GW]  Trust boundary: %s\n", g->trust_boundary == 1 ? "Cloud" : "IoT");
 
     if (step1_recv_gateway_hello(g)     < 0) return -1;
     step2_evaluate_risk(g);
