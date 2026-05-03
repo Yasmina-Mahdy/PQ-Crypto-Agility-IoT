@@ -407,12 +407,22 @@ static int send_encrypted_payload(srv_ctx_t *s, const char *plaintext_str) {
     return 0;
 }
 
-static int recv_encrypted_payload(srv_ctx_t *s) {
+static int recv_encrypted_payload(srv_ctx_t *s, uint8_t *req_buf, size_t req_buf_size, size_t *req_len_out) {
     uint8_t buf[8 + 4 + 256 + STUB_TAG_SIZE];
     msg_type_t type;
     size_t len;
 
     if (net_recv_frame(s->conn_fd, &type, buf, sizeof(buf), &len) < 0) return -1;
+
+    if (type == MSG_REKEY_REQUEST) {
+        log_info("← Rekey request received during data phase");
+        if (req_buf && req_len_out) {
+            size_t copy_len = len < req_buf_size ? len : req_buf_size;
+            memcpy(req_buf, buf, copy_len);
+            *req_len_out = len;
+        }
+        return 1;
+    }
 
     if (type != MSG_ENCRYPTED_PAYLOAD) {
         fprintf(stderr, "  [SRV] Unexpected msg 0x%02X in data phase\n", (unsigned)type);
@@ -439,27 +449,26 @@ static int recv_encrypted_payload(srv_ctx_t *s) {
 }
 
 /* ── Rekey sub-flow (opt 7.*) ─────────────────────────────────────────── */
-static int handle_rekey(srv_ctx_t *s) {
+static int handle_rekey_request(srv_ctx_t *s, const uint8_t *req_buf, size_t req_len) {
+    (void)req_len;
+    msg_rekey_request_t req;
+    memcpy(&req, req_buf, sizeof(req));
+
     printf("\n  ┌─  REKEY FLOW (risk escalation) ──────────────────────┐\n");
     log_info("Escalating modes due to risk trigger...");
 
-    /* opt 7.1: Send rekey request to Gateway */
-    msg_rekey_request_t req;
-    /* PQ rekey not supported with stub key sizes; keep classical to avoid overflow. */
-    req.new_kem_mode = KEM_CLASSICAL;
-    req.new_sig_mode = SIG_CLASSICAL;
-    req.reason       = 0x01;   /* risk escalation */
-    if (NET_SEND(s->conn_fd, MSG_REKEY_REQUEST, &req) < 0) return -1;
-    printf("  │   Rekey request sent → KEM=Classical, SIG=Classical\n");
-
-    /* opt 7.2: Wait for Gateway acknowledgement */
-    msg_rekey_ack_t ack;
-    if (recv_expect(s, MSG_REKEY_ACK, &ack, sizeof(ack), NULL) < 0) return -1;
-    if (ack.accepted != 0x01) {
-        log_err("Gateway rejected rekey");
+    /* PQ rekey not supported with stub key sizes; reject if requested. */
+    if (req.new_kem_mode == KEM_PQ || req.new_sig_mode == SIG_PQ) {
+        msg_rekey_ack_t nack = { .accepted = 0x00 };
+        if (NET_SEND(s->conn_fd, MSG_REKEY_ACK, &nack) < 0) return -1;
+        log_err("Rekey rejected: PQ modes not supported in stub build");
         return -1;
     }
-    log_info("Rekey acknowledged by gateway");
+
+    /* opt 7.2: Acknowledge rekey */
+    msg_rekey_ack_t ack = { .accepted = 0x01 };
+    if (NET_SEND(s->conn_fd, MSG_REKEY_ACK, &ack) < 0) return -1;
+    log_info("Rekey acknowledged by server");
 
     /* opt 7.3: Update session and repeat key exchange + auth */
     if (session_rekey(&s->sess, req.new_kem_mode, req.new_sig_mode) != CRYPTO_OK) {
@@ -492,16 +501,15 @@ static int data_loop(srv_ctx_t *s) {
      * The server receives a packet from the Gateway, replies, and
      * optionally triggers one rekey after the first exchange.
      */
-    int rekey_triggered = 0;
-
     for (int i = 0; i < 3; i++) {
         /* Receive payload from gateway */
-        if (recv_encrypted_payload(s) < 0) return -1;
-
-        /* After the first packet, trigger a rekey (risk escalation demo) */
-        if (i == 0 && !rekey_triggered) {
-            rekey_triggered = 1;
-            if (handle_rekey(s) < 0) return -1;
+        uint8_t req_buf[sizeof(msg_rekey_request_t)];
+        size_t req_len = 0;
+        int rc = recv_encrypted_payload(s, req_buf, sizeof(req_buf), &req_len);
+        if (rc == 1) {
+            if (handle_rekey_request(s, req_buf, req_len) < 0) return -1;
+        } else if (rc < 0) {
+            return -1;
         }
 
         /* Reply with an encrypted payload */

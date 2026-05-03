@@ -432,7 +432,7 @@ static int recv_encrypted_payload(gw_ctx_t *g, uint8_t *req_buf, size_t req_buf_
 /* ══════════════════════════════════════════════════════════════════════
  * Rekey sub-flow  (opt 7.*)
  * ══════════════════════════════════════════════════════════════════════ */
-static int handle_rekey(gw_ctx_t *g, const uint8_t *req_buf, size_t req_len) {
+static int handle_rekey_request(gw_ctx_t *g, const uint8_t *req_buf, size_t req_len) {
     (void)req_len;
     msg_rekey_request_t req;
     memcpy(&req, req_buf, sizeof(req));
@@ -481,6 +481,50 @@ static int handle_rekey(gw_ctx_t *g, const uint8_t *req_buf, size_t req_len) {
     return 0;
 }
 
+static int request_rekey(gw_ctx_t *g) {
+    printf("\n  ┌─ REKEY FLOW (risk escalation) ─────────────────────┐\n");
+    log_info("Escalating modes due to risk trigger...");
+
+    /* opt 7.1: Send rekey request to Server */
+    msg_rekey_request_t req;
+    req.new_kem_mode = KEM_CLASSICAL;
+    req.new_sig_mode = SIG_CLASSICAL;
+    req.reason       = 0x01;
+    if (NET_SEND(g->conn_fd, MSG_REKEY_REQUEST, &req) < 0) return -1;
+    printf("  │  Rekey request sent → KEM=Classical, SIG=Classical\n");
+
+    /* opt 7.2: Wait for Server acknowledgement */
+    msg_rekey_ack_t ack;
+    if (recv_expect(g, MSG_REKEY_ACK, &ack, sizeof(ack), NULL) < 0) return -1;
+    if (ack.accepted != 0x01) {
+        log_err("Server rejected rekey");
+        return -1;
+    }
+    log_info("Rekey acknowledged by server");
+
+    /* opt 7.3: Repeat authentication and key exchange */
+    if (session_rekey(&g->sess, req.new_kem_mode, req.new_sig_mode) != CRYPTO_OK) {
+        log_err("session_rekey failed");
+        return -1;
+    }
+    if (step6_recv_key_exchange(g) < 0) return -1;
+    if (step7_send_key_exchange(g) < 0) return -1;
+    if (step9_derive_keys(g)       < 0) return -1;
+    {
+        msg_signed_certificate_t msg;
+        if (step10_recv_cert(g, &msg)          < 0) return -1;
+        if (step11_verify_server_cert(g, &msg) < 0) return -1;
+    }
+    if (step12_send_cert(g)        < 0) return -1;
+
+    /* opt 7.4: Wait for server confirmation */
+    msg_rekey_done_t done;
+    if (recv_expect(g, MSG_REKEY_DONE, &done, sizeof(done), NULL) < 0) return -1;
+    log_info("New session keys active ✓");
+    printf("  └────────────────────────────────────────────────────┘\n");
+    return 0;
+}
+
 /* ══════════════════════════════════════════════════════════════════════
  * Main data loop
  * ══════════════════════════════════════════════════════════════════════ */
@@ -502,12 +546,17 @@ static int data_loop(gw_ctx_t *g) {
         /* Receive one packet back from server */
         uint8_t req_buf[sizeof(msg_rekey_request_t)];
         size_t req_len = 0;
-        int rc = recv_encrypted_payload(g, req_buf, sizeof(req_buf), &req_len);
-        if (rc == 1) {
-            if (handle_rekey(g, req_buf, req_len) < 0) return -1;
+            int rc = recv_encrypted_payload(g, req_buf, sizeof(req_buf), &req_len);
+            if (rc == 1) {
+                if (handle_rekey_request(g, req_buf, req_len) < 0) return -1;
         } else if (rc < 0) {
             return -1;
         }
+
+            /* After the first exchange, trigger a rekey from the Gateway side. */
+            if (i == 0) {
+                if (request_rekey(g) < 0) return -1;
+            }
     }
     return 0;
 }
