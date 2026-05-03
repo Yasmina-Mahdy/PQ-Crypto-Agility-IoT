@@ -508,6 +508,7 @@ static int data_loop(srv_ctx_t *s) {
         int rc = recv_encrypted_payload(s, req_buf, sizeof(req_buf), &req_len);
         if (rc == 1) {
             if (handle_rekey_request(s, req_buf, req_len) < 0) return -1;
+            continue;
         } else if (rc < 0) {
             return -1;
         }
