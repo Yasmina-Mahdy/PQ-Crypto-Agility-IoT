@@ -273,12 +273,12 @@ static int step9_derive_keys(gw_ctx_t *g) {
 }
 
 /* Step 10: Receive Signed Certificate from Server */
-static int step10_recv_cert(gw_ctx_t *g) {
+static int step10_recv_cert(gw_ctx_t *g, msg_signed_certificate_t *msg) {
     log_step(10, "Receive Signed Certificate  [Server → Gateway]");
-    msg_signed_certificate_t msg;
-    if (recv_expect(g, MSG_SIGNED_CERTIFICATE, &msg, sizeof(msg), NULL) < 0) return -1;
-    hex_dump("Server certificate", msg.certificate, 8);
-    hex_dump("Server signature",   msg.signature,   8);
+    if (!msg) return -1;
+    if (recv_expect(g, MSG_SIGNED_CERTIFICATE, msg, sizeof(*msg), NULL) < 0) return -1;
+    hex_dump("Server certificate", msg->certificate, 8);
+    hex_dump("Server signature",   msg->signature,   8);
     return 0;
 }
 
@@ -299,17 +299,6 @@ static int step11_verify_server_cert(gw_ctx_t *g, const msg_signed_certificate_t
     return 0;
 }
 
-/* Steps 10+11 combined (receive then verify) */
-static int step10_11_recv_verify_cert(gw_ctx_t *g) {
-    msg_signed_certificate_t msg;
-    size_t len;
-    if (recv_expect(g, MSG_SIGNED_CERTIFICATE, &msg, sizeof(msg), &len) < 0) return -1;
-    log_step(10, "Receive Signed Certificate  [Server → Gateway]");
-    hex_dump("Server certificate", msg.certificate, 8);
-
-    log_step(11, "Verify Server signature  [Internal]");
-    return step11_verify_server_cert(g, &msg);
-}
 
 /* Step 12: Issue and send our own Signed Certificate (Gateway = Local CA) */
 static int step12_send_cert(gw_ctx_t *g) {
@@ -477,7 +466,11 @@ static int handle_rekey(gw_ctx_t *g, const uint8_t *req_buf, size_t req_len) {
     if (step6_recv_key_exchange(g) < 0) return -1;
     if (step7_send_key_exchange(g) < 0) return -1;
     if (step9_derive_keys(g)       < 0) return -1;
-    if (step10_11_recv_verify_cert(g) < 0) return -1;
+    {
+        msg_signed_certificate_t msg;
+        if (step10_recv_cert(g, &msg)          < 0) return -1;
+        if (step11_verify_server_cert(g, &msg) < 0) return -1;
+    }
     if (step12_send_cert(g)        < 0) return -1;
 
     /* Wait for opt 7.4: new session keys active */
@@ -536,7 +529,11 @@ static int run_handshake(gw_ctx_t *g) {
     if (step6_recv_key_exchange(g)      < 0) return -1;
     if (step7_send_key_exchange(g)      < 0) return -1;
     if (step9_derive_keys(g)            < 0) return -1;
-    if (step10_11_recv_verify_cert(g)   < 0) return -1;
+    {
+        msg_signed_certificate_t msg;
+        if (step10_recv_cert(g, &msg)          < 0) return -1;
+        if (step11_verify_server_cert(g, &msg) < 0) return -1;
+    }
     if (step12_send_cert(g)             < 0) return -1;
     if (step14_recv_finished(g)         < 0) return -1;
     if (step15_send_finished(g)         < 0) return -1;
