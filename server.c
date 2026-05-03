@@ -388,7 +388,7 @@ static int send_encrypted_payload(srv_ctx_t *s, const char *plaintext_str) {
 
     uint8_t ct[256 + STUB_TAG_SIZE];
     size_t  ct_len;
-    if (aead_encrypt(&s->sess, plaintext, pt_len, ct, &ct_len) != CRYPTO_OK) {
+    if (aead_encrypt(&s->sess, plaintext, pt_len, ct, &ct_len, NULL, 0) != CRYPTO_OK) {
         log_err("aead_encrypt failed");
         return -1;
     }
@@ -426,7 +426,9 @@ static int recv_encrypted_payload(srv_ctx_t *s) {
 
     uint8_t plaintext[256];
     size_t  pt_len;
-    if (aead_decrypt(&s->sess, buf + 12, ct_len, plaintext, &pt_len) != CRYPTO_OK) {
+    /* Use sender-provided seq to derive the nonce for this packet. */
+    s->sess.seq_num = seq;
+    if (aead_decrypt(&s->sess, buf + 12, ct_len, plaintext, &pt_len, NULL, 0) != CRYPTO_OK) {
         log_err("aead_decrypt failed");
         return -1;
     }
@@ -439,15 +441,16 @@ static int recv_encrypted_payload(srv_ctx_t *s) {
 /* ── Rekey sub-flow (opt 7.*) ─────────────────────────────────────────── */
 static int handle_rekey(srv_ctx_t *s) {
     printf("\n  ┌─  REKEY FLOW (risk escalation) ──────────────────────┐\n");
-    log_info("Escalating to PQ modes due to risk trigger...");
+    log_info("Escalating modes due to risk trigger...");
 
     /* opt 7.1: Send rekey request to Gateway */
     msg_rekey_request_t req;
-    req.new_kem_mode = KEM_PQ;
-    req.new_sig_mode = SIG_PQ;
+    /* PQ rekey not supported with stub key sizes; keep classical to avoid overflow. */
+    req.new_kem_mode = KEM_CLASSICAL;
+    req.new_sig_mode = SIG_CLASSICAL;
     req.reason       = 0x01;   /* risk escalation */
     if (NET_SEND(s->conn_fd, MSG_REKEY_REQUEST, &req) < 0) return -1;
-    printf("  │   Rekey request sent → KEM=PQ, SIG=PQ\n");
+    printf("  │   Rekey request sent → KEM=Classical, SIG=Classical\n");
 
     /* opt 7.2: Wait for Gateway acknowledgement */
     msg_rekey_ack_t ack;
@@ -459,12 +462,12 @@ static int handle_rekey(srv_ctx_t *s) {
     log_info("Rekey acknowledged by gateway");
 
     /* opt 7.3: Update session and repeat key exchange + auth */
-    if (session_rekey(&s->sess, KEM_PQ, SIG_PQ) != CRYPTO_OK) {
+    if (session_rekey(&s->sess, req.new_kem_mode, req.new_sig_mode) != CRYPTO_OK) {
         log_err("session_rekey failed");
         return -1;
     }
-    s->kem_mode = KEM_PQ;
-    s->sig_mode = SIG_PQ;
+    s->kem_mode = req.new_kem_mode;
+    s->sig_mode = req.new_sig_mode;
 
     if (step6_send_key_exchange(s) < 0) return -1;
     if (step7_recv_key_exchange(s) < 0) return -1;

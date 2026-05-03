@@ -140,7 +140,9 @@ int aead_encrypt(session_ctx_t *ctx,
                  uint8_t *plaintext,
                  size_t plaintext_len,
                  uint8_t *ciphertext_out,
-                 size_t *ciphertext_len_out) {
+                 size_t *ciphertext_len_out,
+                 uint8_t *ad,
+                 size_t ad_len) {
     unsigned long long clen = 0;
     uint8_t nonce[12];
 
@@ -156,7 +158,7 @@ int aead_encrypt(session_ctx_t *ctx,
     if (crypto_aead_chacha20poly1305_ietf_encrypt(
             ciphertext_out, &clen,
             plaintext, (unsigned long long)plaintext_len,
-            NULL, 0, NULL,
+            ad, (unsigned long long)ad_len, NULL,
             nonce, ctx->aes_key) != 0) {
         return CRYPTO_ERR_GENERAL;
     }
@@ -170,7 +172,9 @@ int aead_decrypt(session_ctx_t *ctx,
                  uint8_t *ciphertext,
                  size_t ciphertext_len,
                  uint8_t *plaintext_out,
-                 size_t *plaintext_len_out) {
+                 size_t *plaintext_len_out,
+                 uint8_t *ad,
+                 size_t ad_len) {
     unsigned long long mlen = 0;
     uint8_t nonce[12];
 
@@ -187,7 +191,7 @@ int aead_decrypt(session_ctx_t *ctx,
             plaintext_out, &mlen,
             NULL,
             ciphertext, (unsigned long long)ciphertext_len,
-            NULL, 0,
+            ad, (unsigned long long)ad_len,
             nonce, ctx->aes_key) != 0) {
         return CRYPTO_ERR_AUTH;
     }

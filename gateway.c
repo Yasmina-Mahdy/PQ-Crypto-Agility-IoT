@@ -79,6 +79,9 @@ typedef struct {
     /* Shared secret from KEM */
     uint8_t         shared_secret[STUB_SHARED_SIZE];
 
+    /* KEM ciphertext produced during encapsulation */
+    uint8_t         kem_ct[STUB_CT_SIZE];
+
     /* Negotiated modes (locked after step 5) */
     wire_kem_mode_t kem_mode;
     wire_sig_mode_t sig_mode;
@@ -233,8 +236,7 @@ static int step6_recv_key_exchange(gw_ctx_t *g) {
     hex_dump("Server PK received", msg.public_key, STUB_PK_SIZE);
 
     /* Encapsulate against the server's public key → produce ciphertext + shared secret */
-    uint8_t ciphertext[STUB_CT_SIZE];
-    if (kem_encapsulate(&g->sess, msg.public_key, ciphertext, g->shared_secret) != CRYPTO_OK) {
+    if (kem_encapsulate(&g->sess, msg.public_key, g->kem_ct, g->shared_secret) != CRYPTO_OK) {
         log_err("kem_encapsulate failed");
         return -1;
     }
@@ -246,20 +248,11 @@ static int step6_recv_key_exchange(gw_ctx_t *g) {
 static int step7_send_key_exchange(gw_ctx_t *g) {
     log_step(7, "Send KeyExchange  [Gateway → Server]");
 
-    /* Generate our own ephemeral key pair */
-    if (kem_keypair(&g->sess, g->local_pk, g->local_sk) != CRYPTO_OK) {
-        log_err("kem_keypair failed");
-        return -1;
-    }
-
     msg_key_exchange_t msg;
-    memcpy(msg.public_key, g->local_pk, STUB_PK_SIZE);
-    /* For X25519 the ciphertext field carries the KEM output; for Kyber it's separate.
-     * In this stub both are the same size so we reuse the encapsulated ciphertext.    */
-    uint8_t dummy_ct[STUB_CT_SIZE];
-    uint8_t dummy_secret[STUB_SHARED_SIZE];
-    kem_encapsulate(&g->sess, g->local_pk, dummy_ct, dummy_secret);
-    memcpy(msg.ciphertext, dummy_ct, STUB_CT_SIZE);
+    memset(&msg, 0, sizeof(msg));
+    /* For X25519, ciphertext is the ephemeral public key (same bytes). */
+    memcpy(msg.public_key, g->kem_ct, STUB_CT_SIZE);
+    memcpy(msg.ciphertext, g->kem_ct, STUB_CT_SIZE);
 
     if (NET_SEND(g->conn_fd, MSG_KEY_EXCHANGE, &msg) < 0) return -1;
     hex_dump("Gateway PK sent", g->local_pk, STUB_PK_SIZE);
@@ -386,7 +379,7 @@ static int send_encrypted_payload(gw_ctx_t *g, const char *plaintext_str) {
     /* Allocate frame: header + seq_num + ciphertext_len + ciphertext */
     uint8_t ct[256 + STUB_TAG_SIZE];
     size_t  ct_len;
-    if (aead_encrypt(&g->sess, plaintext, pt_len, ct, &ct_len) != CRYPTO_OK) {
+    if (aead_encrypt(&g->sess, plaintext, pt_len, ct, &ct_len, NULL, 0) != CRYPTO_OK) {
         log_err("aead_encrypt failed");
         return -1;
     }
@@ -405,7 +398,7 @@ static int send_encrypted_payload(gw_ctx_t *g, const char *plaintext_str) {
     return 0;
 }
 
-static int recv_encrypted_payload(gw_ctx_t *g) {
+static int recv_encrypted_payload(gw_ctx_t *g, uint8_t *req_buf, size_t req_buf_size, size_t *req_len_out) {
     uint8_t buf[8 + 4 + 256 + STUB_TAG_SIZE];
     msg_type_t type;
     size_t len;
@@ -413,8 +406,13 @@ static int recv_encrypted_payload(gw_ctx_t *g) {
     if (net_recv_frame(g->conn_fd, &type, buf, sizeof(buf), &len) < 0) return -1;
 
     if (type == MSG_REKEY_REQUEST) {
-        /* Rekey request arrived instead of payload – handle out-of-band */
+        /* Rekey request arrived instead of payload – return its payload to caller */
         log_info("← Rekey request received during data phase");
+        if (req_buf && req_len_out) {
+            size_t copy_len = len < req_buf_size ? len : req_buf_size;
+            memcpy(req_buf, buf, copy_len);
+            *req_len_out = len;
+        }
         return 1;   /* signal: rekey */
     }
 
@@ -430,7 +428,9 @@ static int recv_encrypted_payload(gw_ctx_t *g) {
 
     uint8_t plaintext[256];
     size_t  pt_len;
-    if (aead_decrypt(&g->sess, buf + 12, ct_len, plaintext, &pt_len) != CRYPTO_OK) {
+    /* Use sender-provided seq to derive the nonce for this packet. */
+    g->sess.seq_num = seq;
+    if (aead_decrypt(&g->sess, buf + 12, ct_len, plaintext, &pt_len, NULL, 0) != CRYPTO_OK) {
         log_err("aead_decrypt failed");
         return -1;
     }
@@ -452,6 +452,14 @@ static int handle_rekey(gw_ctx_t *g, const uint8_t *req_buf, size_t req_len) {
     printf("  │  Requested KEM : %s\n", req.new_kem_mode == KEM_PQ ? "PQ" : "Classical");
     printf("  │  Requested SIG : %s\n", req.new_sig_mode == SIG_PQ ? "PQ" : "Classical");
     printf("  │  Reason        : 0x%02X\n", req.reason);
+
+    /* PQ rekey not supported with stub key sizes; reject to avoid overflow. */
+    if (req.new_kem_mode == KEM_PQ || req.new_sig_mode == SIG_PQ) {
+        msg_rekey_ack_t ack = { .accepted = 0x00 };
+        if (NET_SEND(g->conn_fd, MSG_REKEY_ACK, &ack) < 0) return -1;
+        log_err("Rekey rejected: PQ modes not supported in stub build");
+        return -1;
+    }
 
     /* opt 7.2: Acknowledge rekey */
     msg_rekey_ack_t ack = { .accepted = 0x01 };
@@ -499,15 +507,11 @@ static int data_loop(gw_ctx_t *g) {
         if (send_encrypted_payload(g, msgs[i]) < 0) return -1;
 
         /* Receive one packet back from server */
-        int rc = recv_encrypted_payload(g);
+        uint8_t req_buf[sizeof(msg_rekey_request_t)];
+        size_t req_len = 0;
+        int rc = recv_encrypted_payload(g, req_buf, sizeof(req_buf), &req_len);
         if (rc == 1) {
-            /* Server sent a rekey request instead – read its full payload */
-            uint8_t req_buf[sizeof(msg_rekey_request_t)];
-            msg_type_t t;
-            size_t rlen;
-            /* The rekey request was already read as the type byte – re-read full payload */
-            if (net_recv_frame(g->conn_fd, &t, req_buf, sizeof(req_buf), &rlen) < 0) return -1;
-            if (handle_rekey(g, req_buf, rlen) < 0) return -1;
+            if (handle_rekey(g, req_buf, req_len) < 0) return -1;
         } else if (rc < 0) {
             return -1;
         }
