@@ -49,7 +49,7 @@ TEST(ers_new_session_all_zero_is_zero)
     SessionState s   = session_tb1();
     AnomalyInputs a   = zero_anomaly();
 
-    ERSResult r = compute_ers(0, &a, NULL, NULL, &s, &cfg);
+    ERSResult r = compute_ers(0, &a, NULL, &s, &cfg);
 
     ASSERT_EQ_FLOAT(r.session_age_score, 0.0f, 1e-5f);
     ASSERT_EQ_FLOAT(r.anomaly_score,     0.0f, 1e-5f);
@@ -65,7 +65,7 @@ TEST(ers_age_only_tb1)
     SessionState s   = session_tb1();
     AnomalyInputs a   = zero_anomaly();
 
-    ERSResult r = compute_ers(3600, &a, NULL, NULL, &s, &cfg);
+    ERSResult r = compute_ers(3600, &a, NULL, &s, &cfg);
 
     ASSERT_EQ_FLOAT(r.session_age_score, 63.2f, 0.5f);
     ASSERT_EQ_FLOAT(r.ers, 15.8f, 1.0f);
@@ -78,7 +78,7 @@ TEST(ers_anomaly_only_tb1)
     SessionState s   = session_tb1();
     AnomalyInputs a   = max_anomaly();
 
-    ERSResult r = compute_ers(0, &a, NULL, NULL, &s, &cfg);
+    ERSResult r = compute_ers(0, &a, NULL, &s, &cfg);
 
     ASSERT_EQ_FLOAT(r.anomaly_score, 100.0f, 0.5f);
     ASSERT_EQ_FLOAT(r.ers, 40.0f, 1.0f);
@@ -91,7 +91,7 @@ TEST(ers_age_and_anomaly_tb1)
     SessionState s   = session_tb1();
     AnomalyInputs a   = max_anomaly();
 
-    ERSResult r = compute_ers(3600, &a, NULL, NULL, &s, &cfg);
+    ERSResult r = compute_ers(3600, &a, NULL, &s, &cfg);
 
     ASSERT_EQ_FLOAT(r.ers, 55.8f, 1.0f);
 }
@@ -103,7 +103,7 @@ TEST(ers_age_and_anomaly_tb2_amplified)
     SessionState s   = session_tb2();
     AnomalyInputs a   = max_anomaly();
 
-    ERSResult r = compute_ers(3600, &a, NULL, NULL, &s, &cfg);
+    ERSResult r = compute_ers(3600, &a, NULL, &s, &cfg);
 
     ASSERT_EQ_FLOAT(r.boundary_weight, 1.3f, 1e-5f);
     ASSERT_EQ_FLOAT(r.ers, 72.5f, 1.0f);
@@ -117,8 +117,8 @@ TEST(ers_tb2_always_higher_than_tb1_for_nonzero)
     SessionState s1  = session_tb1();
     SessionState s2  = session_tb2();
 
-    ERSResult r1 = compute_ers(3600, &a, NULL, NULL, &s1, &cfg);
-    ERSResult r2 = compute_ers(3600, &a, NULL, NULL, &s2, &cfg);
+    ERSResult r1 = compute_ers(3600, &a, NULL, &s1, &cfg);
+    ERSResult r2 = compute_ers(3600, &a, NULL, &s2, &cfg);
 
     ASSERT_EQ_INT(r2.ers > r1.ers, 1);
 }
@@ -137,7 +137,7 @@ TEST(ers_never_exceeds_100)
 
     TxPatternInputs tx = {10000.0f, 10000.0f};  /* massively above baseline */
 
-    ERSResult r = compute_ers(36000, &a, &tx, NULL, &s_baseline, &cfg);
+    ERSResult r = compute_ers(36000, &a, &tx, &s_baseline, &cfg);
 
     ASSERT_EQ_INT(r.ers <= 100.0f, 1);
 }
@@ -149,7 +149,7 @@ TEST(ers_never_below_zero)
     SessionState s   = session_tb1();
     AnomalyInputs a   = zero_anomaly();
 
-    ERSResult r = compute_ers(0, &a, NULL, NULL, &s, &cfg);
+    ERSResult r = compute_ers(0, &a, NULL, &s, &cfg);
 
     ASSERT_EQ_INT(r.ers >= 0.0f, 1);
 }
@@ -160,7 +160,7 @@ TEST(ers_null_session_uses_tb1_weight)
     GatewayConfig cfg = default_config();
     AnomalyInputs a   = max_anomaly();
 
-    ERSResult r = compute_ers(3600, &a, NULL, NULL, NULL, &cfg);
+    ERSResult r = compute_ers(3600, &a, NULL, NULL, &cfg);
 
     ASSERT_EQ_FLOAT(r.boundary_weight, 1.0f, 1e-5f);
     ASSERT_EQ_FLOAT(r.ers, 55.8f, 1.0f);
