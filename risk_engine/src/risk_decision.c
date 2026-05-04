@@ -28,6 +28,10 @@ RiskDecision compute_decision(const char *session_id,
     RiskDecision d;
     memset(&d, 0, sizeof(d));
 
+    if (!ers_result || !config) {
+        return d;
+    }
+
     if (session_id) {
         strncpy(d.session_id, session_id, sizeof(d.session_id) - 1);
         d.session_id[sizeof(d.session_id) - 1] = '\0';
@@ -35,23 +39,21 @@ RiskDecision compute_decision(const char *session_id,
 
     float ers = ers_result->ers;
 
-    /* Mode mapping */
-    kem_mode_t recommended;
+    /* Mode mapping — HYBRID is a stretch goal and is not active.
+     * Anything above threshold_pq stays at PQ until HYBRID is enabled. */
+    kem_mode_t recommended = CRYPTO_MODE_CLASSICAL;
     if (ers <= config->threshold_classical) recommended = CRYPTO_MODE_CLASSICAL;
-    else if (ers <= config->threshold_pq) recommended = CRYPTO_MODE_PQ;
-    else recommended = CRYPTO_MODE_HYBRID;
+    else                                    recommended = CRYPTO_MODE_PQ;
+    /* REVIEW LATER: add CRYPTO_MODE_HYBRID branch here when hardware team
+     * confirms HYBRID support. Threshold: ers > config->threshold_pq. */
 
     /* Downgrade if hardware doesn't support the recommended mode */
     if (config->available_modes_count > 0) {
         while (!mode_available(config, recommended)) {
-            if (recommended == CRYPTO_MODE_HYBRID) {
-                recommended = CRYPTO_MODE_PQ;
-            } else if (recommended == CRYPTO_MODE_PQ) {
+            if (recommended == CRYPTO_MODE_PQ) {
                 recommended = CRYPTO_MODE_CLASSICAL;
             } else {
-                /* REVIEW LATER: what is the correct fallback if even CLASSICAL
-                 * is unavailable? Currently: log and use CLASSICAL anyway.
-                 * Should never happen if hardware is correctly configured. */
+                /* REVIEW LATER: correct fallback if even CLASSICAL is unavailable. */
                 fprintf(stderr,
                         "compute_decision: CLASSICAL unavailable — using CLASSICAL anyway\n");
                 break;

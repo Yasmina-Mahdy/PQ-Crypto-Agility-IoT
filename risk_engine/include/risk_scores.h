@@ -9,15 +9,15 @@
  * Each field is a fraction: delta_count / rx_packet_delta.
  * Populated by compute_anomaly_inputs() in risk_ers.c. */
 typedef struct {
-    float error_rate;      /* rx_error_delta / rx_packet_delta */
-    float drop_rate;       /* rx_drop_delta / rx_packet_delta */
+    float error_rate; /* rx_error_delta / rx_packet_delta */
+    float drop_rate; /* rx_drop_delta / rx_packet_delta */
     float retransmit_rate; /* retransmit_delta / rx_packet_delta */
 } AnomalyInputs;
 
 /* Traffic measurements for the current scoring interval.
  * Populated by compute_tx_inputs() in risk_ers.c. */
 typedef struct {
-    float current_packet_rate;     /* packets per second this interval */
+    float current_packet_rate; /* packets per second this interval */
     float current_packet_size_avg; /* bytes per packet this interval */
 } TxPatternInputs;
 

@@ -1,105 +1,164 @@
 # Risk Assessment Module
 
-The Risk Assessment Module sits inside the IoT gateway and continuously scores each active session to decide which crypto mode to use. It runs a background scoring loop that watches session age, network anomaly signals, and traffic patterns, then maps the combined score to one of three crypto modes: CLASSICAL, PQ, or HYBRID. The Session Manager calls into this module at session start/end, and polls it for the current decision at any point.
+The Risk Assessment Module sits inside the IoT gateway and continuously scores each active session to decide which crypto mode to use. It runs a background scoring loop that watches session age, network anomaly signals, and traffic patterns, then maps the combined score to a crypto mode. The Session Manager calls into this module at session start/end and polls it for the current decision at any point.
 
-## How It Works
+---
 
-Every scoring interval, the engine computes an Effective Risk Score (ERS) by taking a weighted sum of three sub-scores (session age, behavioral anomaly, and transmission pattern) and multiplying by a boundary weight. The boundary weight amplifies scores for sessions crossing the external (TB2) boundary. The final ERS maps to one of three crypto output tiers: CLASSICAL (low risk), PQ (medium risk), or HYBRID (high risk). If the ERS jumps sharply or crosses an absolute threshold, the engine also sets a rekey flag.
+## Public API
 
-## File Overview
+The only file other teams need to include is `include/risk_engine.h`.
 
-### Configuration
-- `config/risk_config.json` — tunable parameters (weights, thresholds, intervals)
-- `src/risk_config.c` — loads and validates the config file
+### Lifecycle
 
-### Public API
-- `include/risk_engine.h` — the only file other teams need to include
-- `risk_api.c` — implements the public functions (not yet built)
+```c
+int risk_engine_init(const char *config_path, const char *db_path);
+```
 
-### Internal Headers
-- `include/risk_internal.h` — internal structs (SessionState, InterfaceStats, DeviceIfaceState, GatewayConfig)
+Load config and initialise state. Call once at gateway startup before anything else. `config_path` is the path to `risk_config.json`; `db_path` is reserved (pass NULL).
 
-### Scoring
-- `include/risk_scores.h` / `src/risk_scores.c` — individual score functions, all pure math
-- `include/risk_ers.h` / `src/risk_ers.c` — combines scores into one ERS value
-- `include/risk_decision.h` / `src/risk_decision.c` — maps ERS to a crypto mode decision
+```c
+int risk_engine_start(void);
+int risk_engine_stop(void);
+```
 
-### Session Management
-- `src/risk_session.c` — in-memory store for active session state
+Start and stop the background scoring loop thread.
 
-### Data Collection (next phase)
-- `risk_collect.c` — reads /proc and iptables to get real network data
+---
 
-## Functions
+### Session Manager API
 
-### risk_config.c
-- `risk_config_load(path, config)` — reads JSON config file into struct
-- `risk_config_validate(config)` — checks weights sum to 1.0, thresholds valid
-- `risk_config_set_defaults(config)` — fills in safe default values
-- `risk_config_print(config)` — prints current config to stderr
+```c
+int risk_session_start(const char *session_id,
+                       const char *device_id,
+                       const char *device_ip,
+                       BoundaryID boundary,
+                       long start_timestamp);
+```
 
-### risk_session.c
-- `risk_session_store_init()` — zeroes the session store; call once at startup
-- `risk_session_create(session_id, device_id, device_ip, boundary, start_timestamp)` — adds a new session slot
-- `risk_session_get(session_id)` — returns a pointer to the session, or NULL if not found
-- `risk_session_delete(session_id)` — marks the session slot as free
-- `risk_session_count()` — returns the number of currently active sessions
-- `risk_session_get_by_index(index)` — used by the scoring loop to iterate all active sessions
+Register a new session. Call immediately after authentication. `boundary` is `TB1` for internal/IoT sessions or `TB2` for external/cloud sessions.
 
-### risk_scores.c
-- `score_session_age(session_age_seconds)` — Category 1: exponential curve, 0–100
-- `score_behavioral_anomaly(inputs)` — Category 2: weighted sum of error, drop, retransmit rates
-- `score_tx_pattern(current, session)` — Category 3: deviation from intra-session baseline
-- `get_boundary_weight(boundary)` — Category 4: returns 1.0 for TB1, 1.3 for TB2
+```c
+RiskDecision risk_get_decision(const char *session_id);
+```
 
-### risk_ers.c
-- `compute_ers(age, anomaly, tx, session, config)` — assembles all four categories into one ERS
-- `compute_anomaly_inputs(rx_pkt, rx_err, rx_drop, retransmit)` — derives AnomalyInputs from raw counter deltas
-- `compute_tx_inputs(packets, bytes, time_s)` — derives TxPatternInputs from raw counter deltas
+Retrieve the latest risk decision for a session. Safe to call at any time — the scoring loop updates decisions in the background. Returns a `RiskDecision` with `recommended_mode = CRYPTO_MODE_CLASSICAL` if the session is not found or before the first scoring cycle.
 
-### risk_decision.c
-- `compute_decision(session_id, ers_result, session, config)` — maps ERS to a RiskDecision with mode and rekey flag
+```c
+int risk_session_end(const char *session_id, const char *reason);
+```
+
+Deregister a session on teardown. `reason` is a short string for logging (e.g. `"normal"`, `"timeout"`).
+
+```c
+int risk_register_rekey_callback(rekey_callback_fn callback);
+```
+
+Register a push-API callback for rekey events. The callback is invoked from the scoring loop thread whenever `rekey_required = 1`. Signature:
+
+```c
+typedef void (*rekey_callback_fn)(const char *session_id, float new_score);
+```
+
+---
+
+### Crypto Engine API
+
+```c
+int risk_set_available_modes(kem_mode_t *modes, int count);
+```
+
+Tell the Risk Engine which crypto modes the hardware currently supports. The engine will not recommend a mode that is not in this list, falling back to the next available mode. Call at startup and whenever hardware capability changes.
+
+---
+
+### RiskDecision Fields
+
+`risk_get_decision()` returns a `RiskDecision` struct:
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `session_id` | `char[16]` | Session this decision applies to |
+| `crs_score` | `float` | Composite risk score [0.0 – 100.0] |
+| `recommended_mode` | `kem_mode_t` | `CRYPTO_MODE_CLASSICAL` or `CRYPTO_MODE_PQ` |
+| `rekey_required` | `int` | 1 if a rekey should be triggered now |
+| `score_timestamp` | `long` | Unix time when the score was computed |
+| `component_session_age` | `float` | Session age sub-score [0 – 100] |
+| `component_anomaly` | `float` | Behavioral anomaly sub-score [0 – 100] |
+| `component_tx_pattern` | `float` | Tx pattern deviation sub-score [0 – 100] |
+| `boundary_weight_applied` | `float` | Boundary multiplier used (1.0 or 1.3) |
+
+---
+
+### Crypto Mode Thresholds
+
+| ERS Range | Mode |
+| --------- | ---- |
+| 0 – 40 | `CRYPTO_MODE_CLASSICAL` |
+| 41 – 100 | `CRYPTO_MODE_PQ` |
+
+Thresholds are tunable via `config/risk_config.json` (`threshold_classical`, `threshold_pq`). `CRYPTO_MODE_HYBRID` is defined but not active — stretch goal pending Hardware Team confirmation.
+
+---
 
 ## Who Calls What and When
 
 ```
 Gateway starts up:
-  risk_engine_init()              ← called once at startup
-  risk_set_available_modes()      ← Crypto Engine calls this
-  risk_register_rekey_callback()  ← Session Manager calls this
+  risk_engine_init()              <- called once at startup
+  risk_set_available_modes()      <- Crypto Engine calls this
+  risk_register_rekey_callback()  <- Session Manager calls this
+  risk_engine_start()             <- called once after init
 
 Session starts:
-  risk_session_start()            ← Session Manager calls this after auth
-  risk_get_decision()             ← Session Manager calls this for initial mode
+  risk_session_start()            <- Session Manager calls this after auth
 
 Session running:
   [scoring loop runs in background automatically]
-  rekey_callback()                ← Risk Engine calls Session Manager if rekey needed
-
-Session Manager wants current decision:
-  risk_get_decision()             ← Session Manager can call this anytime
+  risk_get_decision()             <- Session Manager calls this anytime
+  rekey_callback()                <- Risk Engine calls Session Manager if rekey needed
 
 Session ends:
-  risk_session_end()              ← Session Manager calls this on teardown
+  risk_session_end()              <- Session Manager calls this on teardown
+
+Gateway shuts down:
+  risk_engine_stop()
 ```
 
-## Crypto Mode Thresholds
+---
 
-| ERS Range  | Crypto Mode |
-|------------|-------------|
-| 0 – 40     | CLASSICAL   |
-| 41 – 70    | PQ          |
-| 71 – 100   | HYBRID      |
+## How Scoring Works
 
-Thresholds are tunable via `risk_config.json` (`threshold_classical`, `threshold_pq`).
+Each scoring cycle the engine computes an ERS (Effective Risk Score) from four categories:
 
-## Notes
+1. **Session Age** — exponential curve; ~63 at 1 hour, ~87 at 2 hours.
+2. **Behavioral Anomaly** — weighted sum of error rate, drop rate, and retransmit rate against fixed thresholds.
+3. **Transmission Pattern** — deviation from an intra-session baseline learned in the first `learning_window_seconds`. Returns 0 until the window closes.
+4. **Boundary Weight** — multiplier applied to the weighted sum: 1.0 for TB1, 1.3 for TB2.
 
-- **MAX_SESSIONS** is currently 256 — needs revisiting before production deployment
-- **device_id and device_ip** fields are in SessionState but not yet used for anything beyond identification; iptables-based per-device counters are deferred
-- **DeviceIfaceState** struct exists in risk_internal.h but the iptables data collection layer (`risk_collect.c`) is not yet built
-- **Device profile (cross-session history)** was removed from `score_tx_pattern` and `compute_ers` for now. Will be added back in a later phase to improve tx pattern scoring for session-start attacks.
-- **TB2 boundary weight (1.3)** is an initial engineering estimate — needs validation against real traffic data from both boundaries
-- **Anomaly thresholds** (5% error, 5% drop, 10% retransmit) need tuning against real IoT traffic captures
-- **risk_set_available_modes** and **risk_register_rekey_callback** are stubbed out in the public API — Hardware Team and Session Manager integration is pending (REVIEW LATER)
-- **Rekey on score decrease** is not currently triggered — only escalation mid-session, never de-escalation. Confirm with Session Manager team whether downward mode switching should happen mid-session.
+A rekey is triggered when the ERS delta in one cycle exceeds `rekey_delta_threshold` (default 15) or when the ERS crosses `rekey_absolute_threshold` (default 70) upward.
+
+---
+
+## File Overview
+
+| File | Purpose |
+| ---- | ------- |
+| `include/risk_engine.h` | Public API — only file other teams include |
+| `src/risk_api.c` | Implements the public API and scoring loop thread |
+| `src/risk_scores.c` | Pure score functions (age, anomaly, tx pattern, boundary) |
+| `src/risk_ers.c` | Assembles sub-scores into one ERS value |
+| `src/risk_decision.c` | Maps ERS to a crypto mode and rekey flag |
+| `src/risk_session.c` | In-memory session store |
+| `src/risk_collect.c` | Reads /proc and iptables for real network data |
+| `src/risk_config.c` | Loads and validates `risk_config.json` |
+| `config/risk_config.json` | Tunable weights, thresholds, and intervals |
+
+---
+
+## Known Limitations and Open Items
+
+- **MAX_SESSIONS = 256** — needs revisiting before production deployment.
+- **Cross-session device profiles** removed from `score_tx_pattern` for now. Without them, session-start attacks are only caught by the anomaly score — the tx pattern channel cannot flag traffic it learned as the baseline. Will be added in a later phase.
+- **TB2 boundary weight (1.3)** is an initial estimate — needs validation against real traffic data.
+- **Anomaly thresholds** (5% error, 5% drop, 10% retransmit) need tuning against real IoT traffic captures.
+- **Rekey on score decrease** is not triggered — only escalation, never de-escalation mid-session. Confirm with Session Manager team whether downward mode switching should happen mid-session or only on session restart.
