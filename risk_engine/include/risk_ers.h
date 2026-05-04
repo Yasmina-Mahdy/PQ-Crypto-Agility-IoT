@@ -19,39 +19,20 @@ typedef struct {
     float ers;               /* final clamped ERS [0, 100] */
 } ERSResult;
 
-/*
- * compute_ers — assemble ERS from pre-computed inputs.
- *
- * session_age_seconds: current_time - session->start_time (caller computes)
- * anomaly:  rates derived from interface counter deltas
- * tx:       traffic measurements for this interval
- * session:  current session context (used for boundary_id and intra-session
- *           baseline; may be NULL, in which case TB1 weight and no baseline)
- * config:   gateway config supplying w_* weights
- *
- * Returns a populated ERSResult. Does not read system files or write any state.
- */
+/* Assemble ERS from pre-computed inputs. session may be NULL (uses TB1 weight, no baseline). */
 ERSResult compute_ers(long session_age_seconds,
                       const AnomalyInputs *anomaly,
                       const TxPatternInputs *tx,
                       const SessionState *session,
                       const GatewayConfig *config);
 
-/*
- * compute_anomaly_inputs — derive AnomalyInputs from raw counter deltas.
- * Returns a zeroed struct when rx_packet_delta <= 0.
- * REVIEW LATER: called by data collection layer in next phase.
- */
+/* Derive AnomalyInputs from raw counter deltas. Returns zeroed struct when rx_packet_delta <= 0. */
 AnomalyInputs compute_anomaly_inputs(long rx_packet_delta,
                                      long rx_error_delta,
                                      long rx_drop_delta,
                                      long retransmit_delta);
 
-/*
- * compute_tx_inputs — derive TxPatternInputs from raw counter deltas.
- * Returns a zeroed struct on division-by-zero guards.
- * REVIEW LATER: called by data collection layer in next phase.
- */
+/* Derive TxPatternInputs from raw counter deltas. Returns zeroed struct on guard conditions. */
 TxPatternInputs compute_tx_inputs(long packet_delta,
                                   long bytes_delta,
                                   long time_delta_seconds);

@@ -36,7 +36,7 @@ typedef struct {
     float score_behavioral_anomaly; /* last anomaly sub-score [0, 100] */
 
     /* Category 3: Transmission Pattern */
-    float baseline_packet_rate;     /* packets/sec mean from learning window */
+    float baseline_packet_rate; /* packets/sec mean from learning window */
     float baseline_packet_size_avg; /* bytes/packet mean from learning window */
     int learning_window_complete;   /* 1 once learning_window_seconds has elapsed */
     long learning_window_end_time;  /* unix time when learning window closed */
