@@ -2,7 +2,7 @@
 #define RISK_DECISION_H
 
 /*
- * risk_decision.h — Maps an ERS result to a CryptoMode + rekey flag.
+ * risk_decision.h — Maps an ERS result to a kem_mode_t + rekey flag.
  * compute_decision is pure: no state writes, no I/O.
  */
 
