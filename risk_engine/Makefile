@@ -1,16 +1,18 @@
-CC     = gcc
-CFLAGS = -Wall -Wextra -std=c11 -I./include
-LMATH  = -lm
+CC      = gcc
+CFLAGS  = -Wall -Wextra -std=c11 -I./include
+LMATH   = -lm
+LTHREAD = -lpthread
 
-# ── Source groups ────────────────────────────────────────────────────────────
+# ── Source groups ─────────────────────────────────────────────────────────────
 SCORE_SRCS   = src/risk_scores.c
 ERS_SRCS     = src/risk_ers.c    $(SCORE_SRCS) src/risk_config.c
 DEC_SRCS     = src/risk_decision.c $(ERS_SRCS)
+SESSION_SRCS = src/risk_session.c
+COLLECT_SRCS = src/risk_collect.c
+API_SRCS     = src/risk_api.c $(DEC_SRCS) $(SESSION_SRCS) $(COLLECT_SRCS)
 
-# ── Phase 2 targets (scoring math, no I/O or database) ──────────────────────
-
+# ── Phase 2: scoring math (no I/O, no database) ───────────────────────────────
 .PHONY: scores ers decisions synthetic phase2
-.PHONY: test_config test_session clean
 
 scores:
 	@echo "── test_scores ──────────────────────────────────────"
@@ -36,7 +38,21 @@ phase2: scores ers decisions synthetic
 	@echo ""
 	@echo "══ Phase 2 complete ════════════════════════════════"
 
-# ── Earlier targets (config + session store) ────────────────────────────────
+# ── Phase 3: data collection ──────────────────────────────────────────────────
+.PHONY: collect
+
+collect:
+	@echo "── test_collect ─────────────────────────────────────"
+	$(CC) $(CFLAGS) tests/test_collect.c $(COLLECT_SRCS) $(LMATH) -o /tmp/test_collect
+	/tmp/test_collect
+
+collect_integration:
+	@echo "── test_collect (integration, requires root) ────────"
+	$(CC) $(CFLAGS) tests/test_collect.c $(COLLECT_SRCS) $(LMATH) -o /tmp/test_collect
+	sudo /tmp/test_collect --integration
+
+# ── Earlier unit tests ────────────────────────────────────────────────────────
+.PHONY: test_config test_session
 
 test_config:
 	@echo "── test_config ──────────────────────────────────────"
@@ -45,11 +61,32 @@ test_config:
 
 test_session:
 	@echo "── test_session ─────────────────────────────────────"
-	$(CC) $(CFLAGS) tests/test_session.c src/risk_session.c $(LMATH) -o /tmp/test_session
+	$(CC) $(CFLAGS) tests/test_session.c $(SESSION_SRCS) $(LMATH) -o /tmp/test_session
 	/tmp/test_session
 
-# ── Housekeeping ─────────────────────────────────────────────────────────────
+# ── Full library build ────────────────────────────────────────────────────────
+.PHONY: all
+
+all:
+	@echo "── building librisk.a ───────────────────────────────"
+	$(CC) $(CFLAGS) -c src/risk_config.c   -o /tmp/risk_config.o
+	$(CC) $(CFLAGS) -c src/risk_session.c  -o /tmp/risk_session.o
+	$(CC) $(CFLAGS) -c src/risk_scores.c   -o /tmp/risk_scores.o
+	$(CC) $(CFLAGS) -c src/risk_ers.c      -o /tmp/risk_ers.o
+	$(CC) $(CFLAGS) -c src/risk_decision.c -o /tmp/risk_decision.o
+	$(CC) $(CFLAGS) -c src/risk_collect.c  -o /tmp/risk_collect.o
+	$(CC) $(CFLAGS) -c src/risk_api.c      -o /tmp/risk_api.o
+	ar rcs /tmp/librisk.a \
+		/tmp/risk_config.o /tmp/risk_session.o /tmp/risk_scores.o \
+		/tmp/risk_ers.o /tmp/risk_decision.o /tmp/risk_collect.o \
+		/tmp/risk_api.o
+	@echo "Built /tmp/librisk.a"
+
+# ── Housekeeping ──────────────────────────────────────────────────────────────
+.PHONY: clean
 
 clean:
 	rm -f /tmp/test_scores /tmp/test_ers /tmp/test_decision \
-	      /tmp/synthetic_runner /tmp/test_config /tmp/test_session
+	      /tmp/synthetic_runner /tmp/test_config /tmp/test_session \
+	      /tmp/test_collect \
+	      /tmp/risk_*.o /tmp/librisk.a
