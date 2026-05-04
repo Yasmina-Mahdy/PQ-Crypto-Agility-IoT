@@ -194,7 +194,6 @@ static int kyber_encapsulate(uint8_t *pk,
     OQS_KEM_free(kem);
 
     return (rc == OQS_SUCCESS) ? CRYPTO_OK : CRYPTO_ERR_GENERAL;
-    return CRYPTO_OK;
 }
 
 /**
