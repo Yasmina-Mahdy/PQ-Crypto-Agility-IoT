@@ -76,3 +76,10 @@ PQ-Crypto-Agility-IoT/
 |---------|----------|----------|
 | [liboqs](https://github.com/open-quantum-safe/liboqs) | ML-KEM (Kyber), ML-DSA (Dilithium) | Post-quantum KEM and signatures |
 | [libsodium](https://github.com/jedisct1/libsodium) | X25519, Ed25519, AES-256-GCM | Classical key exchange, signatures, AEAD |
+
+## Build Project
+
+```bash
+cmake -B build
+cmake --build build
+```
