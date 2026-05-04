@@ -6,7 +6,7 @@
 /* Returns 1 if mode is in config->available_modes[], 0 otherwise.
  * When available_modes_count == 0 all modes are considered available —
  * this lets scoring tests run without requiring Crypto Engine integration. */
-static int mode_available(const GatewayConfig *config, CryptoMode mode)
+static int mode_available(const GatewayConfig *config, kem_mode_t mode)
 {
     if (config->available_modes_count == 0) return 1;
     for (int i = 0; i < config->available_modes_count; i++) {
@@ -36,7 +36,7 @@ RiskDecision compute_decision(const char *session_id,
     float ers = ers_result->ers;
 
     /* Mode mapping */
-    CryptoMode recommended;
+    kem_mode_t recommended;
     if (ers <= config->threshold_classical) recommended = CRYPTO_MODE_CLASSICAL;
     else if (ers <= config->threshold_pq) recommended = CRYPTO_MODE_PQ;
     else recommended = CRYPTO_MODE_HYBRID;

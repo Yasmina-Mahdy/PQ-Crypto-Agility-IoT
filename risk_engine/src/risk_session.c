@@ -141,3 +141,19 @@ SessionState *risk_session_get_by_index(int index)
         return NULL;
     return g_store[index].active ? &g_store[index] : NULL;
 }
+
+/*
+ * risk_session_get_index — return the array index of a session by session_id.
+ * Used by risk_api.c to map session_id → dev_ifaces[] slot.
+ * Returns -1 if not found.
+ */
+int risk_session_get_index(const char *session_id)
+{
+    if (!g_initialized || !session_id) return -1;
+    for (int i = 0; i < MAX_SESSIONS; i++) {
+        if (g_store[i].active &&
+            strncmp(g_store[i].session_id, session_id, 63) == 0)
+            return i;
+    }
+    return -1;
+}

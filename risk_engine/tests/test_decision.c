@@ -23,7 +23,7 @@ static GatewayConfig all_modes_config(void)
 }
 
 /* Config with only specific modes available */
-static GatewayConfig modes_config(CryptoMode *modes, int count)
+static GatewayConfig modes_config(kem_mode_t *modes, int count)
 {
     GatewayConfig cfg;
     risk_config_set_defaults(&cfg);
@@ -110,7 +110,7 @@ TEST(score_85_maps_to_hybrid)
 
 TEST(hybrid_unavailable_downgrades_to_pq)
 {
-    CryptoMode m[]    = {CRYPTO_MODE_CLASSICAL, CRYPTO_MODE_PQ};
+    kem_mode_t m[]    = {CRYPTO_MODE_CLASSICAL, CRYPTO_MODE_PQ};
     GatewayConfig cfg = modes_config(m, 2);
     ERSResult ers     = make_ers(85.0f);
     RiskDecision d    = compute_decision("s", &ers, NULL, &cfg);
@@ -119,7 +119,7 @@ TEST(hybrid_unavailable_downgrades_to_pq)
 
 TEST(hybrid_and_pq_unavailable_downgrades_to_classical)
 {
-    CryptoMode m[]    = {CRYPTO_MODE_CLASSICAL};
+    kem_mode_t m[]    = {CRYPTO_MODE_CLASSICAL};
     GatewayConfig cfg = modes_config(m, 1);
     ERSResult ers     = make_ers(85.0f);
     RiskDecision d    = compute_decision("s", &ers, NULL, &cfg);
