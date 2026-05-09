@@ -3,47 +3,73 @@
 
 /*
  * risk_collect.h — Data collection layer for the Risk Engine.
- * Reads raw counters from /proc/net/dev, /proc/net/snmp, and iptables per-device rules.
  *
- * REVIEW LATER: replace popen() iptables calls with libnetfilter_queue/libmnl.
+ * Reads raw counters from /proc/net/dev, /proc/net/snmp, and per-device
+ * iptables counting rules in the RISK_COUNTERS chain.
+ *
+ * REVIEW LATER: replace popen() iptables calls with libnetfilter_queue/libmnl
+ * for production — popen is simpler but has higher overhead.
  * REVIEW LATER: /proc paths verified on Ubuntu x86-64; confirm on Zynq ARM.
  */
 
 #include "risk_internal.h"
 
-/* Injectable paths for unit testing (default to real /proc paths). */
-void risk_collect_set_proc_net_dev_path(const char *path);
+/* ── Testability hooks ───────────────────────────────────────────────────── */
+
+/* Override /proc file paths so unit tests can use synthetic files instead of
+ * the real kernel interfaces. Defaults to /proc/net/dev and /proc/net/snmp. */
+void risk_collect_set_proc_net_dev_path (const char *path);
 void risk_collect_set_proc_net_snmp_path(const char *path);
 
+/* When test mode is enabled (enabled=1):
+ *   - iptables setup/teardown/chain functions return 0 without calling system()
+ *   - risk_collect_device_iface_stats() returns synthetic incrementing counters
+ * Call risk_collect_set_test_mode(0) to restore real behaviour.
+ * Must be called BEFORE risk_engine_init() in tests. */
+void risk_collect_set_test_mode(int enabled);
+
+/* ── Time ────────────────────────────────────────────────────────────────── */
+
+/* Returns current unix timestamp in seconds.
+ * Wraps time(NULL) so tests can inject a mock clock in the future. */
+long risk_collect_current_time(void);
+
+/* ── Interface-level collection ──────────────────────────────────────────── */
+
 /* Read /proc/net/dev for one interface into stats->*_curr fields.
- * Does not update _prev fields or last_poll_time — caller does that after computing deltas.
- * Returns 0 on success, -1 if interface not found. */
+ * Does NOT update _prev fields or last_poll_time — caller does that after
+ * computing deltas. Returns 0 on success, -1 if interface not found. */
 int risk_collect_interface_stats(const char *interface_name, InterfaceStats *stats);
 
 /* Read RetransSegs from /proc/net/snmp into stats->retransmit_curr.
+ * Dynamically finds the column index of RetransSegs from the Tcp header line.
  * Returns 0 on success, -1 on parse failure. */
 int risk_collect_retransmit_stats(InterfaceStats *stats);
 
-/* Insert per-device counting rules into the RISK_COUNTERS iptables chain.
- * REVIEW LATER: requires root.
- * Returns 0 on success, -1 if the iptables command fails. */
-int risk_collect_setup_device_rule(const char *device_ip, const char *interface_name);
+/* ── Per-device collection via iptables ──────────────────────────────────── */
 
-/* Remove counting rules for a device IP. Called by risk_session_end. */
-int risk_collect_teardown_device_rule(const char *device_ip, const char *interface_name);
-
-/* Read iptables packet/byte counters for a device IP from RISK_COUNTERS into dev_state->*_curr.
- * Does not update _prev fields.
- * Returns 0 on success, -1 if device IP not found. */
-int risk_collect_device_iface_stats(const char *device_ip,
-                                    const char *interface_name,
-                                    DeviceIfaceState *dev_state);
-
-/* One-time setup of the RISK_COUNTERS iptables chain. Called once by risk_engine_init.
+/* One-time setup of the RISK_COUNTERS iptables chain. Call once at startup.
  * REVIEW LATER: requires root. */
 int risk_collect_init_chain(void);
 
-/* Remove the RISK_COUNTERS chain on shutdown. Called by risk_engine_stop. */
+/* Remove the RISK_COUNTERS chain. Call at shutdown. */
 void risk_collect_destroy_chain(void);
+
+/* Insert source+destination counting rules for device_ip into RISK_COUNTERS.
+ * REVIEW LATER: requires root. Returns 0 on success, -1 on failure. */
+int risk_collect_setup_device_rule(const char *device_ip,
+                                    const char *interface_name);
+
+/* Remove counting rules for device_ip. Called by risk_session_end. */
+int risk_collect_teardown_device_rule(const char *device_ip,
+                                       const char *interface_name);
+
+/* Read iptables packet/byte counters for device_ip from RISK_COUNTERS.
+ * Updates dev_state->packets_curr and dev_state->bytes_curr.
+ * Does NOT update _prev fields — caller does that.
+ * Returns 0 on success, -1 if device IP not found in chain. */
+int risk_collect_device_iface_stats(const char       *device_ip,
+                                     const char       *interface_name,
+                                     DeviceIfaceState *dev_state);
 
 #endif /* RISK_COLLECT_H */
