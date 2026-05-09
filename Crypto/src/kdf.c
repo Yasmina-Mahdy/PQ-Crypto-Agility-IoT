@@ -1,24 +1,35 @@
 /**
  * kdf.c — Key Derivation Function implementation
  *
- * Uses HKDF-SHA256 (RFC 5869) via libsodium to derive AES-256-GCM
- * session key and IV seed from the raw shared secret produced by KEM.
+ * Uses HKDF-SHA256 (RFC 5869) via libsodium to derive bidirectional
+ * AES-256-GCM session keys and IV seeds from the raw shared secret
+ * produced by KEM, plus two handshake nonces.
  *
- * HKDF works in two steps:
+ * Bidirectional key separation:
+ *   Each direction of the link gets its own key/IV/seq_num. Without
+ *   this, both directions would share the same iv_seed and both start
+ *   counting from seq_num=0, causing AES-GCM nonce reuse on the very
+ *   first packet exchange — catastrophic for confidentiality and
+ *   authentication.
  *
- *   1. Extract: takes the raw shared secret (which may have biases)
- *      and produces a clean, uniformly random pseudorandom key (PRK).
+ *   We derive two independent key sets using different HKDF info
+ *   labels: "gateway-to-peer" and "peer-to-gateway". Each side maps
+ *   these to its enc/dec slots based on its 'party' parameter, so:
+ *     gateway.aes_key_enc == peer.aes_key_dec  (gateway-to-peer keys)
+ *     peer.aes_key_enc    == gateway.aes_key_dec (peer-to-gateway keys)
  *
- *   2. Expand: takes the PRK and a context string (e.g. session_id),
- *      and stretches it into the exact amount of key material needed.
- *      The context string ensures different sessions with the same
- *      shared secret produce different keys.
+ * Nonces:
+ *   Two fresh handshake nonces (NONCE_SIZE bytes each) are concatenated
+ *   into the HKDF info string after the direction label. This binds the
+ *   derived keys to this specific handshake, so rekeying with new nonces
+ *   produces fresh keys even if the shared secret repeated.
  *
- * Output is 44 bytes total:
+ *   Nonces are passed by Team C — not stored in the session context —
+ *   so there's no risk of reusing stale nonces on rekey.
+ *
+ * Output per direction (44 bytes):
  *   - 32 bytes → aes_key (AES-256-GCM session key)
  *   - 12 bytes → iv_seed (base for per-packet IV construction)
- *
- * Both are written directly into the session context struct.
  */
 
 #include <string.h>
@@ -26,27 +37,123 @@
 #include "crypto_api.h"
 #include "session_ctx.h"
 
-/* Total key material needed: AES-256 key + GCM IV seed */
-#define KDF_OUTPUT_LEN  (32 + 12)
+/* Total key material per direction: AES-256 key + GCM IV seed */
+#define KDF_OUTPUT_LEN       (32 + 12)
+#define KDF_INFO_MAX_LEN     (32 + NONCE_SIZE + NONCE_SIZE)  /* label + 2 nonces */
+
 static const unsigned char KDF_SALT[] = "PQ-Agility-Gateway-v1";
+static const char LABEL_GW_TO_PEER[]  = "gateway-to-peer";
+static const char LABEL_PEER_TO_GW[]  = "peer-to-gateway";
 
 
+/**
+ * derive_one_direction — run HKDF-Expand once for a single direction
+ *
+ * Builds the info string by concatenating the direction label with
+ * both handshake nonces, runs HKDF-Expand to produce 44 bytes of
+ * key material, and splits it into the AES key (32 bytes) and IV
+ * seed (12 bytes) output buffers.
+ *
+ * Internal helper — called twice from kdf_derive (once per direction).
+ *
+ * @param prk           pseudorandom key from HKDF-Extract
+ *                          (crypto_kdf_hkdf_sha256_KEYBYTES = 32 bytes)
+ * @param label         direction label string
+ *                          either LABEL_GW_TO_PEER or LABEL_PEER_TO_GW
+ * @param nonce_local   this side's handshake nonce (NONCE_SIZE bytes)
+ * @param nonce_peer    peer's handshake nonce (NONCE_SIZE bytes)
+ * @param aes_key_out   output: AES-256 session key (32 bytes)
+ * @param iv_seed_out   output: IV seed for per-packet IV construction (12 bytes)
+ * @return              CRYPTO_OK on success, CRYPTO_ERR_GENERAL on HKDF failure
+ */
+static int derive_one_direction(const unsigned char *prk,
+                                const char *label,
+                                const uint8_t *nonce_local,
+                                const uint8_t *nonce_peer,
+                                uint8_t *aes_key_out,
+                                uint8_t *iv_seed_out) {
+    unsigned char info[KDF_INFO_MAX_LEN];
+    unsigned char output[KDF_OUTPUT_LEN];
+
+    /* Build info string: label || nonce_local || nonce_peer */
+    size_t label_len = strlen(label);
+    memcpy(info, label, label_len);
+    memcpy(info + label_len, nonce_local, NONCE_SIZE);
+    memcpy(info + label_len + NONCE_SIZE, nonce_peer, NONCE_SIZE);
+    size_t info_len = label_len + NONCE_SIZE + NONCE_SIZE;
+
+    if (crypto_kdf_hkdf_sha256_expand(output, KDF_OUTPUT_LEN,
+                                       (const char *)info, info_len,
+                                       prk) != 0) {
+        sodium_memzero(output, sizeof(output));
+        return CRYPTO_ERR_GENERAL;
+    }
+
+    /* Split output into aes_key (32 bytes) and iv_seed (12 bytes) */
+    memcpy(aes_key_out, output, 32);
+    memcpy(iv_seed_out, output + 32, 12);
+
+    sodium_memzero(output, sizeof(output));
+    return CRYPTO_OK;
+}
+
+
+/**
+ * kdf_derive — derive bidirectional AES keys and IV seeds
+ *
+ * Runs HKDF-SHA256 in two stages:
+ *   1. Extract: shared_secret → 32-byte pseudorandom key (PRK)
+ *   2. Expand (twice, once per direction): PRK + label + nonces → 44 bytes
+ *
+ * The two direction labels ("gateway-to-peer" and "peer-to-gateway")
+ * are mapped to enc/dec based on the 'party' parameter, so that one
+ * side's enc keys equal the other side's dec keys.
+ *
+ * Resets seq_num_enc and seq_num_dec to 0, so the caller starts from
+ * a clean counter state with the new keys.
+ *
+ * Must be called after KEM (which produces shared_secret) and before
+ * any aead_encrypt/decrypt calls. On rekey, must be called again with
+ * fresh nonces — reusing nonces with the same shared secret would
+ * derive identical keys.
+ * 
+ * IMPORTANT notes: the ordering of the nonces passed to the kdf MUST
+ * be the same on both sides to maintain symmetry, otherwise both sides are 
+ * going to derive different keys; thats why for the nonces the first is 
+ * _always_ that of the gateway's and the second is the peer's
+ *
+ * @param ctx           session context — writes aes_key_enc/dec,
+ *                          iv_seed_enc/dec, and resets seq_num_enc/dec
+ * @param shared_secret shared secret produced by kem_encapsulate or
+ *                          kem_decapsulate (32 bytes for both X25519 and Kyber)
+ * @param secret_len    length of shared_secret in bytes
+ * @param nonce_gw      gateway's handshake nonce (NONCE_SIZE bytes)
+ * @param nonce_peer    peer's handshake nonce (NONCE_SIZE bytes)
+ * @param party         PARTY_GATEWAY or PARTY_PEER — determines which
+ *                          direction label maps to enc vs dec
+ * @return              CRYPTO_OK on success
+ *                      CRYPTO_ERR_INVALID on NULL pointers, zero secret_len,
+ *                          or invalid party value
+ *                      CRYPTO_ERR_GENERAL on HKDF Extract or Expand failure
+ */
 int kdf_derive(session_ctx_t *ctx,
                uint8_t *shared_secret,
-               size_t secret_len) {
-    if (!ctx || !shared_secret || secret_len == 0)
+               size_t secret_len,
+               uint8_t *nonce_gw, 
+               uint8_t *nonce_peer,
+               party_t party) {
+    if (!ctx || !shared_secret || secret_len == 0
+        || !nonce_gw || !nonce_peer)
         return CRYPTO_ERR_INVALID;
 
     unsigned char prk[crypto_kdf_hkdf_sha256_KEYBYTES];
-    unsigned char output[KDF_OUTPUT_LEN];
 
     /*
      * Step 1 — Extract
      *
-     * Input:  shared_secret from KEM (32 bytes, may have biases)
-     * Salt:   NULL (no salt for now — acceptable per RFC 5869)
-     *         => can add any random salt later but needs to be consistent on both sides
-     * Output: prk — 32-byte clean pseudorandom key
+     * Input:  shared_secret from KEM (may have biases)
+     * Salt:   KDF_SALT — fixed string, same on both sides
+     * Output: prk — 32-byte uniform pseudorandom key
      */
     if (crypto_kdf_hkdf_sha256_extract(prk, KDF_SALT, sizeof(KDF_SALT) - 1,
                                         shared_secret, secret_len) != 0) {
@@ -54,28 +161,49 @@ int kdf_derive(session_ctx_t *ctx,
     }
 
     /*
-     * Step 2 — Expand
+     * Step 2 — Expand (twice, once per direction)
      *
-     * Input:  prk from Extract step
-     * Context: session_id (16 bytes) — binds the derived keys to this session,
-     *          so two sessions with the same shared secret get different keys
-     *          can concatenate directionality later
-     * Output: 44 bytes of key material
+     * For PARTY_GATEWAY:
+     *   enc = "gateway-to-peer" (gateway encrypts, peer decrypts)
+     *   dec = "peer-to-gateway" (peer encrypts, gateway decrypts)
+     *
+     * For PARTY_PEER: the labels swap to maintain symmetry.
      */
-    if (crypto_kdf_hkdf_sha256_expand(output, KDF_OUTPUT_LEN,
-                                       (const char *)ctx->session_id, 16,
-                                       prk) != 0) {
+    const char *enc_label;
+    const char *dec_label;
+    if (party == PARTY_GATEWAY) {
+        enc_label = LABEL_GW_TO_PEER;
+        dec_label = LABEL_PEER_TO_GW;
+    } else if (party == PARTY_PEER) {
+        enc_label = LABEL_PEER_TO_GW;
+        dec_label = LABEL_GW_TO_PEER;
+    } else {
         sodium_memzero(prk, sizeof(prk));
-        return CRYPTO_ERR_GENERAL;
+        return CRYPTO_ERR_INVALID;
     }
 
-    /* Split output into aes_key (32 bytes) and iv_seed (12 bytes) */
-    memcpy(ctx->aes_key, output, 32);
-    memcpy(ctx->iv_seed, output + 32, 12);
+    int rc;
 
-    /* Zero out intermediate key material */
+    rc = derive_one_direction(prk, enc_label, nonce_gw, nonce_peer,
+                              ctx->aes_key_enc, ctx->iv_seed_enc);
+    if (rc != CRYPTO_OK) {
+        sodium_memzero(prk, sizeof(prk));
+        return rc;
+    }
+
+    rc = derive_one_direction(prk, dec_label, nonce_gw, nonce_peer,
+                              ctx->aes_key_dec, ctx->iv_seed_dec);
+    if (rc != CRYPTO_OK) {
+        sodium_memzero(prk, sizeof(prk));
+        sodium_memzero(ctx->aes_key_enc, 32);
+        sodium_memzero(ctx->iv_seed_enc, 12);
+        return rc;
+    }
+
+    /* Reset sequence numbers for the new key set */
+    ctx->seq_num_enc = 0;
+    ctx->seq_num_dec = 0;
+
     sodium_memzero(prk, sizeof(prk));
-    sodium_memzero(output, sizeof(output));
-
     return CRYPTO_OK;
 }
