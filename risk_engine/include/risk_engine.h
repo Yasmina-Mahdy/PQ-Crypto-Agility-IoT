@@ -29,8 +29,8 @@ typedef struct {
 } RiskDecision;
 
 /* Load config at gateway startup. Must be called once before any other risk_* function.
- * config_path: path to risk_config.json; db_path: reserved for future use. */
-int risk_engine_init(const char *config_path, const char *db_path);
+ * config_path: path to risk_config.json. */
+int risk_engine_init(const char *config_path);
 
 /* Launch the background scoring loop thread. */
 int risk_engine_start(void);

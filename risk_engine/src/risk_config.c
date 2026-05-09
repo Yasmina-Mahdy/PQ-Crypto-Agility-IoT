@@ -113,8 +113,12 @@ void risk_config_set_defaults(GatewayConfig *config)
     config->rekey_delta_threshold = 15.0f;
     config->rekey_absolute_threshold = 70.0f;
 
+    config->fast_watch_interval_seconds = 5;
+    config->full_score_interval_seconds = 30;
+    config->fast_watch_pkt_threshold    = 10000;
+    config->fast_watch_err_threshold    = 100;
+
     config->available_modes_count = 0;
-    /* db_path is set by risk_engine_init, not from JSON */
 }
 
 /*
@@ -181,8 +185,12 @@ int risk_config_load(const char *config_path, GatewayConfig *config)
     json_get_float(buf, "w_tx_pattern", &config->w_tx_pattern);
     json_get_float(buf, "threshold_classical", &config->threshold_classical);
     json_get_float(buf, "threshold_pq", &config->threshold_pq);
-    json_get_float(buf, "rekey_delta_threshold", &config->rekey_delta_threshold);
-    json_get_float(buf, "rekey_absolute_threshold", &config->rekey_absolute_threshold);
+    json_get_float(buf, "rekey_delta_threshold",     &config->rekey_delta_threshold);
+    json_get_float(buf, "rekey_absolute_threshold",  &config->rekey_absolute_threshold);
+    json_get_int  (buf, "fast_watch_interval_seconds", &config->fast_watch_interval_seconds);
+    json_get_int  (buf, "full_score_interval_seconds",  &config->full_score_interval_seconds);
+    json_get_int  (buf, "fast_watch_pkt_threshold",    &config->fast_watch_pkt_threshold);
+    json_get_int  (buf, "fast_watch_err_threshold",    &config->fast_watch_err_threshold);
 
     free(buf);
     return 0;

@@ -2,12 +2,21 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <time.h>
 
 #include "risk_collect.h"
 
-/* ── Injectable /proc paths (real paths by default) ─────────────────────── */
+/* ── Injectable paths and test mode ─────────────────────────────────────── */
+
 static const char *g_proc_net_dev_path  = "/proc/net/dev";
 static const char *g_proc_net_snmp_path = "/proc/net/snmp";
+static int         g_test_mode          = 0;
+
+/* Monotonically increasing mock counter: each call to device_iface_stats
+ * in test mode returns this value multiplied by fixed increments. */
+static unsigned long long g_mock_call_count = 0;
+#define MOCK_PKT_PER_CALL  1000ULL
+#define MOCK_BYTE_PER_CALL 512000ULL
 
 void risk_collect_set_proc_net_dev_path(const char *path)
 {
@@ -19,45 +28,62 @@ void risk_collect_set_proc_net_snmp_path(const char *path)
     g_proc_net_snmp_path = path;
 }
 
-/* ── /proc/net/dev ───────────────────────────────────────────────────────── */
+void risk_collect_set_test_mode(int enabled)
+{
+    g_test_mode      = enabled;
+    g_mock_call_count = 0;   /* reset so each test starts from a clean baseline */
+}
 
-/*
- * /proc/net/dev line format (after 2 header lines):
+/* ── Time ────────────────────────────────────────────────────────────────── */
+
+long risk_collect_current_time(void)
+{
+    return (long)time(NULL);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * /proc/net/dev — interface counters
  *
- *   <iface>: rx_bytes rx_pkts rx_err rx_drop rx_fifo rx_frame rx_comp rx_mc
- *            tx_bytes tx_pkts tx_err tx_drop tx_fifo tx_colls tx_carr tx_comp
+ * Real kernel format (after 2 header lines):
  *
- * We only need rx_pkts [1], rx_err [2], rx_drop [3], tx_pkts [9].
- */
-int risk_collect_interface_stats(const char *interface_name,
-                                  InterfaceStats *stats)
+ *   <iface>: f0      f1      f2   f3   f4   f5    f6         f7
+ *            rx_bytes rx_pkts err  drop fifo frame compressed multicast
+ *            f8       f9      f10  f11  f12  f13   f14        f15
+ *            tx_bytes tx_pkts err  drop fifo colls carrier    compressed
+ *
+ * Fields we use:
+ *   f1  rx_packets  (rx packet count)
+ *   f2  rx_errors
+ *   f3  rx_drop
+ *   f9  tx_packets  (tx packet count, index 9 counting from 0 after the colon)
+ * ════════════════════════════════════════════════════════════════════════ */
+int risk_collect_interface_stats(const char *interface_name, InterfaceStats *stats)
 {
     if (!interface_name || !stats) {
         fprintf(stderr, "risk_collect_interface_stats: NULL argument\n");
         return -1;
     }
 
-    FILE *f = fopen(g_proc_net_dev_path, "r");
-    if (!f) {
+    FILE *fp = fopen(g_proc_net_dev_path, "r");
+    if (!fp) {
         fprintf(stderr, "risk_collect_interface_stats: cannot open '%s': %s\n",
                 g_proc_net_dev_path, strerror(errno));
         return -1;
     }
 
     char line[256];
-    /* skip the two header lines */
-    if (!fgets(line, sizeof(line), f) || !fgets(line, sizeof(line), f)) {
-        fclose(f);
+    /* Skip two header lines */
+    if (!fgets(line, sizeof(line), fp) || !fgets(line, sizeof(line), fp)) {
+        fclose(fp);
         return -1;
     }
 
     int found = 0;
-    while (fgets(line, sizeof(line), f)) {
-        /* find the colon that separates interface name from data */
+    while (fgets(line, sizeof(line), fp)) {
         char *colon = strchr(line, ':');
         if (!colon) continue;
 
-        /* extract and trim the interface name */
+        /* Trim leading whitespace from interface name */
         char iface[IFACE_NAME_MAX] = {0};
         int len = (int)(colon - line);
         int start = 0;
@@ -69,57 +95,91 @@ int risk_collect_interface_stats(const char *interface_name,
 
         if (strncmp(iface, interface_name, IFACE_NAME_MAX - 1) != 0) continue;
 
-        /* parse 16 numeric fields after the colon */
-        unsigned long long fields[16] = {0};
-        char *data = colon + 1;
-        int parsed = sscanf(data,
+        /* Parse all 16 fields after the colon.
+         * rx side: [0]=bytes [1]=packets [2]=errs [3]=drop [4]=fifo [5]=frame [6]=comp [7]=mc
+         * tx side: [8]=bytes [9]=packets [10]=errs [11]=drop [12]=fifo [13]=colls [14]=carrier [15]=comp */
+        unsigned long long flds[16] = {0};
+        int parsed = sscanf(colon + 1,
             "%llu %llu %llu %llu %llu %llu %llu %llu "
             "%llu %llu %llu %llu %llu %llu %llu %llu",
-            &fields[0],  &fields[1],  &fields[2],  &fields[3],
-            &fields[4],  &fields[5],  &fields[6],  &fields[7],
-            &fields[8],  &fields[9],  &fields[10], &fields[11],
-            &fields[12], &fields[13], &fields[14], &fields[15]);
+            &flds[0],  &flds[1],  &flds[2],  &flds[3],
+            &flds[4],  &flds[5],  &flds[6],  &flds[7],
+            &flds[8],  &flds[9],  &flds[10], &flds[11],
+            &flds[12], &flds[13], &flds[14], &flds[15]);
 
         if (parsed < 10) {
             fprintf(stderr,
                     "risk_collect_interface_stats: short parse for '%s' (%d fields)\n",
                     interface_name, parsed);
-            fclose(f);
+            fclose(fp);
             return -1;
         }
 
-        stats->rx_packets_curr = fields[1];   /* rx_pkts  */
-        stats->rx_errors_curr  = fields[2];   /* rx_err   */
-        stats->rx_drop_curr    = fields[3];   /* rx_drop  */
-        stats->tx_packets_curr = fields[9];   /* tx_pkts  */
+        stats->rx_packets_curr = flds[1];   /* rx_pkts  — field index 1 */
+        stats->rx_errors_curr  = flds[2];   /* rx_errs  — field index 2 */
+        stats->rx_drop_curr    = flds[3];   /* rx_drop  — field index 3 */
+        stats->tx_packets_curr = flds[9];   /* tx_pkts  — field index 9 */
         strncpy(stats->interface_name, interface_name, IFACE_NAME_MAX - 1);
-
         found = 1;
         break;
     }
 
-    fclose(f);
+    fclose(fp);
     if (!found) {
-        fprintf(stderr,
-                "risk_collect_interface_stats: interface '%s' not found in %s\n",
+        fprintf(stderr, "risk_collect_interface_stats: interface '%s' not found in %s\n",
                 interface_name, g_proc_net_dev_path);
         return -1;
     }
     return 0;
 }
 
-/* ── /proc/net/snmp — RetransSegs ────────────────────────────────────────── */
-
-/*
- * /proc/net/snmp contains header/value pairs, one per protocol.
- * The Tcp section looks like:
+/* ══════════════════════════════════════════════════════════════════════════
+ * /proc/net/snmp — TCP RetransSegs
  *
+ * Real format (multiple protocol blocks in same file):
+ *   Ip: <headers...>
+ *   Ip: <values...>
+ *   ...
  *   Tcp: RtoAlgorithm RtoMin ... OutSegs RetransSegs InErrs OutRsts ...
- *   Tcp: 1 200 120000 -1 ... 90000 500 10 100 ...
+ *   Tcp: 1 200 120000 ...  11000 42 0 0 ...
  *
- * RetransSegs is the 12th value field (1-indexed after "Tcp:").
- * We skip 11 fields and read the 12th.
- */
+ * Strategy: find the Tcp header line, locate "RetransSegs" by string search
+ * to get its 0-based column index, then read that column from the data line.
+ * This is robust against reordering of fields in future kernels.
+ * ════════════════════════════════════════════════════════════════════════ */
+
+/* Return the 0-based column index of needle in a whitespace-separated header.
+ * Returns -1 if not found. */
+static int find_field_index(const char *header, const char *needle)
+{
+    int col = 0;
+    const char *p = header;
+    while (*p) {
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p || *p == '\n') break;
+        const char *tok = p;
+        while (*p && *p != ' ' && *p != '\t' && *p != '\n') p++;
+        size_t tlen = (size_t)(p - tok);
+        if (tlen == strlen(needle) && strncmp(tok, needle, tlen) == 0)
+            return col;
+        col++;
+    }
+    return -1;
+}
+
+/* Extract the value at 0-based column col from a whitespace-separated line. */
+static int read_field_ull(const char *line, int col, unsigned long long *out)
+{
+    const char *p = line;
+    for (int i = 0; i < col; i++) {
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p || *p == '\n') return -1;
+        while (*p && *p != ' ' && *p != '\t' && *p != '\n') p++;
+    }
+    while (*p == ' ' || *p == '\t') p++;
+    return (sscanf(p, "%llu", out) == 1) ? 0 : -1;
+}
+
 int risk_collect_retransmit_stats(InterfaceStats *stats)
 {
     if (!stats) return -1;
@@ -131,86 +191,104 @@ int risk_collect_retransmit_stats(InterfaceStats *stats)
         return -1;
     }
 
+    char header[512] = {0};
+    char data[512]   = {0};
     char line[512];
-    /* Find the second "Tcp:" line (first is the header, second is values) */
-    int tcp_lines_seen = 0;
+    int  tcp_hdr_found = 0;
+
     while (fgets(line, sizeof(line), f)) {
         if (strncmp(line, "Tcp:", 4) != 0) continue;
-        tcp_lines_seen++;
-        if (tcp_lines_seen < 2) continue;   /* skip the header line */
 
-        /* parse 16 fields; RetransSegs is field index 11 (0-based after label) */
-        unsigned long long fields[16] = {0};
-        int parsed = sscanf(line + 4,   /* skip "Tcp:" */
-            "%llu %llu %llu %llu %llu %llu %llu %llu "
-            "%llu %llu %llu %llu %llu %llu %llu %llu",
-            &fields[0],  &fields[1],  &fields[2],  &fields[3],
-            &fields[4],  &fields[5],  &fields[6],  &fields[7],
-            &fields[8],  &fields[9],  &fields[10], &fields[11],
-            &fields[12], &fields[13], &fields[14], &fields[15]);
-
-        if (parsed < 12) {
-            fprintf(stderr,
-                    "risk_collect_retransmit_stats: short parse (%d fields)\n",
-                    parsed);
-            fclose(f);
-            return -1;
+        if (!tcp_hdr_found) {
+            /* First Tcp: line is the header */
+            strncpy(header, line + 4, sizeof(header) - 1);
+            tcp_hdr_found = 1;
+        } else {
+            /* Second Tcp: line is the values */
+            strncpy(data, line + 4, sizeof(data) - 1);
+            break;
         }
+    }
+    fclose(f);
 
-        /* field[11] = RetransSegs (RtoAlgorithm=0 ... OutSegs=10, RetransSegs=11) */
-        stats->retransmit_curr = fields[11];
-        fclose(f);
-        return 0;
+    if (!tcp_hdr_found || data[0] == '\0') {
+        fprintf(stderr, "risk_collect_retransmit_stats: Tcp section not found in %s\n",
+                g_proc_net_snmp_path);
+        return -1;
     }
 
-    fprintf(stderr, "risk_collect_retransmit_stats: Tcp values line not found\n");
-    fclose(f);
-    return -1;
+    int col = find_field_index(header, "RetransSegs");
+    if (col < 0) {
+        fprintf(stderr, "risk_collect_retransmit_stats: RetransSegs not in Tcp header\n");
+        return -1;
+    }
+
+    if (read_field_ull(data, col, &stats->retransmit_curr) != 0) {
+        fprintf(stderr, "risk_collect_retransmit_stats: failed to read field %d\n", col);
+        return -1;
+    }
+    return 0;
 }
 
-/* ── iptables helpers ────────────────────────────────────────────────────── */
+/* ══════════════════════════════════════════════════════════════════════════
+ * iptables — per-device packet/byte counting
+ *
+ * Real iptables -L RISK_COUNTERS -v -n -x output format:
+ *
+ *   Chain RISK_COUNTERS (1 references)
+ *    pkts bytes target  prot opt in   out  source          destination
+ *     142  9832 RETURN  all  --  eth0 *    192.168.1.50    0.0.0.0/0
+ *     89   4520 RETURN  all  --  *    eth0 0.0.0.0/0       192.168.1.50
+ *
+ * Column layout (after stripping leading whitespace):
+ *   col 0: pkts
+ *   col 1: bytes
+ *   col 2: target
+ *   col 3: prot
+ *   col 4: opt
+ *   col 5: in
+ *   col 6: out
+ *   col 7: source
+ *   col 8: destination
+ *
+ * We match source (col 7) against device_ip and sum pkts+bytes from both
+ * the source rule and the destination rule for this IP.
+ *
+ * REVIEW LATER: replace with libnetfilter_queue/libmnl for production use.
+ * ════════════════════════════════════════════════════════════════════════ */
 
-/* Run an iptables command via popen. Returns 0 if exit code is 0. */
 static int run_ipt(const char *cmd)
 {
     FILE *p = popen(cmd, "r");
-    if (!p) {
-        fprintf(stderr, "run_ipt: popen failed for: %s\n", cmd);
-        return -1;
-    }
+    if (!p) return -1;
     int rc = pclose(p);
     return (rc == 0) ? 0 : -1;
 }
 
 int risk_collect_init_chain(void)
 {
-    /* Create RISK_COUNTERS chain — silently ignore "already exists" */
+    if (g_test_mode) return 0;
     run_ipt("iptables -N RISK_COUNTERS 2>/dev/null");
-
-    /* Add a RETURN rule at chain end so traffic falls back to FORWARD */
     run_ipt("iptables -A RISK_COUNTERS -j RETURN 2>/dev/null");
-
-    /* Jump from FORWARD to RISK_COUNTERS (idempotent check first) */
     if (run_ipt("iptables -C FORWARD -j RISK_COUNTERS 2>/dev/null") != 0)
         return run_ipt("iptables -I FORWARD -j RISK_COUNTERS");
-
     return 0;
 }
 
 void risk_collect_destroy_chain(void)
 {
+    if (g_test_mode) return;
     run_ipt("iptables -D FORWARD -j RISK_COUNTERS 2>/dev/null");
     run_ipt("iptables -F RISK_COUNTERS 2>/dev/null");
     run_ipt("iptables -X RISK_COUNTERS 2>/dev/null");
 }
 
-int risk_collect_setup_device_rule(const char *device_ip,
-                                    const char *interface_name)
+int risk_collect_setup_device_rule(const char *device_ip, const char *interface_name)
 {
     if (!device_ip || !interface_name) return -1;
+    if (g_test_mode) return 0;
 
     char cmd[256];
-    /* Insert source and destination counting rules before the tail RETURN */
     snprintf(cmd, sizeof(cmd),
              "iptables -I RISK_COUNTERS 1 -s %s -i %s -j RETURN 2>/dev/null",
              device_ip, interface_name);
@@ -222,17 +300,16 @@ int risk_collect_setup_device_rule(const char *device_ip,
     return run_ipt(cmd);
 }
 
-int risk_collect_teardown_device_rule(const char *device_ip,
-                                       const char *interface_name)
+int risk_collect_teardown_device_rule(const char *device_ip, const char *interface_name)
 {
     if (!device_ip || !interface_name) return -1;
+    if (g_test_mode) return 0;
 
     char cmd[256];
     snprintf(cmd, sizeof(cmd),
              "iptables -D RISK_COUNTERS -s %s -i %s -j RETURN 2>/dev/null",
              device_ip, interface_name);
     run_ipt(cmd);
-
     snprintf(cmd, sizeof(cmd),
              "iptables -D RISK_COUNTERS -d %s -o %s -j RETURN 2>/dev/null",
              device_ip, interface_name);
@@ -240,48 +317,47 @@ int risk_collect_teardown_device_rule(const char *device_ip,
     return 0;
 }
 
-/*
- * Parse `iptables -L RISK_COUNTERS -v -n -x` output.
- *
- * Output format (with -v -n -x):
- *   pkts bytes target prot opt in out source destination
- *   5    450   RETURN all  --  eth0 *  192.168.1.10  0.0.0.0/0
- *
- * We sum pkts/bytes from both the source rule and the dest rule for this IP.
- */
 int risk_collect_device_iface_stats(const char       *device_ip,
                                      const char       *interface_name,
                                      DeviceIfaceState *dev_state)
 {
     if (!device_ip || !interface_name || !dev_state) return -1;
 
+    /* Test mode: return synthetic incrementing counters so tests work without root */
+    if (g_test_mode) {
+        g_mock_call_count++;
+        dev_state->packets_curr = g_mock_call_count * MOCK_PKT_PER_CALL;
+        dev_state->bytes_curr   = g_mock_call_count * MOCK_BYTE_PER_CALL;
+        strncpy(dev_state->device_ip, device_ip, sizeof(dev_state->device_ip) - 1);
+        return 0;
+    }
+
     char cmd[128];
     snprintf(cmd, sizeof(cmd), "iptables -L RISK_COUNTERS -v -n -x 2>/dev/null");
 
     FILE *p = popen(cmd, "r");
     if (!p) {
-        fprintf(stderr,
-                "risk_collect_device_iface_stats: popen failed\n");
+        fprintf(stderr, "risk_collect_device_iface_stats: popen failed\n");
         return -1;
     }
 
     unsigned long long total_pkts  = 0;
     unsigned long long total_bytes = 0;
     int found = 0;
-
     char line[512];
+
     while (fgets(line, sizeof(line), p)) {
-        /* Skip header lines */
-        if (line[0] == 'C' || line[0] == 'p') continue;  /* Chain/pkts header */
-
-        if (!strstr(line, device_ip)) continue;
-
+        /* Parse pkts, bytes, then skip 5 fields to reach the source IP.
+         * sscanf format: pkts bytes target prot opt in out source */
         unsigned long long pkts = 0, bytes = 0;
-        /* sscanf: pkts bytes target prot opt in out source destination */
-        if (sscanf(line, "%llu %llu", &pkts, &bytes) == 2) {
-            total_pkts  += pkts;
-            total_bytes += bytes;
-            found++;
+        char src_ip[46] = {0};
+        if (sscanf(line, " %llu %llu %*s %*s %*s %*s %*s %45s",
+                   &pkts, &bytes, src_ip) == 3) {
+            if (strcmp(src_ip, device_ip) == 0) {
+                total_pkts  += pkts;
+                total_bytes += bytes;
+                found++;
+            }
         }
     }
     pclose(p);
