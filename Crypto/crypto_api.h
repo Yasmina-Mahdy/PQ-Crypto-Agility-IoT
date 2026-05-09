@@ -172,7 +172,7 @@ int kdf_derive(session_ctx_t *ctx,
 
 /* ─────────────────────────────────────────
  * Digital Signatures
- * Routes to ECDSA (classical) or Dilithium (PQ) based on ctx->sig_mode.
+ * Routes to ED25519 (classical) or Dilithium (PQ) based on ctx->sig_mode.
  * Called during handshake for identity authentication. [Need to verify its behavior with Dr Mougy]
  * NOT called per packet.
  * ───────────────────────────────────────── */
@@ -184,10 +184,10 @@ int kdf_derive(session_ctx_t *ctx,
  * @param message           message buffer to sign
  * @param msg_len           length of message in bytes
  * @param sk                signer's private key
- *                            ECDSA: ECDSA_SK_SIZE
+ *                            ED25519: ED25519_SK_SIZE
  *                            Dilithium: DILITHIUM_SK_SIZE
  * @param signature_out     output buffer for signature
- *                            ECDSA: up to ECDSA_SIG_MAX_SIZE bytes
+ *                            ED25519: up to ED25519_SIG_MAX_SIZE bytes
  *                            Dilithium: DILITHIUM_SIG_SIZE bytes
  * @param signature_len_out actual signature length written to signature_out
  * @return                  CRYPTO_OK on success, negative error code on failure
@@ -198,6 +198,30 @@ int sign(session_ctx_t *ctx,
          uint8_t *sk,
          uint8_t *signature_out,
          size_t *signature_len_out);
+
+/* ─────────────────────────────────────────
+ * Signature Key Generation
+ * Generates a long-term identity keypair for use with sign() and verify().
+ * Routes to Ed25519 (classical) or ML-DSA-65 (PQ) based on ctx->sig_mode.
+ * Called once at provisioning/startup — NOT per session, NOT per packet.
+ * sk stays on the local side. pk is shared with the peer out-of-band.
+ * ───────────────────────────────────────── */
+
+/*
+ * sig_keygen — generate a long-term signature keypair
+ *
+ * @param ctx   session context (reads sig_mode)
+ * @param pk    output buffer for public key
+ *                Ed25519:   ED25519_PK_SIZE  (32 bytes)
+ *                ML-DSA-65: MLDSA65_PK_SIZE  (1952 bytes)
+ * @param sk    output buffer for private key
+ *                Ed25519:   ED25519_SK_SIZE  (64 bytes)
+ *                ML-DSA-65: MLDSA65_SK_SIZE  (4032 bytes)
+ * @return      CRYPTO_OK on success, negative error code on failure
+ */
+int sig_keygen(session_ctx_t *ctx,
+               uint8_t *pk,
+               uint8_t *sk);
 
 /*
  * verify — verify a signature against a message and peer public key
