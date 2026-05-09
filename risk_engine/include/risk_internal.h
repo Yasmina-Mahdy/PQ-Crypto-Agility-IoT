@@ -53,6 +53,7 @@ typedef struct {
     kem_mode_t last_recommended_mode; /* last recommended crypto mode */
     int rekey_required;               /* 1 if rekey is needed this cycle */
     long last_scored;                 /* unix time of last completed scoring cycle */
+    int full_score_requested;         /* set by fast-watch loop when spike detected */
 
     int active; /* 1 if this slot is in use, 0 if free */
 } SessionState;
@@ -124,6 +125,15 @@ typedef struct {
 
     float rekey_delta_threshold;
     float rekey_absolute_threshold;
+
+    /* Scoring loop timing */
+    int fast_watch_interval_seconds;  /* how often the fast-watch thread polls */
+    int full_score_interval_seconds;  /* how often the full scoring loop runs */
+
+    /* Fast-watch spike thresholds — if either delta exceeds these, a full
+     * score is triggered immediately instead of waiting for the next cycle */
+    int fast_watch_pkt_threshold;     /* packet delta that triggers immediate full score */
+    int fast_watch_err_threshold;     /* error delta that triggers immediate full score */
 
     kem_mode_t available_modes[MAX_CRYPTO_MODES];
     int available_modes_count;
