@@ -2,8 +2,31 @@
 #include <stddef.h>
 #include <oqs/oqs.h>
 #include <sodium.h>
+#include <string.h>
 #include "crypto_api.h"
 #include "session_ctx.h"
+
+
+int sig_keygen(session_ctx_t *ctx,
+               uint8_t *pk,
+               uint8_t *sk)
+{
+    if (ctx->sig_mode == SIG_CLASSICAL) {
+        crypto_sign_keypair(pk, sk);
+        return CRYPTO_OK;
+    }
+    else if (ctx->sig_mode == SIG_PQ) {
+        OQS_SIG *sig = OQS_SIG_new("ML-DSA-65");
+        if (!sig)
+            return CRYPTO_ERR_BACKEND;
+        int rc = OQS_SIG_keypair(sig, pk, sk);
+        OQS_SIG_free(sig);
+        return (rc == OQS_SUCCESS) ? CRYPTO_OK : CRYPTO_ERR_GENERAL;
+    }
+    else {
+        return CRYPTO_ERR_INVALID;
+    }
+}
 
 int sign(session_ctx_t *ctx,
          uint8_t *message,
@@ -13,6 +36,7 @@ int sign(session_ctx_t *ctx,
          size_t *signature_len_out)
 {
     int error_check;
+    unsigned long long siglen_ull = 0;
 
     if(ctx->sig_mode == SIG_PQ){
 
@@ -30,10 +54,12 @@ int sign(session_ctx_t *ctx,
             return CRYPTO_ERR_GENERAL;
     }
     else if(ctx->sig_mode == SIG_CLASSICAL){
-        error_check = crypto_sign_detached(signature_out, signature_len_out, message, msg_len, sk);
+        error_check = crypto_sign_detached(signature_out, &siglen_ull, message, msg_len, sk);
 
-        if(error_check == 0)
+        if(error_check == 0){
+            if (signature_len_out) *signature_len_out = (size_t)siglen_ull;
             return CRYPTO_OK;
+        }
         else
             return CRYPTO_ERR_GENERAL;
     }
@@ -93,15 +119,18 @@ int aead_encrypt(session_ctx_t *ctx,
 {
      int error_check;
      uint8_t iv[12];
-     memcpy(iv, ctx->iv_seed, 12);
+     unsigned long long ct_len_ull = 0;
+     memcpy(iv, ctx->iv_seed_enc, 12);
      for(int i =0; i<8; i++ )
-         iv[4 + i] ^= (ctx->seq_num >> (i * 8)) & 0xFF;
-     error_check = crypto_aead_aes256gcm_encrypt(ciphertext_out, ciphertext_len_out, plaintext, plaintext_len, ad, ad_len, NULL,iv, ctx->aes_key);
+         iv[4 + i] ^= (ctx->seq_num_enc >> (i * 8)) & 0xFF;
+     error_check = crypto_aead_aes256gcm_encrypt(ciphertext_out,  &ct_len_ull, plaintext, plaintext_len, ad, ad_len, NULL,iv, ctx->aes_key_enc);
 
-     ctx->seq_num++;
-
-    if(error_check == 0)
+    if(error_check == 0){
+        *ciphertext_len_out = (size_t)ct_len_ull;
+        ctx->seq_num_enc++;
         return CRYPTO_OK;
+    }
+
     else
         return CRYPTO_ERR_AUTH;
 
@@ -118,17 +147,20 @@ int aead_decrypt(session_ctx_t *ctx,
 {
     int error_check;
     uint8_t iv[12];
+    unsigned long long pt_len_ull = 0;
 
-    memcpy(iv, ctx->iv_seed, 12);
+    memcpy(iv, ctx->iv_seed_dec, 12);
     for(int i =0; i<8; i++ )
-        iv[4 + i] ^= (ctx->seq_num >> (i * 8)) & 0xFF;
+        iv[4 + i] ^= (ctx->seq_num_dec >> (i * 8)) & 0xFF;
 
-    error_check = crypto_aead_aes256gcm_decrypt(plaintext_out, plaintext_len_out, NULL, ciphertext, ciphertext_len, ad, ad_len, iv, ctx->aes_key);
-
-    ctx->seq_num++;
+    error_check = crypto_aead_aes256gcm_decrypt(plaintext_out, &pt_len_ull, NULL, ciphertext, ciphertext_len, ad, ad_len, iv, ctx->aes_key_dec);
 
     if(error_check == 0)
+    {
+        *plaintext_len_out = (size_t)pt_len_ull;
+        ctx->seq_num_dec++;
         return CRYPTO_OK;
+    }
     else
         return CRYPTO_ERR_AUTH;
 
