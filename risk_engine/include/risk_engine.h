@@ -22,17 +22,27 @@ typedef enum {
  * REVIEW LATER: confirm integer values with Crypto Engine team.
  * Values 0 and 1 intentionally match their kem_mode_t (KEM_CLASSICAL / KEM_PQ).
  */
+/*
+ * risk_mode_t — the risk engine's own crypto-mode enum.
+ * Values 0/1 intentionally match session_ctx.h's KEM_CLASSICAL/KEM_PQ
+ * so int casts between the two are safe, but the typedef names are
+ * kept separate to avoid a redefinition conflict when both headers
+ * are included together.
+ */
 typedef enum {
     CRYPTO_MODE_CLASSICAL = 0,
     CRYPTO_MODE_PQ        = 1
     /* CRYPTO_MODE_HYBRID = 2  — stretch goal, not active */
-} kem_mode_t;
+} risk_mode_t;
+
+/* Alias used throughout the risk engine and by gateway.c helpers */
+typedef risk_mode_t risk_kem_mode_t;
 
 /* ── RiskDecision — internal scoring result (kept for debugging / logging) ── */
 typedef struct {
     uint8_t    session_id[16];       /* binary session ID */
     float      crs_score;            /* composite risk score [0.0, 100.0] */
-    kem_mode_t recommended_mode;     /* CLASSICAL or PQ */
+    risk_mode_t recommended_mode;    /* CLASSICAL or PQ */
     int        rekey_required;       /* 1 if renegotiation is needed */
     long       score_timestamp;      /* unix time of computation */
     float      component_session_age;
@@ -122,14 +132,22 @@ void risk_session_close(const uint8_t *session_id);
  */
 void risk_engine_stop(void);
 
+/*
+ * risk_set_available_modes — tell the engine which crypto modes are supported.
+ * Call after risk_engine_init and before risk_engine_start.
+ * modes: array of risk_mode_t values; count: number of entries (1–MAX_CRYPTO_MODES).
+ * Returns 0 on success, -1 on invalid args.
+ */
+int risk_set_available_modes(risk_mode_t *modes, int count);
+
 /* ── Type-mapping helpers (inline, no library call needed) ───────────────── */
 
 /*
- * risk_mode_to_kem_mode — convert internal CryptoMode to their kem_mode_t int.
+ * risk_mode_to_kem_mode — convert risk_mode_t to an int (0=Classical, 1=PQ).
  * HYBRID maps to PQ until HYBRID is implemented.
  * REVIEW LATER: revisit when HYBRID is activated.
  */
-static inline int risk_mode_to_kem_mode(kem_mode_t mode)
+static inline int risk_mode_to_kem_mode(risk_mode_t mode)
 {
     switch (mode) {
         case CRYPTO_MODE_CLASSICAL: return 0;

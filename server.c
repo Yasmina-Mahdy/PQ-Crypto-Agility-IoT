@@ -49,28 +49,9 @@
 #include "session-management/protocol.h"
 #include "Crypto/include/crypto_api.h"
 #include "session-management/net_utils.h"
-#include "risk_engine/include/risk_engine.h"
-
 /* ── Stub helpers ────────────────────────────────────────────────────── */
 static void stub_fill(uint8_t *buf, size_t len, uint8_t val) {
     for (size_t i = 0; i < len; i++) buf[i] = val;
-}
-
-static void build_risk_session_id(const uint8_t *session_id, char out[16]) {
-    static const char hex[] = "0123456789ABCDEF";
-    for (size_t i = 0; i < 7; i++) {
-        out[i * 2]     = hex[(session_id[i] >> 4) & 0x0F];
-        out[i * 2 + 1] = hex[session_id[i] & 0x0F];
-    }
-    out[14] = '\0';
-}
-
-static wire_kem_mode_t map_risk_kem_mode(risk_kem_mode_t mode) {
-    return (mode == CRYPTO_MODE_PQ) ? KEM_PQ : KEM_CLASSICAL;
-}
-
-static wire_sig_mode_t map_risk_sig_mode(risk_kem_mode_t mode) {
-    return (mode == CRYPTO_MODE_PQ) ? SIG_PQ : SIG_CLASSICAL;
 }
 
 static int stub_supports_pq(void) {
@@ -124,12 +105,7 @@ typedef struct {
     /* Session ID (assigned by gateway in step 3) */
     uint8_t         session_id[STUB_SESSION_ID_SIZE];
 
-    /* Risk engine session tracking */
-    char            device_id[64];
     char            device_ip[INET_ADDRSTRLEN];
-    char            risk_session_id[16];
-    int             risk_session_active;
-    long            last_risk_score_ts;
 
     /*
      * Separate TX / RX sequence counters.
@@ -263,7 +239,6 @@ static int step3_recv_server_hello(srv_ctx_t *s) {
         log_err("session_init failed");
         return -1;
     }
-    build_risk_session_id(s->sess.session_id, s->risk_session_id);
     return 0;
 }
 
@@ -613,27 +588,6 @@ static int request_rekey(srv_ctx_t *s,
     return 0;
 }
 
-static int maybe_trigger_risk_rekey(srv_ctx_t *s) {
-    if (!s->risk_session_active) return 0;
-
-    RiskDecision d = risk_get_decision(s->risk_session_id);
-    if (d.score_timestamp == 0 || d.score_timestamp == s->last_risk_score_ts)
-        return 0;
-
-    s->last_risk_score_ts = d.score_timestamp;
-
-    wire_kem_mode_t new_kem = map_risk_kem_mode(d.recommended_mode);
-    wire_sig_mode_t new_sig = map_risk_sig_mode(d.recommended_mode);
-
-    if (new_kem == s->kem_mode && new_sig == s->sig_mode) return 0;
-
-    if (d.rekey_required || new_kem != s->kem_mode || new_sig != s->sig_mode) {
-        log_info("Risk engine triggered rekey");
-        return request_rekey(s, new_kem, new_sig, 0x01);
-    }
-    return 0;
-}
-
 static int data_loop(srv_ctx_t *s) {
     printf("\n══════════════════════════════════════\n");
     printf("  SESSION ACTIVE  (data loop)\n");
@@ -657,7 +611,6 @@ static int data_loop(srv_ctx_t *s) {
         };
         if (send_encrypted_payload(s, replies[i]) < 0) return -1;
 
-        if (maybe_trigger_risk_rekey(s) < 0) return -1;
     }
     return 0;
 }
@@ -695,7 +648,6 @@ static int run_handshake(srv_ctx_t *s) {
 int main(int argc, char *argv[]) {
     const char *host = DEFAULT_HOST;
     int         port = DEFAULT_PORT;
-    int         risk_running = 0;
     int         rc = 0;
 
     if (argc > 1) host = argv[1];
@@ -729,32 +681,9 @@ int main(int argc, char *argv[]) {
     s.conn_fd = conn_fd;
     s.state   = SRV_STATE_SEND_GATEWAY_HELLO;
     strncpy(s.device_ip, host, sizeof(s.device_ip) - 1);
-    snprintf(s.device_id, sizeof(s.device_id), "gateway-%s", host);
-
-    if (risk_engine_init("risk_engine/config/risk_config.json", NULL) != 0) {
-        log_err("risk_engine_init failed"); rc = 1; goto cleanup;
-    }
-    {
-        risk_kem_mode_t modes[] = {CRYPTO_MODE_CLASSICAL, CRYPTO_MODE_PQ};
-        risk_set_available_modes(modes, 2);
-    }
-    if (risk_engine_start() != 0) {
-        log_err("risk_engine_start failed"); rc = 1; goto cleanup;
-    }
-    risk_running = 1;
 
     if (run_handshake(&s) < 0) {
         log_err("Handshake failed — closing"); rc = 1; goto cleanup;
-    }
-
-    if (risk_session_start(s.risk_session_id,
-                           s.device_id,
-                           s.device_ip,
-                           TB2,
-                           (long)time(NULL)) == 0) {
-        s.risk_session_active = 1;
-    } else {
-        log_err("risk_session_start failed");
     }
 
     if (data_loop(&s) < 0) {
@@ -762,8 +691,6 @@ int main(int argc, char *argv[]) {
     }
 
 cleanup:
-    if (s.risk_session_active) risk_session_end(s.risk_session_id, "normal");
-    if (risk_running)          risk_engine_stop();
     session_destroy(&s.sess);
     close(conn_fd);
     printf("\n  [SRV] Session ended.\n");

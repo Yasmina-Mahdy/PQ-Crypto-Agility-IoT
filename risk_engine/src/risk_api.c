@@ -39,7 +39,7 @@ static DeviceIfaceState  g_dev_ifaces[MAX_SESSIONS];
 
 /* REVIEW LATER: g_available_modes not yet set by Crypto Engine team.
  * Defaulting to Classical + PQ until they call the (internal) set function. */
-static kem_mode_t        g_available_modes[MAX_CRYPTO_MODES];
+static risk_mode_t       g_available_modes[MAX_CRYPTO_MODES];
 static int               g_available_modes_count = 0;
 
 static risk_rekey_fn     g_rekey_callback  = NULL;
@@ -401,13 +401,13 @@ void risk_engine_stop(void)
 }
 
 /* ── Internal: allow Crypto Engine team to override available modes ─────── */
-int risk_set_available_modes(kem_mode_t *modes, int count)
+int risk_set_available_modes(risk_mode_t *modes, int count)
 {
     if (!modes || count < 1 || count > MAX_CRYPTO_MODES) return -1;
     pthread_mutex_lock(&g_session_mutex);
-    memcpy(g_available_modes, modes, (size_t)count * sizeof(kem_mode_t));
+    memcpy(g_available_modes, modes, (size_t)count * sizeof(risk_mode_t));
     g_available_modes_count = count;
-    memcpy(g_config.available_modes, modes, (size_t)count * sizeof(kem_mode_t));
+    memcpy(g_config.available_modes, modes, (size_t)count * sizeof(risk_mode_t));
     g_config.available_modes_count = count;
     pthread_mutex_unlock(&g_session_mutex);
     return 0;
