@@ -1,13 +1,12 @@
-# ── Paths (Homebrew on Apple Silicon) ────────────────────────────────────────
-BREW        := /opt/homebrew
-SODIUM_INC  := $(BREW)/include
-SODIUM_LIB  := $(BREW)/lib
-OQS_INC     := $(BREW)/include
-OQS_LIB     := $(BREW)/lib
+# ── Paths (Local extern libraries) ────────────────────────────────────────
+SODIUM_INC  := extern/libsodium/install/include
+SODIUM_LIB  := extern/libsodium/install/lib
+OQS_INC     := extern/liboqs/build/include
+OQS_LIB     := extern/liboqs/build/lib
 
 CC      = gcc
 CFLAGS  = -Wall -Wextra -std=c11
-LDFLAGS = -lsodium -loqs -lcrypto -lpthread -lm
+LDFLAGS = -Wl,-Bstatic -lsodium -loqs -Wl,-Bdynamic -lcrypto -lpthread -lm
 
 INCLUDES = \
     -I. \
@@ -15,9 +14,10 @@ INCLUDES = \
     -I./ca/include \
     -I./risk_engine/include \
     -I./Crypto/include \
-    -I$(BREW)/include
+    -I$(SODIUM_INC) \
+    -I$(OQS_INC)
 
-LIBDIRS = -L$(BREW)/lib
+LIBDIRS = -L$(SODIUM_LIB) -L$(OQS_LIB)
 
 # ── Shared source groups ──────────────────────────────────────────────────────
 CRYPTO_SRCS = \
@@ -36,7 +36,7 @@ RISK_SRCS = \
     risk_engine/src/risk_session.c
 
 # ── Targets ───────────────────────────────────────────────────────────────────
-.PHONY: all server gateway clean
+.PHONY: all server gateway test_risk realtest clean
 
 all: server gateway
 
@@ -46,5 +46,11 @@ server: server.c $(CRYPTO_SRCS)
 gateway: gateway.c $(CRYPTO_SRCS) ca/src/ca.c $(RISK_SRCS)
 	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $^ $(LIBDIRS) $(LDFLAGS)
 
+test_risk: test_risk.c $(RISK_SRCS)
+	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $^ -lpthread -lm
+
+realtest: test_realnet.c $(CRYPTO_SRCS) ca/src/ca.c $(RISK_SRCS)
+	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $^ $(LIBDIRS) $(LDFLAGS)
+
 clean:
-	rm -f server gateway
+	rm -f server gateway test_risk realtest
