@@ -88,21 +88,6 @@ int hmac_sha256(const uint8_t *key, size_t key_len,
     return CRYPTO_OK;
 }
 
-int sig_keypair(session_ctx_t *ctx,
-                uint8_t *pk_out, size_t pk_len,
-                uint8_t *sk_out, size_t sk_len) {
-    if (!ctx || !pk_out || !sk_out || pk_len == 0 || sk_len == 0) {
-        return CRYPTO_ERR_INVALID;
-    }
-    if (ensure_sodium_init() != CRYPTO_OK) {
-        return CRYPTO_ERR_GENERAL;
-    }
-
-    randombytes_buf(pk_out, pk_len);
-    randombytes_buf(sk_out, sk_len);
-    return CRYPTO_OK;
-}
-
 int sig_keygen(session_ctx_t *ctx,
                uint8_t *pk,
                uint8_t *sk) {

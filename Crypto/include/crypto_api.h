@@ -225,20 +225,6 @@ int hmac_sha256(const uint8_t *key, size_t key_len,
  * ───────────────────────────────────────── */
 
 /*
- * sig_keypair — generate a signature keypair
- *
- * @param ctx               session context (reads sig_mode)
- * @param pk_out            output buffer for public key
- * @param pk_len            length of pk_out in bytes
- * @param sk_out            output buffer for private key
- * @param sk_len            length of sk_out in bytes
- * @return                  CRYPTO_OK on success, negative error code on failure
- */
-int sig_keypair(session_ctx_t *ctx,
-                uint8_t *pk_out, size_t pk_len,
-                uint8_t *sk_out, size_t sk_len);
-
-/*
  * sign — sign a message using the local private key
  *
  * @param ctx               session context (reads sig_mode)
