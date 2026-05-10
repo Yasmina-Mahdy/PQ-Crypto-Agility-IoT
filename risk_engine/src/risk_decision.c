@@ -20,7 +20,7 @@ static int mode_available(const GatewayConfig *config, kem_mode_t mode)
  * Does NOT write to session or any other state.
  * The scoring loop updates session state after calling this.
  */
-RiskDecision compute_decision(const char *session_id,
+RiskDecision compute_decision(const uint8_t *session_id,
                               const ERSResult *ers_result,
                               const SessionState *session,
                               const GatewayConfig *config)
@@ -32,10 +32,8 @@ RiskDecision compute_decision(const char *session_id,
         return d;
     }
 
-    if (session_id) {
-        strncpy(d.session_id, session_id, sizeof(d.session_id) - 1);
-        d.session_id[sizeof(d.session_id) - 1] = '\0';
-    }
+    if (session_id)
+        memcpy(d.session_id, session_id, 16);
 
     float ers = ers_result->ers;
 

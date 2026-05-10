@@ -19,7 +19,7 @@
  * Does NOT write to session. The scoring loop updates session state after
  * calling this. Keeping it pure makes it independently unit-testable.
  */
-RiskDecision compute_decision(const char *session_id,
+RiskDecision compute_decision(const uint8_t *session_id,
                               const ERSResult *ers_result,
                               const SessionState *session,
                               const GatewayConfig *config);
