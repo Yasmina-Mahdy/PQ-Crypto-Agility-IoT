@@ -54,7 +54,7 @@ TEST(score_20_maps_to_classical)
 {
     GatewayConfig cfg = all_modes_config();
     ERSResult ers = make_ers(20.0f);
-    RiskDecision d = compute_decision("s", &ers, NULL, &cfg);
+    RiskDecision d = compute_decision(NULL, &ers, NULL, &cfg);
     ASSERT_EQ_INT(d.recommended_mode, (int)CRYPTO_MODE_CLASSICAL);
     ASSERT_EQ_INT(d.rekey_required, 0);
 }
@@ -64,7 +64,7 @@ TEST(score_40_boundary_maps_to_classical)
     /* threshold_classical = 40.0 — exactly at boundary is still CLASSICAL */
     GatewayConfig cfg = all_modes_config();
     ERSResult ers = make_ers(40.0f);
-    RiskDecision d = compute_decision("s", &ers, NULL, &cfg);
+    RiskDecision d = compute_decision(NULL, &ers, NULL, &cfg);
     ASSERT_EQ_INT(d.recommended_mode, (int)CRYPTO_MODE_CLASSICAL);
 }
 
@@ -72,7 +72,7 @@ TEST(score_55_maps_to_pq)
 {
     GatewayConfig cfg = all_modes_config();
     ERSResult ers = make_ers(55.0f);
-    RiskDecision d = compute_decision("s", &ers, NULL, &cfg);
+    RiskDecision d = compute_decision(NULL, &ers, NULL, &cfg);
     ASSERT_EQ_INT(d.recommended_mode, (int)CRYPTO_MODE_PQ);
     ASSERT_EQ_INT(d.rekey_required, 0);
 }
@@ -82,7 +82,7 @@ TEST(score_70_boundary_maps_to_pq)
     /* threshold_pq = 70.0 — exactly at boundary is still PQ */
     GatewayConfig cfg = all_modes_config();
     ERSResult ers = make_ers(70.0f);
-    RiskDecision d = compute_decision("s", &ers, NULL, &cfg);
+    RiskDecision d = compute_decision(NULL, &ers, NULL, &cfg);
     ASSERT_EQ_INT(d.recommended_mode, (int)CRYPTO_MODE_PQ);
 }
 
@@ -90,7 +90,7 @@ TEST(score_85_maps_to_hybrid)
 {
     GatewayConfig cfg = all_modes_config();
     ERSResult ers = make_ers(85.0f);
-    RiskDecision d = compute_decision("s", &ers, NULL, &cfg);
+    RiskDecision d = compute_decision(NULL, &ers, NULL, &cfg);
     // ASSERT_EQ_INT(d.recommended_mode, (int)CRYPTO_MODE_HYBRID);
     ASSERT_EQ_INT(d.rekey_required, 0);
 }
@@ -102,7 +102,7 @@ TEST(hybrid_unavailable_downgrades_to_pq)
     kem_mode_t m[] = {CRYPTO_MODE_CLASSICAL, CRYPTO_MODE_PQ};
     GatewayConfig cfg = modes_config(m, 2);
     ERSResult ers = make_ers(85.0f);
-    RiskDecision d = compute_decision("s", &ers, NULL, &cfg);
+    RiskDecision d = compute_decision(NULL, &ers, NULL, &cfg);
     ASSERT_EQ_INT(d.recommended_mode, (int)CRYPTO_MODE_PQ);
 }
 
@@ -111,7 +111,7 @@ TEST(hybrid_and_pq_unavailable_downgrades_to_classical)
     kem_mode_t m[] = {CRYPTO_MODE_CLASSICAL};
     GatewayConfig cfg = modes_config(m, 1);
     ERSResult ers = make_ers(85.0f);
-    RiskDecision d = compute_decision("s", &ers, NULL, &cfg);
+    RiskDecision d = compute_decision(NULL, &ers, NULL, &cfg);
     ASSERT_EQ_INT(d.recommended_mode, (int)CRYPTO_MODE_CLASSICAL);
 }
 
@@ -121,7 +121,7 @@ TEST(zero_available_modes_means_no_constraint)
     GatewayConfig cfg;
     risk_config_set_defaults(&cfg);
     ERSResult ers = make_ers(85.0f);
-    compute_decision("s", &ers, NULL, &cfg);
+    compute_decision(NULL, &ers, NULL, &cfg);
     // ASSERT_EQ_INT(d.recommended_mode, (int)CRYPTO_MODE_HYBRID);
 }
 
@@ -133,7 +133,7 @@ TEST(rekey_delta_trigger_fires_when_delta_gte_threshold)
     GatewayConfig cfg = all_modes_config();
     SessionState s = session_with_last_score(40.0f);
     ERSResult ers = make_ers(56.0f);
-    RiskDecision d = compute_decision("s", &ers, &s, &cfg);
+    RiskDecision d = compute_decision(NULL, &ers, &s, &cfg);
     ASSERT_EQ_INT(d.rekey_required, 1);
 }
 
@@ -143,7 +143,7 @@ TEST(rekey_delta_trigger_does_not_fire_when_delta_lt_threshold)
     GatewayConfig cfg = all_modes_config();
     SessionState s = session_with_last_score(40.0f);
     ERSResult ers = make_ers(54.0f);
-    RiskDecision d = compute_decision("s", &ers, &s, &cfg);
+    RiskDecision d = compute_decision(NULL, &ers, &s, &cfg);
     ASSERT_EQ_INT(d.rekey_required, 0);
 }
 
@@ -153,7 +153,7 @@ TEST(rekey_delta_exactly_at_threshold_fires)
     GatewayConfig cfg = all_modes_config();
     SessionState s = session_with_last_score(40.0f);
     ERSResult ers = make_ers(55.0f); /* delta = 15.0 exactly */
-    RiskDecision d = compute_decision("s", &ers, &s, &cfg);
+    RiskDecision d = compute_decision(NULL, &ers, &s, &cfg);
     ASSERT_EQ_INT(d.rekey_required, 1);
 }
 
@@ -165,7 +165,7 @@ TEST(rekey_absolute_fires_on_upward_crossing)
     GatewayConfig cfg = all_modes_config();
     SessionState s = session_with_last_score(65.0f);
     ERSResult ers = make_ers(75.0f);
-    RiskDecision d = compute_decision("s", &ers, &s, &cfg);
+    RiskDecision d = compute_decision(NULL, &ers, &s, &cfg);
     ASSERT_EQ_INT(d.rekey_required, 1);
 }
 
@@ -176,7 +176,7 @@ TEST(rekey_absolute_does_not_fire_when_already_above)
     GatewayConfig cfg = all_modes_config();
     SessionState s = session_with_last_score(75.0f);
     ERSResult ers = make_ers(85.0f);
-    RiskDecision d = compute_decision("s", &ers, &s, &cfg);
+    RiskDecision d = compute_decision(NULL, &ers, &s, &cfg);
     ASSERT_EQ_INT(d.rekey_required, 0);
 }
 
@@ -188,7 +188,7 @@ TEST(rekey_not_triggered_on_score_decrease)
     GatewayConfig cfg = all_modes_config();
     SessionState s = session_with_last_score(80.0f);
     ERSResult ers = make_ers(50.0f);
-    RiskDecision d = compute_decision("s", &ers, &s, &cfg);
+    RiskDecision d = compute_decision(NULL, &ers, &s, &cfg);
     ASSERT_EQ_INT(d.rekey_required, 0);
 }
 
@@ -208,7 +208,7 @@ TEST(decision_does_not_modify_session)
     float saved_tx = s.score_tx_pattern;
 
     ERSResult ers = make_ers(55.0f);
-    compute_decision("s", &ers, &s, &cfg);
+    compute_decision(NULL, &ers, &s, &cfg);
 
     ASSERT_EQ_FLOAT(s.last_crs_score, saved_crs, 1e-6f);
     ASSERT_EQ_INT(s.last_recommended_mode, saved_mode);
@@ -225,9 +225,14 @@ TEST(decision_output_fields_populated)
 {
     GatewayConfig cfg = all_modes_config();
     ERSResult ers = {10.0f, 20.0f, 30.0f, 1.3f, 55.0f};
-    RiskDecision d = compute_decision("test-session", &ers, NULL, &cfg);
+    static const uint8_t test_sid[16] = {
+        0x20,0x21,0x22,0x23,0x24,0x25,0x26,0x27,
+        0x28,0x29,0x2A,0x2B,0x2C,0x2D,0x2E,0x2F
+    };
+    RiskDecision d = compute_decision(test_sid, &ers, NULL, &cfg);
 
-    ASSERT_EQ_STR(d.session_id, "test-session");
+    /* session_id is now uint8_t[16] — verify the binary copy is correct */
+    ASSERT_EQ_INT(memcmp(d.session_id, test_sid, 16), 0);
     ASSERT_EQ_FLOAT(d.crs_score, 55.0f, 1e-5f);
     ASSERT_EQ_FLOAT(d.component_session_age, 10.0f, 1e-5f);
     ASSERT_EQ_FLOAT(d.component_anomaly, 20.0f, 1e-5f);

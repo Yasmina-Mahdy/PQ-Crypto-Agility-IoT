@@ -23,7 +23,7 @@
  * Created on risk_session_start, cleared on risk_session_end.
  * ------------------------------------------------------------------------- */
 typedef struct {
-    char session_id[16];    /* string key for all lookups */
+    uint8_t session_id[16]; /* binary key — matches sess.session_id in session_ctx_t */
     char device_id[128];    /* stable device identifier (REVIEW LATER) */
     char device_ip[46];     /* current device IP, IPv4 or IPv6 (REVIEW LATER) */
     BoundaryID boundary_id; /* which network boundary this session crosses */

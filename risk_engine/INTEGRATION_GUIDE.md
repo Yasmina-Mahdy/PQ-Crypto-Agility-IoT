@@ -1,168 +1,119 @@
-# Risk Engine — Session Manager Integration Guide
+# Risk Engine — Gateway Integration Guide
 
-## What You Need to Include
+## What to Add to gateway.c
 
+### Include
 ```c
 #include "risk_engine/include/risk_engine.h"
 ```
 
-Link against:
+### Link flags
 ```
 risk_engine/librisk.a  -lm  -lpthread
 ```
 
 ---
 
-## Session ID Format
+## The Five Changes to gateway.c
 
-**Exactly 1–15 printable ASCII characters, null-terminated (fits in `char[16]`).**
+### Change 1 — Add rekey callback (before main)
+```c
+static volatile int  g_rekey_pending  = 0;
+static uint8_t       g_rekey_sid[16];
+static int           g_rekey_new_mode = 0;
 
+static void on_risk_rekey(const uint8_t *session_id, int new_kem_mode) {
+    memcpy(g_rekey_sid, session_id, 16);
+    g_rekey_new_mode = new_kem_mode;
+    g_rekey_pending  = 1;
+    // Runs in Risk Engine thread — keep short, set flag only
+}
 ```
-"sess-iot-00001"   ← valid (14 chars)
-"SESS-CLOUD-001"   ← valid (14 chars)
-```
 
-`risk_session_start` will return `-1` and reject any ID longer than 15 characters.
-Agree on your format before integrating — IDs are used as lookup keys throughout.
-
----
-
-## Startup (call once when the gateway starts)
-
+### Change 2 — Startup (add to main before accept loop)
 ```c
 risk_engine_init("risk_engine/config/risk_config.json");
-risk_register_rekey_callback(your_rekey_handler);
+risk_register_rekey_callback(on_risk_rekey);
 risk_engine_start();
 ```
 
-**Order matters.** Register the callback before starting the background threads.
-
----
-
-## When a Session Is Authenticated
-
-Call this immediately after the handshake completes, **before** selecting a crypto algorithm:
-
+### Change 3 — Replace step2_evaluate_risk body
 ```c
-risk_session_start(session_id,    /* your unique session ID, max 15 chars  */
-                   device_id,     /* stable hardware ID of the IoT device  */
-                   device_ip,     /* current IP address of the device      */
-                   TB2,           /* TB1 = internal/IoT, TB2 = cloud       */
-                   time(NULL));   /* unix timestamp of session start        */
-```
-
----
-
-## Getting the Crypto Mode
-
-```c
-RiskDecision d = risk_get_decision(session_id);
-
-/* Use d.recommended_mode to select your algorithm: */
-if (d.recommended_mode == CRYPTO_MODE_CLASSICAL) { /* use classical */ }
-if (d.recommended_mode == CRYPTO_MODE_PQ)        { /* use PQ       */ }
-
-/* If d.rekey_required == 1, renegotiate with the server immediately. */
-if (d.rekey_required) {
-    d = risk_get_decision(session_id);   /* get the new mode first */
-    /* ... renegotiate ... */
+static void step2_evaluate_risk(gw_ctx_t *g) {
+    int kem = risk_evaluate(
+        g->sess.session_id,   // uint8_t[16], already set in step 1
+        g->trust_boundary,    // 0 = IoT/TB1, 1 = Cloud/TB2
+        g->session_created    // time_t
+    );
+    g->kem_mode = (wire_kem_mode_t)kem;
+    g->sig_mode = (kem == KEM_PQ) ? SIG_PQ : SIG_CLASSICAL;
 }
 ```
 
-`risk_get_decision` is synchronous — it reads fresh kernel data and returns a current decision every time you call it.
-
----
-
-## Rekey Callback (push API)
-
-Implement this function and pass it to `risk_register_rekey_callback`:
-
+### Change 4 — Check rekey flag in data_loop (after recv_encrypted_payload)
 ```c
-void your_rekey_handler(const char *session_id, float new_score) {
-    /*
-     * IMPORTANT: this is called from the Risk Engine background thread.
-     * Do NOT do heavy work here. Set a flag or post to a queue, then
-     * handle the renegotiation from your own thread.
-     */
-    RiskDecision d = risk_get_decision(session_id);
-    trigger_renegotiation(session_id, d.recommended_mode);
+if (g_rekey_pending &&
+    memcmp(g_rekey_sid, g->sess.session_id, 16) == 0) {
+    g_rekey_pending = 0;
+    g->kem_mode = (wire_kem_mode_t)g_rekey_new_mode;
+    g->sig_mode = (g_rekey_new_mode == KEM_PQ) ? SIG_PQ : SIG_CLASSICAL;
+    if (request_rekey(g) < 0) return -1;
 }
 ```
 
----
-
-## When a Session Ends
-
+### Change 5 — Cleanup (before session_destroy)
 ```c
-risk_session_end(session_id, "normal");   /* or "timeout", "reset", etc. */
-```
+risk_session_close(g->sess.session_id);
+// ... then session_destroy(&g->sess) as usual
 
----
-
-## Shutdown
-
-```c
+// At gateway shutdown:
 risk_engine_stop();
 ```
 
 ---
 
-## RiskDecision Fields
+## What risk_evaluate() Returns
 
-| Field | Type | Meaning |
-|-------|------|---------|
-| `session_id` | `char[16]` | Session this decision applies to |
-| `crs_score` | `float` | Composite risk score [0.0 – 100.0] |
-| `recommended_mode` | `kem_mode_t` | `CRYPTO_MODE_CLASSICAL` or `CRYPTO_MODE_PQ` |
-| `rekey_required` | `int` | `1` = renegotiate now, `0` = no action |
-| `score_timestamp` | `long` | Unix time when this decision was computed |
-| `component_session_age` | `float` | Session age sub-score (for logging) |
-| `component_anomaly` | `float` | Behavioral anomaly sub-score (for logging) |
-| `component_tx_pattern` | `float` | Traffic pattern sub-score (for logging) |
-| `boundary_weight_applied` | `float` | Boundary multiplier used (1.0 or 1.3) |
+| Return value | Meaning | Cast to |
+|---|---|---|
+| `0` | Classical | `KEM_CLASSICAL` |
+| `1` | PQ | `KEM_PQ` |
+
+Cast directly: `g->kem_mode = (wire_kem_mode_t)kem;`
+
+---
+
+## Session ID Format
+
+`g->sess.session_id` is `uint8_t[16]` — binary, 16 bytes.
+The Risk Engine uses it as-is. No conversion needed.
 
 ---
 
 ## What the Risk Engine Handles Automatically
 
-- Reading `/proc/net/dev` and `/proc/net/snmp` every 30 seconds
-- Fast anomaly detection every 5 seconds
-- Per-session `iptables` counting rules (requires root)
-- Rekey callback when score crosses thresholds
-- Learning window: first 5 minutes of each session builds a traffic baseline
-
-## What You Do Not Need to Know
-
-- How ERS scores are computed
-- Which `/proc` fields are read
-- Internal session state layout
-- Threshold values (configured in `risk_config.json`)
-
----
+- Session age scoring from `session_created` timestamp
+- Behavioral anomaly from `/proc/net/dev` (error/drop/retransmit rates)
+- Background full scoring every 30 seconds
+- Fast anomaly watch every 5 seconds
+- Rekey callback when composite risk score crosses thresholds
 
 ## Current Limitations
 
-| Limitation | Impact | Resolution |
-|------------|--------|------------|
-| First 5 min per session: `tx_pattern` score = 0 | Slightly lower initial sensitivity | Learning window is building baseline — normal |
-| No cross-session device memory | New session for known device starts blind | Profile store deferred to next phase |
-| iptables requires root | Traffic counting fails if not root | Run gateway process as root, or pre-configure rules |
-| Tested with mock data on macOS | May need tuning on Zynq ARM | Full hardware test pending on target board |
+| Limitation | Impact | How to fix |
+|---|---|---|
+| No `peer_ip` passed | `tx_pattern` score = 0; only age + anomaly score | Add `char peer_ip[INET_ADDRSTRLEN]` to `gw_ctx_t`, fill after `accept()`, pass as 4th arg to `risk_evaluate()` |
+| No cross-session device memory | Each session starts blind | Profile store (next phase) |
+| iptables rules need root | Traffic counting unavailable without root | Run gateway as root, or pre-configure rules |
 
 ---
 
-## Quick Reference
+## Full See-It-Work Example
 
-```
-risk_engine_init(config_path)
-risk_register_rekey_callback(handler)
-risk_engine_start()
-    ↓
-risk_session_start(sid, dev_id, dev_ip, boundary, timestamp)
-    ↓
-RiskDecision d = risk_get_decision(sid)   ← call anytime
-    ↓
-risk_session_end(sid, reason)
-    ↓
-risk_engine_stop()
+See `risk_engine/gateway_risk_patch.c` for a self-contained file that
+compiles against both `risk_engine.h` and the gateway types, with all
+five changes shown inline with exact copy-paste placement comments.
+
+```bash
+make patch   # verifies types compile cleanly against both headers
 ```
