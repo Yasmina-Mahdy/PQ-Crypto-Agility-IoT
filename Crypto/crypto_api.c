@@ -4,7 +4,7 @@
 #include <sodium.h>
 #include <string.h>
 #include "crypto_api.h"
-#include "session_ctx.h"
+#include "session-management/session_ctx.h"
 
 
 int sig_keygen(session_ctx_t *ctx,

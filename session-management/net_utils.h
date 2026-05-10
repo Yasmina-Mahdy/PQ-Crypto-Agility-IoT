@@ -19,9 +19,9 @@
 #include <errno.h>
 #include <unistd.h>
 
-#include "protocol.h"
+#include "session-management/protocol.h"
 
-/* ── Low-level read/write that retries on EINTR ───────────────────────── */
+/* Low-level read/write that retries on EINTR */
 
 static inline ssize_t net_readn(int fd, void *buf, size_t n) {
     size_t total = 0;
@@ -52,10 +52,10 @@ static inline ssize_t net_writen(int fd, const void *buf, size_t n) {
     return (ssize_t)total;
 }
 
-/* ── Frame send ───────────────────────────────────────────────────────── */
+/* Frame send */
 
 /*
- * net_send_frame — send a typed frame over fd.
+ * net_send_frame -- send a typed frame over fd.
  *
  * @param fd        connected socket
  * @param type      message type byte
@@ -82,10 +82,10 @@ static inline int net_send_frame(int fd, msg_type_t type,
     return 0;
 }
 
-/* ── Frame receive ────────────────────────────────────────────────────── */
+/* Frame receive */
 
 /*
- * net_recv_frame — receive one frame from fd.
+ * net_recv_frame -- receive one frame from fd.
  *
  * @param fd            connected socket
  * @param type_out      receives the message type
@@ -132,11 +132,11 @@ static inline int net_recv_frame(int fd, msg_type_t *type_out,
     return 0;
 }
 
-/* ── Convenience: send a fixed-size struct ────────────────────────────── */
+/* Convenience: send a fixed-size struct */
 #define NET_SEND(fd, type, struct_ptr) \
     net_send_frame((fd), (type), (struct_ptr), sizeof(*(struct_ptr)))
 
-/* ── Convenience: print a hex dump (debug) ────────────────────────────── */
+/* Convenience: print a hex dump (debug) */
 static inline void hex_dump(const char *label, const uint8_t *buf, size_t len) {
     printf("  [HEX] %s (%zu bytes): ", label, len);
     size_t show = len > 8 ? 8 : len;
