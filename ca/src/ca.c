@@ -1,10 +1,9 @@
 #include <string.h>
-#include "../include/ca.h"
-#include "../include/crypto_api.h"
-#include "../../protocol.h"
+#include "ca/include/ca.h"
+#include "Crypto/include/crypto_api.h"
+#include "session-management/protocol.h"
 
-/* Minimal stubbed CA implementation. Replace with real key generation and
- * certificate structure as needed. Certificates are simple blobs where we
+/* Minimal CA implementation. Certificates are simple blobs where we
  * embed the CA public key at the start so peers can verify signatures.
  */
 
@@ -12,14 +11,14 @@ static void stub_fill(uint8_t *buf, size_t len, uint8_t v) {
     for (size_t i = 0; i < len; i++) buf[i] = v;
 }
 
-int ca_generate_keypair(uint8_t *ca_pk, size_t pk_len,
+int ca_generate_keypair(session_ctx_t *ctx,
+                        uint8_t *ca_pk, size_t pk_len,
                         uint8_t *ca_sk, size_t sk_len)
 {
-    if (!ca_pk || !ca_sk) return CRYPTO_ERR_INVALID;
-    /* Stub: deterministic filler values; replace with real keygen */
-    memset(ca_pk, 0x11, pk_len);
-    memset(ca_sk, 0x22, sk_len);
-    return CRYPTO_OK;
+    const size_t min_len = 32;
+    if (!ctx || !ca_pk || !ca_sk) return CRYPTO_ERR_INVALID;
+    if (pk_len < min_len || sk_len < min_len) return CRYPTO_ERR_INVALID;
+    return sig_keygen(ctx, ca_pk, ca_sk);
 }
 
 int ca_issue_certificate(session_ctx_t *ctx,

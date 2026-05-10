@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
-#include "session_ctx.h"
+#include "session-management/session_ctx.h"
 
 /* ─────────────────────────────────────────
  * Return codes
@@ -45,23 +45,21 @@
 /* AES-256-GCM */
 #define AES_GCM_TAG_SIZE        16   /* Authentication tag appended to ciphertext */
 
+/* Handshake nonce — fresh per-handshake random value, fed into KDF */
+#define NONCE_SIZE              32
 
 /* ─────────────────────────────────────────
- * Session Lifecycle
- * To initialize and clean up session contexts
+ * Session lifecycle helpers
  * ───────────────────────────────────────── */
 
 /*
- * session_init — initialize a new session context
+ * session_init — initialize a session context
  *
- * Zeroes out all fields, sets algorithm modes and session ID.
- * Backend is selected internally by the Crypto API.
- *
- * @param ctx           pointer to an allocated session_ctx_t (owned by session management team)
- * @param kem_mode      KEM_CLASSICAL or KEM_PQ
- * @param sig_mode      SIG_CLASSICAL or SIG_PQ
- * @param session_id    16-byte unique session identifier (copied into ctx)
- * @return              CRYPTO_OK on success, negative error code on failure
+ * @param ctx         session context to initialize
+ * @param kem_mode    negotiated KEM mode
+ * @param sig_mode    negotiated signature mode
+ * @param session_id  session identifier (STUB_SESSION_ID_SIZE bytes)
+ * @return            CRYPTO_OK on success, negative error code on failure
  */
 int session_init(session_ctx_t *ctx,
                  kem_mode_t kem_mode,
@@ -69,32 +67,22 @@ int session_init(session_ctx_t *ctx,
                  uint8_t *session_id);
 
 /*
- * session_rekey — update session context with new crypto parameters mid-session
+ * session_rekey — update modes and reset key material counters
  *
- * Called when the Risk Engine triggers a mode switch during an active session.
- * Or when session just needs regular rekeying (check)
- * Updates kem_mode and sig_mode, clears old key material, re-runs backend selection.
- * Does NOT run KEM or KDF — caller (session management) is responsible for running
- * kem_encapsulate/decapsulate and kdf_derive after this to populate new keys.
- * seq_num behavior on rekey is TBD — confirm with Team C.
- *
- * @param ctx               pointer to active session context to update
- * @param new_kem_mode      new KEM mode to switch to (KEM_CLASSICAL or KEM_PQ)
- * @param new_sig_mode      new signature mode to switch to (SIG_CLASSICAL or SIG_PQ)
- * @return                  CRYPTO_OK on success, negative error code on failure
+ * @param ctx          session context to update
+ * @param new_kem_mode new KEM mode
+ * @param new_sig_mode new signature mode
+ * @return             CRYPTO_OK on success, negative error code on failure
  */
-int session_rekey(session_ctx_t* ctx,
-    kem_mode_t new_kem_mode,
-    sig_mode_t new_sig_mode);
+int session_rekey(session_ctx_t *ctx,
+                  kem_mode_t new_kem_mode,
+                  sig_mode_t new_sig_mode);
 
 /*
- * session_destroy — securely clean up a session context
+ * session_destroy — securely wipe a session context
  *
- * Zeroes out all key material from memory before the context is freed.
- * Session management calls this when ending a session.
- *
- * @param ctx           pointer to session context to destroy
- * @return              CRYPTO_OK on success, negative error code on failure
+ * @param ctx  session context to destroy
+ * @return     CRYPTO_OK on success, negative error code on failure
  */
 int session_destroy(session_ctx_t *ctx);
 
@@ -128,6 +116,18 @@ int kem_encapsulate(session_ctx_t *ctx,
                     uint8_t *secret_out);
 
 /*
+ * kem_keypair — generate a KEM keypair for the negotiated mode
+ *
+ * @param ctx   session context (reads kem_mode)
+ * @param pk    output buffer for public key
+ * @param sk    output buffer for private key
+ * @return      CRYPTO_OK on success, negative error code on failure
+ */
+int kem_keypair(session_ctx_t *ctx,
+                uint8_t *pk,
+                uint8_t *sk);
+
+/*
  * kem_decapsulate — extract shared secret from received ciphertext
  *
  * Takes the received ciphertext and the device's own private key,
@@ -150,25 +150,72 @@ int kem_decapsulate(session_ctx_t *ctx,
 
 /* ─────────────────────────────────────────
  * Key Derivation (KDF)
- * Always SW. Called immediately after KEM on both sides.
- * Writes AES key and IV seed into the session context.
+ * Called immediately after KEM on both sides.
+ * Writes bidirectional AES keys and IV seeds into the session context.
  * ───────────────────────────────────────── */
 
 /*
- * kdf_derive — derive AES session key and IV seed from shared secret
+ * kdf_derive — derive bidirectional AES keys and IV seeds from shared secret + handshake nonces
  *
- * Runs HKDF on the shared secret using session_id as context.
- * Writes ctx->aes_key (32 bytes) and ctx->iv_seed (12 bytes).
+ * Runs HKDF-SHA256 twice — once per direction — using both handshake nonces as
+ * context. Populates aes_key_enc/iv_seed_enc and aes_key_dec/iv_seed_dec
+ * with direction-specific keys, so each direction has its own AES-GCM
+ * key and IV space (no nonce reuse risk).
+ *
+ * The 'party' parameter tells the function which direction labels to assign
+ * to enc vs dec, so my enc keys match the peer's dec keys and vice versa.
+ *
+ * Both nonces must be freshly generated per handshake. Reusing nonces
+ * across rekeys with the same shared secret would derive identical keys.
+ *
  * Must be called after kem_encapsulate/decapsulate, before aead_encrypt/decrypt.
+ * Resets seq_num_enc and seq_num_dec to 0.
  *
- * @param ctx               session context (reads session_id, writes aes_key + iv_seed)
- * @param shared_secret     shared secret from KEM (32 bytes)
+ * @param ctx               session context (writes aes_key_enc/dec, iv_seed_enc/dec, seq_num_enc/dec)
+ * @param shared_secret     shared secret from KEM
  * @param secret_len        length of shared secret in bytes
+ * @param nonce_gw          the gateway's handshake nonce (NONCE_SIZE bytes) [regardless of which side this is]
+ * @param nonce_peer        the peer's handshake nonce (NONCE_SIZE bytes)
+ * @param party              PARTY_GATEWAY or PARTY_PEER [regardless of which side this is]
  * @return                  CRYPTO_OK on success, negative error code on failure
  */
 int kdf_derive(session_ctx_t *ctx,
-               uint8_t *shared_secret,
-               size_t secret_len);
+               uint8_t *shared_secret, size_t secret_len,
+               uint8_t *nonce_gw, uint8_t *nonce_peer,
+               party_t party);
+
+/*
+ * generate_nonce — generate a fresh random handshake nonce
+ *
+ * Produces NONCE_SIZE bytes of cryptographically secure random data
+ * for use as a handshake nonce in kdf_derive.
+ *
+ * IMPLEMENTATION TODO: verify libsodium's randombytes_buf is suitable
+ * for nonces (uses /dev/urandom on Linux — needs confirmation).
+ *
+ * @param nonce_out     output buffer (must be NONCE_SIZE bytes)
+ * @return              CRYPTO_OK on success, negative error code on failure
+ */
+int generate_nonce(uint8_t *nonce_out);
+
+/* ─────────────────────────────────────────
+ * HMAC (SHA-256)
+ * Used for Finished handshake verification.
+ * ───────────────────────────────────────── */
+
+/*
+ * hmac_sha256 — compute HMAC-SHA256
+ *
+ * @param key       HMAC key bytes
+ * @param key_len   length of key in bytes
+ * @param data      message bytes
+ * @param data_len  length of message in bytes
+ * @param out       output buffer (32 bytes)
+ * @return          CRYPTO_OK on success, negative error code on failure
+ */
+int hmac_sha256(const uint8_t *key, size_t key_len,
+                const uint8_t *data, size_t data_len,
+                uint8_t *out);
 
 /* ─────────────────────────────────────────
  * Digital Signatures

@@ -4,9 +4,9 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/* ─────────────────────────────────────────
+/*
  * Algorithm selection enums
- * ───────────────────────────────────────── */
+ */
 
 /* Which KEM algorithm was negotiated for this session */
 typedef enum {
@@ -45,7 +45,7 @@ typedef enum {
  * One instance per active session.
  * Allocated and owned by session management team
  * Populated and operated on by the Crypto API.
- * ───────────────────────────────────────── */
+ */
 
 typedef struct {
 

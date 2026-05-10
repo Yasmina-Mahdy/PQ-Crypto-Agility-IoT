@@ -3,15 +3,16 @@
 
 #include <stdint.h>
 #include <stddef.h>
-#include "session_ctx.h"
+#include "session-management/session_ctx.h"
 
 /* Simple Local CA API
- * - ca_generate_keypair: produce a CA public/private keypair (stubbed)
+ * - ca_generate_keypair: produce a CA public/private keypair
  * - ca_issue_certificate: build a certificate blob (embed CA pubkey and optional subject pubkey)
- *                       and sign it with the CA private key using the Crypto `sign()` API.
+ *                       and sign it with the CA private key using the Crypto sign() API.
  */
 
-int ca_generate_keypair(uint8_t *ca_pk, size_t pk_len,
+int ca_generate_keypair(session_ctx_t *ctx,
+                        uint8_t *ca_pk, size_t pk_len,
                         uint8_t *ca_sk, size_t sk_len);
 
 int ca_issue_certificate(session_ctx_t *ctx,
