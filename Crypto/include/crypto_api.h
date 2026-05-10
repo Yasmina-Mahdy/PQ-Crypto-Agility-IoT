@@ -48,6 +48,44 @@
 /* Handshake nonce — fresh per-handshake random value, fed into KDF */
 #define NONCE_SIZE              32
 
+/* ─────────────────────────────────────────
+ * Session lifecycle helpers
+ * ───────────────────────────────────────── */
+
+/*
+ * session_init — initialize a session context
+ *
+ * @param ctx         session context to initialize
+ * @param kem_mode    negotiated KEM mode
+ * @param sig_mode    negotiated signature mode
+ * @param session_id  session identifier (STUB_SESSION_ID_SIZE bytes)
+ * @return            CRYPTO_OK on success, negative error code on failure
+ */
+int session_init(session_ctx_t *ctx,
+                 kem_mode_t kem_mode,
+                 sig_mode_t sig_mode,
+                 uint8_t *session_id);
+
+/*
+ * session_rekey — update modes and reset key material counters
+ *
+ * @param ctx          session context to update
+ * @param new_kem_mode new KEM mode
+ * @param new_sig_mode new signature mode
+ * @return             CRYPTO_OK on success, negative error code on failure
+ */
+int session_rekey(session_ctx_t *ctx,
+                  kem_mode_t new_kem_mode,
+                  sig_mode_t new_sig_mode);
+
+/*
+ * session_destroy — securely wipe a session context
+ *
+ * @param ctx  session context to destroy
+ * @return     CRYPTO_OK on success, negative error code on failure
+ */
+int session_destroy(session_ctx_t *ctx);
+
 
 /* ─────────────────────────────────────────
  * Key Agreement (KEM)
@@ -76,6 +114,18 @@ int kem_encapsulate(session_ctx_t *ctx,
                     uint8_t *pk,
                     uint8_t *ciphertext_out,
                     uint8_t *secret_out);
+
+/*
+ * kem_keypair — generate a KEM keypair for the negotiated mode
+ *
+ * @param ctx   session context (reads kem_mode)
+ * @param pk    output buffer for public key
+ * @param sk    output buffer for private key
+ * @return      CRYPTO_OK on success, negative error code on failure
+ */
+int kem_keypair(session_ctx_t *ctx,
+                uint8_t *pk,
+                uint8_t *sk);
 
 /*
  * kem_decapsulate — extract shared secret from received ciphertext
@@ -147,6 +197,25 @@ int kdf_derive(session_ctx_t *ctx,
  * @return              CRYPTO_OK on success, negative error code on failure
  */
 int generate_nonce(uint8_t *nonce_out);
+
+/* ─────────────────────────────────────────
+ * HMAC (SHA-256)
+ * Used for Finished handshake verification.
+ * ───────────────────────────────────────── */
+
+/*
+ * hmac_sha256 — compute HMAC-SHA256
+ *
+ * @param key       HMAC key bytes
+ * @param key_len   length of key in bytes
+ * @param data      message bytes
+ * @param data_len  length of message in bytes
+ * @param out       output buffer (32 bytes)
+ * @return          CRYPTO_OK on success, negative error code on failure
+ */
+int hmac_sha256(const uint8_t *key, size_t key_len,
+                const uint8_t *data, size_t data_len,
+                uint8_t *out);
 
 /* ─────────────────────────────────────────
  * Digital Signatures
