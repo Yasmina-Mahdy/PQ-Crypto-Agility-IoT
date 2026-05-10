@@ -27,7 +27,7 @@
  */
 
 #include "crypto_api.h"
-#include "session_ctx.h"
+#include "session-management/session_ctx.h"
 #include <sodium.h>
 #include <oqs/oqs.h>
 #include <string.h>

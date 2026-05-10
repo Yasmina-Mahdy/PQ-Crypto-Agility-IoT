@@ -24,7 +24,7 @@
 #include <string.h>
 #include <sodium.h>
 #include "crypto_api.h"
-#include "session_ctx.h"
+#include "session-management/session_ctx.h"
 
 /* Total key material needed: AES-256 key + GCM IV seed */
 #define KDF_OUTPUT_LEN  (32 + 12)
