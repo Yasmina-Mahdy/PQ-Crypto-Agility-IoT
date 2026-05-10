@@ -13,13 +13,13 @@ typedef enum {
     CRYPTO_MODE_CLASSICAL = 0,
     CRYPTO_MODE_PQ = 1,
     // CRYPTO_MODE_HYBRID = 2
-} kem_mode_t;
+} risk_kem_mode_t;
 
 /* Returned to Session Manager after every scoring cycle. */
 typedef struct {
     char session_id[16];
     float crs_score;
-    kem_mode_t recommended_mode;
+    risk_kem_mode_t recommended_mode;
     int rekey_required;
     long score_timestamp;
     float component_session_age;
@@ -55,7 +55,7 @@ RiskDecision risk_get_decision(const char *session_id);
 int risk_session_end(const char *session_id, const char *reason);
 
 /* Inform Risk Engine which crypto modes the hardware supports. REVIEW LATER: Hardware Team. */
-int risk_set_available_modes(kem_mode_t *modes, int count);
+int risk_set_available_modes(risk_kem_mode_t *modes, int count);
 
 /* Function pointer type for push-API rekey notifications. */
 typedef void (*rekey_callback_fn)(const char *session_id, float new_score);

@@ -2,6 +2,7 @@
 #include <sodium.h>
 
 #include "../include/crypto_api.h"
+#include "session-management/session_ctx.h"
 
 /*
  * NOTE: These implementations are minimal stubs to restore linkability.
@@ -64,6 +65,37 @@ int session_destroy(session_ctx_t *ctx) {
         return CRYPTO_ERR_INVALID;
     }
     sodium_memzero(ctx, sizeof(*ctx));
+    return CRYPTO_OK;
+}
+
+int sig_keypair(session_ctx_t *ctx,
+                uint8_t *pk_out, size_t pk_len,
+                uint8_t *sk_out, size_t sk_len) {
+    if (!ctx || !pk_out || !sk_out || pk_len == 0 || sk_len == 0) {
+        return CRYPTO_ERR_INVALID;
+    }
+    if (ensure_sodium_init() != CRYPTO_OK) {
+        return CRYPTO_ERR_GENERAL;
+    }
+
+    randombytes_buf(pk_out, pk_len);
+    randombytes_buf(sk_out, sk_len);
+    return CRYPTO_OK;
+}
+
+int sig_keygen(session_ctx_t *ctx,
+               uint8_t *pk,
+               uint8_t *sk) {
+    const size_t stub_len = 32;
+    if (!ctx || !pk || !sk) {
+        return CRYPTO_ERR_INVALID;
+    }
+    if (ensure_sodium_init() != CRYPTO_OK) {
+        return CRYPTO_ERR_GENERAL;
+    }
+
+    randombytes_buf(pk, stub_len);
+    randombytes_buf(sk, stub_len);
     return CRYPTO_OK;
 }
 

@@ -50,7 +50,7 @@ typedef struct {
 
     /* Scoring output, updated each scoring interval */
     float last_crs_score;             /* last composite risk score [0, 100] */
-    kem_mode_t last_recommended_mode; /* last recommended crypto mode */
+    risk_kem_mode_t last_recommended_mode; /* last recommended crypto mode */
     int rekey_required;               /* 1 if rekey is needed this cycle */
     long last_scored;                 /* unix time of last completed scoring cycle */
 
@@ -125,7 +125,7 @@ typedef struct {
     float rekey_delta_threshold;
     float rekey_absolute_threshold;
 
-    kem_mode_t available_modes[MAX_CRYPTO_MODES];
+    risk_kem_mode_t available_modes[MAX_CRYPTO_MODES];
     int available_modes_count;
 
     char db_path[256];
