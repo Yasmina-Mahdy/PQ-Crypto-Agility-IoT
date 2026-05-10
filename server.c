@@ -89,7 +89,7 @@ typedef struct {
 
     /* Local ephemeral KEM keys */
     uint8_t         local_pk[STUB_PK_SIZE];
-    uint8_t         local_sk[STUB_PK_SIZE];
+    uint8_t         local_sk[STUB_SK_SIZE];
 
     /* Shared secret from KEM */
     uint8_t         shared_secret[STUB_SHARED_SIZE];
@@ -99,8 +99,8 @@ typedef struct {
     wire_sig_mode_t sig_mode;
 
     /* Server's own signing keypair */
-    uint8_t         sig_pk[STUB_SIG_SIZE / 2];
-    uint8_t         sig_sk[STUB_SIG_SIZE / 2];
+    uint8_t         sig_pk[STUB_SIG_PK_SIZE];
+    uint8_t         sig_sk[STUB_SIG_SK_SIZE];
 
     /* Session ID (assigned by gateway in step 3) */
     uint8_t         session_id[STUB_SESSION_ID_SIZE];
@@ -185,14 +185,20 @@ static int recv_expect(srv_ctx_t *s, msg_type_t expected,
 
 static int step1_send_gateway_hello(srv_ctx_t *s) {
     log_step(1, "Send GatewayHello  [Server → Gateway]");
+    /* Advertise both Classical and PQ — the risk engine on the gateway side
+     * selects the active mode; the server accepts whichever is proposed. */
+    uint8_t kem_cap = WIRE_KEM_CAP_CLASSICAL | WIRE_KEM_CAP_PQ;
+    uint8_t sig_cap = WIRE_SIG_CAP_CLASSICAL | WIRE_SIG_CAP_PQ;
+
+    /* Server's initial preferred mode (overridden by gateway's step-3 proposal). */
     s->kem_mode = KEM_CLASSICAL;
     s->sig_mode = SIG_CLASSICAL;
 
     msg_gateway_hello_t hello;
     memset(&hello, 0, sizeof(hello));
     hello.version       = PROTO_VERSION;
-    hello.supported_kem = s->kem_mode;
-    hello.supported_sig = s->sig_mode;
+    hello.supported_kem = kem_cap;
+    hello.supported_sig = sig_cap;
     /* generate server's (peer) handshake nonce and include it */
     if (generate_nonce(s->nonce_peer) != CRYPTO_OK) return -1;
     memcpy(hello.nonce, s->nonce_peer, NONCE_SIZE);
@@ -203,8 +209,12 @@ static int step1_send_gateway_hello(srv_ctx_t *s) {
     if (NET_SEND(s->conn_fd, MSG_GATEWAY_HELLO, &hello) < 0) return -1;
     log_info("GatewayHello (supported algorithms) sent");
     printf("    version        : %u\n", hello.version);
-    printf("    supported KEM  : %s\n", hello.supported_kem == KEM_PQ ? "PQ (Kyber-768)" : "Classical (X25519)");
-    printf("    supported SIG  : %s\n", hello.supported_sig == SIG_PQ ? "PQ (Dilithium)"  : "Classical (ECDSA)");
+    printf("    supported KEM  :%s%s\n",
+           (kem_cap & WIRE_KEM_CAP_CLASSICAL) ? "  Classical (X25519)" : "",
+           (kem_cap & WIRE_KEM_CAP_PQ)        ? "  PQ (Kyber-768)"     : "");
+    printf("    supported SIG  :%s%s\n",
+           (sig_cap & WIRE_SIG_CAP_CLASSICAL) ? "  Classical (ECDSA)"  : "",
+           (sig_cap & WIRE_SIG_CAP_PQ)        ? "  PQ (Dilithium)"     : "");
     transcript_update(s, MSG_GATEWAY_HELLO, &hello, sizeof(hello));
     return 0;
 }
@@ -353,7 +363,7 @@ static int step12_13_recv_verify_cert(srv_ctx_t *s) {
 
     log_step(13, "Verify Gateway signature  [Internal]");
 
-    uint8_t gw_ca_pk[STUB_SIG_SIZE / 2];
+    uint8_t gw_ca_pk[STUB_SIG_PK_SIZE];
     memcpy(gw_ca_pk, msg.certificate, sizeof(gw_ca_pk));
 
     if (verify(&s->sess,
@@ -511,13 +521,6 @@ static int handle_rekey_request(srv_ctx_t *s, const uint8_t *req_buf, size_t req
     printf("\n  ┌─  REKEY FLOW (risk escalation) ──────────────────────┐\n");
     log_info("Escalating modes due to risk trigger...");
 
-    if ((req.new_kem_mode == KEM_PQ || req.new_sig_mode == SIG_PQ) && !stub_supports_pq()) {
-        msg_rekey_ack_t nack = { .accepted = 0x00 };
-        if (NET_SEND(s->conn_fd, MSG_REKEY_ACK, &nack) < 0) return -1;
-        log_err("Rekey rejected: PQ modes not supported in stub build");
-        return -1;
-    }
-
     msg_rekey_ack_t ack = { .accepted = 0x01 };
     if (NET_SEND(s->conn_fd, MSG_REKEY_ACK, &ack) < 0) return -1;
     log_info("Rekey acknowledged by server");
@@ -590,10 +593,10 @@ static int request_rekey(srv_ctx_t *s,
 
 static int data_loop(srv_ctx_t *s) {
     printf("\n══════════════════════════════════════\n");
-    printf("  SESSION ACTIVE  (data loop)\n");
+    printf("  SESSION ACTIVE  (data loop — Ctrl-C to stop)\n");
     printf("══════════════════════════════════════\n");
 
-    for (int i = 0; i < 3; i++) {
+    for (int round = 1; ; round++) {
         uint8_t req_buf[sizeof(msg_rekey_request_t)];
         size_t  req_len = 0;
         int rc = recv_encrypted_payload(s, req_buf, sizeof(req_buf), &req_len);
@@ -604,13 +607,9 @@ static int data_loop(srv_ctx_t *s) {
             return -1;
         }
 
-        const char *replies[] = {
-            "Server ACK — packet 1 received",
-            "Server ACK — packet 2 received",
-            "Server ACK — packet 3 received",
-        };
-        if (send_encrypted_payload(s, replies[i]) < 0) return -1;
-
+        char reply[64];
+        snprintf(reply, sizeof(reply), "Server ACK — round %d", round);
+        if (send_encrypted_payload(s, reply) < 0) return -1;
     }
     return 0;
 }

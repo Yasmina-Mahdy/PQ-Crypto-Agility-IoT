@@ -45,6 +45,11 @@ RiskDecision compute_decision(const uint8_t *session_id,
     /* REVIEW LATER: add CRYPTO_MODE_HYBRID branch here when hardware team
      * confirms HYBRID support. Threshold: ers > config->threshold_pq. */
 
+    /* No-downgrade rule: once a session has been upgraded to PQ it stays there.
+     * De-escalation only happens at session restart, never mid-session. */
+    if (session != NULL && session->last_recommended_mode == CRYPTO_MODE_PQ)
+        recommended = CRYPTO_MODE_PQ;
+
     /* Downgrade if hardware doesn't support the recommended mode */
     if (config->available_modes_count > 0) {
         while (!mode_available(config, recommended)) {
@@ -59,25 +64,12 @@ RiskDecision compute_decision(const uint8_t *session_id,
         }
     }
 
-    /* Rekey logic */
-    /* Skip both triggers on the first scoring cycle (last_scored == 0):
-     * no prior state to compare against, and an absolute-crossing check
-     * from 0 to a high value would fire spuriously. */
+    /* Rekey logic: fire only when the mode actually upgrades (Classical → PQ).
+     * If already in PQ there is no higher mode to move to, so no rekey is needed.
+     * Skip on the first scoring cycle (last_scored == 0) — no prior mode to compare. */
     d.rekey_required = 0;
     if (session != NULL && session->last_scored > 0) {
-        float last_score = session->last_crs_score;
-
-        float delta = ers - last_score;
-        int delta_trigger = (delta >= config->rekey_delta_threshold);
-
-        int crossing_trigger = (ers >= config->rekey_absolute_threshold) &&
-                               (last_score < config->rekey_absolute_threshold);
-
-        /* REVIEW LATER: we deliberately do not trigger rekey on score decrease
-         * (de-escalation). Confirm with Session Manager team whether downward
-         * mode switching should happen mid-session or only on session restart.
-         * Current assumption: only escalate mid-session, never de-escalate. */
-        d.rekey_required = delta_trigger || crossing_trigger;
+        d.rekey_required = (recommended > session->last_recommended_mode);
     }
 
     d.crs_score = ers;
