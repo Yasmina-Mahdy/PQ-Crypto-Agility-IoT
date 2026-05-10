@@ -40,6 +40,7 @@
 #include <errno.h>
 #include <unistd.h>
 #include <time.h>
+#include <sodium.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -53,17 +54,6 @@
 /* ── Stub helpers ────────────────────────────────────────────────────── */
 static void stub_fill(uint8_t *buf, size_t len, uint8_t val) {
     for (size_t i = 0; i < len; i++) buf[i] = val;
-}
-
-static int hmac_compute(session_ctx_t *ctx, uint8_t *data, size_t len, uint8_t *hmac_out) {
-    (void)ctx; (void)data; (void)len;
-    stub_fill(hmac_out, STUB_HMAC_SIZE, 0x44);
-    return CRYPTO_OK;
-}
-
-static int hmac_verify(session_ctx_t *ctx, uint8_t *data, size_t len, uint8_t *hmac_in) {
-    (void)ctx; (void)data; (void)len; (void)hmac_in;
-    return CRYPTO_OK;
 }
 
 static void build_risk_session_id(const uint8_t *session_id, char out[16]) {
@@ -149,6 +139,13 @@ typedef struct {
      * in the session context during decryption, then restore tx state.
      */
     uint64_t        rx_seq;
+    /* Handshake nonces (gateway and peer) */
+    uint8_t         nonce_gw[NONCE_SIZE];
+    uint8_t         nonce_peer[NONCE_SIZE];
+
+    /* Handshake transcript hash state */
+    crypto_hash_sha256_state transcript;
+    int             transcript_initialized;
 
     int             conn_fd;
     srv_state_t     state;
@@ -162,6 +159,33 @@ static void log_step(int step, const char *desc) {
 }
 static void log_info(const char *msg) { printf("  [SRV]  %s\n", msg); }
 static void log_err(const char *msg)  { fprintf(stderr, "  [SRV ERROR]  %s\n", msg); }
+
+/* ── Handshake transcript helpers ───────────────────────────────────── */
+static void transcript_init(srv_ctx_t *s) {
+    crypto_hash_sha256_init(&s->transcript);
+    s->transcript_initialized = 1;
+}
+
+static void transcript_update(srv_ctx_t *s, msg_type_t type, const void *payload, size_t len) {
+    if (!s->transcript_initialized) {
+        transcript_init(s);
+    }
+    uint8_t t = (uint8_t)type;
+    uint8_t len_le[4] = {
+        (uint8_t)(len & 0xFF),
+        (uint8_t)((len >> 8) & 0xFF),
+        (uint8_t)((len >> 16) & 0xFF),
+        (uint8_t)((len >> 24) & 0xFF)
+    };
+    crypto_hash_sha256_update(&s->transcript, &t, sizeof(t));
+    crypto_hash_sha256_update(&s->transcript, len_le, sizeof(len_le));
+    crypto_hash_sha256_update(&s->transcript, (const unsigned char *)payload, len);
+}
+
+static void transcript_hash(srv_ctx_t *s, uint8_t out[crypto_hash_sha256_BYTES]) {
+    crypto_hash_sha256_state st = s->transcript;
+    crypto_hash_sha256_final(&st, out);
+}
 
 /* ── Recv helper with type check ─────────────────────────────────────── */
 static int recv_expect(srv_ctx_t *s, msg_type_t expected,
@@ -193,12 +217,19 @@ static int step1_send_gateway_hello(srv_ctx_t *s) {
     hello.version       = PROTO_VERSION;
     hello.supported_kem = s->kem_mode;
     hello.supported_sig = s->sig_mode;
+    /* generate server's (peer) handshake nonce and include it */
+    if (generate_nonce(s->nonce_peer) != CRYPTO_OK) return -1;
+    memcpy(hello.nonce, s->nonce_peer, NONCE_SIZE);
+    log_info("Server nonce generated");
+    hex_dump("Server nonce", s->nonce_peer, NONCE_SIZE);
+    fflush(stdout);
 
     if (NET_SEND(s->conn_fd, MSG_GATEWAY_HELLO, &hello) < 0) return -1;
     log_info("GatewayHello (supported algorithms) sent");
     printf("    version        : %u\n", hello.version);
     printf("    supported KEM  : %s\n", hello.supported_kem == KEM_PQ ? "PQ (Kyber-768)" : "Classical (X25519)");
     printf("    supported SIG  : %s\n", hello.supported_sig == SIG_PQ ? "PQ (Dilithium)"  : "Classical (ECDSA)");
+    transcript_update(s, MSG_GATEWAY_HELLO, &hello, sizeof(hello));
     return 0;
 }
 
@@ -216,6 +247,14 @@ static int step3_recv_server_hello(srv_ctx_t *s) {
 
     s->kem_mode = hello.proposed_kem;
     s->sig_mode = hello.proposed_sig;
+
+    /* save gateway's nonce (sent in ServerHello) */
+    memcpy(s->nonce_gw, hello.nonce, NONCE_SIZE);
+    log_info("Gateway nonce received");
+    hex_dump("Gateway nonce", s->nonce_gw, NONCE_SIZE);
+    fflush(stdout);
+
+    transcript_update(s, MSG_SERVER_HELLO, &hello, sizeof(hello));
 
     if (session_init(&s->sess,
                      (kem_mode_t)hello.proposed_kem,
@@ -237,6 +276,7 @@ static int step4_send_confirm_mode(srv_ctx_t *s) {
     log_info("Mode selection confirmed");
     printf("    locked KEM : %s\n", msg.kem_mode == KEM_PQ ? "PQ" : "Classical");
     printf("    locked SIG : %s\n", msg.sig_mode == SIG_PQ ? "PQ" : "Classical");
+    transcript_update(s, MSG_CONFIRM_MODE, &msg, sizeof(msg));
     return 0;
 }
 
@@ -254,6 +294,7 @@ static int step6_send_key_exchange(srv_ctx_t *s) {
 
     if (NET_SEND(s->conn_fd, MSG_KEY_EXCHANGE, &msg) < 0) return -1;
     hex_dump("Server PK sent", s->local_pk, STUB_PK_SIZE);
+    transcript_update(s, MSG_KEY_EXCHANGE, &msg, sizeof(msg));
     return 0;
 }
 
@@ -274,21 +315,26 @@ static int step7_recv_key_exchange(srv_ctx_t *s) {
         return -1;
     }
     hex_dump("Shared secret (derived)", s->shared_secret, STUB_SHARED_SIZE);
+    transcript_update(s, MSG_KEY_EXCHANGE, &msg, sizeof(msg));
     return 0;
 }
 
 static int step8_derive_keys(srv_ctx_t *s) {
     log_step(8, "Derive session keys via HKDF  [Internal]");
 
-    if (kdf_derive(&s->sess, s->shared_secret, STUB_SHARED_SIZE) != CRYPTO_OK) {
+    if (kdf_derive(&s->sess, s->shared_secret, STUB_SHARED_SIZE,
+                   s->nonce_gw, s->nonce_peer, PARTY_PEER) != CRYPTO_OK) {
         log_err("kdf_derive failed");
         return -1;
     }
-    hex_dump("AES key", s->sess.aes_key, 8);
-    hex_dump("IV seed", s->sess.iv_seed, 8);
+    hex_dump("AES key (enc)", s->sess.aes_key_enc, 32);
+    hex_dump("AES key (dec)", s->sess.aes_key_dec, 32);
+    hex_dump("IV seed (enc)", s->sess.iv_seed_enc, 12);
+    hex_dump("IV seed (dec)", s->sess.iv_seed_dec, 12);
     /* Reset both TX and RX sequence counters after key derivation */
-    s->sess.seq_num = 0;
-    s->rx_seq       = 0;
+    s->sess.seq_num_enc = 0;
+    s->sess.seq_num_dec = 0;
+    s->rx_seq           = 0;
     log_info("Session keys ready");
     return 0;
 }
@@ -313,8 +359,9 @@ static int step10_send_cert(srv_ctx_t *s) {
     }
 
     if (NET_SEND(s->conn_fd, MSG_SIGNED_CERTIFICATE, &msg) < 0) return -1;
-    hex_dump("Server certificate sent", msg.certificate, 8);
-    hex_dump("Server signature sent",   msg.signature,   8);
+    hex_dump("Server certificate sent", msg.certificate, STUB_CERT_SIZE);
+    hex_dump("Server signature sent",   msg.signature,   STUB_SIG_SIZE);
+    transcript_update(s, MSG_SIGNED_CERTIFICATE, &msg, sizeof(msg));
     return 0;
 }
 
@@ -324,8 +371,10 @@ static int step12_13_recv_verify_cert(srv_ctx_t *s) {
     if (recv_expect(s, MSG_SIGNED_CERTIFICATE, &msg, sizeof(msg), &len) < 0) return -1;
 
     log_step(12, "Receive Signed Certificate  [Gateway → Server]");
-    hex_dump("Gateway certificate", msg.certificate, 8);
-    hex_dump("Gateway signature",   msg.signature,   8);
+    hex_dump("Gateway certificate", msg.certificate, STUB_CERT_SIZE);
+    hex_dump("Gateway signature",   msg.signature,   STUB_SIG_SIZE);
+
+    transcript_update(s, MSG_SIGNED_CERTIFICATE, &msg, sizeof(msg));
 
     log_step(13, "Verify Gateway signature  [Internal]");
 
@@ -346,7 +395,10 @@ static int step12_13_recv_verify_cert(srv_ctx_t *s) {
 static int step14_send_finished(srv_ctx_t *s) {
     log_step(14, "Send Finished (HMAC proof)  [Server → Gateway]");
     msg_finished_t msg;
-    if (hmac_compute(&s->sess, s->sess.session_id, STUB_SESSION_ID_SIZE, msg.hmac) != CRYPTO_OK) {
+    uint8_t thash[crypto_hash_sha256_BYTES];
+    transcript_hash(s, thash);
+    if (hmac_sha256(s->sess.aes_key_enc, sizeof(s->sess.aes_key_enc),
+                    thash, sizeof(thash), msg.hmac) != CRYPTO_OK) {
         log_err("hmac_compute failed");
         return -1;
     }
@@ -360,7 +412,12 @@ static int step15_recv_finished(srv_ctx_t *s) {
     log_step(15, "Receive Finished (HMAC proof)  [Gateway → Server]");
     msg_finished_t msg;
     if (recv_expect(s, MSG_FINISHED, &msg, sizeof(msg), NULL) < 0) return -1;
-    if (hmac_verify(&s->sess, s->sess.session_id, STUB_SESSION_ID_SIZE, msg.hmac) != CRYPTO_OK) {
+    uint8_t thash[crypto_hash_sha256_BYTES];
+    uint8_t expected[STUB_HMAC_SIZE];
+    transcript_hash(s, thash);
+    if (hmac_sha256(s->sess.aes_key_dec, sizeof(s->sess.aes_key_dec),
+                    thash, sizeof(thash), expected) != CRYPTO_OK ||
+        sodium_memcmp(expected, msg.hmac, STUB_HMAC_SIZE) != 0) {
         log_err("Gateway HMAC proof FAILED");
         return -1;
     }
@@ -374,8 +431,8 @@ static int step15_recv_finished(srv_ctx_t *s) {
  * ════════════════════════════════════════════════════════════════════════ */
 
 static int send_encrypted_payload(srv_ctx_t *s, const char *plaintext_str) {
-    printf("\n  [SRV] →  Sending encrypted payload (seq=%llu): \"%s\"\n",
-           (unsigned long long)s->sess.seq_num, plaintext_str);
+        printf("\n  [SRV] →  Sending encrypted payload (seq=%llu): \"%s\"\n",
+            (unsigned long long)s->sess.seq_num_enc, plaintext_str);
 
     uint8_t plaintext[256];
     size_t  pt_len = strlen(plaintext_str);
@@ -394,7 +451,7 @@ static int send_encrypted_payload(srv_ctx_t *s, const char *plaintext_str) {
     }
 
     uint8_t  frame_payload[8 + 4 + 256 + STUB_TAG_SIZE];
-    uint64_t seq  = s->sess.seq_num - 1;   /* incremented inside aead_encrypt */
+    uint64_t seq  = s->sess.seq_num_enc - 1;   /* incremented inside aead_encrypt */
     uint32_t clen = (uint32_t)ct_len;
     memcpy(frame_payload,      &seq,  8);
     memcpy(frame_payload + 8,  &clen, 4);
@@ -402,7 +459,7 @@ static int send_encrypted_payload(srv_ctx_t *s, const char *plaintext_str) {
 
     if (net_send_frame(s->conn_fd, MSG_ENCRYPTED_PAYLOAD,
                        frame_payload, 12 + ct_len) < 0) return -1;
-    hex_dump("Ciphertext", ct, ct_len > 8 ? 8 : ct_len);
+    hex_dump("Ciphertext", ct, ct_len);
     return 0;
 }
 
@@ -449,19 +506,19 @@ static int recv_encrypted_payload(srv_ctx_t *s,
      * encrypting.  We set sess.seq_num to the wire value just for this call,
      * then restore the TX counter so outgoing packets are unaffected.
      */
-    uint64_t saved_tx_seq = s->sess.seq_num;
-    s->sess.seq_num = seq;   /* point build_nonce at the sender's seq */
+    uint64_t saved_tx_seq = s->sess.seq_num_enc;
+    s->sess.seq_num_dec = seq;   /* point build_nonce at the sender's seq */
 
     if (aead_decrypt(&s->sess, buf + 12, ct_len, plaintext, &pt_len, NULL, 0) != CRYPTO_OK) {
-        s->sess.seq_num = saved_tx_seq;   /* restore on failure too */
+        s->sess.seq_num_enc = saved_tx_seq;   /* restore on failure too */
         log_err("aead_decrypt failed");
         return -1;
     }
 
     /* aead_decrypt incremented seq_num past the RX value; save it, then
      * restore the TX counter so the next send uses the correct TX nonce. */
-    s->rx_seq       = s->sess.seq_num;   /* = wire_seq + 1 */
-    s->sess.seq_num = saved_tx_seq;      /* restore TX counter */
+    s->rx_seq       = s->sess.seq_num_dec;   /* = wire_seq + 1 */
+    s->sess.seq_num_enc = saved_tx_seq;      /* restore TX counter */
 
     plaintext[pt_len] = '\0';
     printf("  [SRV] ←  Received encrypted payload (seq=%llu): \"%s\"\n",

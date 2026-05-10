@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include "Crypto/include/crypto_api.h"
 #include "session-management/session_ctx.h"
 
 /*
@@ -78,6 +79,7 @@ typedef struct __attribute__((packed)) {
      * Note: session_id is now decided by the Gateway and returned in ServerHello */
     wire_kem_mode_t supported_kem;
     wire_sig_mode_t supported_sig;
+    uint8_t nonce[NONCE_SIZE];
 } msg_gateway_hello_t;
 
 /* MSG_SERVER_HELLO (Gateway -> Server, step 3) */
@@ -87,6 +89,7 @@ typedef struct __attribute__((packed)) {
     /* Gateway returns the session_id it decided and the proposed KEM/SIG to use */
     wire_kem_mode_t proposed_kem;
     wire_sig_mode_t proposed_sig;
+    uint8_t nonce[NONCE_SIZE];
 } msg_server_hello_t;
 
 /* MSG_CONFIRM_MODE (Server -> Gateway, step 4) */
