@@ -108,10 +108,6 @@ void risk_config_set_defaults(GatewayConfig *config)
     config->w_tx_pattern = 0.35f;
 
     config->threshold_classical = 40.0f;
-    config->threshold_pq = 70.0f;
-
-    config->rekey_delta_threshold = 15.0f;
-    config->rekey_absolute_threshold = 70.0f;
 
     config->fast_watch_interval_seconds = 5;
     config->full_score_interval_seconds = 30;
@@ -184,9 +180,6 @@ int risk_config_load(const char *config_path, GatewayConfig *config)
     json_get_float(buf, "w_anomaly", &config->w_anomaly);
     json_get_float(buf, "w_tx_pattern", &config->w_tx_pattern);
     json_get_float(buf, "threshold_classical", &config->threshold_classical);
-    json_get_float(buf, "threshold_pq", &config->threshold_pq);
-    json_get_float(buf, "rekey_delta_threshold",     &config->rekey_delta_threshold);
-    json_get_float(buf, "rekey_absolute_threshold",  &config->rekey_absolute_threshold);
     json_get_int  (buf, "fast_watch_interval_seconds", &config->fast_watch_interval_seconds);
     json_get_int  (buf, "full_score_interval_seconds",  &config->full_score_interval_seconds);
     json_get_int  (buf, "fast_watch_pkt_threshold",    &config->fast_watch_pkt_threshold);
@@ -216,18 +209,11 @@ int risk_config_validate(const GatewayConfig *config)
         ok = 0;
     }
 
-    /* Thresholds must be ordered: classical < pq < 100 */
-    if (config->threshold_classical >= config->threshold_pq) {
+    /* Threshold must be in (0, 100) */
+    if (config->threshold_classical <= 0.0f || config->threshold_classical >= 100.0f) {
         fprintf(stderr,
-                "risk_config_validate: threshold_classical (%.1f) must be "
-                "strictly less than threshold_pq (%.1f)\n",
-                config->threshold_classical, config->threshold_pq);
-        ok = 0;
-    }
-    if (config->threshold_pq >= 100.0f) {
-        fprintf(stderr,
-                "risk_config_validate: threshold_pq (%.1f) must be < 100.0\n",
-                config->threshold_pq);
+                "risk_config_validate: threshold_classical (%.1f) must be in (0, 100)\n",
+                config->threshold_classical);
         ok = 0;
     }
 
@@ -277,8 +263,5 @@ void risk_config_print(const GatewayConfig *config)
     fprintf(stderr, "  w_anomaly:                %.2f\n", config->w_anomaly);
     fprintf(stderr, "  w_tx_pattern:             %.2f\n", config->w_tx_pattern);
     fprintf(stderr, "  threshold_classical:      %.1f\n", config->threshold_classical);
-    fprintf(stderr, "  threshold_pq:             %.1f\n", config->threshold_pq);
-    fprintf(stderr, "  rekey_delta_threshold:    %.1f\n", config->rekey_delta_threshold);
-    fprintf(stderr, "  rekey_absolute_threshold: %.1f\n", config->rekey_absolute_threshold);
     fprintf(stderr, "=====================\n");
 }

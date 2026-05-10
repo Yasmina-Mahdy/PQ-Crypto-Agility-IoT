@@ -58,6 +58,7 @@ long risk_collect_current_time(void)
  *   f1  rx_packets  (rx packet count)
  *   f2  rx_errors
  *   f3  rx_drop
+ *   f8  tx_bytes    (tx byte count — used for tx_pattern packet size avg)
  *   f9  tx_packets  (tx packet count, index 9 counting from 0 after the colon)
  * ════════════════════════════════════════════════════════════════════════ */
 int risk_collect_interface_stats(const char *interface_name, InterfaceStats *stats)
@@ -121,6 +122,7 @@ int risk_collect_interface_stats(const char *interface_name, InterfaceStats *sta
         stats->rx_packets_curr = flds[1];   /* rx_pkts  — field index 1 */
         stats->rx_errors_curr  = flds[2];   /* rx_errs  — field index 2 */
         stats->rx_drop_curr    = flds[3];   /* rx_drop  — field index 3 */
+        stats->tx_bytes_curr   = flds[8];   /* tx_bytes — field index 8 */
         stats->tx_packets_curr = flds[9];   /* tx_pkts  — field index 9 */
         strncpy(stats->interface_name, interface_name, IFACE_NAME_MAX - 1);
         found = 1;
@@ -282,12 +284,18 @@ int risk_collect_init_chain(void)
     run_ipt("iptables -A RISK_COUNTERS -j RETURN 2>/dev/null");
     if (run_ipt("iptables -C FORWARD -j RISK_COUNTERS 2>/dev/null") != 0)
         return run_ipt("iptables -I FORWARD -j RISK_COUNTERS");
+    if (run_ipt("iptables -C OUTPUT -j RISK_COUNTERS 2>/dev/null") != 0)
+        return run_ipt("iptables -I OUTPUT -j RISK_COUNTERS");
+    if (run_ipt("iptables -C INPUT -j RISK_COUNTERS 2>/dev/null") != 0)
+        return run_ipt("iptables -I INPUT -j RISK_COUNTERS");
     return 0;
 }
 
 void risk_collect_destroy_chain(void)
 {
     if (g_test_mode || !g_iptables_available) return;
+    run_ipt("iptables -D INPUT -j RISK_COUNTERS 2>/dev/null");
+    run_ipt("iptables -D OUTPUT -j RISK_COUNTERS 2>/dev/null");
     run_ipt("iptables -D FORWARD -j RISK_COUNTERS 2>/dev/null");
     run_ipt("iptables -F RISK_COUNTERS 2>/dev/null");
     run_ipt("iptables -X RISK_COUNTERS 2>/dev/null");

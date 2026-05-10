@@ -83,10 +83,11 @@ static void collect_and_compute(SessionState    *s,
                    ? (long)(iface->rx_drop_curr    - iface->rx_drop_prev)    : 0L;
     long ret_delta = (iface->retransmit_curr >= iface->retransmit_prev)
                    ? (long)(iface->retransmit_curr - iface->retransmit_prev) : 0L;
-    long pkt_delta  = (g_dev_ifaces[slot].packets_curr >= g_dev_ifaces[slot].packets_prev)
-                    ? (long)(g_dev_ifaces[slot].packets_curr - g_dev_ifaces[slot].packets_prev) : 0L;
-    long byte_delta = (g_dev_ifaces[slot].bytes_curr   >= g_dev_ifaces[slot].bytes_prev)
-                    ? (long)(g_dev_ifaces[slot].bytes_curr   - g_dev_ifaces[slot].bytes_prev)   : 0L;
+    /* tx_pattern uses app-reported counters from risk_report_tx — no root needed */
+    long pkt_delta  = s->tx_app_packets;
+    long byte_delta = s->tx_app_bytes;
+    s->tx_app_packets = 0;
+    s->tx_app_bytes   = 0;
 
     long time_delta = (iface->last_poll_time > 0)
                     ? (now - iface->last_poll_time)
@@ -95,10 +96,14 @@ static void collect_and_compute(SessionState    *s,
 
     *anomaly_out = compute_anomaly_inputs(rx_delta, err_delta, drp_delta, ret_delta);
     *tx_out      = compute_tx_inputs(pkt_delta, byte_delta, time_delta);
+    fprintf(stderr, "[risk:dbg] pkt_delta=%ld byte_delta=%ld time=%lds → rate=%.1fpps size=%.1fB\n",
+            pkt_delta, byte_delta, time_delta, tx_out->current_packet_rate, tx_out->current_packet_size_avg);
 
     iface->rx_packets_prev  = iface->rx_packets_curr;
     iface->rx_errors_prev   = iface->rx_errors_curr;
     iface->rx_drop_prev     = iface->rx_drop_curr;
+    iface->tx_packets_prev  = iface->tx_packets_curr;
+    iface->tx_bytes_prev    = iface->tx_bytes_curr;
     iface->retransmit_prev  = iface->retransmit_curr;
     iface->last_poll_time   = now;
 
@@ -306,35 +311,29 @@ int risk_register_rekey_callback(risk_rekey_fn callback)
  * Derives device_id from session_id (hex-encoded) since the gateway team
  * does not provide a stable device identifier at this call site.
  *
- * Uses "0.0.0.0" as device_ip placeholder since peer_ip is not yet stored
- * in gw_ctx_t. This disables iptables-based tx_pattern scoring.
- * REVIEW LATER: gateway team should add char peer_ip[INET_ADDRSTRLEN] to
- * gw_ctx_t (set from inet_ntop after accept) and pass it as a fourth
- * argument here to enable full tx_pattern scoring.
+ * Uses device_ip from the caller for iptables-based tx_pattern scoring.
+ * Falls back to "0.0.0.0" (no iptables tracking) when device_ip is NULL.
  */
 int risk_evaluate(const uint8_t *session_id,
                   int            trust_boundary,
-                  time_t         session_created)
+                  time_t         session_created,
+                  const char    *device_ip)
 {
     if (!session_id) return 0;   /* safe default: Classical */
 
     BoundaryID boundary  = risk_boundary_from_int(trust_boundary);
     const char *iface    = iface_for_boundary((int)boundary);
 
-    /* Derive a printable device_id from session_id (hex-encoded).
-     * REVIEW LATER: when the profile store is added, the gateway team
-     * should provide a stable device_id that persists across sessions.
-     * The session_id is per-session, not per-device. */
     char device_id[33];
     for (int i = 0; i < 16; i++)
         snprintf(device_id + i * 2, 3, "%02x", session_id[i]);
     device_id[32] = '\0';
 
-    static const char *placeholder_ip = "0.0.0.0";
+    const char *ip = (device_ip && device_ip[0]) ? device_ip : "0.0.0.0";
 
     pthread_mutex_lock(&g_session_mutex);
 
-    int rc = risk_session_create(session_id, device_id, placeholder_ip,
+    int rc = risk_session_create(session_id, device_id, ip,
                                   boundary, (long)session_created);
     int slot = (rc == 0) ? risk_session_get_index(session_id) : -1;
 
@@ -345,13 +344,15 @@ int risk_evaluate(const uint8_t *session_id,
         risk_collect_retransmit_stats(if_stats);
 
         memset(&g_dev_ifaces[slot], 0, sizeof(g_dev_ifaces[slot]));
-        strncpy(g_dev_ifaces[slot].device_ip, placeholder_ip,
+        strncpy(g_dev_ifaces[slot].device_ip, ip,
                 sizeof(g_dev_ifaces[slot].device_ip) - 1);
-        risk_collect_device_iface_stats(placeholder_ip, iface, &g_dev_ifaces[slot]);
+        risk_collect_device_iface_stats(ip, iface, &g_dev_ifaces[slot]);
 
         if_stats->rx_packets_prev  = if_stats->rx_packets_curr;
         if_stats->rx_errors_prev   = if_stats->rx_errors_curr;
         if_stats->rx_drop_prev     = if_stats->rx_drop_curr;
+        if_stats->tx_packets_prev  = if_stats->tx_packets_curr;
+        if_stats->tx_bytes_prev    = if_stats->tx_bytes_curr;
         if_stats->retransmit_prev  = if_stats->retransmit_curr;
         if_stats->last_poll_time   = (long)session_created;
 
@@ -396,6 +397,18 @@ void risk_session_close(const uint8_t *session_id)
     /* Teardown iptables rule only if a real IP was registered */
     if (strcmp(device_ip, "0.0.0.0") != 0)
         risk_collect_teardown_device_rule(device_ip, iface_for_boundary(boundary_id));
+}
+
+void risk_report_tx(const uint8_t *session_id, long packets, long bytes)
+{
+    if (!session_id) return;
+    pthread_mutex_lock(&g_session_mutex);
+    SessionState *s = risk_session_get(session_id);
+    if (s) {
+        s->tx_app_packets += packets;
+        s->tx_app_bytes   += bytes;
+    }
+    pthread_mutex_unlock(&g_session_mutex);
 }
 
 void risk_engine_stop(void)
