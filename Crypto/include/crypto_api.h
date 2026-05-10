@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
-#include "session_ctx.h"
+#include "session-management/session_ctx.h"
 
 /* ─────────────────────────────────────────
  * Return codes
@@ -176,6 +176,20 @@ int kdf_derive(session_ctx_t *ctx,
  * Called during handshake for identity authentication. [Need to verify its behavior with Dr Mougy]
  * NOT called per packet.
  * ───────────────────────────────────────── */
+
+/*
+ * sig_keypair — generate a signature keypair
+ *
+ * @param ctx               session context (reads sig_mode)
+ * @param pk_out            output buffer for public key
+ * @param pk_len            length of pk_out in bytes
+ * @param sk_out            output buffer for private key
+ * @param sk_len            length of sk_out in bytes
+ * @return                  CRYPTO_OK on success, negative error code on failure
+ */
+int sig_keypair(session_ctx_t *ctx,
+                uint8_t *pk_out, size_t pk_len,
+                uint8_t *sk_out, size_t sk_len);
 
 /*
  * sign — sign a message using the local private key
