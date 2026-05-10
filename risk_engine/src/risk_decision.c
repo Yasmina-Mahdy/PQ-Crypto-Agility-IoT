@@ -37,13 +37,9 @@ RiskDecision compute_decision(const uint8_t *session_id,
 
     float ers = ers_result->ers;
 
-    /* Mode mapping — HYBRID is a stretch goal and is not active.
-     * Anything above threshold_pq stays at PQ until HYBRID is enabled. */
     risk_kem_mode_t recommended = CRYPTO_MODE_CLASSICAL;
     if (ers <= config->threshold_classical) recommended = CRYPTO_MODE_CLASSICAL;
     else                                    recommended = CRYPTO_MODE_PQ;
-    /* REVIEW LATER: add CRYPTO_MODE_HYBRID branch here when hardware team
-     * confirms HYBRID support. Threshold: ers > config->threshold_pq. */
 
     /* No-downgrade rule: once a session has been upgraded to PQ it stays there.
      * De-escalation only happens at session restart, never mid-session. */
