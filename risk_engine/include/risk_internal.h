@@ -135,7 +135,7 @@ typedef struct {
     int fast_watch_pkt_threshold;     /* packet delta that triggers immediate full score */
     int fast_watch_err_threshold;     /* error delta that triggers immediate full score */
 
-    kem_mode_t available_modes[MAX_CRYPTO_MODES];
+    risk_mode_t available_modes[MAX_CRYPTO_MODES];
     int available_modes_count;
 
     char db_path[256];
