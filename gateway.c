@@ -94,9 +94,6 @@ typedef struct {
     /* Risk engine session tracking */
     char            device_id[64];
     char            device_ip[INET_ADDRSTRLEN];
-    char            risk_session_id[16];
-    int             risk_session_active;
-    long            last_risk_score_ts;
 
     /* Negotiated modes (locked after step 5) */
     wire_kem_mode_t kem_mode;
@@ -132,13 +129,16 @@ static void stub_fill(uint8_t *buf, size_t len, uint8_t val) {
 }
 
 
-static void build_risk_session_id(const uint8_t *session_id, char out[16]) {
-    static const char hex[] = "0123456789ABCDEF";
-    for (size_t i = 0; i < 7; i++) {
-        out[i * 2]     = hex[(session_id[i] >> 4) & 0x0F];
-        out[i * 2 + 1] = hex[session_id[i] & 0x0F];
-    }
-    out[14] = '\0';
+/* ── Risk rekey callback (called from risk engine background thread) ─────── */
+static volatile int g_rekey_pending    = 0;
+static uint8_t      g_rekey_session_id[16];
+static int          g_rekey_new_mode   = 0;
+
+static void on_risk_rekey(const uint8_t *session_id, int new_kem_mode)
+{
+    memcpy(g_rekey_session_id, session_id, 16);
+    g_rekey_new_mode = new_kem_mode;
+    g_rekey_pending  = 1;
 }
 
 static wire_kem_mode_t map_risk_kem_mode(risk_kem_mode_t mode) {
@@ -235,8 +235,24 @@ static int step1_recv_gateway_hello(gw_ctx_t *g) {
 
 static void step2_evaluate_risk(gw_ctx_t *g) {
     log_step(2, "Evaluate gateway identity & risk  [Internal]");
-    (void)g;
-    log_info("Using supported modes from Server (no risk escalation)");
+
+    /* Pre-generate session_id here so risk_evaluate can register the session.
+     * step3_send_server_hello reads g->sess.session_id directly, so it picks
+     * up this value and passes it to session_init unchanged. */
+    for (int i = 0; i < STUB_SESSION_ID_SIZE; i++)
+        g->sess.session_id[i] = (uint8_t)(0x20 + i);
+
+    int recommended_kem = risk_evaluate(
+        g->sess.session_id,
+        (int)g->trust_boundary,
+        g->session_created
+    );
+
+    g->kem_mode = (wire_kem_mode_t)recommended_kem;
+    g->sig_mode = (wire_sig_mode_t)recommended_kem;
+
+    printf("  [GW]  Risk engine recommends KEM=%s\n",
+           recommended_kem == 1 ? "PQ" : "Classical");
 }
 
 static int step3_send_server_hello(gw_ctx_t *g) {
@@ -245,9 +261,9 @@ static int step3_send_server_hello(gw_ctx_t *g) {
     memset(&hello, 0, sizeof(hello));
     hello.version = PROTO_VERSION;
 
-    /* Gateway generates the session_id */
-    for (int i = 0; i < STUB_SESSION_ID_SIZE; i++)
-        hello.session_id[i] = (uint8_t)(0x20 + i);
+    /* session_id was pre-generated in step2_evaluate_risk so the risk engine
+     * could register it; copy it into the hello message here. */
+    memcpy(hello.session_id, g->sess.session_id, STUB_SESSION_ID_SIZE);
 
     /* Gateway generates its handshake nonce */
     if (generate_nonce(g->nonce_gw) != CRYPTO_OK) {
@@ -266,8 +282,6 @@ static int step3_send_server_hello(gw_ctx_t *g) {
         log_err("session_init failed");
         return -1;
     }
-    build_risk_session_id(g->sess.session_id, g->risk_session_id);
-
     hello.proposed_kem = g->kem_mode;
     hello.proposed_sig = g->sig_mode;
     memcpy(hello.session_id, g->sess.session_id, STUB_SESSION_ID_SIZE);
@@ -628,24 +642,17 @@ static int request_rekey(gw_ctx_t *g,
 }
 
 static int maybe_trigger_risk_rekey(gw_ctx_t *g) {
-    if (!g->risk_session_active) return 0;
+    if (!g_rekey_pending) return 0;
+    if (memcmp(g_rekey_session_id, g->sess.session_id, 16) != 0) return 0;
 
-    RiskDecision d = risk_get_decision(g->risk_session_id);
-    if (d.score_timestamp == 0 || d.score_timestamp == g->last_risk_score_ts)
-        return 0;
-
-    g->last_risk_score_ts = d.score_timestamp;
-
-    wire_kem_mode_t new_kem = map_risk_kem_mode(d.recommended_mode);
-    wire_sig_mode_t new_sig = map_risk_sig_mode(d.recommended_mode);
+    g_rekey_pending = 0;
+    wire_kem_mode_t new_kem = map_risk_kem_mode((risk_kem_mode_t)g_rekey_new_mode);
+    wire_sig_mode_t new_sig = map_risk_sig_mode((risk_kem_mode_t)g_rekey_new_mode);
 
     if (new_kem == g->kem_mode && new_sig == g->sig_mode) return 0;
 
-    if (d.rekey_required || new_kem != g->kem_mode || new_sig != g->sig_mode) {
-        log_info("Risk engine triggered rekey");
-        return request_rekey(g, new_kem, new_sig, 0x01);
-    }
-    return 0;
+    log_info("Risk engine triggered rekey");
+    return request_rekey(g, new_kem, new_sig, 0x01);
 }
 
 static int data_loop(gw_ctx_t *g) {
@@ -770,13 +777,14 @@ int main(int argc, char *argv[]) {
     strncpy(g.device_ip, peer_ip, sizeof(g.device_ip) - 1);
     snprintf(g.device_id, sizeof(g.device_id), "server-%s", peer_ip);
 
-    if (risk_engine_init("risk_engine/config/risk_config.json", NULL) != 0) {
+    if (risk_engine_init("risk_engine/config/risk_config.json") != 0) {
         log_err("risk_engine_init failed"); rc = 1; goto cleanup;
     }
     {
-        risk_kem_mode_t modes[] = {CRYPTO_MODE_CLASSICAL, CRYPTO_MODE_PQ};
+        risk_mode_t modes[] = {CRYPTO_MODE_CLASSICAL, CRYPTO_MODE_PQ};
         risk_set_available_modes(modes, 2);
     }
+    risk_register_rekey_callback(on_risk_rekey);
     if (risk_engine_start() != 0) {
         log_err("risk_engine_start failed"); rc = 1; goto cleanup;
     }
@@ -786,23 +794,13 @@ int main(int argc, char *argv[]) {
         log_err("Handshake failed – closing"); rc = 1; goto cleanup;
     }
 
-    if (risk_session_start(g.risk_session_id,
-                           g.device_id,
-                           g.device_ip,
-                           g.trust_boundary,
-                           (long)g.session_created) == 0) {
-        g.risk_session_active = 1;
-    } else {
-        log_err("risk_session_start failed");
-    }
-
     if (data_loop(&g) < 0) {
         log_err("Data loop error"); rc = 1;
     }
 
 cleanup:
-    if (g.risk_session_active) risk_session_end(g.risk_session_id, "normal");
-    if (risk_running)          risk_engine_stop();
+    risk_session_close(g.sess.session_id);
+    if (risk_running) risk_engine_stop();
     session_destroy(&g.sess);
     close(conn_fd);
     printf("\n  [GW] Session ended.\n");
