@@ -1,8 +1,10 @@
+#define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "risk_collect.h"
 
@@ -11,6 +13,7 @@
 static const char *g_proc_net_dev_path  = "/proc/net/dev";
 static const char *g_proc_net_snmp_path = "/proc/net/snmp";
 static int         g_test_mode          = 0;
+static int         g_iptables_available = 0;
 
 /* Monotonically increasing mock counter: each call to device_iface_stats
  * in test mode returns this value multiplied by fixed increments. */
@@ -268,6 +271,13 @@ static int run_ipt(const char *cmd)
 int risk_collect_init_chain(void)
 {
     if (g_test_mode) return 0;
+    if (geteuid() != 0) {
+        fprintf(stderr, "[risk] not root — iptables traffic counting disabled"
+                        " (tx_pattern scoring will use zero counters)\n");
+        g_iptables_available = 0;
+        return 0;
+    }
+    g_iptables_available = 1;
     run_ipt("iptables -N RISK_COUNTERS 2>/dev/null");
     run_ipt("iptables -A RISK_COUNTERS -j RETURN 2>/dev/null");
     if (run_ipt("iptables -C FORWARD -j RISK_COUNTERS 2>/dev/null") != 0)
@@ -277,7 +287,7 @@ int risk_collect_init_chain(void)
 
 void risk_collect_destroy_chain(void)
 {
-    if (g_test_mode) return;
+    if (g_test_mode || !g_iptables_available) return;
     run_ipt("iptables -D FORWARD -j RISK_COUNTERS 2>/dev/null");
     run_ipt("iptables -F RISK_COUNTERS 2>/dev/null");
     run_ipt("iptables -X RISK_COUNTERS 2>/dev/null");
@@ -286,11 +296,7 @@ void risk_collect_destroy_chain(void)
 int risk_collect_setup_device_rule(const char *device_ip, const char *interface_name)
 {
     if (!device_ip || !interface_name) return -1;
-    if (g_test_mode) return 0;
-    /* Skip iptables when no real IP is available (gateway team hasn't passed peer_ip yet).
-     * tx_pattern scoring will be 0 — only session_age and anomaly contribute.
-     * REVIEW LATER: gateway team should add peer_ip to gw_ctx_t and pass it to
-     * risk_evaluate() to enable full tx_pattern scoring via iptables. */
+    if (g_test_mode || !g_iptables_available) return 0;
     if (strcmp(device_ip, "0.0.0.0") == 0) return 0;
 
     char cmd[256];
@@ -308,7 +314,7 @@ int risk_collect_setup_device_rule(const char *device_ip, const char *interface_
 int risk_collect_teardown_device_rule(const char *device_ip, const char *interface_name)
 {
     if (!device_ip || !interface_name) return -1;
-    if (g_test_mode) return 0;
+    if (g_test_mode || !g_iptables_available) return 0;
     if (strcmp(device_ip, "0.0.0.0") == 0) return 0;
 
     char cmd[256];
@@ -334,6 +340,14 @@ int risk_collect_device_iface_stats(const char       *device_ip,
         g_mock_call_count++;
         dev_state->packets_curr = g_mock_call_count * MOCK_PKT_PER_CALL;
         dev_state->bytes_curr   = g_mock_call_count * MOCK_BYTE_PER_CALL;
+        strncpy(dev_state->device_ip, device_ip, sizeof(dev_state->device_ip) - 1);
+        return 0;
+    }
+
+    /* Non-root: iptables unavailable, return zero counters */
+    if (!g_iptables_available) {
+        dev_state->packets_curr = 0;
+        dev_state->bytes_curr   = 0;
         strncpy(dev_state->device_ip, device_ip, sizeof(dev_state->device_ip) - 1);
         return 0;
     }

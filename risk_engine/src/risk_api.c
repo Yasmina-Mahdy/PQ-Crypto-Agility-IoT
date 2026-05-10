@@ -210,6 +210,15 @@ static void *risk_full_score_loop(void *arg)
             int   rekey    = d.rekey_required;
             int   new_mode = risk_mode_to_kem_mode(d.recommended_mode);
 
+            fprintf(stderr,
+                "[risk] ERS=%5.1f  age=%5.1f  anomaly=%5.1f  tx=%5.1f"
+                "  bw=%.2f  → %-10s%s\n",
+                d.crs_score,
+                d.component_session_age, d.component_anomaly, d.component_tx_pattern,
+                d.boundary_weight_applied,
+                d.recommended_mode == CRYPTO_MODE_PQ ? "PQ" : "Classical",
+                rekey ? "  *** REKEY ***" : "");
+
             pthread_mutex_unlock(&g_session_mutex);
 
             if (rekey && g_rekey_callback)
@@ -259,7 +268,7 @@ int risk_engine_init(const char *config_path)
     pthread_mutex_init(&g_session_mutex, NULL);
 
     if (risk_collect_init_chain() != 0)
-        fprintf(stderr, "[risk] iptables chain init failed (need root for traffic counting)\n");
+        fprintf(stderr, "[risk] iptables chain init failed\n");
 
     return 0;
 }
@@ -398,6 +407,29 @@ void risk_engine_stop(void)
     pthread_mutex_destroy(&g_session_mutex);
     risk_collect_destroy_chain();
     fprintf(stderr, "[risk] stopped\n");
+}
+
+int risk_get_session_score(const uint8_t *session_id, RiskDecision *out)
+{
+    if (!session_id || !out) return -1;
+    pthread_mutex_lock(&g_session_mutex);
+    SessionState *s = risk_session_get(session_id);
+    if (!s || s->last_scored == 0) {
+        pthread_mutex_unlock(&g_session_mutex);
+        return -1;
+    }
+    memset(out, 0, sizeof(*out));
+    memcpy(out->session_id, s->session_id, 16);
+    out->crs_score               = s->last_crs_score;
+    out->recommended_mode        = s->last_recommended_mode;
+    out->rekey_required          = s->rekey_required;
+    out->score_timestamp         = s->last_scored;
+    out->component_session_age   = s->score_session_age;
+    out->component_anomaly       = s->score_behavioral_anomaly;
+    out->component_tx_pattern    = s->score_tx_pattern;
+    out->boundary_weight_applied = s->boundary_weight_applied;
+    pthread_mutex_unlock(&g_session_mutex);
+    return 0;
 }
 
 /* ── Internal: allow Crypto Engine team to override available modes ─────── */

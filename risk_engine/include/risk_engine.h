@@ -133,6 +133,18 @@ void risk_session_close(const uint8_t *session_id);
 void risk_engine_stop(void);
 
 /*
+ * risk_get_session_score — read the most recent scoring result for a session.
+ *
+ * Fills *out with the last scored RiskDecision (crs_score, per-component scores,
+ * recommended_mode, rekey_required). Thread-safe: acquires the session mutex.
+ *
+ * Returns 0 on success, -1 if session not found or args are NULL.
+ * The score reflects the last completed scoring cycle; returns -1 if the
+ * session exists but has not yet been scored (last_scored == 0).
+ */
+int risk_get_session_score(const uint8_t *session_id, RiskDecision *out);
+
+/*
  * risk_set_available_modes — tell the engine which crypto modes are supported.
  * Call after risk_engine_init and before risk_engine_start.
  * modes: array of risk_mode_t values; count: number of entries (1–MAX_CRYPTO_MODES).

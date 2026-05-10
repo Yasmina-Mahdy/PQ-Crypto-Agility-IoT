@@ -43,17 +43,36 @@ typedef kem_mode_t wire_kem_mode_t;
 typedef sig_mode_t wire_sig_mode_t;
 
 /*
- * Fixed-size stub constants
- * Real sizes come from crypto_api.h; stubs use small fixed values.
+ * Capability bitmasks used in GatewayHello to advertise all supported modes.
+ * Multiple bits may be set simultaneously (e.g. Classical|PQ).
  */
-#define STUB_PK_SIZE 32 /* public key sent in KeyExchange */
-#define STUB_CT_SIZE 32 /* ciphertext / KEM output */
-#define STUB_SHARED_SIZE 32 /* shared secret (never sent) */
-#define STUB_AES_KEY_SIZE 32 /* derived AES-256 key */
-#define STUB_IV_SEED_SIZE 12 /* IV seed */
-#define STUB_HMAC_SIZE 32 /* HMAC-SHA256 proof in Finished */
-#define STUB_SIG_SIZE 64 /* signature in certificate msg */
-#define STUB_CERT_SIZE 128 /* DER-like certificate blob */
+#define WIRE_KEM_CAP_CLASSICAL  0x01
+#define WIRE_KEM_CAP_PQ         0x02
+#define WIRE_SIG_CAP_CLASSICAL  0x01
+#define WIRE_SIG_CAP_PQ         0x02
+
+/*
+ * Wire buffer sizes — large enough for both Classical and PQ algorithms.
+ *
+ * KEM (key exchange):
+ *   Classical X25519:  PK=32, SK=32,  CT=32
+ *   PQ Kyber-768:      PK=1184, SK=2400, CT=1088
+ *
+ * Signatures / certificates:
+ *   Classical Ed25519: PK=32,   SK=64,   SIG=64
+ *   PQ Dilithium:      PK=1952, SK=4032, SIG=3309
+ */
+#define STUB_PK_SIZE     1184  /* KEM public key  (Kyber-768) */
+#define STUB_SK_SIZE     2400  /* KEM secret key  (Kyber-768) */
+#define STUB_CT_SIZE     1088  /* KEM ciphertext  (Kyber-768) */
+#define STUB_SHARED_SIZE   32  /* shared secret (never sent)  */
+#define STUB_AES_KEY_SIZE  32  /* derived AES-256 key         */
+#define STUB_IV_SEED_SIZE  12  /* IV seed                     */
+#define STUB_HMAC_SIZE     32  /* HMAC-SHA256 proof           */
+#define STUB_SIG_SIZE      64  /* signature (stub: 2×SHA-256) */
+#define STUB_SIG_PK_SIZE 1952  /* signature public key (Dilithium) */
+#define STUB_SIG_SK_SIZE 4032  /* signature secret key (Dilithium) */
+#define STUB_CERT_SIZE   2048  /* certificate blob (≥ Dilithium PK=1952) */
 #define STUB_SESSION_ID_SIZE 16 /* session identifier */
 #define STUB_TAG_SIZE 16 /* AES-GCM authentication tag */
 
@@ -65,7 +84,7 @@ typedef sig_mode_t wire_sig_mode_t;
  * All multi-byte integers are little-endian.
  */
 #define FRAME_HEADER_SIZE 5 /* 1 + 4 */
-#define MAX_PAYLOAD_SIZE 4096
+#define MAX_PAYLOAD_SIZE 8192
 
 /*
  * Per-message payload layouts (packed structs)
@@ -75,10 +94,11 @@ typedef sig_mode_t wire_sig_mode_t;
 /* MSG_GATEWAY_HELLO (Server -> Gateway, step 1) */
 typedef struct __attribute__((packed)) {
     uint8_t version;
-    /* Server lists supported KEM / SIG algorithms (gateway will decide session_id)
-     * Note: session_id is now decided by the Gateway and returned in ServerHello */
-    wire_kem_mode_t supported_kem;
-    wire_sig_mode_t supported_sig;
+    /* Bitmask of supported KEM/SIG algorithms (WIRE_KEM_CAP_* / WIRE_SIG_CAP_*).
+     * Multiple bits may be set to advertise support for both Classical and PQ.
+     * The Gateway reads these and factors them into the risk-engine decision. */
+    uint8_t supported_kem;
+    uint8_t supported_sig;
     uint8_t nonce[NONCE_SIZE];
 } msg_gateway_hello_t;
 

@@ -1,0 +1,20 @@
+{
+    "tb1_interface":               "lo",
+    "tb2_interface":               "lo",
+    "boundary_risk_weight_tb1":    1.0,
+    "boundary_risk_weight_tb2":    1.3,
+    "learning_window_seconds":     4,
+    "scoring_interval_seconds":    2,
+    "profile_min_sessions":        3,
+    "w_session_age":               0.25,
+    "w_anomaly":                   0.40,
+    "w_tx_pattern":                0.35,
+    "threshold_classical":         25.0,
+    "threshold_pq":                60.0,
+    "rekey_delta_threshold":       10.0,
+    "rekey_absolute_threshold":    45.0,
+    "fast_watch_interval_seconds": 2,
+    "full_score_interval_seconds": 3,
+    "fast_watch_pkt_threshold":    100,
+    "fast_watch_err_threshold":    10
+}

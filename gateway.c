@@ -77,7 +77,7 @@ typedef struct {
 
     /* Local ephemeral KEM keys */
     uint8_t         local_pk[STUB_PK_SIZE];
-    uint8_t         local_sk[STUB_PK_SIZE];
+    uint8_t         local_sk[STUB_SK_SIZE];
 
     /* Shared secret from KEM */
     uint8_t         shared_secret[STUB_SHARED_SIZE];
@@ -100,8 +100,8 @@ typedef struct {
     wire_sig_mode_t sig_mode;
 
     /* Local CA signing key (gateway IS the local CA) */
-    uint8_t         ca_sk[STUB_SIG_SIZE / 2];
-    uint8_t         ca_pk[STUB_SIG_SIZE / 2];
+    uint8_t         ca_sk[STUB_SIG_SK_SIZE];
+    uint8_t         ca_pk[STUB_SIG_PK_SIZE];
 
     /*
      * Separate TX / RX sequence counters.
@@ -164,6 +164,20 @@ static void log_step(int step, const char *desc) {
 static void log_info(const char *msg) { printf("  [GW]  %s\n", msg); }
 static void log_err(const char *msg)  { fprintf(stderr, "  [GW ERROR]  %s\n", msg); }
 
+static void log_risk_score(const RiskDecision *d) {
+    printf("  ┌─ RISK SCORE ──────────────────────────────────────┐\n");
+    printf("  │  ERS         : %5.1f / 100\n",  d->crs_score);
+    printf("  │  Session age : %5.1f  (w=0.25)\n", d->component_session_age);
+    printf("  │  Anomaly     : %5.1f  (w=0.40)\n", d->component_anomaly);
+    printf("  │  TX pattern  : %5.1f  (w=0.35)\n", d->component_tx_pattern);
+    printf("  │  Boundary wt : %5.2f\n",           d->boundary_weight_applied);
+    printf("  │  Mode        : %s\n",
+           d->recommended_mode == CRYPTO_MODE_PQ ? "PQ (Kyber/Dilithium)" : "Classical (X25519/ECDSA)");
+    if (d->rekey_required)
+        printf("  │  *** REKEY RECOMMENDED ***\n");
+    printf("  └───────────────────────────────────────────────────┘\n");
+}
+
 /* ── Handshake transcript helpers ───────────────────────────────────── */
 static void transcript_init(gw_ctx_t *g) {
     crypto_hash_sha256_init(&g->transcript);
@@ -219,11 +233,16 @@ static int step1_recv_gateway_hello(gw_ctx_t *g) {
 
     log_info("GatewayHello received");
     printf("    version       : %u\n", hello.version);
-    printf("    supported KEM : %s\n", hello.supported_kem == KEM_PQ ? "PQ (Kyber-768)" : "Classical (X25519)");
-    printf("    supported SIG : %s\n", hello.supported_sig == SIG_PQ ? "PQ (Dilithium)"  : "Classical (ECDSA)");
+    printf("    supported KEM :%s%s\n",
+           (hello.supported_kem & WIRE_KEM_CAP_CLASSICAL) ? "  Classical (X25519)" : "",
+           (hello.supported_kem & WIRE_KEM_CAP_PQ)        ? "  PQ (Kyber-768)"     : "");
+    printf("    supported SIG :%s%s\n",
+           (hello.supported_sig & WIRE_SIG_CAP_CLASSICAL) ? "  Classical (ECDSA)"  : "",
+           (hello.supported_sig & WIRE_SIG_CAP_PQ)        ? "  PQ (Dilithium)"     : "");
 
-    g->kem_mode = hello.supported_kem;
-    g->sig_mode = hello.supported_sig;
+    /* Track server's highest supported mode so step2 risk engine knows what's available. */
+    g->kem_mode = (hello.supported_kem & WIRE_KEM_CAP_PQ) ? KEM_PQ : KEM_CLASSICAL;
+    g->sig_mode = (hello.supported_sig & WIRE_SIG_CAP_PQ) ? SIG_PQ : SIG_CLASSICAL;
     /* save peer (server) nonce from GatewayHello */
     memcpy(g->nonce_peer, hello.nonce, NONCE_SIZE);
     log_info("Server nonce received");
@@ -373,7 +392,7 @@ static int step10_recv_cert(gw_ctx_t *g, msg_signed_certificate_t *msg) {
 
 static int step11_verify_server_cert(gw_ctx_t *g, const msg_signed_certificate_t *msg) {
     log_step(11, "Verify Server signature  [Internal]");
-    uint8_t server_pk[STUB_SIG_SIZE / 2];
+    uint8_t server_pk[STUB_SIG_PK_SIZE];
     memcpy(server_pk, msg->certificate, sizeof(server_pk));
     if (verify(&g->sess,
                (uint8_t *)msg->certificate, STUB_CERT_SIZE,
@@ -598,11 +617,6 @@ static int request_rekey(gw_ctx_t *g,
     printf("\n  ┌─ REKEY FLOW (risk escalation) ─────────────────────┐\n");
     log_info("Escalating modes due to risk trigger...");
 
-    if ((new_kem == KEM_PQ || new_sig == SIG_PQ) && !stub_supports_pq()) {
-        log_err("Rekey request skipped: PQ modes not supported in stub build");
-        return -1;
-    }
-
     msg_rekey_request_t req;
     req.new_kem_mode = new_kem;
     req.new_sig_mode = new_sig;
@@ -657,17 +671,13 @@ static int maybe_trigger_risk_rekey(gw_ctx_t *g) {
 
 static int data_loop(gw_ctx_t *g) {
     printf("\n══════════════════════════════════════\n");
-    printf("  SESSION ACTIVE  (data loop)\n");
+    printf("  SESSION ACTIVE  (data loop — Ctrl-C to stop)\n");
     printf("══════════════════════════════════════\n");
 
-    const char *msgs[] = {
-        "Hello from Gateway! Packet 1",
-        "Gateway reporting sensor data: T=25.3C",
-        "Gateway: all systems nominal",
-    };
-
-    for (int i = 0; i < 3; i++) {
-        if (send_encrypted_payload(g, msgs[i]) < 0) return -1;
+    for (int round = 1; ; round++) {
+        char msg[64];
+        snprintf(msg, sizeof(msg), "Gateway sensor data — round %d", round);
+        if (send_encrypted_payload(g, msg) < 0) return -1;
 
         uint8_t req_buf[sizeof(msg_rekey_request_t)];
         size_t  req_len = 0;
@@ -679,6 +689,14 @@ static int data_loop(gw_ctx_t *g) {
         }
 
         if (maybe_trigger_risk_rekey(g) < 0) return -1;
+
+        RiskDecision rscore;
+        if (risk_get_session_score(g->sess.session_id, &rscore) == 0) {
+            printf("\n  [round %d]", round);
+            log_risk_score(&rscore);
+        }
+
+        sleep(2);
     }
     return 0;
 }
@@ -701,6 +719,11 @@ static int run_handshake(gw_ctx_t *g) {
 
     if (step1_recv_gateway_hello(g) < 0) return -1;
     step2_evaluate_risk(g);
+    {
+        RiskDecision rscore;
+        if (risk_get_session_score(g->sess.session_id, &rscore) == 0)
+            log_risk_score(&rscore);
+    }
     if (step3_send_server_hello(g)  < 0) return -1;
     if (step4_recv_confirm_mode(g)  < 0) return -1;
 
