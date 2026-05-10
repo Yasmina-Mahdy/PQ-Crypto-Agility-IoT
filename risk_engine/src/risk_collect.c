@@ -287,6 +287,11 @@ int risk_collect_setup_device_rule(const char *device_ip, const char *interface_
 {
     if (!device_ip || !interface_name) return -1;
     if (g_test_mode) return 0;
+    /* Skip iptables when no real IP is available (gateway team hasn't passed peer_ip yet).
+     * tx_pattern scoring will be 0 — only session_age and anomaly contribute.
+     * REVIEW LATER: gateway team should add peer_ip to gw_ctx_t and pass it to
+     * risk_evaluate() to enable full tx_pattern scoring via iptables. */
+    if (strcmp(device_ip, "0.0.0.0") == 0) return 0;
 
     char cmd[256];
     snprintf(cmd, sizeof(cmd),
@@ -304,6 +309,7 @@ int risk_collect_teardown_device_rule(const char *device_ip, const char *interfa
 {
     if (!device_ip || !interface_name) return -1;
     if (g_test_mode) return 0;
+    if (strcmp(device_ip, "0.0.0.0") == 0) return 0;
 
     char cmd[256];
     snprintf(cmd, sizeof(cmd),

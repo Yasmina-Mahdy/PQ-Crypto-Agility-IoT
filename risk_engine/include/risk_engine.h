@@ -1,67 +1,150 @@
 #ifndef RISK_ENGINE_H
 #define RISK_ENGINE_H
 
+/*
+ * risk_engine.h — Public API for the Risk Assessment Module.
+ *
+ * This is the ONLY file the gateway team needs to include.
+ * The interface is intentionally minimal: init, evaluate, close, stop.
+ */
+
+#include <stdint.h>
 #include <time.h>
 
-/* TB1 = internal/IoT boundary, TB2 = external/cloud boundary. */
+/* ── Boundary ────────────────────────────────────────────────────────────── */
 typedef enum {
-    TB1 = 0,
-    TB2 = 1
+    TB1 = 0,  /* IoT / internal boundary */
+    TB2 = 1   /* Cloud / external boundary */
 } BoundaryID;
 
+/* ── Crypto mode ─────────────────────────────────────────────────────────── */
+/*
+ * REVIEW LATER: confirm integer values with Crypto Engine team.
+ * Values 0 and 1 intentionally match their kem_mode_t (KEM_CLASSICAL / KEM_PQ).
+ */
 typedef enum {
     CRYPTO_MODE_CLASSICAL = 0,
-    CRYPTO_MODE_PQ = 1,
-    // CRYPTO_MODE_HYBRID = 2
+    CRYPTO_MODE_PQ        = 1
+    /* CRYPTO_MODE_HYBRID = 2  — stretch goal, not active */
 } kem_mode_t;
 
-/* Returned to Session Manager after every scoring cycle. */
+/* ── RiskDecision — internal scoring result (kept for debugging / logging) ── */
 typedef struct {
-    char session_id[16];
-    float crs_score;
-    kem_mode_t recommended_mode;
-    int rekey_required;
-    long score_timestamp;
-    float component_session_age;
-    float component_anomaly;
-    float component_tx_pattern;
-    float boundary_weight_applied;
+    uint8_t    session_id[16];       /* binary session ID */
+    float      crs_score;            /* composite risk score [0.0, 100.0] */
+    kem_mode_t recommended_mode;     /* CLASSICAL or PQ */
+    int        rekey_required;       /* 1 if renegotiation is needed */
+    long       score_timestamp;      /* unix time of computation */
+    float      component_session_age;
+    float      component_anomaly;
+    float      component_tx_pattern;
+    float      boundary_weight_applied;
 } RiskDecision;
 
-/* Load config at gateway startup. Must be called once before any other risk_* function.
- * config_path: path to risk_config.json. */
+/* ── Rekey callback ──────────────────────────────────────────────────────── */
+/*
+ * risk_rekey_fn — callback fired by the background scoring loop when
+ * risk crosses the rekey threshold.
+ *
+ * session_id:   binary session ID (uint8_t[16]) matching sess.session_id
+ * new_kem_mode: 0 = Classical, 1 = PQ  — cast directly to kem_mode_t
+ *
+ * IMPORTANT: this callback runs in the Risk Engine's background thread.
+ * Keep it short — set a flag or post to a queue, then handle the
+ * actual renegotiation from your own thread.
+ *
+ * REVIEW LATER: confirm with Session Manager team whether a condition
+ * variable or pipe is preferable to a volatile flag for signalling.
+ */
+typedef void (*risk_rekey_fn)(const uint8_t *session_id, int new_kem_mode);
+
+/* ── Public API ──────────────────────────────────────────────────────────── */
+
+/*
+ * risk_engine_init — load config and initialise the engine.
+ * Call once at gateway startup, before accepting any connections.
+ *
+ * config_path: path to risk_config.json
+ * Returns 0 on success, -1 on failure (engine will use defaults).
+ */
 int risk_engine_init(const char *config_path);
 
-/* Launch the background scoring loop thread. */
+/*
+ * risk_engine_start — launch background scoring threads.
+ * Call after risk_engine_init.
+ */
 int risk_engine_start(void);
 
-/* Signal the scoring loop to stop and join the thread. */
-int risk_engine_stop(void);
+/*
+ * risk_register_rekey_callback — register the push-API rekey handler.
+ * Call before risk_engine_start so no events are missed.
+ * Returns 0 on success, -1 if callback is NULL.
+ */
+int risk_register_rekey_callback(risk_rekey_fn callback);
 
-/* Register a new session. PRECONDITION: device must already be authenticated.
- * Returns 0 on success, -1 if store is full or session_id already exists. */
-int risk_session_start(const char *session_id,
-                       const char *device_id,
-                       const char *device_ip,
-                       BoundaryID boundary,
-                       long start_timestamp);
+/*
+ * risk_evaluate — register a session and return the initial crypto mode.
+ *
+ * Call at the start of step 2 (evaluate_risk), after session_id is known.
+ * Internally creates a session entry, seeds baseline counters, and runs
+ * the first scoring cycle synchronously.
+ *
+ * session_id:      g->sess.session_id  (uint8_t[16])
+ * trust_boundary:  g->trust_boundary   (0 = IoT/TB1, 1 = Cloud/TB2)
+ * session_created: g->session_created  (time_t)
+ *
+ * Returns recommended KEM mode as int:
+ *   0 = Classical (KEM_CLASSICAL)
+ *   1 = PQ        (KEM_PQ)
+ * Cast the return value directly to kem_mode_t.
+ *
+ * If the engine is not initialised or an error occurs, returns 0 (Classical)
+ * as the safe conservative default.
+ *
+ * REVIEW LATER: gateway team should store peer_ip (from inet_ntop after accept)
+ * in gw_ctx_t and pass it here to enable full tx_pattern scoring via iptables.
+ * Until then, tx_pattern score is 0; only session_age and anomaly contribute.
+ */
+int risk_evaluate(const uint8_t *session_id,
+                  int            trust_boundary,
+                  time_t         session_created);
 
-/* Retrieve the most recent risk decision for a session (pull API).
- * Returns CLASSICAL default if session not found or before first scoring cycle. */
-RiskDecision risk_get_decision(const char *session_id);
+/*
+ * risk_session_close — deregister a session when it ends.
+ * Call before session_destroy().
+ * session_id: g->sess.session_id
+ */
+void risk_session_close(const uint8_t *session_id);
 
-/* Deregister a session. reason is a short string for logging (e.g. "normal").
- * Returns 0 on success, -1 if session not found. */
-int risk_session_end(const char *session_id, const char *reason);
+/*
+ * risk_engine_stop — stop background threads and clean up.
+ * Call at gateway shutdown.
+ */
+void risk_engine_stop(void);
 
-/* Inform Risk Engine which crypto modes the hardware supports. REVIEW LATER: Hardware Team. */
-int risk_set_available_modes(kem_mode_t *modes, int count);
+/* ── Type-mapping helpers (inline, no library call needed) ───────────────── */
 
-/* Function pointer type for push-API rekey notifications. */
-typedef void (*rekey_callback_fn)(const char *session_id, float new_score);
+/*
+ * risk_mode_to_kem_mode — convert internal CryptoMode to their kem_mode_t int.
+ * HYBRID maps to PQ until HYBRID is implemented.
+ * REVIEW LATER: revisit when HYBRID is activated.
+ */
+static inline int risk_mode_to_kem_mode(kem_mode_t mode)
+{
+    switch (mode) {
+        case CRYPTO_MODE_CLASSICAL: return 0;
+        case CRYPTO_MODE_PQ:        return 1;
+        default:                    return 1; /* HYBRID → PQ for now */
+    }
+}
 
-/* Register a callback for push-API rekey events. Called from the scoring thread.
- * REVIEW LATER. Returns 0 on success, -1 if callback is NULL. */
-int risk_register_rekey_callback(rekey_callback_fn callback);
+/*
+ * risk_boundary_from_int — convert gateway trust_boundary to BoundaryID.
+ * trust_boundary: 0 = IoT (TB1), 1 = Cloud (TB2)
+ */
+static inline BoundaryID risk_boundary_from_int(int trust_boundary)
+{
+    return (trust_boundary == 1) ? TB2 : TB1;
+}
 
 #endif /* RISK_ENGINE_H */
