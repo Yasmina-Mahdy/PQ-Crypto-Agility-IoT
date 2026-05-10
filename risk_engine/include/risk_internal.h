@@ -39,6 +39,8 @@ typedef struct {
     float baseline_packet_rate; /* packets/sec mean from learning window */
     float baseline_packet_size_avg; /* bytes/packet mean from learning window */
     int learning_window_complete;   /* 1 once learning_window_seconds has elapsed */
+    long tx_app_packets;  /* app-reported packets accumulated since last scoring cycle */
+    long tx_app_bytes;    /* app-reported bytes accumulated since last scoring cycle */
     long learning_window_end_time;  /* unix time when learning window closed */
     float learning_rate_sum;        /* running sum for incremental mean */
     float learning_size_sum;        /* running sum for incremental mean */
@@ -79,6 +81,10 @@ typedef struct {
     unsigned long long rx_errors_curr;
     unsigned long long rx_drop_curr;
     unsigned long long tx_packets_curr;
+    unsigned long long tx_bytes_curr;
+
+    /* previous tx snapshot (for delta computation in tx_pattern scoring) */
+    unsigned long long tx_bytes_prev;
 
     /* current TCP retransmit count */
     unsigned long long retransmit_curr;
@@ -120,11 +126,7 @@ typedef struct {
     float w_anomaly;
     float w_tx_pattern;
 
-    float threshold_classical; /* CRS <= this → CLASSICAL */
-    float threshold_pq;        /* CRS <= this → PQ; above → HYBRID */
-
-    float rekey_delta_threshold;
-    float rekey_absolute_threshold;
+    float threshold_classical; /* ERS <= this → CLASSICAL; above → PQ */
 
     /* Scoring loop timing */
     int fast_watch_interval_seconds;  /* how often the fast-watch thread polls */

@@ -36,6 +36,10 @@
 #include <errno.h>
 #include <unistd.h>
 #include <time.h>
+#include <signal.h>
+#ifndef _BSD_SOURCE
+#  define _BSD_SOURCE
+#endif
 #include <sodium.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
@@ -47,6 +51,11 @@
 #include "ca/include/ca.h"
 #include "session-management/net_utils.h"
 #include "risk_engine/include/risk_engine.h"
+
+/* ── Fast mode — toggled by SIGUSR1 to simulate anomalous tx rate ────── */
+static volatile int g_fast_mode = 0;
+static void handle_sigusr1(int sig) { (void)sig; g_fast_mode = 1; }
+static void handle_sigusr2(int sig) { (void)sig; g_fast_mode = 0; }
 
 /* ── Configuration ───────────────────────────────────────────────────── */
 #define DEFAULT_PORT    9000
@@ -264,7 +273,8 @@ static void step2_evaluate_risk(gw_ctx_t *g) {
     int recommended_kem = risk_evaluate(
         g->sess.session_id,
         (int)g->trust_boundary,
-        g->session_created
+        g->session_created,
+        g->device_ip
     );
 
     g->kem_mode = (wire_kem_mode_t)recommended_kem;
@@ -672,12 +682,17 @@ static int maybe_trigger_risk_rekey(gw_ctx_t *g) {
 static int data_loop(gw_ctx_t *g) {
     printf("\n══════════════════════════════════════\n");
     printf("  SESSION ACTIVE  (data loop — Ctrl-C to stop)\n");
+    printf("  Gateway PID: %d\n", (int)getpid());
+    printf("  Anomaly control (from a 3rd terminal):\n");
+    printf("    pkill -USR1 gateway        ← start high-TX anomaly\n");
+    printf("    pkill -USR2 gateway        ← stop  high-TX anomaly\n");
     printf("══════════════════════════════════════\n");
 
     for (int round = 1; ; round++) {
         char msg[64];
         snprintf(msg, sizeof(msg), "Gateway sensor data — round %d", round);
         if (send_encrypted_payload(g, msg) < 0) return -1;
+        risk_report_tx(g->sess.session_id, 1, (long)sizeof(msg));
 
         uint8_t req_buf[sizeof(msg_rekey_request_t)];
         size_t  req_len = 0;
@@ -687,16 +702,19 @@ static int data_loop(gw_ctx_t *g) {
         } else if (rc < 0) {
             return -1;
         }
+        risk_report_tx(g->sess.session_id, 1, (long)req_len);
 
         if (maybe_trigger_risk_rekey(g) < 0) return -1;
 
         RiskDecision rscore;
         if (risk_get_session_score(g->sess.session_id, &rscore) == 0) {
-            printf("\n  [round %d]", round);
+            printf("\n  [round %d] %s", round, g_fast_mode ? "[FAST MODE] " : "");
             log_risk_score(&rscore);
         }
 
-        sleep(2);
+        /* Normal: 1 round/2s = 1 pps baseline. Fast mode: 50 rounds/s = 50 pps anomaly */
+        if (g_fast_mode) usleep(20000);
+        else sleep(2);
     }
     return 0;
 }
@@ -760,6 +778,8 @@ int main(int argc, char *argv[]) {
     int risk_running = 0;
     int rc = 0;
     if (argc > 1) port = atoi(argv[1]);
+    signal(SIGUSR1, handle_sigusr1);
+    signal(SIGUSR2, handle_sigusr2);
 
     printf("╔══════════════════════════════════════╗\n");
     printf("║   GATEWAY (Local CA)  –  TCP server  ║\n");

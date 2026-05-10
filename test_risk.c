@@ -299,7 +299,7 @@ static void test_engine_integration(void)
     time_t two_hours_ago = time(NULL) - 7200;
 
     section("Initial risk_evaluate (session age = 2h, TB2)");
-    int init_mode = risk_evaluate(sid, 1 /* TB2 */, two_hours_ago);
+    int init_mode = risk_evaluate(sid, 1 /* TB2 */, two_hours_ago, NULL);
     printf("  risk_evaluate returned: %s\n",
            init_mode == CRYPTO_MODE_PQ ? "PQ" : "Classical");
 

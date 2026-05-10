@@ -179,7 +179,7 @@ static void *gw_thread(void *arg)
     tr_update(&tr, &tr_init, MSG_GATEWAY_HELLO, &hello1, sizeof(hello1));
 
     /* Step 2: risk_evaluate — registers session, scores synchronously from /proc */
-    int rec = risk_evaluate(g->session_id, (int)g->boundary, g->session_created);
+    int rec = risk_evaluate(g->session_id, (int)g->boundary, g->session_created, "127.0.0.1");
     kem_mode = (wire_kem_mode_t)rec;
     sig_mode = (wire_sig_mode_t)rec;
     risk_get_session_score(g->session_id, &g->result.initial);

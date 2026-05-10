@@ -111,13 +111,22 @@ int risk_register_rekey_callback(risk_rekey_fn callback);
  * If the engine is not initialised or an error occurs, returns 0 (Classical)
  * as the safe conservative default.
  *
- * REVIEW LATER: gateway team should store peer_ip (from inet_ntop after accept)
- * in gw_ctx_t and pass it here to enable full tx_pattern scoring via iptables.
- * Until then, tx_pattern score is 0; only session_age and anomaly contribute.
+ * device_ip: peer IP string from inet_ntop after accept (e.g. "127.0.0.1").
+ *            Pass NULL to skip iptables tx_pattern counting (score stays 0).
+ *            Requires the gateway to run with sudo for iptables rules to apply.
  */
 int risk_evaluate(const uint8_t *session_id,
                   int            trust_boundary,
-                  time_t         session_created);
+                  time_t         session_created,
+                  const char    *device_ip);
+
+/*
+ * risk_report_tx — report bytes/packets sent or received in this session.
+ * Call from the gateway data loop after each payload send or receive.
+ * The risk engine accumulates these and uses them for tx_pattern scoring
+ * instead of iptables, so no root is required and counting is per-session.
+ */
+void risk_report_tx(const uint8_t *session_id, long packets, long bytes);
 
 /*
  * risk_session_close — deregister a session when it ends.
