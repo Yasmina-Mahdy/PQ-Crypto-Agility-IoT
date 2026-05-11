@@ -63,6 +63,7 @@ static int stub_supports_pq(void) {
 /* ── Configuration ───────────────────────────────────────────────────── */
 #define DEFAULT_PORT  9000
 #define DEFAULT_HOST  "127.0.0.1"
+#define MAX_PAYLOAD   1500
 
 /* ── Internal state machine ──────────────────────────────────────────── */
 typedef enum {
@@ -419,11 +420,12 @@ static int send_encrypted_payload(srv_ctx_t *s, const char *plaintext_str) {
         printf("\n  [SRV] →  Sending encrypted payload (seq=%llu): \"%s\"\n",
             (unsigned long long)s->sess.seq_num_enc, plaintext_str);
 
-    uint8_t plaintext[256];
+    uint8_t plaintext[MAX_PAYLOAD];
     size_t  pt_len = strlen(plaintext_str);
+    if (pt_len > MAX_PAYLOAD) pt_len = MAX_PAYLOAD;
     memcpy(plaintext, plaintext_str, pt_len);
 
-    uint8_t ct[256 + STUB_TAG_SIZE];
+    uint8_t ct[MAX_PAYLOAD + STUB_TAG_SIZE];
     size_t  ct_len;
 
     /*
@@ -435,7 +437,7 @@ static int send_encrypted_payload(srv_ctx_t *s, const char *plaintext_str) {
         return -1;
     }
 
-    uint8_t  frame_payload[8 + 4 + 256 + STUB_TAG_SIZE];
+    uint8_t  frame_payload[8 + 4 + MAX_PAYLOAD + STUB_TAG_SIZE];
     uint64_t seq  = s->sess.seq_num_enc - 1;   /* incremented inside aead_encrypt */
     uint32_t clen = (uint32_t)ct_len;
     memcpy(frame_payload,      &seq,  8);
@@ -452,7 +454,7 @@ static int recv_encrypted_payload(srv_ctx_t *s,
                                    uint8_t *req_buf, size_t req_buf_size,
                                    size_t *req_len_out)
 {
-    uint8_t    buf[8 + 4 + 256 + STUB_TAG_SIZE];
+    uint8_t    buf[8 + 4 + MAX_PAYLOAD + STUB_TAG_SIZE];
     msg_type_t type;
     size_t     len;
 
@@ -478,7 +480,7 @@ static int recv_encrypted_payload(srv_ctx_t *s,
     memcpy(&seq,    buf,     8);
     memcpy(&ct_len, buf + 8, 4);
 
-    uint8_t plaintext[256];
+    uint8_t plaintext[MAX_PAYLOAD];
     size_t  pt_len;
 
     /*

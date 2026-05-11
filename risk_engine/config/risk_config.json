@@ -11,7 +11,7 @@
     "w_tx_pattern":                0.35,
     "threshold_classical":         25.0,
     "fast_watch_interval_seconds": 2,
-    "full_score_interval_seconds": 3,
+    "full_score_interval_seconds": 30,
     "fast_watch_pkt_threshold":    100,
     "fast_watch_err_threshold":    10
 }
