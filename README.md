@@ -135,6 +135,22 @@ Watch the gateway terminal. Within one scoring cycle (3 seconds) `tx=` will clim
 
 ---
 
+### TX Pattern — large packet size (spikes bw= score)
+
+Start anomaly — gateway sends ~1400-byte payloads instead of 64-byte:
+```bash
+pkill -RTMIN gateway
+```
+
+Stop anomaly — return to normal size:
+```bash
+pkill -RTMIN+1 gateway
+```
+
+This inflates the `bw=` (bandwidth) component of the ERS score.
+
+---
+
 ### Packet Loss
 
 Inject 15% packet loss on the loopback interface:
@@ -142,7 +158,7 @@ Inject 15% packet loss on the loopback interface:
 sudo tc qdisc add dev lo root netem loss 15%
 ```
 
-Remove packet loss:
+Remove:
 ```bash
 sudo tc qdisc del dev lo root
 ```
@@ -158,12 +174,50 @@ Inject 10% bit corruption:
 sudo tc qdisc add dev lo root netem corrupt 10%
 ```
 
-Remove corruption:
+Remove:
 ```bash
 sudo tc qdisc del dev lo root
 ```
 
-> **Note:** You can only have one `tc qdisc` rule active at a time on an interface. Run the `del` command before switching between loss and corruption.
+---
+
+### Combined Attack Scenarios
+
+`tc netem` accepts multiple parameters in a single rule, so you can mix network faults freely. Send the `del` first if a rule is already active, then add the combined rule.
+
+**High-rate flood + packet loss** (stresses both `tx=` and `anomaly=`):
+```bash
+pkill -USR1 gateway
+sudo tc qdisc add dev lo root netem loss 15%
+```
+
+**Large packets + packet loss** (spikes `bw=` and `anomaly=`):
+```bash
+pkill -RTMIN gateway
+sudo tc qdisc add dev lo root netem loss 15%
+```
+
+**High-rate flood + large packets** (both TX anomalies, gateway-side only):
+```bash
+pkill -USR1 gateway && pkill -RTMIN gateway
+```
+
+**Full compound attack** — rate, size, loss, and corruption simultaneously:
+```bash
+pkill -USR1 gateway && pkill -RTMIN gateway
+sudo tc qdisc add dev lo root netem loss 15% corrupt 10%
+```
+
+**Swap network fault without a full del/add cycle** (use `change`):
+```bash
+sudo tc qdisc change dev lo root netem loss 20% corrupt 5%
+```
+
+**Remove all anomalies at once:**
+```bash
+pkill -USR2 gateway && pkill -RTMIN+1 gateway
+sudo tc qdisc del dev lo root
+```
 
 ---
 
@@ -174,6 +228,7 @@ sudo tc qdisc del dev lo root
 | `age=`    | How long the session has been alive | Session runs longer |
 | `anomaly=`| Packet errors, drops, retransmits | `tc netem loss/corrupt` active |
 | `tx=`     | Packet rate vs learned baseline | `pkill -USR1 gateway` active |
+| `bw=`     | Bytes/sec vs learned baseline | `pkill -RTMIN gateway` active |
 
 **Thresholds (test config):**
 - ERS ≤ 25.0 → Classical mode

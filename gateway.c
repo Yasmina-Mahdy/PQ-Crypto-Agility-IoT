@@ -52,10 +52,18 @@
 #include "session-management/net_utils.h"
 #include "risk_engine/include/risk_engine.h"
 
-/* ── Fast mode — toggled by SIGUSR1 to simulate anomalous tx rate ────── */
-static volatile int g_fast_mode = 0;
-static void handle_sigusr1(int sig) { (void)sig; g_fast_mode = 1; }
-static void handle_sigusr2(int sig) { (void)sig; g_fast_mode = 0; }
+/* ── Anomaly simulation flags ─────────────────────────────────────────── */
+/* SIGUSR1  / SIGUSR2    → high TX rate on/off  (50 pps vs 1 pps)         */
+/* SIGRTMIN / SIGRTMIN+1 → large packet mode on/off (1400 B vs 64 B)      */
+#define MAX_PAYLOAD 1500
+
+static volatile int g_fast_mode  = 0;
+static volatile int g_large_mode = 0;
+
+static void handle_sigusr1(int sig)    { (void)sig; g_fast_mode  = 1; }
+static void handle_sigusr2(int sig)    { (void)sig; g_fast_mode  = 0; }
+static void handle_sigrtmin(int sig)   { (void)sig; g_large_mode = 1; }
+static void handle_sigrtmin1(int sig)  { (void)sig; g_large_mode = 0; }
 
 /* ── Configuration ───────────────────────────────────────────────────── */
 #define DEFAULT_PORT    9000
@@ -473,15 +481,17 @@ static int step15_send_finished(gw_ctx_t *g) {
  * Data phase
  * ══════════════════════════════════════════════════════════════════════ */
 
-static int send_encrypted_payload(gw_ctx_t *g, const char *plaintext_str) {
-        printf("\n  [GW] → Sending encrypted payload (seq=%llu): \"%s\"\n",
-            (unsigned long long)g->sess.seq_num_enc, plaintext_str);
+static int send_encrypted_payload(gw_ctx_t *g, const char *plaintext_str, size_t pt_len) {
+    printf("\n  [GW] → Sending encrypted payload (seq=%llu, %zu B): \"%.*s%s\"\n",
+           (unsigned long long)g->sess.seq_num_enc, pt_len,
+           (int)(pt_len > 40 ? 40 : pt_len), plaintext_str,
+           pt_len > 40 ? "…" : "");
 
-    uint8_t plaintext[256];
-    size_t  pt_len = strlen(plaintext_str);
+    uint8_t plaintext[MAX_PAYLOAD];
+    if (pt_len > MAX_PAYLOAD) pt_len = MAX_PAYLOAD;
     memcpy(plaintext, plaintext_str, pt_len);
 
-    uint8_t ct[256 + STUB_TAG_SIZE];
+    uint8_t ct[MAX_PAYLOAD + STUB_TAG_SIZE];
     size_t  ct_len;
 
     /*
@@ -493,7 +503,7 @@ static int send_encrypted_payload(gw_ctx_t *g, const char *plaintext_str) {
         return -1;
     }
 
-    uint8_t  frame_payload[8 + 4 + 256 + STUB_TAG_SIZE];
+    uint8_t  frame_payload[8 + 4 + MAX_PAYLOAD + STUB_TAG_SIZE];
     uint64_t seq  = g->sess.seq_num_enc - 1;   /* incremented inside aead_encrypt */
     uint32_t clen = (uint32_t)ct_len;
     memcpy(frame_payload,      &seq,  8);
@@ -510,7 +520,7 @@ static int recv_encrypted_payload(gw_ctx_t *g,
                                    uint8_t *req_buf, size_t req_buf_size,
                                    size_t *req_len_out)
 {
-    uint8_t    buf[8 + 4 + 256 + STUB_TAG_SIZE];
+    uint8_t    buf[8 + 4 + MAX_PAYLOAD + STUB_TAG_SIZE];
     msg_type_t type;
     size_t     len;
 
@@ -684,15 +694,35 @@ static int data_loop(gw_ctx_t *g) {
     printf("  SESSION ACTIVE  (data loop — Ctrl-C to stop)\n");
     printf("  Gateway PID: %d\n", (int)getpid());
     printf("  Anomaly control (from a 3rd terminal):\n");
-    printf("    pkill -USR1 gateway        ← start high-TX anomaly\n");
-    printf("    pkill -USR2 gateway        ← stop  high-TX anomaly\n");
+    printf("    pkill -USR1 gateway              ← start high-TX rate  (50 pps)\n");
+    printf("    pkill -USR2 gateway              ← stop  high-TX rate\n");
+    printf("    pkill -RTMIN   gateway           ← start large packets (~1400 B)\n");
+    printf("    pkill -RTMIN+1 gateway           ← stop  large packets\n");
+    printf("    # Combine both TX anomalies:\n");
+    printf("    pkill -USR1 gateway && pkill -RTMIN gateway\n");
+    printf("    # Network faults (sudo required):\n");
+    printf("    sudo tc qdisc add dev lo root netem loss 15%%\n");
+    printf("    sudo tc qdisc add dev lo root netem corrupt 10%%\n");
+    printf("    sudo tc qdisc add dev lo root netem loss 15%% corrupt 10%%\n");
+    printf("    sudo tc qdisc del dev lo root    ← remove all faults\n");
     printf("══════════════════════════════════════\n");
 
     for (int round = 1; ; round++) {
-        char msg[64];
-        snprintf(msg, sizeof(msg), "Gateway sensor data — round %d", round);
-        if (send_encrypted_payload(g, msg) < 0) return -1;
-        risk_report_tx(g->sess.session_id, 1, (long)sizeof(msg));
+        char   msg[MAX_PAYLOAD];
+        size_t msg_len;
+        if (g_large_mode) {
+            /* Large-packet anomaly: fill to ~1400 bytes to spike bw= score */
+            msg_len = (size_t)snprintf(msg, sizeof(msg),
+                          "Gateway sensor data [LARGE PKT] — round %d ", round);
+            memset(msg + msg_len, 'X', MAX_PAYLOAD - 100 - msg_len);
+            msg_len = MAX_PAYLOAD - 100;
+            msg[msg_len] = '\0';
+        } else {
+            msg_len = (size_t)snprintf(msg, 64,
+                          "Gateway sensor data — round %d", round);
+        }
+        if (send_encrypted_payload(g, msg, msg_len) < 0) return -1;
+        risk_report_tx(g->sess.session_id, 1, (long)msg_len);
 
         uint8_t req_buf[sizeof(msg_rekey_request_t)];
         size_t  req_len = 0;
@@ -778,8 +808,10 @@ int main(int argc, char *argv[]) {
     int risk_running = 0;
     int rc = 0;
     if (argc > 1) port = atoi(argv[1]);
-    signal(SIGUSR1, handle_sigusr1);
-    signal(SIGUSR2, handle_sigusr2);
+    signal(SIGUSR1,    handle_sigusr1);
+    signal(SIGUSR2,    handle_sigusr2);
+    signal(SIGRTMIN,   handle_sigrtmin);
+    signal(SIGRTMIN+1, handle_sigrtmin1);
 
     printf("╔══════════════════════════════════════╗\n");
     printf("║   GATEWAY (Local CA)  –  TCP server  ║\n");
