@@ -68,7 +68,7 @@ TEST(ers_age_only_tb1)
     ERSResult r = compute_ers(3600, &a, NULL, &s, &cfg);
 
     ASSERT_EQ_FLOAT(r.session_age_score, 63.2f, 0.5f);
-    ASSERT_EQ_FLOAT(r.ers, 15.8f, 1.0f);
+    ASSERT_EQ_FLOAT(r.ers, 19.0f, 1.0f);
 }
 
 /* age=0, max anomaly, no profile, TB1 → ERS = 0.40 * 100 = 40.0 */
@@ -81,7 +81,7 @@ TEST(ers_anomaly_only_tb1)
     ERSResult r = compute_ers(0, &a, NULL, &s, &cfg);
 
     ASSERT_EQ_FLOAT(r.anomaly_score, 100.0f, 0.5f);
-    ASSERT_EQ_FLOAT(r.ers, 40.0f, 1.0f);
+    ASSERT_EQ_FLOAT(r.ers, 35.0f, 1.0f);
 }
 
 /* age=3600, max anomaly, no profile, TB1 → ERS = (15.8 + 40.0) = 55.8 */
@@ -93,7 +93,7 @@ TEST(ers_age_and_anomaly_tb1)
 
     ERSResult r = compute_ers(3600, &a, NULL, &s, &cfg);
 
-    ASSERT_EQ_FLOAT(r.ers, 55.8f, 1.0f);
+    ASSERT_EQ_FLOAT(r.ers, 54.0f, 1.0f);
 }
 
 /* Same inputs as above but TB2 → ERS = 55.8 * 1.3 ≈ 72.5 */
@@ -106,7 +106,7 @@ TEST(ers_age_and_anomaly_tb2_amplified)
     ERSResult r = compute_ers(3600, &a, NULL, &s, &cfg);
 
     ASSERT_EQ_FLOAT(r.boundary_weight, 1.3f, 1e-5f);
-    ASSERT_EQ_FLOAT(r.ers, 72.5f, 1.0f);
+    ASSERT_EQ_FLOAT(r.ers, 70.2f, 1.0f);
 }
 
 /* TB2 score must be strictly higher than TB1 for identical non-zero inputs */
@@ -163,7 +163,7 @@ TEST(ers_null_session_uses_tb1_weight)
     ERSResult r = compute_ers(3600, &a, NULL, NULL, &cfg);
 
     ASSERT_EQ_FLOAT(r.boundary_weight, 1.0f, 1e-5f);
-    ASSERT_EQ_FLOAT(r.ers, 55.8f, 1.0f);
+    ASSERT_EQ_FLOAT(r.ers, 54.0f, 1.0f);
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -172,8 +172,8 @@ TEST(ers_null_session_uses_tb1_weight)
 
 TEST(anomaly_inputs_correct_rates)
 {
-    /* 100 packets: 5 errors, 2 drops, 10 retransmits */
-    AnomalyInputs a = compute_anomaly_inputs(100, 5, 2, 10);
+    /* 100 packets: 5 errors, 2 drops, 10 retransmits; sample gate disabled */
+    AnomalyInputs a = compute_anomaly_inputs(100, 5, 2, 10, 0);
     ASSERT_EQ_FLOAT(a.error_rate,      0.05f, 1e-5f);
     ASSERT_EQ_FLOAT(a.drop_rate,       0.02f, 1e-5f);
     ASSERT_EQ_FLOAT(a.retransmit_rate, 0.10f, 1e-5f);
@@ -181,7 +181,7 @@ TEST(anomaly_inputs_correct_rates)
 
 TEST(anomaly_inputs_zero_rx_returns_zero)
 {
-    AnomalyInputs a = compute_anomaly_inputs(0, 10, 10, 10);
+    AnomalyInputs a = compute_anomaly_inputs(0, 10, 10, 10, 0);
     ASSERT_EQ_FLOAT(a.error_rate,      0.0f, 1e-5f);
     ASSERT_EQ_FLOAT(a.drop_rate,       0.0f, 1e-5f);
     ASSERT_EQ_FLOAT(a.retransmit_rate, 0.0f, 1e-5f);
@@ -189,8 +189,30 @@ TEST(anomaly_inputs_zero_rx_returns_zero)
 
 TEST(anomaly_inputs_negative_rx_returns_zero)
 {
-    AnomalyInputs a = compute_anomaly_inputs(-50, 5, 2, 10);
+    AnomalyInputs a = compute_anomaly_inputs(-50, 5, 2, 10, 0);
     ASSERT_EQ_FLOAT(a.error_rate, 0.0f, 1e-5f);
+}
+
+TEST(anomaly_inputs_below_min_sample_returns_zero)
+{
+    /* 3 packets, 1 retransmit = 33% — real signal, but too few packets to
+     * trust the percentage. Gate set to 20 should suppress it. */
+    AnomalyInputs a = compute_anomaly_inputs(3, 0, 0, 1, 20);
+    ASSERT_EQ_FLOAT(a.retransmit_rate, 0.0f, 1e-5f);
+}
+
+TEST(anomaly_inputs_at_min_sample_is_trusted)
+{
+    /* Exactly at the gate: 20 packets, 4 retransmits = 20% — should compute normally. */
+    AnomalyInputs a = compute_anomaly_inputs(20, 0, 0, 4, 20);
+    ASSERT_EQ_FLOAT(a.retransmit_rate, 0.20f, 1e-5f);
+}
+
+TEST(anomaly_inputs_gate_disabled_when_zero)
+{
+    /* min_packet_sample <= 0 disables the gate entirely, even for tiny samples */
+    AnomalyInputs a = compute_anomaly_inputs(3, 0, 0, 1, 0);
+    ASSERT_EQ_FLOAT(a.retransmit_rate, 1.0f / 3.0f, 1e-4f);
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -245,6 +267,9 @@ int main(int argc, char **argv)
     RUN_TEST(anomaly_inputs_correct_rates);
     RUN_TEST(anomaly_inputs_zero_rx_returns_zero);
     RUN_TEST(anomaly_inputs_negative_rx_returns_zero);
+    RUN_TEST(anomaly_inputs_below_min_sample_returns_zero);
+    RUN_TEST(anomaly_inputs_at_min_sample_is_trusted);
+    RUN_TEST(anomaly_inputs_gate_disabled_when_zero);
 
     RUN_TEST(tx_inputs_correct_rate_and_size);
     RUN_TEST(tx_inputs_zero_time_returns_zero);

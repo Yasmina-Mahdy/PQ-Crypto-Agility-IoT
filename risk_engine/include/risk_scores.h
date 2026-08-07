@@ -36,8 +36,8 @@ float score_behavioral_anomaly(const AnomalyInputs *inputs);
 float score_tx_pattern(const TxPatternInputs *current,
                        const SessionState *session);
 
-/* Returns a boundary multiplier: TB1 = 1.0, TB2 = 1.3.
+/* Returns a boundary multiplier from config: boundary_risk_weight_tb1/tb2.
  * Applied at the end of ERS computation, not a 0-100 score. */
-float get_boundary_weight(BoundaryID boundary);
+float get_boundary_weight(BoundaryID boundary, const GatewayConfig *config);
 
 #endif /* RISK_SCORES_H */

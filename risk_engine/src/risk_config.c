@@ -99,18 +99,19 @@ void risk_config_set_defaults(GatewayConfig *config)
 
     config->boundary_risk_weight_tb1 = 1.0f;
     config->boundary_risk_weight_tb2 = 1.3f;
-    config->learning_window_seconds = 300;
-    config->scoring_interval_seconds = 10;
+    config->learning_window_seconds = 60;
     config->profile_min_sessions = 3;
 
-    config->w_session_age = 0.25f;
-    config->w_anomaly = 0.40f;
+    config->w_session_age = 0.30f;
+    config->w_anomaly = 0.35f;
     config->w_tx_pattern = 0.35f;
 
     config->threshold_classical = 40.0f;
 
-    config->fast_watch_interval_seconds = 5;
-    config->full_score_interval_seconds = 30;
+    config->anomaly_min_packet_sample = 20;
+
+    config->fast_watch_interval_seconds = 2;
+    config->full_score_interval_seconds = 10;
     config->fast_watch_pkt_threshold    = 10000;
     config->fast_watch_err_threshold    = 100;
 
@@ -174,12 +175,12 @@ int risk_config_load(const char *config_path, GatewayConfig *config)
     json_get_float(buf, "boundary_risk_weight_tb1", &config->boundary_risk_weight_tb1);
     json_get_float(buf, "boundary_risk_weight_tb2", &config->boundary_risk_weight_tb2);
     json_get_int(buf, "learning_window_seconds", &config->learning_window_seconds);
-    json_get_int(buf, "scoring_interval_seconds", &config->scoring_interval_seconds);
     json_get_int(buf, "profile_min_sessions", &config->profile_min_sessions);
     json_get_float(buf, "w_session_age", &config->w_session_age);
     json_get_float(buf, "w_anomaly", &config->w_anomaly);
     json_get_float(buf, "w_tx_pattern", &config->w_tx_pattern);
     json_get_float(buf, "threshold_classical", &config->threshold_classical);
+    json_get_int  (buf, "anomaly_min_packet_sample", &config->anomaly_min_packet_sample);
     json_get_int  (buf, "fast_watch_interval_seconds", &config->fast_watch_interval_seconds);
     json_get_int  (buf, "full_score_interval_seconds",  &config->full_score_interval_seconds);
     json_get_int  (buf, "fast_watch_pkt_threshold",    &config->fast_watch_pkt_threshold);
@@ -227,11 +228,21 @@ int risk_config_validate(const GatewayConfig *config)
         ok = 0;
     }
 
-    /* Scoring interval must be positive */
-    if (config->scoring_interval_seconds <= 0) {
+    /* Full-score interval must be positive */
+    if (config->full_score_interval_seconds <= 0) {
         fprintf(stderr,
-                "risk_config_validate: scoring_interval_seconds must be > 0, got %d\n",
-                config->scoring_interval_seconds);
+                "risk_config_validate: full_score_interval_seconds must be > 0, got %d\n",
+                config->full_score_interval_seconds);
+        ok = 0;
+    }
+
+    /* Learning window must allow at least one full-score cycle to sample it,
+     * or the window closes before a single sample can be collected. */
+    if (config->learning_window_seconds < config->full_score_interval_seconds) {
+        fprintf(stderr,
+                "risk_config_validate: learning_window_seconds (%d) must be >= "
+                "full_score_interval_seconds (%d)\n",
+                config->learning_window_seconds, config->full_score_interval_seconds);
         ok = 0;
     }
 
@@ -240,6 +251,15 @@ int risk_config_validate(const GatewayConfig *config)
         fprintf(stderr,
                 "risk_config_validate: profile_min_sessions must be >= 3, got %d\n",
                 config->profile_min_sessions);
+        ok = 0;
+    }
+
+    /* Anomaly rates computed from too few packets are statistically noisy
+     * (e.g. 1 retransmit out of 3 packets = 33%) */
+    if (config->anomaly_min_packet_sample <= 0) {
+        fprintf(stderr,
+                "risk_config_validate: anomaly_min_packet_sample must be > 0, got %d\n",
+                config->anomaly_min_packet_sample);
         ok = 0;
     }
 
@@ -257,11 +277,13 @@ void risk_config_print(const GatewayConfig *config)
     fprintf(stderr, "  boundary_weight_tb1:      %.2f\n", config->boundary_risk_weight_tb1);
     fprintf(stderr, "  boundary_weight_tb2:      %.2f\n", config->boundary_risk_weight_tb2);
     fprintf(stderr, "  learning_window_s:        %d\n", config->learning_window_seconds);
-    fprintf(stderr, "  scoring_interval_s:       %d\n", config->scoring_interval_seconds);
+    fprintf(stderr, "  full_score_interval_s:    %d\n", config->full_score_interval_seconds);
+    fprintf(stderr, "  fast_watch_interval_s:    %d\n", config->fast_watch_interval_seconds);
     fprintf(stderr, "  profile_min_sessions:     %d\n", config->profile_min_sessions);
     fprintf(stderr, "  w_session_age:            %.2f\n", config->w_session_age);
     fprintf(stderr, "  w_anomaly:                %.2f\n", config->w_anomaly);
     fprintf(stderr, "  w_tx_pattern:             %.2f\n", config->w_tx_pattern);
     fprintf(stderr, "  threshold_classical:      %.1f\n", config->threshold_classical);
+    fprintf(stderr, "  anomaly_min_pkt_sample:   %d\n", config->anomaly_min_packet_sample);
     fprintf(stderr, "=====================\n");
 }

@@ -23,7 +23,7 @@ ERSResult compute_ers(long session_age_seconds,
 
     /* Default to TB1 (1.0) when no session is provided */
     r.boundary_weight = session
-                        ? get_boundary_weight(session->boundary_id)
+                        ? get_boundary_weight(session->boundary_id, config)
                         : 1.0f;
 
     float weighted = config->w_session_age * r.session_age_score
@@ -37,15 +37,19 @@ ERSResult compute_ers(long session_age_seconds,
 /*
  * compute_anomaly_inputs — derive AnomalyInputs from raw counter deltas.
  * All three rates are expressed as a fraction of rx_packet_delta.
- * Returns a zeroed struct when rx_packet_delta <= 0.
+ * Returns a zeroed struct when rx_packet_delta <= 0, or below
+ * min_packet_sample — a rate computed from too few packets is noise, not
+ * signal (see risk_config_validate: anomaly_min_packet_sample).
  */
 AnomalyInputs compute_anomaly_inputs(long rx_packet_delta,
                                      long rx_error_delta,
                                      long rx_drop_delta,
-                                     long retransmit_delta)
+                                     long retransmit_delta,
+                                     long min_packet_sample)
 {
     AnomalyInputs a = {0};
     if (rx_packet_delta <= 0) return a;
+    if (min_packet_sample > 0 && rx_packet_delta < min_packet_sample) return a;
 
     a.error_rate = (float)rx_error_delta / (float)rx_packet_delta;
     a.drop_rate = (float)rx_drop_delta / (float)rx_packet_delta;
