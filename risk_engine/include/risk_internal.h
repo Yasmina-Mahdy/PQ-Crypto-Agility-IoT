@@ -1,0 +1,146 @@
+#ifndef RISK_INTERNAL_H
+#define RISK_INTERNAL_H
+
+/*
+ * risk_internal.h — Internal structs for the Risk Assessment Module.
+ * Only included by risk_engine source files, not by other teams.
+ */
+
+#include "risk_engine.h"
+
+/* Max concurrent sessions the prototype supports (REVIEW LATER) */
+#define MAX_SESSIONS 256
+
+/* Max length of a Linux interface name, IFNAMSIZ = 16 (REVIEW LATER) */
+#define IFACE_NAME_MAX 16
+
+/* Max number of crypto modes the engine tracks */
+#define MAX_CRYPTO_MODES 3
+
+/* -------------------------------------------------------------------------
+ * SessionState — one entry per active session.
+ * Stored in a flat array in risk_session.c, keyed by session_id string.
+ * Created on risk_session_start, cleared on risk_session_end.
+ * ------------------------------------------------------------------------- */
+typedef struct {
+    uint8_t session_id[16]; /* binary key — matches sess.session_id in session_ctx_t */
+    char device_id[128];    /* stable device identifier (REVIEW LATER) */
+    char device_ip[46];     /* current device IP, IPv4 or IPv6 (REVIEW LATER) */
+    BoundaryID boundary_id; /* which network boundary this session crosses */
+    long start_time;        /* unix timestamp of session establishment */
+
+    /* Category 1: Session Age */
+    float score_session_age; /* last session age sub-score [0, 100] */
+
+    /* Category 2: Behavioral Anomaly Signal */
+    float score_behavioral_anomaly; /* last anomaly sub-score [0, 100] */
+
+    /* Category 3: Transmission Pattern */
+    float baseline_packet_rate; /* packets/sec mean from learning window */
+    float baseline_packet_size_avg; /* bytes/packet mean from learning window */
+    int learning_window_complete;   /* 1 once learning_window_seconds has elapsed */
+    long tx_app_packets;  /* app-reported packets accumulated since last scoring cycle */
+    long tx_app_bytes;    /* app-reported bytes accumulated since last scoring cycle */
+    long learning_window_end_time;  /* unix time when learning window closed */
+    float learning_rate_sum;        /* running sum for incremental mean */
+    float learning_size_sum;        /* running sum for incremental mean */
+    int learning_sample_count;      /* samples collected so far */
+    float score_tx_pattern;         /* last tx pattern sub-score [0, 100] */
+
+    /* Category 4: Network Boundary Context */
+    float boundary_weight_applied;  /* boundary multiplier used in last scoring cycle */
+
+    /* Scoring output, updated each scoring interval */
+    float last_crs_score;             /* last composite risk score [0, 100] */
+    risk_kem_mode_t last_recommended_mode; /* last recommended crypto mode */
+    int rekey_required;               /* 1 if rekey is needed this cycle */
+    long last_scored;                 /* unix time of last completed scoring cycle */
+    int full_score_requested;         /* set by fast-watch loop when spike detected */
+
+    int active; /* 1 if this slot is in use, 0 if free */
+} SessionState;
+
+/* -------------------------------------------------------------------------
+ * InterfaceStats — raw counter snapshots for a network interface.
+ * One per interface, populated from /proc/net/dev and /proc/net/snmp.
+ * ------------------------------------------------------------------------- */
+typedef struct {
+    char interface_name[IFACE_NAME_MAX]; /* Linux interface name, e.g. "eth0" */
+
+    /* previous poll snapshot from /proc/net/dev */
+    unsigned long long rx_packets_prev;
+    unsigned long long rx_errors_prev;
+    unsigned long long rx_drop_prev;
+    unsigned long long tx_packets_prev;
+
+    /* previous TCP retransmit count from /proc/net/snmp RetransSegs */
+    unsigned long long retransmit_prev;
+
+    /* current poll snapshot */
+    unsigned long long rx_packets_curr;
+    unsigned long long rx_errors_curr;
+    unsigned long long rx_drop_curr;
+    unsigned long long tx_packets_curr;
+    unsigned long long tx_bytes_curr;
+
+    /* previous tx snapshot (for delta computation in tx_pattern scoring) */
+    unsigned long long tx_bytes_prev;
+
+    /* current TCP retransmit count */
+    unsigned long long retransmit_curr;
+
+    long last_poll_time; /* unix time of the most recent poll */
+} InterfaceStats;
+
+/* -------------------------------------------------------------------------
+ * DeviceIfaceState — per-device traffic counters from iptables.
+ * One entry per active session, keyed by device_ip. (REVIEW LATER)
+ * ------------------------------------------------------------------------- */
+typedef struct {
+    char device_ip[46];
+
+    unsigned long long packets_prev;
+    unsigned long long bytes_prev;
+
+    unsigned long long packets_curr;
+    unsigned long long bytes_curr;
+
+    long last_read_time;
+} DeviceIfaceState;
+
+/* -------------------------------------------------------------------------
+ * GatewayConfig — loaded from risk_config.json at startup, read-only after.
+ * ------------------------------------------------------------------------- */
+typedef struct {
+    char tb1_interface[IFACE_NAME_MAX]; /* Linux interface name for TB1 */
+    char tb2_interface[IFACE_NAME_MAX]; /* Linux interface name for TB2 */
+
+    float boundary_risk_weight_tb1;
+    float boundary_risk_weight_tb2;
+
+    int learning_window_seconds;
+    int scoring_interval_seconds;
+    int profile_min_sessions;
+
+    float w_session_age;  /* ERS weight, must sum to 1.0 with the others */
+    float w_anomaly;
+    float w_tx_pattern;
+
+    float threshold_classical; /* ERS <= this → CLASSICAL; above → PQ */
+
+    /* Scoring loop timing */
+    int fast_watch_interval_seconds;  /* how often the fast-watch thread polls */
+    int full_score_interval_seconds;  /* how often the full scoring loop runs */
+
+    /* Fast-watch spike thresholds — if either delta exceeds these, a full
+     * score is triggered immediately instead of waiting for the next cycle */
+    int fast_watch_pkt_threshold;     /* packet delta that triggers immediate full score */
+    int fast_watch_err_threshold;     /* error delta that triggers immediate full score */
+
+    risk_mode_t available_modes[MAX_CRYPTO_MODES];
+    int available_modes_count;
+
+    char db_path[256];
+} GatewayConfig;
+
+#endif /* RISK_INTERNAL_H */

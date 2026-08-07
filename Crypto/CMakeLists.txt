@@ -1,5 +1,6 @@
 # Crypto API library
 add_library(crypto_api
+    src/crypto_api.c
     src/kem.c
     src/kdf.c
     src/utils.c
@@ -8,6 +9,7 @@ add_library(crypto_api
 # Our headers (PUBLIC so Team C can include them)
 target_include_directories(crypto_api
     PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
+           ${CMAKE_SOURCE_DIR}
 )
 
 # liboqs (PQ crypto — ML-KEM, ML-DSA)

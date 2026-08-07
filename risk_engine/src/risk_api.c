@@ -1,0 +1,459 @@
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <limits.h>
+#include <time.h>
+#include <unistd.h>
+#include <pthread.h>
+
+#include "risk_engine.h"
+#include "risk_internal.h"
+#include "risk_scores.h"
+#include "risk_ers.h"
+#include "risk_decision.h"
+#include "risk_collect.h"
+
+/* ── Internal session-store function declarations ────────────────────────── */
+void          risk_session_store_init(void);
+int           risk_session_create(const uint8_t *, const char *, const char *,
+                                   BoundaryID, long);
+SessionState *risk_session_get(const uint8_t *);
+int           risk_session_delete(const uint8_t *);
+SessionState *risk_session_get_by_index(int);
+int           risk_session_get_index(const uint8_t *);
+
+int  risk_config_load(const char *, GatewayConfig *);
+int  risk_config_validate(const GatewayConfig *);
+void risk_config_set_defaults(GatewayConfig *);
+
+/* ── Global state ────────────────────────────────────────────────────────────
+ *
+ * REVIEW LATER: iterating the session store under g_session_mutex blocks
+ * risk_evaluate() for the full duration of the scoring loop. Acceptable for
+ * the prototype (few sessions). For production, use per-session mutexes.
+ * ──────────────────────────────────────────────────────────────────────── */
+static GatewayConfig     g_config;
+static InterfaceStats    g_iface_tb1;
+static InterfaceStats    g_iface_tb2;
+static DeviceIfaceState  g_dev_ifaces[MAX_SESSIONS];
+
+/* REVIEW LATER: g_available_modes not yet set by Crypto Engine team.
+ * Defaulting to Classical + PQ until they call the (internal) set function. */
+static risk_mode_t       g_available_modes[MAX_CRYPTO_MODES];
+static int               g_available_modes_count = 0;
+
+static risk_rekey_fn     g_rekey_callback  = NULL;
+static pthread_t         g_fast_watch_thread;
+static pthread_t         g_full_score_thread;
+static volatile int      g_running          = 0;
+static pthread_mutex_t   g_session_mutex    = PTHREAD_MUTEX_INITIALIZER;
+
+/* ── Internal helpers ────────────────────────────────────────────────────── */
+
+static const char *iface_for_boundary(int boundary_id)
+{
+    return (boundary_id == (int)TB2) ? g_config.tb2_interface
+                                     : g_config.tb1_interface;
+}
+
+static InterfaceStats *iface_stats_for_boundary(int boundary_id)
+{
+    return (boundary_id == (int)TB2) ? &g_iface_tb2 : &g_iface_tb1;
+}
+
+/* Collect current interface + device counters, compute deltas, advance prev. */
+static void collect_and_compute(SessionState    *s,
+                                 int              slot,
+                                 long             now,
+                                 AnomalyInputs   *anomaly_out,
+                                 TxPatternInputs *tx_out)
+{
+    InterfaceStats *iface      = iface_stats_for_boundary(s->boundary_id);
+    const char     *iface_name = iface_for_boundary(s->boundary_id);
+
+    risk_collect_interface_stats(iface_name, iface);
+    risk_collect_retransmit_stats(iface);
+    risk_collect_device_iface_stats(s->device_ip, iface_name, &g_dev_ifaces[slot]);
+
+    long rx_delta  = (iface->rx_packets_curr >= iface->rx_packets_prev)
+                   ? (long)(iface->rx_packets_curr - iface->rx_packets_prev) : 0L;
+    long err_delta = (iface->rx_errors_curr  >= iface->rx_errors_prev)
+                   ? (long)(iface->rx_errors_curr  - iface->rx_errors_prev)  : 0L;
+    long drp_delta = (iface->rx_drop_curr    >= iface->rx_drop_prev)
+                   ? (long)(iface->rx_drop_curr    - iface->rx_drop_prev)    : 0L;
+    long ret_delta = (iface->retransmit_curr >= iface->retransmit_prev)
+                   ? (long)(iface->retransmit_curr - iface->retransmit_prev) : 0L;
+    /* tx_pattern uses app-reported counters from risk_report_tx — no root needed */
+    long pkt_delta  = s->tx_app_packets;
+    long byte_delta = s->tx_app_bytes;
+    s->tx_app_packets = 0;
+    s->tx_app_bytes   = 0;
+
+    long time_delta = (iface->last_poll_time > 0)
+                    ? (now - iface->last_poll_time)
+                    : (long)g_config.full_score_interval_seconds;
+    if (time_delta <= 0) time_delta = 1;
+
+    *anomaly_out = compute_anomaly_inputs(rx_delta, err_delta, drp_delta, ret_delta);
+    *tx_out      = compute_tx_inputs(pkt_delta, byte_delta, time_delta);
+    fprintf(stderr, "[risk:dbg] pkt_delta=%ld byte_delta=%ld time=%lds → rate=%.1fpps size=%.1fB\n",
+            pkt_delta, byte_delta, time_delta, tx_out->current_packet_rate, tx_out->current_packet_size_avg);
+
+    iface->rx_packets_prev  = iface->rx_packets_curr;
+    iface->rx_errors_prev   = iface->rx_errors_curr;
+    iface->rx_drop_prev     = iface->rx_drop_curr;
+    iface->tx_packets_prev  = iface->tx_packets_curr;
+    iface->tx_bytes_prev    = iface->tx_bytes_curr;
+    iface->retransmit_prev  = iface->retransmit_curr;
+    iface->last_poll_time   = now;
+
+    g_dev_ifaces[slot].packets_prev   = g_dev_ifaces[slot].packets_curr;
+    g_dev_ifaces[slot].bytes_prev     = g_dev_ifaces[slot].bytes_curr;
+    g_dev_ifaces[slot].last_read_time = now;
+}
+
+static void maybe_close_learning_window(SessionState *s, long now,
+                                         const TxPatternInputs *tx)
+{
+    if (s->learning_window_complete) return;
+    if (now - s->start_time < (long)g_config.learning_window_seconds) return;
+    s->learning_window_complete  = 1;
+    s->baseline_packet_rate      = tx->current_packet_rate;
+    s->baseline_packet_size_avg  = tx->current_packet_size_avg;
+    fprintf(stderr, "[risk] session learning window closed"
+            " (baseline: %.1f pps, %.1f B/pkt)\n",
+            s->baseline_packet_rate, s->baseline_packet_size_avg);
+}
+
+/* Full scoring cycle for one session slot — caller holds mutex. */
+static RiskDecision score_session(SessionState *s, int slot, long now)
+{
+    AnomalyInputs   anomaly;
+    TxPatternInputs tx;
+    collect_and_compute(s, slot, now, &anomaly, &tx);
+    maybe_close_learning_window(s, now, &tx);
+
+    long         age = now - s->start_time;
+    ERSResult    ers = compute_ers(age, &anomaly, &tx, s, &g_config);
+    RiskDecision d   = compute_decision(s->session_id, &ers, s, &g_config);
+
+    s->last_crs_score           = ers.ers;
+    s->score_session_age        = ers.session_age_score;
+    s->score_behavioral_anomaly = ers.anomaly_score;
+    s->score_tx_pattern         = ers.tx_pattern_score;
+    s->boundary_weight_applied  = ers.boundary_weight;
+    s->last_recommended_mode    = d.recommended_mode;
+    s->rekey_required           = d.rekey_required;
+    s->last_scored              = now;
+    s->full_score_requested     = 0;
+    return d;
+}
+
+/* ── Fast-watch loop ─────────────────────────────────────────────────────── */
+static void *risk_fast_watch_loop(void *arg)
+{
+    (void)arg;
+    while (g_running) {
+        sleep((unsigned int)g_config.fast_watch_interval_seconds);
+        if (!g_running) break;
+
+        long now = risk_collect_current_time();
+        for (int i = 0; i < MAX_SESSIONS; i++) {
+            pthread_mutex_lock(&g_session_mutex);
+            SessionState *s = risk_session_get_by_index(i);
+            if (!s) { pthread_mutex_unlock(&g_session_mutex); continue; }
+
+            const char     *iface_name = iface_for_boundary(s->boundary_id);
+            InterfaceStats *iface      = iface_stats_for_boundary(s->boundary_id);
+
+            risk_collect_interface_stats(iface_name, iface);
+            risk_collect_device_iface_stats(s->device_ip, iface_name, &g_dev_ifaces[i]);
+
+            long err_delta = (iface->rx_errors_curr >= iface->rx_errors_prev)
+                           ? (long)(iface->rx_errors_curr - iface->rx_errors_prev) : 0L;
+            long pkt_delta = (g_dev_ifaces[i].packets_curr >= g_dev_ifaces[i].packets_prev)
+                           ? (long)(g_dev_ifaces[i].packets_curr - g_dev_ifaces[i].packets_prev) : 0L;
+
+            if (pkt_delta > (long)g_config.fast_watch_pkt_threshold ||
+                err_delta  > (long)g_config.fast_watch_err_threshold)
+                s->full_score_requested = 1;
+
+            (void)now;
+            pthread_mutex_unlock(&g_session_mutex);
+        }
+    }
+    return NULL;
+}
+
+/* ── Full-score loop ─────────────────────────────────────────────────────────
+ * REVIEW LATER: iterating session store under mutex blocks risk_evaluate()
+ * for the duration of the loop. Acceptable for prototype. For production,
+ * use per-session mutex or lock-free structure.
+ * ──────────────────────────────────────────────────────────────────────── */
+static void *risk_full_score_loop(void *arg)
+{
+    (void)arg;
+    while (g_running) {
+        sleep((unsigned int)g_config.full_score_interval_seconds);
+        if (!g_running) break;
+
+        long now = risk_collect_current_time();
+        for (int i = 0; i < MAX_SESSIONS; i++) {
+            pthread_mutex_lock(&g_session_mutex);
+            SessionState *s = risk_session_get_by_index(i);
+            if (!s) { pthread_mutex_unlock(&g_session_mutex); continue; }
+
+            long since_last = (s->last_scored > 0) ? (now - s->last_scored) : LONG_MAX;
+            int  due = s->full_score_requested
+                    || since_last >= (long)g_config.full_score_interval_seconds;
+            if (!due) { pthread_mutex_unlock(&g_session_mutex); continue; }
+
+            RiskDecision d = score_session(s, i, now);
+
+            uint8_t sid[16];
+            memcpy(sid, s->session_id, 16);
+            int   rekey    = d.rekey_required;
+            int   new_mode = risk_mode_to_kem_mode(d.recommended_mode);
+
+            fprintf(stderr,
+                "[risk] ERS=%5.1f  age=%5.1f  anomaly=%5.1f  tx=%5.1f"
+                "  bw=%.2f  → %-10s%s\n",
+                d.crs_score,
+                d.component_session_age, d.component_anomaly, d.component_tx_pattern,
+                d.boundary_weight_applied,
+                d.recommended_mode == CRYPTO_MODE_PQ ? "PQ" : "Classical",
+                rekey ? "  *** REKEY ***" : "");
+
+            pthread_mutex_unlock(&g_session_mutex);
+
+            if (rekey && g_rekey_callback)
+                g_rekey_callback(sid, new_mode);
+        }
+    }
+    return NULL;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * Public API
+ * ════════════════════════════════════════════════════════════════════════ */
+
+int risk_engine_init(const char *config_path)
+{
+    risk_config_set_defaults(&g_config);
+
+    if (config_path) {
+        if (risk_config_load(config_path, &g_config) != 0) {
+            fprintf(stderr, "[risk] failed to load '%s', using defaults\n",
+                    config_path);
+            risk_config_set_defaults(&g_config);
+        } else if (risk_config_validate(&g_config) != 0) {
+            fprintf(stderr, "[risk] config invalid, using defaults\n");
+            risk_config_set_defaults(&g_config);
+        }
+    }
+
+    risk_session_store_init();
+
+    memset(&g_iface_tb1,  0, sizeof(g_iface_tb1));
+    memset(&g_iface_tb2,  0, sizeof(g_iface_tb2));
+    memset(g_dev_ifaces,  0, sizeof(g_dev_ifaces));
+    strncpy(g_iface_tb1.interface_name, g_config.tb1_interface, IFACE_NAME_MAX - 1);
+    strncpy(g_iface_tb2.interface_name, g_config.tb2_interface, IFACE_NAME_MAX - 1);
+
+    g_available_modes[0]    = CRYPTO_MODE_CLASSICAL;
+    g_available_modes[1]    = CRYPTO_MODE_PQ;
+    g_available_modes_count = 2;
+    g_config.available_modes[0]    = CRYPTO_MODE_CLASSICAL;
+    g_config.available_modes[1]    = CRYPTO_MODE_PQ;
+    g_config.available_modes_count = 2;
+
+    g_rekey_callback = NULL;
+    g_running        = 0;
+
+    pthread_mutex_init(&g_session_mutex, NULL);
+
+    if (risk_collect_init_chain() != 0)
+        fprintf(stderr, "[risk] iptables chain init failed\n");
+
+    return 0;
+}
+
+int risk_engine_start(void)
+{
+    if (g_running) return -1;
+    g_running = 1;
+
+    if (pthread_create(&g_fast_watch_thread, NULL, risk_fast_watch_loop, NULL) != 0) {
+        g_running = 0;
+        return -1;
+    }
+    if (pthread_create(&g_full_score_thread, NULL, risk_full_score_loop, NULL) != 0) {
+        g_running = 0;
+        pthread_join(g_fast_watch_thread, NULL);
+        return -1;
+    }
+    fprintf(stderr, "[risk] started (fast=%ds, full=%ds)\n",
+            g_config.fast_watch_interval_seconds,
+            g_config.full_score_interval_seconds);
+    return 0;
+}
+
+int risk_register_rekey_callback(risk_rekey_fn callback)
+{
+    if (!callback) return -1;
+    g_rekey_callback = callback;
+    return 0;
+}
+
+/*
+ * risk_evaluate — register a session and return the initial KEM mode.
+ *
+ * Derives device_id from session_id (hex-encoded) since the gateway team
+ * does not provide a stable device identifier at this call site.
+ *
+ * Uses device_ip from the caller for iptables-based tx_pattern scoring.
+ * Falls back to "0.0.0.0" (no iptables tracking) when device_ip is NULL.
+ */
+int risk_evaluate(const uint8_t *session_id,
+                  int            trust_boundary,
+                  time_t         session_created,
+                  const char    *device_ip)
+{
+    if (!session_id) return 0;   /* safe default: Classical */
+
+    BoundaryID boundary  = risk_boundary_from_int(trust_boundary);
+    const char *iface    = iface_for_boundary((int)boundary);
+
+    char device_id[33];
+    for (int i = 0; i < 16; i++)
+        snprintf(device_id + i * 2, 3, "%02x", session_id[i]);
+    device_id[32] = '\0';
+
+    const char *ip = (device_ip && device_ip[0]) ? device_ip : "0.0.0.0";
+
+    pthread_mutex_lock(&g_session_mutex);
+
+    int rc = risk_session_create(session_id, device_id, ip,
+                                  boundary, (long)session_created);
+    int slot = (rc == 0) ? risk_session_get_index(session_id) : -1;
+
+    if (slot >= 0) {
+        /* Seed prev counters so the first delta is 0, not cumulative. */
+        InterfaceStats *if_stats = iface_stats_for_boundary((int)boundary);
+        risk_collect_interface_stats(iface, if_stats);
+        risk_collect_retransmit_stats(if_stats);
+
+        memset(&g_dev_ifaces[slot], 0, sizeof(g_dev_ifaces[slot]));
+        strncpy(g_dev_ifaces[slot].device_ip, ip,
+                sizeof(g_dev_ifaces[slot].device_ip) - 1);
+        risk_collect_device_iface_stats(ip, iface, &g_dev_ifaces[slot]);
+
+        if_stats->rx_packets_prev  = if_stats->rx_packets_curr;
+        if_stats->rx_errors_prev   = if_stats->rx_errors_curr;
+        if_stats->rx_drop_prev     = if_stats->rx_drop_curr;
+        if_stats->tx_packets_prev  = if_stats->tx_packets_curr;
+        if_stats->tx_bytes_prev    = if_stats->tx_bytes_curr;
+        if_stats->retransmit_prev  = if_stats->retransmit_curr;
+        if_stats->last_poll_time   = (long)session_created;
+
+        g_dev_ifaces[slot].packets_prev = g_dev_ifaces[slot].packets_curr;
+        g_dev_ifaces[slot].bytes_prev   = g_dev_ifaces[slot].bytes_curr;
+    }
+
+    int result = 0;   /* Classical — safe default */
+    if (slot >= 0) {
+        SessionState *s = risk_session_get_by_index(slot);
+        if (s) {
+            long now = risk_collect_current_time();
+            RiskDecision d = score_session(s, slot, now);
+            result = risk_mode_to_kem_mode(d.recommended_mode);
+        }
+    }
+
+    pthread_mutex_unlock(&g_session_mutex);
+    return result;
+}
+
+void risk_session_close(const uint8_t *session_id)
+{
+    if (!session_id) return;
+
+    pthread_mutex_lock(&g_session_mutex);
+    SessionState *s = risk_session_get(session_id);
+    if (!s) {
+        fprintf(stderr, "[risk] risk_session_close: session not found\n");
+        pthread_mutex_unlock(&g_session_mutex);
+        return;
+    }
+
+    char device_ip[46];
+    int  boundary_id = s->boundary_id;
+    strncpy(device_ip, s->device_ip, sizeof(device_ip) - 1);
+
+    fprintf(stderr, "[risk] session closed — final ERS=%.1f\n", s->last_crs_score);
+    risk_session_delete(session_id);
+    pthread_mutex_unlock(&g_session_mutex);
+
+    /* Teardown iptables rule only if a real IP was registered */
+    if (strcmp(device_ip, "0.0.0.0") != 0)
+        risk_collect_teardown_device_rule(device_ip, iface_for_boundary(boundary_id));
+}
+
+void risk_report_tx(const uint8_t *session_id, long packets, long bytes)
+{
+    if (!session_id) return;
+    pthread_mutex_lock(&g_session_mutex);
+    SessionState *s = risk_session_get(session_id);
+    if (s) {
+        s->tx_app_packets += packets;
+        s->tx_app_bytes   += bytes;
+    }
+    pthread_mutex_unlock(&g_session_mutex);
+}
+
+void risk_engine_stop(void)
+{
+    if (!g_running) return;
+    g_running = 0;
+    pthread_join(g_fast_watch_thread, NULL);
+    pthread_join(g_full_score_thread, NULL);
+    pthread_mutex_destroy(&g_session_mutex);
+    risk_collect_destroy_chain();
+    fprintf(stderr, "[risk] stopped\n");
+}
+
+int risk_get_session_score(const uint8_t *session_id, RiskDecision *out)
+{
+    if (!session_id || !out) return -1;
+    pthread_mutex_lock(&g_session_mutex);
+    SessionState *s = risk_session_get(session_id);
+    if (!s || s->last_scored == 0) {
+        pthread_mutex_unlock(&g_session_mutex);
+        return -1;
+    }
+    memset(out, 0, sizeof(*out));
+    memcpy(out->session_id, s->session_id, 16);
+    out->crs_score               = s->last_crs_score;
+    out->recommended_mode        = s->last_recommended_mode;
+    out->rekey_required          = s->rekey_required;
+    out->score_timestamp         = s->last_scored;
+    out->component_session_age   = s->score_session_age;
+    out->component_anomaly       = s->score_behavioral_anomaly;
+    out->component_tx_pattern    = s->score_tx_pattern;
+    out->boundary_weight_applied = s->boundary_weight_applied;
+    pthread_mutex_unlock(&g_session_mutex);
+    return 0;
+}
+
+/* ── Internal: allow Crypto Engine team to override available modes ─────── */
+int risk_set_available_modes(risk_mode_t *modes, int count)
+{
+    if (!modes || count < 1 || count > MAX_CRYPTO_MODES) return -1;
+    pthread_mutex_lock(&g_session_mutex);
+    memcpy(g_available_modes, modes, (size_t)count * sizeof(risk_mode_t));
+    g_available_modes_count = count;
+    memcpy(g_config.available_modes, modes, (size_t)count * sizeof(risk_mode_t));
+    g_config.available_modes_count = count;
+    pthread_mutex_unlock(&g_session_mutex);
+    return 0;
+}

@@ -15,7 +15,7 @@
 #include <string.h>
 #include <sodium.h>
 #include "crypto_api.h"
-#include "session_ctx.h"
+#include "session-management/session_ctx.h"
 
 static int tests_run    = 0;
 static int tests_passed = 0;
