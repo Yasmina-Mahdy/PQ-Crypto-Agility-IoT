@@ -38,13 +38,17 @@ typedef struct {
     /* Category 3: Transmission Pattern */
     float baseline_packet_rate; /* packets/sec mean from learning window */
     float baseline_packet_size_avg; /* bytes/packet mean from learning window */
-    int learning_window_complete;   /* 1 once learning_window_seconds has elapsed */
+    float baseline_packet_rate_stddev; /* packets/sec stddev from learning window (0 if <2 samples) */
+    float baseline_packet_size_stddev; /* bytes/packet stddev from learning window (0 if <2 samples) */
+    int learning_window_complete;   /* 1 once a real sample exists past learning_window_seconds */
     long tx_app_packets;  /* app-reported packets accumulated since last scoring cycle */
     long tx_app_bytes;    /* app-reported bytes accumulated since last scoring cycle */
     long learning_window_end_time;  /* unix time when learning window closed */
     float learning_rate_sum;        /* running sum for incremental mean */
     float learning_size_sum;        /* running sum for incremental mean */
-    int learning_sample_count;      /* samples collected so far */
+    float learning_rate_sumsq;      /* running sum of squares, for variance */
+    float learning_size_sumsq;      /* running sum of squares, for variance */
+    int learning_sample_count;      /* real-traffic samples collected so far */
     float score_tx_pattern;         /* last tx pattern sub-score [0, 100] */
 
     /* Category 4: Network Boundary Context */
@@ -119,7 +123,6 @@ typedef struct {
     float boundary_risk_weight_tb2;
 
     int learning_window_seconds;
-    int scoring_interval_seconds;
     int profile_min_sessions;
 
     float w_session_age;  /* ERS weight, must sum to 1.0 with the others */
@@ -127,6 +130,11 @@ typedef struct {
     float w_tx_pattern;
 
     float threshold_classical; /* ERS <= this → CLASSICAL; above → PQ */
+
+    /* Minimum rx packets in a scoring interval before anomaly rates are
+     * trusted. Below this, a percentage is too noisy to be meaningful (e.g.
+     * 1 retransmit out of 3 packets = 33%) — anomaly score is held at 0. */
+    int anomaly_min_packet_sample;
 
     /* Scoring loop timing */
     int fast_watch_interval_seconds;  /* how often the fast-watch thread polls */

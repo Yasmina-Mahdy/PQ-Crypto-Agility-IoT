@@ -5,6 +5,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <math.h>
 
 #include "risk_engine.h"
 #include "risk_internal.h"
@@ -94,7 +95,8 @@ static void collect_and_compute(SessionState    *s,
                     : (long)g_config.full_score_interval_seconds;
     if (time_delta <= 0) time_delta = 1;
 
-    *anomaly_out = compute_anomaly_inputs(rx_delta, err_delta, drp_delta, ret_delta);
+    *anomaly_out = compute_anomaly_inputs(rx_delta, err_delta, drp_delta, ret_delta,
+                                           g_config.anomaly_min_packet_sample);
     *tx_out      = compute_tx_inputs(pkt_delta, byte_delta, time_delta);
     fprintf(stderr, "[risk:dbg] pkt_delta=%ld byte_delta=%ld time=%lds → rate=%.1fpps size=%.1fB\n",
             pkt_delta, byte_delta, time_delta, tx_out->current_packet_rate, tx_out->current_packet_size_avg);
@@ -112,17 +114,58 @@ static void collect_and_compute(SessionState    *s,
     g_dev_ifaces[slot].last_read_time = now;
 }
 
-static void maybe_close_learning_window(SessionState *s, long now,
-                                         const TxPatternInputs *tx)
+/*
+ * update_learning_window — accumulate one traffic sample toward the
+ * intra-session baseline, and close the window once the timer has elapsed
+ * AND at least one real-traffic sample has been observed.
+ *
+ * Idle intervals (current_packet_rate == 0) are not sampled — counting them
+ * would drag a freshly-started session's baseline toward zero and, via the
+ * upper<=0 guard in score_tx_pattern, permanently disable tx-pattern scoring
+ * for it. If the window's nominal time elapses with zero real samples, the
+ * window simply stays open until traffic actually starts.
+ *
+ * Mean and (population) variance are computed from running sums — the same
+ * incremental approach already prototyped in tests/synthetic_runner.c, now
+ * wired into the real scoring path instead of only the test harness.
+ */
+static void update_learning_window(SessionState *s, long now,
+                                    const TxPatternInputs *tx)
 {
     if (s->learning_window_complete) return;
+
+    if (tx->current_packet_rate > 0.0f) {
+        s->learning_sample_count++;
+        s->learning_rate_sum   += tx->current_packet_rate;
+        s->learning_size_sum   += tx->current_packet_size_avg;
+        s->learning_rate_sumsq += tx->current_packet_rate * tx->current_packet_rate;
+        s->learning_size_sumsq += tx->current_packet_size_avg * tx->current_packet_size_avg;
+    }
+
     if (now - s->start_time < (long)g_config.learning_window_seconds) return;
-    s->learning_window_complete  = 1;
-    s->baseline_packet_rate      = tx->current_packet_rate;
-    s->baseline_packet_size_avg  = tx->current_packet_size_avg;
+    if (s->learning_sample_count < 1) return; /* keep waiting for real traffic */
+
+    s->learning_window_complete = 1;
+    s->learning_window_end_time = now;
+
+    float n = (float)s->learning_sample_count;
+    s->baseline_packet_rate     = s->learning_rate_sum / n;
+    s->baseline_packet_size_avg = s->learning_size_sum / n;
+
+    if (s->learning_sample_count >= 2) {
+        float rate_var = s->learning_rate_sumsq / n
+                        - s->baseline_packet_rate * s->baseline_packet_rate;
+        float size_var = s->learning_size_sumsq / n
+                        - s->baseline_packet_size_avg * s->baseline_packet_size_avg;
+        s->baseline_packet_rate_stddev = rate_var > 0.0f ? sqrtf(rate_var) : 0.0f;
+        s->baseline_packet_size_stddev = size_var > 0.0f ? sqrtf(size_var) : 0.0f;
+    }
+
     fprintf(stderr, "[risk] session learning window closed"
-            " (baseline: %.1f pps, %.1f B/pkt)\n",
-            s->baseline_packet_rate, s->baseline_packet_size_avg);
+            " (n=%d, baseline: %.1f\xc2\xb1%.1f pps, %.1f\xc2\xb1%.1f B/pkt)\n",
+            s->learning_sample_count,
+            s->baseline_packet_rate, s->baseline_packet_rate_stddev,
+            s->baseline_packet_size_avg, s->baseline_packet_size_stddev);
 }
 
 /* Full scoring cycle for one session slot — caller holds mutex. */
@@ -131,7 +174,7 @@ static RiskDecision score_session(SessionState *s, int slot, long now)
     AnomalyInputs   anomaly;
     TxPatternInputs tx;
     collect_and_compute(s, slot, now, &anomaly, &tx);
-    maybe_close_learning_window(s, now, &tx);
+    update_learning_window(s, now, &tx);
 
     long         age = now - s->start_time;
     ERSResult    ers = compute_ers(age, &anomaly, &tx, s, &g_config);

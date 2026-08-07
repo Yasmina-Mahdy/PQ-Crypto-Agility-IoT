@@ -26,11 +26,15 @@ ERSResult compute_ers(long session_age_seconds,
                       const SessionState *session,
                       const GatewayConfig *config);
 
-/* Derive AnomalyInputs from raw counter deltas. Returns zeroed struct when rx_packet_delta <= 0. */
+/* Derive AnomalyInputs from raw counter deltas. Returns zeroed struct when
+ * rx_packet_delta <= 0, or below min_packet_sample (rates from too few
+ * packets are statistically noisy — e.g. 1 retransmit out of 3 packets
+ * reads as 33%). Pass min_packet_sample <= 0 to disable the sample gate. */
 AnomalyInputs compute_anomaly_inputs(long rx_packet_delta,
                                      long rx_error_delta,
                                      long rx_drop_delta,
-                                     long retransmit_delta);
+                                     long retransmit_delta,
+                                     long min_packet_sample);
 
 /* Derive TxPatternInputs from raw counter deltas. Returns zeroed struct on guard conditions. */
 TxPatternInputs compute_tx_inputs(long packet_delta,

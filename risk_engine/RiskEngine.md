@@ -132,10 +132,10 @@ Each scoring cycle the engine computes an ERS (Effective Risk Score) from four c
 
 1. **Session Age** — exponential curve; ~63 at 1 hour, ~87 at 2 hours.
 2. **Behavioral Anomaly** — weighted sum of error rate, drop rate, and retransmit rate against fixed thresholds.
-3. **Transmission Pattern** — deviation from an intra-session baseline learned in the first `learning_window_seconds`. Returns 0 until the window closes.
-4. **Boundary Weight** — multiplier applied to the weighted sum: 1.0 for TB1, 1.3 for TB2.
+3. **Transmission Pattern** — deviation from an intra-session baseline learned during `learning_window_seconds`. The baseline is the running mean of packet rate and packet size sampled every scoring interval (idle intervals aren't sampled, so a quiet start doesn't poison it); once ≥2 samples exist, the boundary is `mean + 2σ` and deviation is scored as excess standard deviations beyond that, saturating at 4σ. With <2 samples the boundary falls back to a flat mean×1.5. The baseline is frozen once the window closes — deviation is re-evaluated fresh every scoring cycle, so freezing doesn't mean the signal goes stale, just that "normal" is anchored to session start rather than drifting. Returns 0 until the window closes.
+4. **Boundary Weight** — multiplier applied to the weighted sum: `boundary_risk_weight_tb1`/`boundary_risk_weight_tb2` from config (1.0 / 1.3 by default).
 
-A rekey is triggered when the ERS delta in one cycle exceeds `rekey_delta_threshold` (default 15) or when the ERS crosses `rekey_absolute_threshold` (default 70) upward.
+There is a single elevated threshold, `threshold_classical`. Crossing it upward moves the recommended mode from Classical to PQ, and that mode escalation *is* the rekey trigger — there is no separate delta or absolute rekey threshold. Once a session is escalated to PQ it never downgrades mid-session, and a rekey never fires on a score decrease. The very first scoring cycle for a session never triggers a rekey (nothing to escalate from yet).
 
 ---
 
@@ -161,4 +161,4 @@ A rekey is triggered when the ERS delta in one cycle exceeds `rekey_delta_thresh
 - **Cross-session device profiles** removed from `score_tx_pattern` for now. Without them, session-start attacks are only caught by the anomaly score — the tx pattern channel cannot flag traffic it learned as the baseline. Will be added in a later phase.
 - **TB2 boundary weight (1.3)** is an initial estimate — needs validation against real traffic data.
 - **Anomaly thresholds** (5% error, 5% drop, 10% retransmit) need tuning against real IoT traffic captures.
-- **Rekey on score decrease** is not triggered — only escalation, never de-escalation mid-session. Confirm with Session Manager team whether downward mode switching should happen mid-session or only on session restart.
+- **Rekey on score decrease** is intentionally never triggered — this is a confirmed design decision, not an open question. Escalation only; de-escalation happens only on session restart.
