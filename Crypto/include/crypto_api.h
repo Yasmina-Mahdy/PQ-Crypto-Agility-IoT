@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
-#include "session_ctx.h"
+#include "session-management/session_ctx.h"
 
 /* ─────────────────────────────────────────
  * Return codes
@@ -48,32 +48,44 @@
 /* Handshake nonce — fresh per-handshake random value, fed into KDF */
 #define NONCE_SIZE              32
 
-
 /* ─────────────────────────────────────────
- * Key Generation
- * Generates a keypair for the selected KEM or signature algorithm.
- * Called before handshake begins.
+ * Session lifecycle helpers
  * ───────────────────────────────────────── */
 
 /*
- * kem_keypair — generate a KEM keypair
+ * session_init — initialize a session context
  *
- * Generates a public/private keypair for the KEM algorithm
- * specified by ctx->kem_mode. The public key is sent to the peer
- * during handshake; the private key is stored locally by the caller.
- *
- * @param ctx         session context (reads kem_mode)
- * @param pk_out      output buffer for public key
- *                      X25519: X25519_PK_SIZE bytes
- *                      Kyber768: KYBER768_PK_SIZE bytes
- * @param sk_out      output buffer for private key
- *                      X25519: X25519_SK_SIZE bytes
- *                      Kyber768: KYBER768_SK_SIZE bytes
+ * @param ctx         session context to initialize
+ * @param kem_mode    negotiated KEM mode
+ * @param sig_mode    negotiated signature mode
+ * @param session_id  session identifier (STUB_SESSION_ID_SIZE bytes)
  * @return            CRYPTO_OK on success, negative error code on failure
  */
-int kem_keypair(session_ctx_t *ctx,
-                uint8_t *pk_out,
-                uint8_t *sk_out);
+int session_init(session_ctx_t *ctx,
+                 kem_mode_t kem_mode,
+                 sig_mode_t sig_mode,
+                 uint8_t *session_id);
+
+/*
+ * session_rekey — update modes and reset key material counters
+ *
+ * @param ctx          session context to update
+ * @param new_kem_mode new KEM mode
+ * @param new_sig_mode new signature mode
+ * @return             CRYPTO_OK on success, negative error code on failure
+ */
+int session_rekey(session_ctx_t *ctx,
+                  kem_mode_t new_kem_mode,
+                  sig_mode_t new_sig_mode);
+
+/*
+ * session_destroy — securely wipe a session context
+ *
+ * @param ctx  session context to destroy
+ * @return     CRYPTO_OK on success, negative error code on failure
+ */
+int session_destroy(session_ctx_t *ctx);
+
 
 /* ─────────────────────────────────────────
  * Key Agreement (KEM)
@@ -102,6 +114,18 @@ int kem_encapsulate(session_ctx_t *ctx,
                     uint8_t *pk,
                     uint8_t *ciphertext_out,
                     uint8_t *secret_out);
+
+/*
+ * kem_keypair — generate a KEM keypair for the negotiated mode
+ *
+ * @param ctx   session context (reads kem_mode)
+ * @param pk    output buffer for public key
+ * @param sk    output buffer for private key
+ * @return      CRYPTO_OK on success, negative error code on failure
+ */
+int kem_keypair(session_ctx_t *ctx,
+                uint8_t *pk,
+                uint8_t *sk);
 
 /*
  * kem_decapsulate — extract shared secret from received ciphertext
@@ -175,8 +199,27 @@ int kdf_derive(session_ctx_t *ctx,
 int generate_nonce(uint8_t *nonce_out);
 
 /* ─────────────────────────────────────────
+ * HMAC (SHA-256)
+ * Used for Finished handshake verification.
+ * ───────────────────────────────────────── */
+
+/*
+ * hmac_sha256 — compute HMAC-SHA256
+ *
+ * @param key       HMAC key bytes
+ * @param key_len   length of key in bytes
+ * @param data      message bytes
+ * @param data_len  length of message in bytes
+ * @param out       output buffer (32 bytes)
+ * @return          CRYPTO_OK on success, negative error code on failure
+ */
+int hmac_sha256(const uint8_t *key, size_t key_len,
+                const uint8_t *data, size_t data_len,
+                uint8_t *out);
+
+/* ─────────────────────────────────────────
  * Digital Signatures
- * Routes to ECDSA (classical) or Dilithium (PQ) based on ctx->sig_mode.
+ * Routes to ED25519 (classical) or Dilithium (PQ) based on ctx->sig_mode.
  * Called during handshake for identity authentication. [Need to verify its behavior with Dr Mougy]
  * NOT called per packet.
  * ───────────────────────────────────────── */
@@ -188,10 +231,10 @@ int generate_nonce(uint8_t *nonce_out);
  * @param message           message buffer to sign
  * @param msg_len           length of message in bytes
  * @param sk                signer's private key
- *                            ECDSA: ECDSA_SK_SIZE
+ *                            ED25519: ED25519_SK_SIZE
  *                            Dilithium: DILITHIUM_SK_SIZE
  * @param signature_out     output buffer for signature
- *                            ECDSA: up to ECDSA_SIG_MAX_SIZE bytes
+ *                            ED25519: up to ED25519_SIG_MAX_SIZE bytes
  *                            Dilithium: DILITHIUM_SIG_SIZE bytes
  * @param signature_len_out actual signature length written to signature_out
  * @return                  CRYPTO_OK on success, negative error code on failure
@@ -202,6 +245,30 @@ int sign(session_ctx_t *ctx,
          uint8_t *sk,
          uint8_t *signature_out,
          size_t *signature_len_out);
+
+/* ─────────────────────────────────────────
+ * Signature Key Generation
+ * Generates a long-term identity keypair for use with sign() and verify().
+ * Routes to Ed25519 (classical) or ML-DSA-65 (PQ) based on ctx->sig_mode.
+ * Called once at provisioning/startup — NOT per session, NOT per packet.
+ * sk stays on the local side. pk is shared with the peer out-of-band.
+ * ───────────────────────────────────────── */
+
+/*
+ * sig_keygen — generate a long-term signature keypair
+ *
+ * @param ctx   session context (reads sig_mode)
+ * @param pk    output buffer for public key
+ *                Ed25519:   ED25519_PK_SIZE  (32 bytes)
+ *                ML-DSA-65: MLDSA65_PK_SIZE  (1952 bytes)
+ * @param sk    output buffer for private key
+ *                Ed25519:   ED25519_SK_SIZE  (64 bytes)
+ *                ML-DSA-65: MLDSA65_SK_SIZE  (4032 bytes)
+ * @return      CRYPTO_OK on success, negative error code on failure
+ */
+int sig_keygen(session_ctx_t *ctx,
+               uint8_t *pk,
+               uint8_t *sk);
 
 /*
  * verify — verify a signature against a message and peer public key
@@ -247,7 +314,9 @@ int aead_encrypt(session_ctx_t *ctx,
                  uint8_t *plaintext,
                  size_t plaintext_len,
                  uint8_t *ciphertext_out,
-                 size_t *ciphertext_len_out);
+                 size_t *ciphertext_len_out,
+                 uint8_t *ad,
+                 size_t ad_len);
 
 /*
  * aead_decrypt — decrypt and verify a packet
@@ -267,6 +336,8 @@ int aead_decrypt(session_ctx_t *ctx,
                  uint8_t *ciphertext,
                  size_t ciphertext_len,
                  uint8_t *plaintext_out,
-                 size_t *plaintext_len_out);
+                 size_t *plaintext_len_out,
+                 uint8_t *ad,
+                 size_t ad_len);
 
 #endif /* CRYPTO_API_H */
