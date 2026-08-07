@@ -36,7 +36,7 @@ RISK_SRCS = \
     risk_engine/src/risk_session.c
 
 # ── Targets ───────────────────────────────────────────────────────────────────
-.PHONY: all server gateway test_risk realtest clean
+.PHONY: all server gateway test_risk realtest risk_demo risk_attack_sim clean
 
 all: server gateway
 
@@ -49,8 +49,14 @@ gateway: gateway.c $(CRYPTO_SRCS) ca/src/ca.c $(RISK_SRCS)
 test_risk: test_risk.c $(RISK_SRCS)
 	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $^ -lpthread -lm
 
+risk_demo: risk_demo.c $(RISK_SRCS)
+	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $^ -lpthread -lm
+
+risk_attack_sim: risk_attack_sim.c $(RISK_SRCS)
+	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $^ -lpthread -lm
+
 realtest: test_realnet.c $(CRYPTO_SRCS) ca/src/ca.c $(RISK_SRCS)
 	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $^ $(LIBDIRS) $(LDFLAGS)
 
 clean:
-	rm -f server gateway test_risk realtest
+	rm -f server gateway test_risk realtest risk_demo risk_attack_sim

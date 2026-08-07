@@ -7,6 +7,14 @@ extern/libsodium/src/libsodium/.libs/
 *.o
 *.a
 
+# Compiled binaries (extensionless, built via Makefile)
+/server
+/gateway
+/test_risk
+/realtest
+/risk_demo
+/risk_attack_sim
+
 # Editor files
 *.swp
 *~

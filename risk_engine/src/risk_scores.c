@@ -43,9 +43,25 @@ float score_behavioral_anomaly(const AnomalyInputs *inputs)
 
 /* Category 3 — Transmission Pattern */
 
-/* Returns how far current exceeds upper as a 0-100 score; 0 if current <= upper. */
-static float deviation_score(float current, float upper)
+/* Number of standard deviations above the mean considered normal.
+ * REVIEW LATER: needs calibration against real traffic captures. */
+#define TX_DEVIATION_K_SIGMA 2.0f
+
+/* Statistical path: boundary = mean + k*stddev. Deviation is expressed as
+ * excess sigma beyond k, scaled to 0-100 and saturating at 2k total sigma. */
+static float zscore_deviation(float current, float mean, float stddev)
 {
+    if (stddev <= 0.0f) return 0.0f;
+    float z = (current - mean) / stddev;
+    if (z <= TX_DEVIATION_K_SIGMA) return 0.0f;
+    return clampf((z - TX_DEVIATION_K_SIGMA) / TX_DEVIATION_K_SIGMA * 100.0f, 0.0f, 100.0f);
+}
+
+/* Fallback path used when the learning window didn't collect enough samples
+ * (<2) to compute a meaningful stddev: flat +50% tolerance around the mean. */
+static float flat_tolerance_deviation(float current, float mean)
+{
+    float upper = mean * 1.5f;
     if (upper <= 0.0f || current <= upper) return 0.0f;
     return clampf((current - upper) / upper * 100.0f, 0.0f, 100.0f);
 }
@@ -57,32 +73,40 @@ float score_tx_pattern(const TxPatternInputs *current,
 {
     if (!current) return 0.0f;
 
-    float rate_dev = 0.0f;
-    float size_dev = 0.0f;
-
-    if (session && session->learning_window_complete) {
-        /* Case 2 — intra-session baseline ready, ±50% tolerance. */
-        float rate_upper = session->baseline_packet_rate * 1.5f;
-        float size_upper = session->baseline_packet_size_avg * 1.5f;
-
-        rate_dev = deviation_score(current->current_packet_rate, rate_upper);
-        size_dev = deviation_score(current->current_packet_size_avg, size_upper);
-    } else {
-        /* Case 3 — no baseline yet; anomaly score covers misbehaviour instead. */
+    if (!session || !session->learning_window_complete) {
+        /* No baseline yet; anomaly score covers misbehaviour instead. */
         return 0.0f;
     }
+
+    int have_stats = session->learning_sample_count >= 2;
+
+    float rate_dev = have_stats && session->baseline_packet_rate_stddev > 0.0f
+        ? zscore_deviation(current->current_packet_rate,
+                            session->baseline_packet_rate,
+                            session->baseline_packet_rate_stddev)
+        : flat_tolerance_deviation(current->current_packet_rate,
+                                    session->baseline_packet_rate);
+
+    float size_dev = have_stats && session->baseline_packet_size_stddev > 0.0f
+        ? zscore_deviation(current->current_packet_size_avg,
+                            session->baseline_packet_size_avg,
+                            session->baseline_packet_size_stddev)
+        : flat_tolerance_deviation(current->current_packet_size_avg,
+                                    session->baseline_packet_size_avg);
 
     return clampf(0.6f * rate_dev + 0.4f * size_dev, 0.0f, 100.0f);
 }
 
 /* Category 4 — Network Boundary Context (multiplier, not a 0-100 score) */
 
-/* REVIEW LATER: TB2 weight of 1.3 needs validation against real traffic data. */
-float get_boundary_weight(BoundaryID boundary)
+/* REVIEW LATER: TB2 weight of 1.3 (config default) needs validation against real traffic data. */
+float get_boundary_weight(BoundaryID boundary, const GatewayConfig *config)
 {
+    if (!config) return 1.0f;
+
     switch (boundary) {
-        case TB1: return 1.0f;
-        case TB2: return 1.3f;
+        case TB1: return config->boundary_risk_weight_tb1;
+        case TB2: return config->boundary_risk_weight_tb2;
         default:
             fprintf(stderr,
                     "get_boundary_weight: unknown boundary %d, defaulting to 1.0\n",
