@@ -165,7 +165,10 @@ static void *gw_thread(void *arg)
 
     session_ctx_t       sess;
     uint8_t  shared[STUB_SHARED_SIZE], kem_ct[STUB_CT_SIZE];
-    uint8_t  ca_sk[STUB_SIG_SIZE / 2], ca_pk[STUB_SIG_SIZE / 2];
+    /* Gateway is the Local CA: ca_id signs, ep_id is the endpoint whose key
+     * goes into the cert. Both depend on the negotiated sig_mode. */
+    ca_identity_t *ca_id = NULL, *ep_id = NULL;
+    uint8_t  peer_pk[CA_PEER_PK_MAX]; size_t peer_pk_len;
     uint8_t  nonce_gw[NONCE_SIZE], nonce_peer[NONCE_SIZE];
     wire_kem_mode_t kem_mode;
     wire_sig_mode_t sig_mode;
@@ -204,7 +207,8 @@ static void *gw_thread(void *arg)
     sess.kem_mode = (kem_mode_t)kem_mode; sess.sig_mode = (sig_mode_t)sig_mode;
     tr_update(&tr, &tr_init, MSG_CONFIRM_MODE, &confirm, sizeof(confirm));
 
-    if (ca_generate_keypair(&sess, ca_pk, sizeof(ca_pk), ca_sk, sizeof(ca_sk)) != CRYPTO_OK) goto done;
+    if (ca_generate_identity(&sess, &ca_id) != CRYPTO_OK) goto done;
+    if (ca_generate_identity(&sess, &ep_id) != CRYPTO_OK) goto done;
 
     /* Step 6: receive server's KEM public key, encapsulate */
     msg_key_exchange_t ke6;
@@ -224,20 +228,22 @@ static void *gw_thread(void *arg)
     if (kdf_derive(&sess, shared, STUB_SHARED_SIZE, nonce_gw, nonce_peer, PARTY_GATEWAY) != CRYPTO_OK) goto done;
     sess.seq_num_enc = 0; sess.seq_num_dec = 0;
 
-    /* Step 10: receive and verify server certificate */
+    /* Step 10: receive server certificate, extract its public key */
     msg_signed_certificate_t cert10;
     if (recv_msg(fd, MSG_SIGNED_CERTIFICATE, &cert10, sizeof(cert10), &dummy) < 0) goto done;
-    { uint8_t srv_pk[STUB_SIG_SIZE / 2]; memcpy(srv_pk, cert10.certificate, sizeof(srv_pk));
-      if (verify(&sess, (uint8_t *)cert10.certificate, STUB_CERT_SIZE,
-                  srv_pk, (uint8_t *)cert10.signature, STUB_SIG_SIZE) != CRYPTO_OK) goto done; }
-    tr_update(&tr, &tr_init, MSG_SIGNED_CERTIFICATE, &cert10, sizeof(cert10));
+    if (cert_msg_validate(&cert10, dummy) < 0) goto done;
+    if (ca_verify_peer_cert(&sess, cert10.cert_der, cert10.cert_len,
+                            peer_pk, sizeof(peer_pk), &peer_pk_len) != CRYPTO_OK) goto done;
+    tr_update(&tr, &tr_init, MSG_SIGNED_CERTIFICATE, &cert10, cert_msg_wire_size(&cert10));
 
-    /* Step 12: send gateway certificate (Local CA) */
-    msg_signed_certificate_t cert12; size_t sig_len;
-    if (ca_issue_certificate(&sess, ca_pk, sizeof(ca_pk), ca_sk, sizeof(ca_sk),
-                              NULL, 0, cert12.certificate, cert12.signature, &sig_len) != CRYPTO_OK) goto done;
-    if (NET_SEND(fd, MSG_SIGNED_CERTIFICATE, &cert12) < 0) goto done;
-    tr_update(&tr, &tr_init, MSG_SIGNED_CERTIFICATE, &cert12, sizeof(cert12));
+    /* Step 12: send gateway certificate (issued by the Local CA) */
+    msg_signed_certificate_t cert12; size_t der_len;
+    if (ca_issue_cert(&sess, ca_id, ca_identity_pkey(ep_id),
+                      CA_CN_LOCAL_CA, CA_CN_GATEWAY,
+                      cert12.cert_der, sizeof(cert12.cert_der), &der_len) != CRYPTO_OK) goto done;
+    cert12.cert_len = (uint32_t)der_len;
+    if (net_send_cert(fd, MSG_SIGNED_CERTIFICATE, &cert12) < 0) goto done;
+    tr_update(&tr, &tr_init, MSG_SIGNED_CERTIFICATE, &cert12, cert_msg_wire_size(&cert12));
 
     /* Step 14: receive and verify server Finished (HMAC over transcript) */
     { msg_finished_t fin;
@@ -272,6 +278,8 @@ static void *gw_thread(void *arg)
     g->result.ok = 1;
 
 done:
+    ca_free_identity(ep_id);
+    ca_free_identity(ca_id);
     close(fd);
     return NULL;
 }
@@ -299,7 +307,9 @@ static void *srv_thread(void *arg)
     session_ctx_t       sess;
     uint8_t  local_pk[STUB_PK_SIZE], local_sk[STUB_PK_SIZE];
     uint8_t  shared[STUB_SHARED_SIZE];
-    uint8_t  sig_pk[STUB_SIG_SIZE / 2], sig_sk[STUB_SIG_SIZE / 2];
+    /* Server runs its own local CA until a CSR flow to the Gateway's CA exists. */
+    ca_identity_t *ca_id = NULL, *ep_id = NULL;
+    uint8_t  peer_pk[CA_PEER_PK_MAX]; size_t peer_pk_len;
     uint8_t  nonce_gw[NONCE_SIZE], nonce_peer[NONCE_SIZE];
     wire_kem_mode_t kem_mode;
     wire_sig_mode_t sig_mode;
@@ -324,7 +334,8 @@ static void *srv_thread(void *arg)
     memcpy(nonce_gw, hello3.nonce, NONCE_SIZE);
     tr_update(&tr, &tr_init, MSG_SERVER_HELLO, &hello3, sizeof(hello3));
     if (session_init(&sess, (kem_mode_t)kem_mode, (sig_mode_t)sig_mode, hello3.session_id) != CRYPTO_OK) goto done;
-    if (sig_keygen(&sess, sig_pk, sig_sk) != CRYPTO_OK) goto done;
+    if (ca_generate_identity(&sess, &ca_id) != CRYPTO_OK) goto done;
+    if (ca_generate_identity(&sess, &ep_id) != CRYPTO_OK) goto done;
 
     /* Step 4: send ConfirmMode */
     msg_confirm_mode_t confirm; confirm.kem_mode = kem_mode; confirm.sig_mode = sig_mode;
@@ -348,23 +359,22 @@ static void *srv_thread(void *arg)
     if (kdf_derive(&sess, shared, STUB_SHARED_SIZE, nonce_gw, nonce_peer, PARTY_PEER) != CRYPTO_OK) goto done;
     sess.seq_num_enc = 0; sess.seq_num_dec = 0;
 
-    /* Step 10: send server certificate */
-    msg_signed_certificate_t cert10; size_t sig_len;
-    { uint8_t cert_buf[STUB_CERT_SIZE]; memset(cert_buf, 0xAA, sizeof(cert_buf));
-      memcpy(cert_buf, sig_pk, sizeof(sig_pk));
-      memcpy(cert10.certificate, cert_buf, STUB_CERT_SIZE);
-      if (sign(&sess, cert10.certificate, STUB_CERT_SIZE, sig_sk,
-                cert10.signature, &sig_len) != CRYPTO_OK) goto done; }
-    if (NET_SEND(fd, MSG_SIGNED_CERTIFICATE, &cert10) < 0) goto done;
-    tr_update(&tr, &tr_init, MSG_SIGNED_CERTIFICATE, &cert10, sizeof(cert10));
+    /* Step 10: send server certificate (issued by the Server's local CA) */
+    msg_signed_certificate_t cert10; size_t der_len;
+    if (ca_issue_cert(&sess, ca_id, ca_identity_pkey(ep_id),
+                      CA_CN_LOCAL_CA, CA_CN_SERVER,
+                      cert10.cert_der, sizeof(cert10.cert_der), &der_len) != CRYPTO_OK) goto done;
+    cert10.cert_len = (uint32_t)der_len;
+    if (net_send_cert(fd, MSG_SIGNED_CERTIFICATE, &cert10) < 0) goto done;
+    tr_update(&tr, &tr_init, MSG_SIGNED_CERTIFICATE, &cert10, cert_msg_wire_size(&cert10));
 
-    /* Steps 12–13: receive and verify gateway certificate */
+    /* Steps 12–13: receive gateway certificate, extract its public key */
     msg_signed_certificate_t cert12;
     if (recv_msg(fd, MSG_SIGNED_CERTIFICATE, &cert12, sizeof(cert12), &dummy) < 0) goto done;
-    { uint8_t gw_ca_pk[STUB_SIG_SIZE / 2]; memcpy(gw_ca_pk, cert12.certificate, sizeof(gw_ca_pk));
-      if (verify(&sess, (uint8_t *)cert12.certificate, STUB_CERT_SIZE,
-                  gw_ca_pk, (uint8_t *)cert12.signature, STUB_SIG_SIZE) != CRYPTO_OK) goto done; }
-    tr_update(&tr, &tr_init, MSG_SIGNED_CERTIFICATE, &cert12, sizeof(cert12));
+    if (cert_msg_validate(&cert12, dummy) < 0) goto done;
+    if (ca_verify_peer_cert(&sess, cert12.cert_der, cert12.cert_len,
+                            peer_pk, sizeof(peer_pk), &peer_pk_len) != CRYPTO_OK) goto done;
+    tr_update(&tr, &tr_init, MSG_SIGNED_CERTIFICATE, &cert12, cert_msg_wire_size(&cert12));
 
     /* Step 14: send Finished */
     { msg_finished_t fin; uint8_t thash[32];
@@ -393,6 +403,8 @@ static void *srv_thread(void *arg)
     session_destroy(&sess);
 
 done:
+    ca_free_identity(ep_id);
+    ca_free_identity(ca_id);
     close(fd);
     return NULL;
 }
@@ -467,8 +479,11 @@ int main(void)
     printf("  Threshold: classical=%.0f  (ERS > %.0f → PQ)\n\n",
            THRESHOLD_CLASSICAL, THRESHOLD_CLASSICAL);
 
+    if (ca_global_init() != CRYPTO_OK) {
+        fprintf(stderr, "ca_global_init failed\n"); return 1;
+    }
     if (risk_engine_init(REALTEST_CONFIG) != 0) {
-        fprintf(stderr, "risk_engine_init failed\n"); return 1;
+        fprintf(stderr, "risk_engine_init failed\n"); ca_global_cleanup(); return 1;
     }
     { risk_mode_t modes[] = {CRYPTO_MODE_CLASSICAL, CRYPTO_MODE_PQ};
       risk_set_available_modes(modes, 2); }
@@ -538,9 +553,11 @@ int main(void)
     }
 
     printf("\n  Results: %d passed,  %d failed\n", g_pass, g_fail);
+    ca_global_cleanup();
     return g_fail ? 1 : 0;
 
 stop:
     risk_engine_stop();
+    ca_global_cleanup();
     return 1;
 }

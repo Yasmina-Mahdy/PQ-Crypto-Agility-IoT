@@ -69,12 +69,19 @@ typedef sig_mode_t wire_sig_mode_t;
 #define STUB_AES_KEY_SIZE  32  /* derived AES-256 key         */
 #define STUB_IV_SEED_SIZE  12  /* IV seed                     */
 #define STUB_HMAC_SIZE     32  /* HMAC-SHA256 proof           */
-#define STUB_SIG_SIZE      64  /* signature (stub: 2×SHA-256) */
 #define STUB_SIG_PK_SIZE 1952  /* signature public key (Dilithium) */
 #define STUB_SIG_SK_SIZE 4032  /* signature secret key (Dilithium) */
-#define STUB_CERT_SIZE   2048  /* certificate blob (≥ Dilithium PK=1952) */
 #define STUB_SESSION_ID_SIZE 16 /* session identifier */
 #define STUB_TAG_SIZE 16 /* AES-GCM authentication tag */
+
+/*
+ * Max size of a DER-encoded X.509 certificate on the wire.
+ * An ML-DSA-65 cert carries a 1952 B public key plus a 3309 B CA signature,
+ * so 8 KiB leaves comfortable headroom. Mirrored in ca/include/ca.h.
+ */
+#ifndef MAX_CERT_DER_SIZE
+#define MAX_CERT_DER_SIZE 8192
+#endif
 
 /*
  * Wire framing
@@ -84,7 +91,9 @@ typedef sig_mode_t wire_sig_mode_t;
  * All multi-byte integers are little-endian.
  */
 #define FRAME_HEADER_SIZE 5 /* 1 + 4 */
-#define MAX_PAYLOAD_SIZE 8192
+/* Must exceed the largest payload: msg_signed_certificate_t is
+ * 4 + MAX_CERT_DER_SIZE = 8196 B when completely full. */
+#define MAX_PAYLOAD_SIZE 16384
 
 /*
  * Per-message payload layouts (packed structs)
@@ -128,10 +137,21 @@ typedef struct __attribute__((packed)) {
     uint8_t ciphertext[STUB_CT_SIZE];
 } msg_key_exchange_t;
 
-/* MSG_SIGNED_CERTIFICATE (bidirectional, steps 10, 12) */
+/* MSG_SIGNED_CERTIFICATE (bidirectional, steps 10, 12)
+ *
+ * A real DER-encoded X.509 certificate. The issuing CA's signature is part of
+ * the DER itself (X509.signatureValue), so no separate signature field is
+ * needed.
+ *
+ * VARIABLE LENGTH: only sizeof(cert_len) + cert_len bytes go on the wire —
+ * NOT sizeof(msg_signed_certificate_t). Use net_send_cert() to send and
+ * cert_msg_validate() after receiving; see session-management/net_utils.h.
+ */
+#define CERT_MSG_HEADER_SIZE ((size_t)sizeof(uint32_t))
+
 typedef struct __attribute__((packed)) {
-    uint8_t certificate[STUB_CERT_SIZE]; /* DER-like blob */
-    uint8_t signature[STUB_SIG_SIZE]; /* sign(certificate, sk) */
+    uint32_t cert_len;                   /* bytes of cert_der actually used */
+    uint8_t  cert_der[MAX_CERT_DER_SIZE];
 } msg_signed_certificate_t;
 
 /* MSG_FINISHED (bidirectional, steps 14 & 15) */
