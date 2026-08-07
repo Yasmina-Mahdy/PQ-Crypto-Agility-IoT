@@ -3,5 +3,5 @@ project(PQ-Crypto-Agility-IoT C)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_subdirectory(Crypto)
-
-# add risk and session folders later
+add_subdirectory(ca)
+add_subdirectory(risk_engine)
