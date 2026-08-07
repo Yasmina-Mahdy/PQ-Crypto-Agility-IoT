@@ -116,9 +116,22 @@ typedef struct {
     wire_kem_mode_t kem_mode;
     wire_sig_mode_t sig_mode;
 
-    /* Local CA signing key (gateway IS the local CA) */
-    uint8_t         ca_sk[STUB_SIG_SK_SIZE];
-    uint8_t         ca_pk[STUB_SIG_PK_SIZE];
+    /*
+     * The Gateway IS the Local CA.
+     *
+     *   ca_id — the CA's signing identity; issues (signs) certificates
+     *   ep_id — the Gateway's own endpoint identity; its public key is what
+     *           gets embedded in the cert the Gateway presents in step 12
+     *
+     * Both are regenerated whenever sig_mode changes (initial mode lock and
+     * every rekey), since the algorithm is chosen from ctx->sig_mode.
+     */
+    ca_identity_t  *ca_id;
+    ca_identity_t  *ep_id;
+
+    /* Public key extracted from the Server's certificate in step 11 */
+    uint8_t         peer_pk[CA_PEER_PK_MAX];
+    size_t          peer_pk_len;
 
     /*
      * Separate TX / RX sequence counters.
@@ -139,12 +152,6 @@ typedef struct {
     int             conn_fd;
     gw_state_t      state;
 } gw_ctx_t;
-
-/* ── Stub helpers ────────────────────────────────────────────────────── */
-static void stub_fill(uint8_t *buf, size_t len, uint8_t val) {
-    for (size_t i = 0; i < len; i++) buf[i] = val;
-}
-
 
 /* ── Risk rekey callback (called from risk engine background thread) ─────── */
 static volatile int g_rekey_pending    = 0;
@@ -167,9 +174,10 @@ static wire_sig_mode_t map_risk_sig_mode(risk_kem_mode_t mode) {
 }
 
 static int stub_supports_pq(void) {
-    return (STUB_PK_SIZE >= KYBER768_PK_SIZE) &&
-           (STUB_CT_SIZE >= KYBER768_CT_SIZE) &&
-           (STUB_SIG_SIZE >= DILITHIUM_SIG_SIZE);
+    return (STUB_PK_SIZE     >= KYBER768_PK_SIZE)  &&
+           (STUB_CT_SIZE     >= KYBER768_CT_SIZE)  &&
+           (STUB_SIG_PK_SIZE >= DILITHIUM_PK_SIZE) &&
+           (STUB_SIG_SK_SIZE >= DILITHIUM_SK_SIZE);
 }
 
 /* ── Logging helpers ─────────────────────────────────────────────────── */
@@ -398,48 +406,86 @@ static int step9_derive_keys(gw_ctx_t *g) {
     return 0;
 }
 
+/*
+ * Generate (or regenerate) the Local CA identity and the Gateway's own
+ * endpoint identity for the currently negotiated sig_mode.
+ *
+ * Must run after the mode is locked (step 4) and again after every rekey —
+ * ca_generate_identity picks ED25519 vs ML-DSA-65 from g->sess.sig_mode.
+ */
+static int gw_refresh_identities(gw_ctx_t *g) {
+    ca_free_identity(g->ca_id); g->ca_id = NULL;
+    ca_free_identity(g->ep_id); g->ep_id = NULL;
+
+    if (ca_generate_identity(&g->sess, &g->ca_id) != CRYPTO_OK) {
+        log_err("ca_generate_identity failed for Local CA");
+        return -1;
+    }
+    if (ca_generate_identity(&g->sess, &g->ep_id) != CRYPTO_OK) {
+        log_err("ca_generate_identity failed for Gateway endpoint");
+        ca_free_identity(g->ca_id); g->ca_id = NULL;
+        return -1;
+    }
+    printf("  [GW]  Local CA + endpoint identities ready (%s)\n",
+           g->sess.sig_mode == SIG_PQ ? "ML-DSA-65" : "Ed25519");
+    return 0;
+}
+
 static int step10_recv_cert(gw_ctx_t *g, msg_signed_certificate_t *msg) {
     log_step(10, "Receive Signed Certificate  [Server → Gateway]");
     if (!msg) return -1;
-    if (recv_expect(g, MSG_SIGNED_CERTIFICATE, msg, sizeof(*msg), NULL) < 0) return -1;
-    hex_dump("Server certificate", msg->certificate, STUB_CERT_SIZE);
-    hex_dump("Server signature",   msg->signature,   STUB_SIG_SIZE);
-    transcript_update(g, MSG_SIGNED_CERTIFICATE, msg, sizeof(*msg));
+    size_t len = 0;
+    if (recv_expect(g, MSG_SIGNED_CERTIFICATE, msg, sizeof(*msg), &len) < 0) return -1;
+    if (cert_msg_validate(msg, len) < 0) {
+        log_err("Malformed certificate message");
+        return -1;
+    }
+    printf("    DER length : %u bytes\n", msg->cert_len);
+    hex_dump("Server certificate (DER)", msg->cert_der, msg->cert_len);
+    /* Only the bytes actually on the wire enter the transcript — the unused
+     * tail of cert_der[] was never sent and must not be hashed. */
+    transcript_update(g, MSG_SIGNED_CERTIFICATE, msg, cert_msg_wire_size(msg));
     return 0;
 }
 
 static int step11_verify_server_cert(gw_ctx_t *g, const msg_signed_certificate_t *msg) {
-    log_step(11, "Verify Server signature  [Internal]");
-    uint8_t server_pk[STUB_SIG_PK_SIZE];
-    memcpy(server_pk, msg->certificate, sizeof(server_pk));
-    if (verify(&g->sess,
-               (uint8_t *)msg->certificate, STUB_CERT_SIZE,
-               server_pk,
-               (uint8_t *)msg->signature, STUB_SIG_SIZE) != CRYPTO_OK) {
-        log_err("Server signature verification FAILED");
+    log_step(11, "Verify Server certificate  [Internal]");
+    if (ca_verify_peer_cert(&g->sess,
+                            msg->cert_der, msg->cert_len,
+                            g->peer_pk, sizeof(g->peer_pk),
+                            &g->peer_pk_len) != CRYPTO_OK) {
+        log_err("Server certificate verification FAILED");
         return -1;
     }
-    log_info("Server signature OK ✓");
+    log_info("Server certificate parsed, public key extracted ✓");
+    hex_dump("Server public key", g->peer_pk, g->peer_pk_len);
     return 0;
 }
 
 static int step12_send_cert(gw_ctx_t *g) {
     log_step(12, "Send Signed Certificate  [Gateway → Server]  (Local CA)");
     msg_signed_certificate_t msg;
-    size_t sig_len;
-    if (ca_issue_certificate(&g->sess,
-                             g->ca_pk, sizeof(g->ca_pk),
-                             g->ca_sk, sizeof(g->ca_sk),
-                             NULL, 0,
-                             msg.certificate, msg.signature, &sig_len) != CRYPTO_OK) {
-        log_err("ca_issue_certificate failed");
+    size_t der_len = 0;
+
+    /* Issued BY the Local CA (issuer) FOR the Gateway endpoint (subject) —
+     * two distinct names, so this is a real CA-issued cert, not self-signed. */
+    if (ca_issue_cert(&g->sess,
+                      g->ca_id,
+                      ca_identity_pkey(g->ep_id),
+                      CA_CN_LOCAL_CA, CA_CN_GATEWAY,
+                      msg.cert_der, sizeof(msg.cert_der), &der_len) != CRYPTO_OK) {
+        log_err("ca_issue_cert failed");
         return -1;
     }
-    if (NET_SEND(g->conn_fd, MSG_SIGNED_CERTIFICATE, &msg) < 0) return -1;
-    hex_dump("Gateway certificate sent", msg.certificate, STUB_CERT_SIZE);
-    hex_dump("CA signature sent",        msg.signature,   STUB_SIG_SIZE);
+    msg.cert_len = (uint32_t)der_len;
+
+    if (net_send_cert(g->conn_fd, MSG_SIGNED_CERTIFICATE, &msg) < 0) return -1;
+    printf("    issuer     : CN=%s\n", CA_CN_LOCAL_CA);
+    printf("    subject    : CN=%s\n", CA_CN_GATEWAY);
+    printf("    DER length : %zu bytes\n", der_len);
+    hex_dump("Gateway certificate (DER)", msg.cert_der, der_len);
     log_info("Certificate issued by Local CA (Gateway)");
-    transcript_update(g, MSG_SIGNED_CERTIFICATE, &msg, sizeof(msg));
+    transcript_update(g, MSG_SIGNED_CERTIFICATE, &msg, cert_msg_wire_size(&msg));
     return 0;
 }
 
@@ -613,6 +659,9 @@ static int handle_rekey_request(gw_ctx_t *g, const uint8_t *req_buf, size_t req_
     g->kem_mode = req.new_kem_mode;
     g->sig_mode = req.new_sig_mode;
 
+    /* sig_mode may have flipped classical↔PQ — reissue under the new algorithm */
+    if (gw_refresh_identities(g) < 0) return -1;
+
     if (step6_recv_key_exchange(g) < 0) return -1;
     if (step7_send_key_exchange(g) < 0) return -1;
     if (step9_derive_keys(g)       < 0) return -1;
@@ -657,6 +706,9 @@ static int request_rekey(gw_ctx_t *g,
     }
     g->kem_mode = req.new_kem_mode;
     g->sig_mode = req.new_sig_mode;
+
+    /* sig_mode may have flipped classical↔PQ — reissue under the new algorithm */
+    if (gw_refresh_identities(g) < 0) return -1;
 
     if (step6_recv_key_exchange(g) < 0) return -1;
     if (step7_send_key_exchange(g) < 0) return -1;
@@ -775,12 +827,9 @@ static int run_handshake(gw_ctx_t *g) {
     if (step3_send_server_hello(g)  < 0) return -1;
     if (step4_recv_confirm_mode(g)  < 0) return -1;
 
-    if (ca_generate_keypair(&g->sess,
-                            g->ca_pk, sizeof(g->ca_pk),
-                            g->ca_sk, sizeof(g->ca_sk)) != CRYPTO_OK) {
-        log_err("ca_generate_keypair failed");
-        return -1;
-    }
+    /* Mode is locked now, so the CA and endpoint keys can be generated for the
+     * agreed signature algorithm. */
+    if (gw_refresh_identities(g) < 0) return -1;
 
     if (step6_recv_key_exchange(g) < 0) return -1;
     if (step7_send_key_exchange(g) < 0) return -1;
@@ -806,6 +855,7 @@ static int run_handshake(gw_ctx_t *g) {
 int main(int argc, char *argv[]) {
     int port = DEFAULT_PORT;
     int risk_running = 0;
+    int ca_running   = 0;
     int rc = 0;
     if (argc > 1) port = atoi(argv[1]);
     signal(SIGUSR1,    handle_sigusr1);
@@ -852,6 +902,12 @@ int main(int argc, char *argv[]) {
     strncpy(g.device_ip, peer_ip, sizeof(g.device_ip) - 1);
     snprintf(g.device_id, sizeof(g.device_id), "server-%s", peer_ip);
 
+    /* Loads the OpenSSL providers backing X.509 issuance/verification. */
+    if (ca_global_init() != CRYPTO_OK) {
+        log_err("ca_global_init failed"); rc = 1; goto cleanup;
+    }
+    ca_running = 1;
+
     if (risk_engine_init("risk_engine/config/risk_config.json") != 0) {
         log_err("risk_engine_init failed"); rc = 1; goto cleanup;
     }
@@ -876,6 +932,9 @@ int main(int argc, char *argv[]) {
 cleanup:
     risk_session_close(g.sess.session_id);
     if (risk_running) risk_engine_stop();
+    ca_free_identity(g.ep_id);
+    ca_free_identity(g.ca_id);
+    if (ca_running) ca_global_cleanup();
     session_destroy(&g.sess);
     close(conn_fd);
     printf("\n  [GW] Session ended.\n");

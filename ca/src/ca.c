@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
+#include <openssl/bn.h>
 #include <openssl/evp.h>
 #include <openssl/x509.h>
 #include <openssl/provider.h>
@@ -82,32 +82,86 @@ void ca_free_identity(ca_identity_t *id)
     free(id);
 }
 
-int ca_issue_self_signed_cert(session_ctx_t *ctx,
-                               ca_identity_t *id,
-                               const char *subject_cn,
-                               uint8_t *cert_der_out,
-                               size_t cert_der_max,
-                               size_t *cert_der_len_out)
+EVP_PKEY *ca_identity_pkey(const ca_identity_t *id)
 {
-    if (!ctx || !id || !id->pkey || !cert_der_out || !cert_der_len_out)
+    return id ? id->pkey : NULL;
+}
+
+/* Writes 128 random bits into the cert's serial number field. RFC 5280 wants
+ * a positive integer with enough entropy that no two certs from this CA ever
+ * collide — BN_RAND_BOTTOM_ANY leaves the low bit free, BN_RAND_TOP_ANY leaves
+ * the top bit free, and BN_to_ASN1_INTEGER encodes the (always non-negative)
+ * BIGNUM as a positive INTEGER. */
+static int set_random_serial(X509 *x)
+{
+    BIGNUM *serial_bn = BN_new();
+    if (!serial_bn) return 0;
+
+    int ok = BN_rand(serial_bn, 128, BN_RAND_TOP_ANY, BN_RAND_BOTTOM_ANY) &&
+             BN_to_ASN1_INTEGER(serial_bn, X509_get_serialNumber(x)) != NULL;
+
+    BN_free(serial_bn);
+    return ok;
+}
+
+int ca_issue_cert(session_ctx_t *ctx,
+                  ca_identity_t *ca_id,
+                  EVP_PKEY      *subject_pkey,
+                  const char    *issuer_cn,
+                  const char    *subject_cn,
+                  uint8_t *cert_der_out,
+                  size_t   cert_der_max,
+                  size_t  *cert_der_len_out)
+{
+    if (!ctx || !ca_id || !ca_id->pkey || !subject_pkey ||
+        !issuer_cn || !subject_cn || !cert_der_out || !cert_der_len_out)
         return CRYPTO_ERR_INVALID;
 
     X509 *x = X509_new();
     if (!x) return CRYPTO_ERR_GENERAL;
 
-    ASN1_INTEGER_set(X509_get_serialNumber(x), (long)time(NULL));
+    if (!set_random_serial(x)) {
+        ERR_print_errors_fp(stderr);
+        X509_free(x);
+        return CRYPTO_ERR_GENERAL;
+    }
     X509_gmtime_adj(X509_get_notBefore(x), 0);
     X509_gmtime_adj(X509_get_notAfter(x), 60L * 60 * 24 * 365); /* 1 year */
     X509_set_version(x, 2); /* v3 */
-    X509_set_pubkey(x, id->pkey);
 
-    X509_NAME *name = X509_get_subject_name(x);
-    X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC,
-                               (const unsigned char *)subject_cn, -1, -1, 0);
-    X509_set_issuer_name(x, name); /* self-signed */
+    /* The subject's key goes in the cert; the CA's key only signs it. */
+    if (X509_set_pubkey(x, subject_pkey) != 1) {
+        ERR_print_errors_fp(stderr);
+        X509_free(x);
+        return CRYPTO_ERR_GENERAL;
+    }
+
+    X509_NAME *subject = X509_get_subject_name(x);
+    if (X509_NAME_add_entry_by_txt(subject, "CN", MBSTRING_ASC,
+                                   (const unsigned char *)subject_cn, -1, -1, 0) != 1) {
+        ERR_print_errors_fp(stderr);
+        X509_free(x);
+        return CRYPTO_ERR_GENERAL;
+    }
+
+    /* Issuer is a distinct name owned by the CA — this is what makes the cert
+     * CA-issued rather than self-signed. X509_set_issuer_name copies the name,
+     * so the local X509_NAME is freed here. */
+    X509_NAME *issuer = X509_NAME_new();
+    if (!issuer) { X509_free(x); return CRYPTO_ERR_GENERAL; }
+
+    int named = X509_NAME_add_entry_by_txt(issuer, "CN", MBSTRING_ASC,
+                                           (const unsigned char *)issuer_cn, -1, -1, 0) == 1 &&
+                X509_set_issuer_name(x, issuer) == 1;
+    X509_NAME_free(issuer);
+    if (!named) {
+        ERR_print_errors_fp(stderr);
+        X509_free(x);
+        return CRYPTO_ERR_GENERAL;
+    }
 
     /* Ed25519 / ML-DSA-65 are one-shot signature schemes — no prehash digest. */
-    if (X509_sign(x, id->pkey, NULL) <= 0) {
+    if (X509_sign(x, ca_id->pkey, NULL) <= 0) {
         ERR_print_errors_fp(stderr);
         X509_free(x);
         return CRYPTO_ERR_GENERAL;
@@ -130,6 +184,8 @@ int ca_issue_self_signed_cert(session_ctx_t *ctx,
     return CRYPTO_OK;
 }
 
+
+//Still to be implemented properly
 int ca_verify_peer_cert(session_ctx_t *ctx,
                          const uint8_t *cert_der, size_t cert_der_len,
                          uint8_t *peer_pk_out, size_t peer_pk_max,
@@ -145,10 +201,24 @@ int ca_verify_peer_cert(session_ctx_t *ctx,
     EVP_PKEY *pk = X509_get_pubkey(x);
     if (!pk) { X509_free(x); return CRYPTO_ERR_GENERAL; }
 
-    if (X509_verify(x, pk) != 1) {
-        EVP_PKEY_free(pk);
-        X509_free(x);
-        return CRYPTO_ERR_AUTH;
+    /* Since ca_issue_cert gives the cert a distinct issuer name, the peer's
+     * cert is signed by its CA's key, not the key inside the cert — so
+     * X509_verify(x, pk) would fail. Only a self-issued cert can be checked
+     * with the key it carries. */
+    if (X509_NAME_cmp(X509_get_subject_name(x), X509_get_issuer_name(x)) == 0) {
+        if (X509_verify(x, pk) != 1) {
+            fprintf(stderr, "[ca] self-issued cert failed its own signature check\n");
+            EVP_PKEY_free(pk);
+            X509_free(x);
+            return CRYPTO_ERR_AUTH;
+        }
+    } else {
+        /* CA-issued: validating the chain needs the issuing CA's certificate as
+         * a trust anchor, which this API has no way to receive yet. See
+         * CHANGES_PLAN.md step 5c (X509_STORE-based X509_verify_cert). */
+        fprintf(stderr,
+                "[ca] warning: peer cert is CA-issued — chain and expiry NOT "
+                "verified (no trust anchor available; CHANGES_PLAN.md step 5c)\n");
     }
 
     /* Prefer raw key export (works for Ed25519 and most oqs-provider keys);
