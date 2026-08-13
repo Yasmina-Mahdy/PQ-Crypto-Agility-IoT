@@ -139,20 +139,24 @@ clean-deps:
 # (Ed25519) mode keeps working. These targets set it for you; PQ mode still
 # needs `make deps-oqsprovider` to have been run at least once.
 
+# SERVER_HOST lets `make run-gateway` target a remote server, e.g.:
+#   make run-gateway SERVER_HOST=34.201.xx.xx
+SERVER_HOST ?= 127.0.0.1
+
 run-gateway: gateway
 	@if [ -f $(OQSPROV_MODULE) ]; then \
-	    OPENSSL_MODULES=$(abspath $(OQSPROV_BUILD))/lib ./gateway; \
+	    OPENSSL_MODULES=$(abspath $(OQSPROV_BUILD))/lib ./gateway $(SERVER_HOST) 9000; \
 	else \
 	    echo "[make] oqsprovider not built — PQ (ML-DSA-65) mode unavailable, Classical still works."; \
 	    echo "[make] run 'make deps-oqsprovider' to enable PQ mode."; \
-	    ./gateway; \
+	    ./gateway $(SERVER_HOST) 9000; \
 	fi
 
 run-server: server
 	@if [ -f $(OQSPROV_MODULE) ]; then \
-	    OPENSSL_MODULES=$(abspath $(OQSPROV_BUILD))/lib ./server 127.0.0.1 9000; \
+	    OPENSSL_MODULES=$(abspath $(OQSPROV_BUILD))/lib ./server 9000; \
 	else \
 	    echo "[make] oqsprovider not built — PQ (ML-DSA-65) mode unavailable, Classical still works."; \
 	    echo "[make] run 'make deps-oqsprovider' to enable PQ mode."; \
-	    ./server 127.0.0.1 9000; \
+	    ./server 9000; \
 	fi

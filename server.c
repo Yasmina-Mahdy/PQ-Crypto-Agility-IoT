@@ -2,8 +2,16 @@
  * server.c — Remote Server node
  *
  * Implements the Server side of the Gateway <-> Server handshake.
- * The Server initiates the connection to the Gateway (TCP client),
- * and drives steps 1, 4, 6, 8, 10, 13, 14 of the sequence diagram.
+ * The Server drives steps 1, 4, 6, 8, 10, 13, 14 of the sequence diagram.
+ *
+ * Connection setup: the Server is the TCP LISTENER — it has a routable
+ * public IP (e.g. a cloud VM) and waits for the Gateway to dial in. The
+ * Gateway is the one that initiates, since it typically sits behind
+ * NAT/CGNAT (home, campus, mobile, or eventually an embedded board) with no
+ * way to be reached inbound. Only the TCP connect/accept roles are swapped
+ * from what the "Server initiates" naming below might suggest — the
+ * PROTOCOL roles (who sends which message) are unaffected: the Server still
+ * sends GatewayHello first, same as always.
  *
  * Sequence diagram reference:
  *
@@ -29,8 +37,11 @@
  *   gcc -Wall -Wextra -o server server.c -I. -I./session-management -I./risk_engine/include -I./Crypto/include -I./extern/liboqs/build/include
  *
  * Usage:
- *   ./server <gateway_ip> [port]
- *   e.g.  ./server 192.168.1.10 9000
+ *   ./server [port]
+ *   e.g.  ./server 9000
+ *
+ * Run this first — the Gateway connects to whatever public address this
+ * process ends up listening on (e.g. an EC2 instance's public IP).
  */
 
 #include <stdio.h>
@@ -61,7 +72,7 @@ static int stub_supports_pq(void) {
 
 /* ── Configuration ───────────────────────────────────────────────────── */
 #define DEFAULT_PORT  9000
-#define DEFAULT_HOST  "127.0.0.1"
+#define BACKLOG       1
 #define MAX_PAYLOAD   1500
 
 /* ── Internal state machine ──────────────────────────────────────────── */
@@ -691,42 +702,49 @@ static int run_handshake(srv_ctx_t *s) {
  * Entry point
  * ════════════════════════════════════════════════════════════════════════ */
 int main(int argc, char *argv[]) {
-    const char *host = DEFAULT_HOST;
-    int         port = DEFAULT_PORT;
-    int         ca_running = 0;
-    int         rc = 0;
+    int port = DEFAULT_PORT;
+    int ca_running = 0;
+    int rc = 0;
 
-    if (argc > 1) host = argv[1];
-    if (argc > 2) port = atoi(argv[2]);
+    if (argc > 1) port = atoi(argv[1]);
 
     printf("╔══════════════════════════════════════╗\n");
-    printf("║    SERVER  —  TCP client              ║\n");
+    printf("║    SERVER  —  TCP server              ║\n");
     printf("╚══════════════════════════════════════╝\n");
-    printf("  Connecting to %s:%d ...\n", host, port);
+    printf("  Listening on port %d ...\n", port);
 
-    int conn_fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (conn_fd < 0) { perror("socket"); return 1; }
+    int listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (listen_fd < 0) { perror("socket"); return 1; }
+
+    int opt = 1;
+    setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
 
     struct sockaddr_in addr;
     memset(&addr, 0, sizeof(addr));
-    addr.sin_family = AF_INET;
-    addr.sin_port   = htons((uint16_t)port);
-    if (inet_pton(AF_INET, host, &addr.sin_addr) <= 0) {
-        fprintf(stderr, "Invalid address: %s\n", host);
-        return 1;
-    }
+    addr.sin_family      = AF_INET;
+    addr.sin_addr.s_addr = INADDR_ANY;
+    addr.sin_port        = htons((uint16_t)port);
 
-    if (connect(conn_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-        perror("connect");
-        return 1;
+    if (bind(listen_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+        perror("bind"); return 1;
     }
-    printf("  Connected ✓\n\n");
+    if (listen(listen_fd, BACKLOG) < 0) { perror("listen"); return 1; }
+
+    struct sockaddr_in peer_addr;
+    socklen_t peer_len = sizeof(peer_addr);
+    int conn_fd = accept(listen_fd, (struct sockaddr *)&peer_addr, &peer_len);
+    if (conn_fd < 0) { perror("accept"); return 1; }
+
+    char peer_ip[INET_ADDRSTRLEN];
+    inet_ntop(AF_INET, &peer_addr.sin_addr, peer_ip, sizeof(peer_ip));
+    printf("  Connection from %s:%u\n\n", peer_ip, ntohs(peer_addr.sin_port));
+    close(listen_fd);
 
     srv_ctx_t s;
     memset(&s, 0, sizeof(s));
     s.conn_fd = conn_fd;
     s.state   = SRV_STATE_SEND_GATEWAY_HELLO;
-    strncpy(s.device_ip, host, sizeof(s.device_ip) - 1);
+    strncpy(s.device_ip, peer_ip, sizeof(s.device_ip) - 1);
 
     /* Loads the OpenSSL providers backing X.509 issuance/verification. */
     if (ca_global_init() != CRYPTO_OK) {
