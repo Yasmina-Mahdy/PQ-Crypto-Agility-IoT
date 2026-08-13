@@ -5,6 +5,15 @@
  * The Gateway also acts as the Local Certificate Authority (Local CA):
  * it issues certificates for both itself and the server.
  *
+ * Connection setup: the Gateway is the TCP CLIENT — it dials out to the
+ * Server's address. This is deliberate: the Gateway typically sits behind
+ * NAT/CGNAT (home, campus, mobile, or eventually an embedded board) with no
+ * way to be reached inbound, whereas the Server has a routable public IP
+ * (e.g. a cloud VM). Only the TCP connect/accept roles are swapped from what
+ * you might expect from the "Gateway ↔ Server" naming — the PROTOCOL roles
+ * below (who sends which message) are unaffected; the Gateway still waits to
+ * receive GatewayHello first, same as always.
+ *
  * Sequence diagram reference (images 7 & 8):
  *
  *  Step  1  : [Server → GW]  GatewayHello
@@ -27,6 +36,11 @@
  *
  * Build:
  *   gcc -Wall -Wextra -o gateway gateway.c -I. -I./session-management -I./ca/include -I./risk_engine/include -I./Crypto/include -Iextern/liboqs/build/include
+ *
+ * Usage:
+ *   ./gateway <server_ip> [port]
+ *   e.g.  ./gateway 34.201.xx.xx 9000        (AWS server)
+ *         ./gateway 127.0.0.1 9000           (same-machine testing)
  */
 
 #include <stdio.h>
@@ -67,7 +81,7 @@ static void handle_sigrtmin1(int sig)  { (void)sig; g_large_mode = 0; }
 
 /* ── Configuration ───────────────────────────────────────────────────── */
 #define DEFAULT_PORT    9000
-#define BACKLOG         1
+#define DEFAULT_HOST    "127.0.0.1"
 
 /* ── Internal state machine ─────────────────────────────────────────── */
 typedef enum {
@@ -853,54 +867,47 @@ static int run_handshake(gw_ctx_t *g) {
  * Entry point
  * ══════════════════════════════════════════════════════════════════════ */
 int main(int argc, char *argv[]) {
-    int port = DEFAULT_PORT;
-    int risk_running = 0;
-    int ca_running   = 0;
-    int rc = 0;
-    if (argc > 1) port = atoi(argv[1]);
+    const char *host = DEFAULT_HOST;
+    int         port = DEFAULT_PORT;
+    int         risk_running = 0;
+    int         ca_running   = 0;
+    int         rc = 0;
+    if (argc > 1) host = argv[1];
+    if (argc > 2) port = atoi(argv[2]);
     signal(SIGUSR1,    handle_sigusr1);
     signal(SIGUSR2,    handle_sigusr2);
     signal(SIGRTMIN,   handle_sigrtmin);
     signal(SIGRTMIN+1, handle_sigrtmin1);
 
     printf("╔══════════════════════════════════════╗\n");
-    printf("║   GATEWAY (Local CA)  –  TCP server  ║\n");
+    printf("║   GATEWAY (Local CA)  –  TCP client  ║\n");
     printf("╚══════════════════════════════════════╝\n");
-    printf("  Listening on port %d ...\n", port);
+    printf("  Connecting to %s:%d ...\n", host, port);
 
-    int listen_fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (listen_fd < 0) { perror("socket"); return 1; }
-
-    int opt = 1;
-    setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+    int conn_fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (conn_fd < 0) { perror("socket"); return 1; }
 
     struct sockaddr_in addr;
     memset(&addr, 0, sizeof(addr));
-    addr.sin_family      = AF_INET;
-    addr.sin_addr.s_addr = INADDR_ANY;
-    addr.sin_port        = htons((uint16_t)port);
-
-    if (bind(listen_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-        perror("bind"); return 1;
+    addr.sin_family = AF_INET;
+    addr.sin_port   = htons((uint16_t)port);
+    if (inet_pton(AF_INET, host, &addr.sin_addr) <= 0) {
+        fprintf(stderr, "Invalid address: %s\n", host);
+        return 1;
     }
-    if (listen(listen_fd, BACKLOG) < 0) { perror("listen"); return 1; }
 
-    struct sockaddr_in peer_addr;
-    socklen_t peer_len = sizeof(peer_addr);
-    int conn_fd = accept(listen_fd, (struct sockaddr *)&peer_addr, &peer_len);
-    if (conn_fd < 0) { perror("accept"); return 1; }
-
-    char peer_ip[INET_ADDRSTRLEN];
-    inet_ntop(AF_INET, &peer_addr.sin_addr, peer_ip, sizeof(peer_ip));
-    printf("  Connection from %s:%u\n\n", peer_ip, ntohs(peer_addr.sin_port));
-    close(listen_fd);
+    if (connect(conn_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+        perror("connect");
+        return 1;
+    }
+    printf("  Connected ✓\n\n");
 
     gw_ctx_t g;
     memset(&g, 0, sizeof(g));
     g.conn_fd = conn_fd;
     g.state   = GW_STATE_WAIT_GATEWAY_HELLO;
-    strncpy(g.device_ip, peer_ip, sizeof(g.device_ip) - 1);
-    snprintf(g.device_id, sizeof(g.device_id), "server-%s", peer_ip);
+    strncpy(g.device_ip, host, sizeof(g.device_ip) - 1);
+    snprintf(g.device_id, sizeof(g.device_id), "server-%s", host);
 
     /* Loads the OpenSSL providers backing X.509 issuance/verification. */
     if (ca_global_init() != CRYPTO_OK) {
