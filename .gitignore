@@ -2,6 +2,18 @@
 build/
 extern/liboqs/build/
 extern/libsodium/src/libsodium/.libs/
+extern/oqs-provider/
+extern/wolfssl/
+test_ca_openssl
+test_ca_wolfssl
+
+# Gateway's persistent identity (gateway.c) — gw_identity_*.key holds raw
+# private key material and must never be committed; the .pub files are the
+# Server's out-of-band trust anchors, regenerated per-deployment.
+gw_identity_classical.key
+gw_identity_pq.key
+gateway_pubkey_classical.pub
+gateway_pubkey_pq.pub
 
 # Object files
 *.o
@@ -11,3 +23,4 @@ extern/libsodium/src/libsodium/.libs/
 *.swp
 *~
 .vscode/
+graphify-out/
