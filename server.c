@@ -4,6 +4,18 @@
  * Implements the Server side of the Gateway <-> Server handshake.
  * The Server drives steps 1, 4, 6, 8, 10, 13, 14 of the sequence diagram.
  *
+ * The Server has NO ca.h/X.509 library dependency at all — the Gateway is
+ * the only node that links ca.h (see gateway.c, ca/include/ca.h). The
+ * Server's own long-term identity is a raw keypair from sig_keygen()
+ * (Crypto/include/crypto_api.h — liboqs/libsodium directly), submitted to
+ * the Gateway as a CSR. The Gateway proves its own identity by sending its
+ * CA's real self-signed X.509 root cert — the Server reads just enough of
+ * the DER (a small hand-rolled TLV reader, not a real ASN.1 library) to pull
+ * out the TBSCertificate bytes and the signatureValue, then checks the
+ * signature with a single crypto_api verify() call against the CA's public
+ * key, which it's pre-provisioned with out-of-band (see main()'s
+ * GATEWAY_PUBKEY_FILE_* loading).
+ *
  * Connection setup: the Server is the TCP LISTENER — it has a routable
  * public IP (e.g. a cloud VM) and waits for the Gateway to dial in. The
  * Gateway is the one that initiates, since it typically sits behind
@@ -24,10 +36,11 @@
  *  Step  7  : [GW → Server]     Key exchange  (gateway PK + ciphertext)
  *  Step  8  : [Server internal] Derive session keys via HKDF
  *  Step  9  : [GW internal]     Derive session keys via HKDF
- *  Step 10  : [Server → GW]     Signed Certificate
- *  Step 11  : [GW internal]     Verify Server signature
- *  Step 12  : [GW → Server]     Signed Certificate  (Local CA)
- *  Step 13  : [Server internal] Verify Gateway signature
+ *  Step 10  : [Server → GW]     CSR (Server's raw public key, not a self-issued cert)
+ *  Step 12a : [GW → Server]     CA root cert (self-signed X.509, built once at startup)
+ *  Step 12b : [GW → Server]     Signed Certificate  (issued by Local CA, for the Server's CSR)
+ *  Step 13  : [Server internal] Verify CA root cert's self-signature (hand-rolled DER
+ *                                reader + crypto_api verify(), no ca.h/X.509 library)
  *  Step 14  : [Server → GW]     Finished with HMAC proof
  *  Step 15  : [GW → Server]     Finished with HMAC proof
  *  Loop     :                   Encrypted payload with AES (bidirectional)
@@ -60,7 +73,6 @@
 #include "session-management/protocol.h"
 #include "Crypto/include/crypto_api.h"
 #include "session-management/net_utils.h"
-#include "ca/include/ca.h"
 
 /* ── Stub helpers ────────────────────────────────────────────────────── */
 static int stub_supports_pq(void) {
@@ -68,6 +80,101 @@ static int stub_supports_pq(void) {
            (STUB_CT_SIZE     >= KYBER768_CT_SIZE)  &&
            (STUB_SIG_PK_SIZE >= DILITHIUM_PK_SIZE) &&
            (STUB_SIG_SK_SIZE >= DILITHIUM_SK_SIZE);
+}
+
+/* ── Gateway trust-anchor loading (out-of-band pre-provisioning) ───────
+ * The Gateway writes its CA's raw public key to these files at its own
+ * startup (gateway.c's gw_setup_persistent_identity()); the Server loads
+ * them once, before any connection, as the trust anchors it checks the CA's
+ * self-signed root cert against in step 13 — no ca.h/X.509 library anywhere
+ * on this side. */
+#define GATEWAY_PUBKEY_FILE_CLASSICAL "gateway_pubkey_classical.pub"
+#define GATEWAY_PUBKEY_FILE_PQ        "gateway_pubkey_pq.pub"
+
+static size_t sig_mode_pk_len(sig_mode_t m) { return (m == SIG_PQ) ? DILITHIUM_PK_SIZE : 32; }
+
+static int load_file(const char *path, uint8_t *buf, size_t len) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    size_t n = fread(buf, 1, len, f);
+    fclose(f);
+    return (n == len) ? 0 : -1;
+}
+
+/* ── Minimal ASN.1 DER reader (not a real library — no ca.h here) ──────
+ * Just enough to pull the TBSCertificate bytes and the raw signatureValue
+ * out of a Certificate ::= SEQUENCE { tbsCertificate, signatureAlgorithm,
+ * signatureValue } DER blob (RFC 5280 / X.690), so the Server can check a
+ * self-signed root cert's signature with crypto_api's verify() — no ASN.1
+ * library, no ca.h. Verified against real certs from both ca_openssl.c and
+ * ca_wolfssl.c before being wired in here (see the der_extract_spike this
+ * was built from). */
+static int der_read_tlv(const uint8_t *p, const uint8_t *end,
+                         uint8_t *tag_out,
+                         const uint8_t **content_out, size_t *content_len_out,
+                         const uint8_t **next_out)
+{
+    if (p >= end) return -1;
+    uint8_t tag = *p++;
+    if (p >= end) return -1;
+    size_t len;
+    uint8_t first_len = *p++;
+    if (first_len & 0x80) {
+        size_t n = first_len & 0x7F;
+        if (n == 0 || n > sizeof(size_t)) return -1; /* indefinite length, or too big */
+        if ((size_t)(end - p) < n) return -1;
+        len = 0;
+        for (size_t i = 0; i < n; i++) len = (len << 8) | p[i];
+        p += n;
+    } else {
+        len = first_len;
+    }
+    if ((size_t)(end - p) < len) return -1;
+    *tag_out = tag;
+    *content_out = p;
+    *content_len_out = len;
+    *next_out = p + len;
+    return 0;
+}
+
+static int extract_cert_tbs_and_sig(const uint8_t *der, size_t der_len,
+                                     const uint8_t **tbs_out, size_t *tbs_len_out,
+                                     const uint8_t **sig_out, size_t *sig_len_out)
+{
+    const uint8_t *end = der + der_len;
+    uint8_t tag;
+    const uint8_t *content, *next;
+    size_t content_len;
+
+    /* outer Certificate SEQUENCE */
+    if (der_read_tlv(der, end, &tag, &content, &content_len, &next) < 0 || tag != 0x30)
+        return -1;
+    const uint8_t *p = content;
+    const uint8_t *outer_end = content + content_len;
+
+    /* tbsCertificate — capture the FULL TLV (tag+len+content); that's
+     * exactly what got signed. */
+    const uint8_t *tbs_start = p;
+    if (der_read_tlv(p, outer_end, &tag, &content, &content_len, &next) < 0 || tag != 0x30)
+        return -1;
+    *tbs_out = tbs_start;
+    *tbs_len_out = (size_t)(next - tbs_start);
+    p = next;
+
+    /* signatureAlgorithm SEQUENCE — skip */
+    if (der_read_tlv(p, outer_end, &tag, &content, &content_len, &next) < 0 || tag != 0x30)
+        return -1;
+    p = next;
+
+    /* signatureValue BIT STRING */
+    if (der_read_tlv(p, outer_end, &tag, &content, &content_len, &next) < 0 || tag != 0x03)
+        return -1;
+    if (content_len < 1) return -1;
+    uint8_t unused_bits = content[0];
+    if (unused_bits != 0) return -1; /* our sigs are always byte-aligned */
+    *sig_out = content + 1;
+    *sig_len_out = content_len - 1;
+    return 0;
 }
 
 /* ── Configuration ───────────────────────────────────────────────────── */
@@ -110,19 +217,28 @@ typedef struct {
     wire_sig_mode_t sig_mode;
 
     /*
-     * The Server runs its own local CA until a CSR flow to the Gateway's CA
-     * exists, so it holds the same identity pair the Gateway does:
-     *
-     *   ca_id — issuing (signing) identity
-     *   ep_id — the Server's endpoint identity, embedded in the cert it sends
-     *
-     * Both are regenerated whenever sig_mode changes (mode lock and rekeys).
+     * The Server's own long-term identity: a raw signature keypair from
+     * sig_keygen() (liboqs/libsodium directly, no ca.h). Submitted to the
+     * Gateway as a CSR in step 10; regenerated whenever sig_mode changes
+     * (mode lock and rekeys), same cadence as the old ca_id/ep_id pair this
+     * replaces.
      */
-    ca_identity_t  *ca_id;
-    ca_identity_t  *ep_id;
+    uint8_t         sig_pk[STUB_SIG_PK_SIZE];
+    uint8_t         sig_sk[STUB_SIG_SK_SIZE];
 
-    /* Public key extracted from the Gateway's certificate in step 13 */
-    uint8_t         peer_pk[CA_PEER_PK_MAX];
+    /*
+     * Gateway CA public keys, pre-loaded once at startup (see main()) from
+     * GATEWAY_PUBKEY_FILE_CLASSICAL/PQ — indexed by sig_mode_t. This is the
+     * Server's out-of-band trust anchor for verifying the CA's self-signed
+     * root cert (MSG_CA_ROOT_CERT) in step 13.
+     */
+    uint8_t         gw_pubkey[2][STUB_SIG_PK_SIZE];
+    size_t          gw_pubkey_len[2];
+
+    /* Public key extracted from the Gateway's CA root cert in step 13
+     * (== the same pre-provisioned gw_pubkey it was verified against, since
+     * the cert is self-signed). */
+    uint8_t         peer_pk[STUB_SIG_PK_SIZE];
     size_t          peer_pk_len;
 
     /* Session ID (assigned by gateway in step 3) */
@@ -348,83 +464,96 @@ static int step8_derive_keys(srv_ctx_t *s) {
 }
 
 /*
- * Generate (or regenerate) the Server's issuing CA identity and its endpoint
- * identity for the currently negotiated sig_mode.
- *
- * Must run after the mode is locked (step 3/4) and again after every rekey —
- * ca_generate_identity picks ED25519 vs ML-DSA-65 from s->sess.sig_mode.
+ * Generate (or regenerate) the Server's own long-term identity keypair for
+ * the currently negotiated sig_mode. Must run after the mode is locked
+ * (step 3/4) and again after every rekey — sig_keygen() picks Ed25519 vs
+ * ML-DSA-65 from s->sess.sig_mode. Pure crypto_api call, no ca.h.
  */
-static int srv_refresh_identities(srv_ctx_t *s) {
-    ca_free_identity(s->ca_id); s->ca_id = NULL;
-    ca_free_identity(s->ep_id); s->ep_id = NULL;
-
-    if (ca_generate_identity(&s->sess, &s->ca_id) != CRYPTO_OK) {
-        log_err("ca_generate_identity failed for issuing CA");
+static int srv_refresh_identity(srv_ctx_t *s) {
+    if (sig_keygen(&s->sess, s->sig_pk, s->sig_sk) != CRYPTO_OK) {
+        log_err("sig_keygen failed for Server identity");
         return -1;
     }
-    if (ca_generate_identity(&s->sess, &s->ep_id) != CRYPTO_OK) {
-        log_err("ca_generate_identity failed for Server endpoint");
-        ca_free_identity(s->ca_id); s->ca_id = NULL;
-        return -1;
-    }
-    printf("  [SRV]  CA + endpoint identities ready (%s)\n",
+    printf("  [SRV]  Identity keypair ready (%s)\n",
            s->sess.sig_mode == SIG_PQ ? "ML-DSA-65" : "Ed25519");
     return 0;
 }
 
-static int step10_send_cert(srv_ctx_t *s) {
-    log_step(10, "Send Signed Certificate  [Server → Gateway]");
+static int step10_send_csr(srv_ctx_t *s) {
+    log_step(10, "Send CSR  [Server → Gateway]");
 
-    msg_signed_certificate_t msg;
-    size_t der_len = 0;
+    size_t pk_len = sig_mode_pk_len((sig_mode_t)s->sig_mode);
 
-    if (ca_issue_cert(&s->sess,
-                      s->ca_id,
-                      ca_identity_pkey(s->ep_id),
-                      CA_CN_LOCAL_CA, CA_CN_SERVER,
-                      msg.cert_der, sizeof(msg.cert_der), &der_len) != CRYPTO_OK) {
-        log_err("ca_issue_cert failed");
-        return -1;
-    }
-    msg.cert_len = (uint32_t)der_len;
+    msg_csr_t msg;
+    memset(&msg, 0, sizeof(msg));
+    memcpy(msg.pubkey, s->sig_pk, pk_len);
+    msg.pubkey_len = (uint16_t)pk_len;
+    strncpy(msg.subject_cn, "Server-Node-01", sizeof(msg.subject_cn) - 1);
 
-    if (net_send_cert(s->conn_fd, MSG_SIGNED_CERTIFICATE, &msg) < 0) return -1;
-    printf("    issuer     : CN=%s\n", CA_CN_LOCAL_CA);
-    printf("    subject    : CN=%s\n", CA_CN_SERVER);
-    printf("    DER length : %zu bytes\n", der_len);
-    hex_dump("Server certificate (DER)", msg.cert_der, der_len);
-    transcript_update(s, MSG_SIGNED_CERTIFICATE, &msg, cert_msg_wire_size(&msg));
+    if (NET_SEND(s->conn_fd, MSG_CSR, &msg) < 0) return -1;
+    printf("    subject CN : %s\n", msg.subject_cn);
+    printf("    pubkey len : %u bytes\n", msg.pubkey_len);
+    hex_dump("Server CSR pubkey", msg.pubkey, msg.pubkey_len);
+    transcript_update(s, MSG_CSR, &msg, sizeof(msg));
     return 0;
 }
 
-static int step12_13_recv_verify_cert(srv_ctx_t *s) {
+static int step12a_recv_verify_ca_cert(srv_ctx_t *s) {
+    log_step(12, "Receive CA root cert  [Gateway → Server]  (self-signed X.509)");
+    msg_signed_certificate_t msg;
+    size_t len = 0;
+    if (recv_expect(s, MSG_CA_ROOT_CERT, &msg, sizeof(msg), &len) < 0) return -1;
+    if (cert_msg_validate(&msg, len) < 0) {
+        log_err("Malformed CA root cert message");
+        return -1;
+    }
+    printf("    DER length : %u bytes\n", msg.cert_len);
+    hex_dump("CA root cert (DER)", msg.cert_der, msg.cert_len);
+    transcript_update(s, MSG_CA_ROOT_CERT, &msg, cert_msg_wire_size(&msg));
+
+    log_step(13, "Verify CA root cert's self-signature  [Internal]");
+
+    const uint8_t *tbs, *sig;
+    size_t tbs_len, sig_len;
+    if (extract_cert_tbs_and_sig(msg.cert_der, msg.cert_len, &tbs, &tbs_len, &sig, &sig_len) < 0) {
+        log_err("Failed to parse CA root cert DER");
+        return -1;
+    }
+
+    const uint8_t *trusted_pk  = s->gw_pubkey[s->sig_mode];
+    size_t         trusted_len = s->gw_pubkey_len[s->sig_mode];
+
+    if (verify(&s->sess, (uint8_t *)tbs, tbs_len,
+              (uint8_t *)trusted_pk, (uint8_t *)sig, sig_len) != CRYPTO_OK) {
+        log_err("CA root cert signature verification FAILED");
+        return -1;
+    }
+    log_info("CA root cert verified against pre-provisioned trust anchor ✓");
+
+    /* Self-signed, so the key that just verified the signature IS the
+     * Gateway's public key — no need to separately parse the embedded SPKI
+     * out of the cert. */
+    memcpy(s->peer_pk, trusted_pk, trusted_len);
+    s->peer_pk_len = trusted_len;
+    hex_dump("Gateway public key", s->peer_pk, s->peer_pk_len);
+    return 0;
+}
+
+static int step12b_recv_csr_response(srv_ctx_t *s) {
+    log_step(12, "Receive CSR response (issued cert)  [Gateway → Server]");
     msg_signed_certificate_t msg;
     size_t len = 0;
     if (recv_expect(s, MSG_SIGNED_CERTIFICATE, &msg, sizeof(msg), &len) < 0) return -1;
-
-    log_step(12, "Receive Signed Certificate  [Gateway → Server]");
     if (cert_msg_validate(&msg, len) < 0) {
         log_err("Malformed certificate message");
         return -1;
     }
     printf("    DER length : %u bytes\n", msg.cert_len);
-    hex_dump("Gateway certificate (DER)", msg.cert_der, msg.cert_len);
-
-    /* Only the bytes actually on the wire enter the transcript — the unused
-     * tail of cert_der[] was never sent and must not be hashed. */
+    hex_dump("Server certificate (DER, issued by Gateway)", msg.cert_der, msg.cert_len);
+    /* Stored purely for potential future presentation to a third party — the
+     * Server has no ca.h/X.509 code to parse or verify it itself, and
+     * doesn't need to: it already knows this is its own key. */
     transcript_update(s, MSG_SIGNED_CERTIFICATE, &msg, cert_msg_wire_size(&msg));
-
-    log_step(13, "Verify Gateway certificate  [Internal]");
-
-    if (ca_verify_peer_cert(&s->sess,
-                            msg.cert_der, msg.cert_len,
-                            s->peer_pk, sizeof(s->peer_pk),
-                            &s->peer_pk_len) != CRYPTO_OK) {
-        log_err("Gateway certificate verification FAILED");
-        return -1;
-    }
-    log_info("Gateway certificate parsed, public key extracted ✓");
-    hex_dump("Gateway public key", s->peer_pk, s->peer_pk_len);
     return 0;
 }
 
@@ -585,13 +714,14 @@ static int handle_rekey_request(srv_ctx_t *s, const uint8_t *req_buf, size_t req
     s->sig_mode = req.new_sig_mode;
 
     /* sig_mode may have flipped classical↔PQ — reissue under the new algorithm */
-    if (srv_refresh_identities(s) < 0) return -1;
+    if (srv_refresh_identity(s) < 0) return -1;
 
-    if (step6_send_key_exchange(s)    < 0) return -1;
-    if (step7_recv_key_exchange(s)    < 0) return -1;
-    if (step8_derive_keys(s)          < 0) return -1;
-    if (step10_send_cert(s)           < 0) return -1;
-    if (step12_13_recv_verify_cert(s) < 0) return -1;
+    if (step6_send_key_exchange(s)                 < 0) return -1;
+    if (step7_recv_key_exchange(s)                 < 0) return -1;
+    if (step8_derive_keys(s)                       < 0) return -1;
+    if (step10_send_csr(s)                         < 0) return -1;
+    if (step12a_recv_verify_ca_cert(s)     < 0) return -1;
+    if (step12b_recv_csr_response(s)                < 0) return -1;
 
     msg_rekey_done_t done = { .active = 0x01 };
     if (NET_SEND(s->conn_fd, MSG_REKEY_DONE, &done) < 0) return -1;
@@ -634,13 +764,14 @@ static int request_rekey(srv_ctx_t *s,
     s->sig_mode = req.new_sig_mode;
 
     /* sig_mode may have flipped classical↔PQ — reissue under the new algorithm */
-    if (srv_refresh_identities(s) < 0) return -1;
+    if (srv_refresh_identity(s) < 0) return -1;
 
-    if (step6_send_key_exchange(s)    < 0) return -1;
-    if (step7_recv_key_exchange(s)    < 0) return -1;
-    if (step8_derive_keys(s)          < 0) return -1;
-    if (step10_send_cert(s)           < 0) return -1;
-    if (step12_13_recv_verify_cert(s) < 0) return -1;
+    if (step6_send_key_exchange(s)                 < 0) return -1;
+    if (step7_recv_key_exchange(s)                 < 0) return -1;
+    if (step8_derive_keys(s)                       < 0) return -1;
+    if (step10_send_csr(s)                         < 0) return -1;
+    if (step12a_recv_verify_ca_cert(s)     < 0) return -1;
+    if (step12b_recv_csr_response(s)                < 0) return -1;
 
     msg_rekey_done_t done = { .active = 0x01 };
     if (NET_SEND(s->conn_fd, MSG_REKEY_DONE, &done) < 0) return -1;
@@ -679,17 +810,18 @@ static int run_handshake(srv_ctx_t *s) {
     if (step1_send_gateway_hello(s) < 0) return -1;
     if (step3_recv_server_hello(s)  < 0) return -1;
 
-    /* Mode is known now, so the CA and endpoint keys can be generated for the
-     * agreed signature algorithm. */
-    if (srv_refresh_identities(s) < 0) return -1;
+    /* Mode is known now, so the Server's own identity keypair can be
+     * generated for the agreed signature algorithm. */
+    if (srv_refresh_identity(s) < 0) return -1;
 
-    if (step4_send_confirm_mode(s)        < 0) return -1;
-    if (step6_send_key_exchange(s)        < 0) return -1;
-    if (step7_recv_key_exchange(s)        < 0) return -1;
-    if (step8_derive_keys(s)              < 0) return -1;
-    if (step10_send_cert(s)               < 0) return -1;
-    if (step12_13_recv_verify_cert(s)     < 0) return -1;
-    if (step14_send_finished(s)           < 0) return -1;
+    if (step4_send_confirm_mode(s)              < 0) return -1;
+    if (step6_send_key_exchange(s)              < 0) return -1;
+    if (step7_recv_key_exchange(s)              < 0) return -1;
+    if (step8_derive_keys(s)                    < 0) return -1;
+    if (step10_send_csr(s)                      < 0) return -1;
+    if (step12a_recv_verify_ca_cert(s) < 0) return -1;
+    if (step12b_recv_csr_response(s)            < 0) return -1;
+    if (step14_send_finished(s)                 < 0) return -1;
     if (step15_recv_finished(s)           < 0) return -1;
 
     printf("\n  ╔══════════════════════════════════════╗\n");
@@ -703,7 +835,6 @@ static int run_handshake(srv_ctx_t *s) {
  * ════════════════════════════════════════════════════════════════════════ */
 int main(int argc, char *argv[]) {
     int port = DEFAULT_PORT;
-    int ca_running = 0;
     int rc = 0;
 
     if (argc > 1) port = atoi(argv[1]);
@@ -711,6 +842,26 @@ int main(int argc, char *argv[]) {
     printf("╔══════════════════════════════════════╗\n");
     printf("║    SERVER  —  TCP server              ║\n");
     printf("╚══════════════════════════════════════╝\n");
+
+    /* Load the Gateway's pre-provisioned trust anchors before doing anything
+     * else — no ca.h/X.509 here, just the raw public keys gateway.c writes
+     * to disk at its own startup. Fail fast rather than accept a connection
+     * we can't ever authenticate. */
+    srv_ctx_t s;
+    memset(&s, 0, sizeof(s));
+    s.gw_pubkey_len[SIG_CLASSICAL] = sig_mode_pk_len(SIG_CLASSICAL);
+    s.gw_pubkey_len[SIG_PQ]        = sig_mode_pk_len(SIG_PQ);
+    if (load_file(GATEWAY_PUBKEY_FILE_CLASSICAL, s.gw_pubkey[SIG_CLASSICAL], s.gw_pubkey_len[SIG_CLASSICAL]) < 0) {
+        fprintf(stderr, "  [SRV ERROR]  Could not load %s — has the Gateway been started at least once?\n",
+                GATEWAY_PUBKEY_FILE_CLASSICAL);
+        return 1;
+    }
+    if (load_file(GATEWAY_PUBKEY_FILE_PQ, s.gw_pubkey[SIG_PQ], s.gw_pubkey_len[SIG_PQ]) < 0) {
+        fprintf(stderr, "  [SRV ERROR]  Could not load %s — has the Gateway been started at least once?\n",
+                GATEWAY_PUBKEY_FILE_PQ);
+        return 1;
+    }
+    printf("  Loaded Gateway trust anchors (Classical + PQ) ✓\n");
     printf("  Listening on port %d ...\n", port);
 
     int listen_fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -740,17 +891,11 @@ int main(int argc, char *argv[]) {
     printf("  Connection from %s:%u\n\n", peer_ip, ntohs(peer_addr.sin_port));
     close(listen_fd);
 
-    srv_ctx_t s;
-    memset(&s, 0, sizeof(s));
+    /* s was declared and its Gateway trust anchors loaded above, before
+     * accept(); fill in the per-connection fields now. */
     s.conn_fd = conn_fd;
     s.state   = SRV_STATE_SEND_GATEWAY_HELLO;
     strncpy(s.device_ip, peer_ip, sizeof(s.device_ip) - 1);
-
-    /* Loads the OpenSSL providers backing X.509 issuance/verification. */
-    if (ca_global_init() != CRYPTO_OK) {
-        log_err("ca_global_init failed"); rc = 1; goto cleanup;
-    }
-    ca_running = 1;
 
     if (run_handshake(&s) < 0) {
         log_err("Handshake failed — closing"); rc = 1; goto cleanup;
@@ -761,9 +906,6 @@ int main(int argc, char *argv[]) {
     }
 
 cleanup:
-    ca_free_identity(s.ep_id);
-    ca_free_identity(s.ca_id);
-    if (ca_running) ca_global_cleanup();
     session_destroy(&s.sess);
     close(conn_fd);
     printf("\n  [SRV] Session ended.\n");
