@@ -6,6 +6,7 @@
 #include <openssl/x509.h>
 #include <openssl/provider.h>
 #include <openssl/err.h>
+#include <openssl/core_names.h>
 
 #include "ca/include/ca.h"
 #include "Crypto/include/crypto_api.h"
@@ -75,6 +76,60 @@ int ca_generate_identity(session_ctx_t *ctx, ca_identity_t **out_id)
     return CRYPTO_OK;
 }
 
+int ca_import_identity(session_ctx_t *ctx, sig_mode_t mode,
+                       const uint8_t *raw_pk, size_t raw_pk_len,
+                       const uint8_t *raw_sk, size_t raw_sk_len,
+                       ca_identity_t **out_id)
+{
+    (void)ctx;
+    if (!raw_pk || !raw_sk || !out_id) return CRYPTO_ERR_INVALID;
+
+    ca_identity_t *id = calloc(1, sizeof(*id));
+    if (!id) return CRYPTO_ERR_GENERAL;
+
+    /* mldsa65's raw-private-only import doesn't expose the public half
+     * (verified empirically) — fromdata() with both "pub" and "priv" params
+     * under EVP_PKEY_KEYPAIR selection reconstructs a fully signing-capable
+     * key for both Ed25519 and ML-DSA-65, so use that uniformly. */
+    const char *algname = sig_mode_to_algname(mode);
+    EVP_PKEY_CTX *pctx = EVP_PKEY_CTX_new_from_name(NULL, algname, NULL);
+    if (!pctx) {
+        fprintf(stderr, "[ca] algorithm '%s' not available (is oqsprovider loaded?)\n", algname);
+        free(id);
+        return CRYPTO_ERR_BACKEND;
+    }
+    if (EVP_PKEY_fromdata_init(pctx) <= 0) {
+        ERR_print_errors_fp(stderr);
+        EVP_PKEY_CTX_free(pctx);
+        free(id);
+        return CRYPTO_ERR_GENERAL;
+    }
+
+    /* libsodium's Ed25519 "secret key" is 64 bytes: a 32-byte seed followed
+     * by the 32-byte public key concatenated on. OpenSSL's raw Ed25519
+     * private-key param wants just the 32-byte seed — passing all 64 bytes
+     * makes fromdata() reject it outright. ML-DSA-65's raw_sk (from liboqs)
+     * has no such split; the full buffer is the private key param as-is. */
+    size_t priv_param_len = (mode == SIG_PQ) ? raw_sk_len : 32;
+
+    OSSL_PARAM params[3];
+    params[0] = OSSL_PARAM_construct_octet_string(OSSL_PKEY_PARAM_PUB_KEY, (void *)raw_pk, raw_pk_len);
+    params[1] = OSSL_PARAM_construct_octet_string(OSSL_PKEY_PARAM_PRIV_KEY, (void *)raw_sk, priv_param_len);
+    params[2] = OSSL_PARAM_construct_end();
+
+    int rc = EVP_PKEY_fromdata(pctx, &id->pkey, EVP_PKEY_KEYPAIR, params);
+    EVP_PKEY_CTX_free(pctx);
+    if (rc <= 0 || !id->pkey) {
+        fprintf(stderr, "[ca] failed to import identity (alg '%s')\n", algname);
+        ERR_print_errors_fp(stderr);
+        free(id);
+        return CRYPTO_ERR_GENERAL;
+    }
+
+    *out_id = id;
+    return CRYPTO_OK;
+}
+
 void ca_free_identity(ca_identity_t *id)
 {
     if (!id) return;
@@ -82,9 +137,9 @@ void ca_free_identity(ca_identity_t *id)
     free(id);
 }
 
-EVP_PKEY *ca_identity_pkey(const ca_identity_t *id)
+ca_pubkey_t ca_identity_pkey(const ca_identity_t *id)
 {
-    return id ? id->pkey : NULL;
+    return id ? (ca_pubkey_t)id->pkey : NULL;
 }
 
 /* Writes 128 random bits into the cert's serial number field. RFC 5280 wants
@@ -106,7 +161,7 @@ static int set_random_serial(X509 *x)
 
 int ca_issue_cert(session_ctx_t *ctx,
                   ca_identity_t *ca_id,
-                  EVP_PKEY      *subject_pkey,
+                  ca_pubkey_t    subject_pkey,
                   const char    *issuer_cn,
                   const char    *subject_cn,
                   uint8_t *cert_der_out,
@@ -116,6 +171,8 @@ int ca_issue_cert(session_ctx_t *ctx,
     if (!ctx || !ca_id || !ca_id->pkey || !subject_pkey ||
         !issuer_cn || !subject_cn || !cert_der_out || !cert_der_len_out)
         return CRYPTO_ERR_INVALID;
+
+    EVP_PKEY *subj_pkey = (EVP_PKEY *)subject_pkey;
 
     X509 *x = X509_new();
     if (!x) return CRYPTO_ERR_GENERAL;
@@ -130,7 +187,7 @@ int ca_issue_cert(session_ctx_t *ctx,
     X509_set_version(x, 2); /* v3 */
 
     /* The subject's key goes in the cert; the CA's key only signs it. */
-    if (X509_set_pubkey(x, subject_pkey) != 1) {
+    if (X509_set_pubkey(x, subj_pkey) != 1) {
         ERR_print_errors_fp(stderr);
         X509_free(x);
         return CRYPTO_ERR_GENERAL;
@@ -184,6 +241,37 @@ int ca_issue_cert(session_ctx_t *ctx,
     return CRYPTO_OK;
 }
 
+int ca_import_and_issue_cert(session_ctx_t *ctx,
+                             ca_identity_t *ca_id,
+                             sig_mode_t     subject_mode,
+                             const uint8_t *subject_raw_pk, size_t subject_raw_pk_len,
+                             const char    *issuer_cn,
+                             const char    *subject_cn,
+                             uint8_t *cert_der_out,
+                             size_t   cert_der_max,
+                             size_t  *cert_der_len_out)
+{
+    if (!subject_raw_pk) return CRYPTO_ERR_INVALID;
+
+    /* Reconstructs an EVP_PKEY from raw bytes a peer sent over the wire (a
+     * CSR), rather than one this process generated itself. Works for both
+     * built-in (Ed25519) and provider-based (oqsprovider's mldsa65) keys —
+     * EVP_PKEY_new_raw_public_key_ex is the provider-aware form of the
+     * classic EVP_PKEY_new_raw_public_key. */
+    const char *algname = sig_mode_to_algname(subject_mode);
+    EVP_PKEY *subj_pkey = EVP_PKEY_new_raw_public_key_ex(NULL, algname, NULL,
+                                                          subject_raw_pk, subject_raw_pk_len);
+    if (!subj_pkey) {
+        fprintf(stderr, "[ca] failed to import raw subject public key (alg '%s')\n", algname);
+        ERR_print_errors_fp(stderr);
+        return CRYPTO_ERR_GENERAL;
+    }
+
+    int rc = ca_issue_cert(ctx, ca_id, (ca_pubkey_t)subj_pkey, issuer_cn, subject_cn,
+                           cert_der_out, cert_der_max, cert_der_len_out);
+    EVP_PKEY_free(subj_pkey);
+    return rc;
+}
 
 //Still to be implemented properly
 int ca_verify_peer_cert(session_ctx_t *ctx,
