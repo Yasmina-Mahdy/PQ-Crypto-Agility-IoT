@@ -1,5 +1,9 @@
 # Synthetic Scenario Runner
 
+> **Last updated:** 2026-08-07  
+> **See:** [`docs/risk/RISK_SYSTEM.md`](./RISK_SYSTEM.md) for the current canonical source of truth.  
+> **Role:** Test scenario walkthroughs. Use these for regression testing and calibration starting points.
+
 `synthetic_runner.c` is a simulation tool for the Risk Engine scoring pipeline.
 
 ## How to Run

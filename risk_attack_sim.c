@@ -18,7 +18,7 @@
  *     real host interface) via the same risk_collect_set_proc_net_*_path()
  *     hooks the test suite uses — deterministic and reproducible, not at
  *     the mercy of whatever else is happening on this machine's real
- *     interfaces (see risk_engine/PROGRESS.md gap #9 for why that matters).
+ *     interfaces (see docs/risk/PROGRESS.md gap #9 for why that matters).
  *   - age's session_created is fabricated directly; no traffic needed at all.
  *   - tx_pattern/boundary drive one real TCP connection (same mechanism as
  *     risk_demo.c) so the traffic itself is genuine, just deliberately

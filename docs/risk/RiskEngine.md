@@ -1,5 +1,9 @@
 # Risk Assessment Module
 
+> **Last updated:** 2026-08-07  
+> **See:** [`docs/risk/RISK_SYSTEM.md`](./RISK_SYSTEM.md) for the current canonical source of truth.  
+> **Role:** API reference and per-file architecture. Read this to understand function signatures and module boundaries.
+
 The Risk Assessment Module sits inside the IoT gateway and continuously scores each active session to decide which crypto mode to use. It runs a background scoring loop that watches session age, network anomaly signals, and traffic patterns, then maps the combined score to a crypto mode. The Session Manager calls into this module at session start/end and polls it for the current decision at any point.
 
 ---
