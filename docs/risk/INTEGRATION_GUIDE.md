@@ -1,5 +1,9 @@
 # Risk Engine — Gateway Integration Guide
 
+> **Last updated:** 2026-08-07  
+> **See:** [`docs/risk/RISK_SYSTEM.md`](./RISK_SYSTEM.md) for the current canonical source of truth.  
+> **Role:** Tactical integration checklist. Use this when porting risk wiring into a newer `gateway.c`.
+
 ## What to Add to gateway.c
 
 ### Include

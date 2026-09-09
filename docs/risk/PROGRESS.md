@@ -1,8 +1,12 @@
 # Risk Module — Progress & Status
 
-This is the source of truth for where the risk assessment module stands. Read this first before picking up any risk-related work — it should always reflect reality, not the original design doc. Update it whenever you land a change that closes an item here or discovers a new gap.
+> **Last updated:** 2026-08-07  
+> **See:** [`docs/risk/RISK_SYSTEM.md`](./RISK_SYSTEM.md) for the current canonical source of truth.  
+> **Role:** Historical narrative and investigation log. Read this to understand *why* we chose the weights we did and what each gap entails.
 
-**Last updated:** 2026-08-07 (ERS weights rebalanced + anomaly min-sample gate added — see "Two fixes from isolated attack testing")
+This document preserves the detailed reasoning and investigation logs behind the risk module's current design. It should always reflect reality, not the original design doc.
+
+**Last update snapshot:** 2026-08-07 (ERS weights rebalanced + anomaly min-sample gate added — see "Two fixes from isolated attack testing")
 
 **Current scope:** solidifying the **server–gateway** trust boundary only. Client–gateway is deferred to a later phase, and so is anything cross-session / multi-concurrent-session — treat those as out of scope until explicitly picked back up.
 
