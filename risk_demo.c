@@ -13,10 +13,10 @@
  * It does NOT need libsodium/liboqs — it talks raw sockets, not the
  * encrypted wire protocol, so it builds and runs even while extern/ is
  * unbuilt. The server–gateway trust boundary is simulated as TB2 (Cloud),
- * matching the only boundary currently in scope (see risk_engine/PROGRESS.md).
+ * matching the only boundary currently in scope (see docs/risk/PROGRESS.md).
  *
  * Cadence matches the agreed PoC config (learning_window_seconds=60,
- * full_score_interval_seconds=10 — see risk_engine/PROGRESS.md "Agreed PoC
+ * full_score_interval_seconds=10 — see docs/risk/PROGRESS.md "Agreed PoC
  * Configuration"): the learning window collects ~6 real samples before
  * closing, instead of the razor-thin n=2 from the first version of this demo.
  *
@@ -37,7 +37,7 @@
  * Note: /proc/net/dev counters for "lo" are system-wide, so any other
  * local traffic on loopback (other apps, language servers, etc.) shows up
  * too — this is the known per-interface-not-per-session limitation
- * tracked as gap #9 in risk_engine/PROGRESS.md.
+ * tracked as gap #9 in docs/risk/PROGRESS.md.
  *
  * Build: make risk_demo
  * Run:   ./risk_demo
