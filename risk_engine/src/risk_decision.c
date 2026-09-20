@@ -37,9 +37,23 @@ RiskDecision compute_decision(const uint8_t *session_id,
 
     float ers = ers_result->ers;
 
-    risk_kem_mode_t recommended = CRYPTO_MODE_CLASSICAL;
-    if (ers <= config->threshold_classical) recommended = CRYPTO_MODE_CLASSICAL;
-    else                                    recommended = CRYPTO_MODE_PQ;
+    /* Saturation override (Phase 1): a single channel pinned at or above
+     * saturation_override_threshold forces PQ regardless of the combined
+     * score, independent of ers_model. Checked in a fixed order (age,
+     * then anomaly, then tx) — only the first saturated channel is
+     * recorded when more than one saturates simultaneously. */
+    risk_override_reason_t override_reason = RISK_OVERRIDE_NONE;
+    if (ers_result->session_age_score >= config->saturation_override_threshold)
+        override_reason = RISK_OVERRIDE_SESSION_AGE;
+    else if (ers_result->anomaly_score >= config->saturation_override_threshold)
+        override_reason = RISK_OVERRIDE_ANOMALY;
+    else if (ers_result->tx_pattern_score >= config->saturation_override_threshold)
+        override_reason = RISK_OVERRIDE_TX_PATTERN;
+
+    risk_kem_mode_t recommended;
+    if (override_reason != RISK_OVERRIDE_NONE)     recommended = CRYPTO_MODE_PQ;
+    else if (ers <= config->threshold_classical)   recommended = CRYPTO_MODE_CLASSICAL;
+    else                                            recommended = CRYPTO_MODE_PQ;
 
     /* No-downgrade rule: once a session has been upgraded to PQ it stays there.
      * De-escalation only happens at session restart, never mid-session. */
@@ -74,6 +88,7 @@ RiskDecision compute_decision(const uint8_t *session_id,
     d.component_anomaly = ers_result->anomaly_score;
     d.component_tx_pattern = ers_result->tx_pattern_score;
     d.boundary_weight_applied = ers_result->boundary_weight;
+    d.override_reason = override_reason;
     /* score_timestamp is set by the caller — only the scoring loop has the clock */
 
     return d;

@@ -189,6 +189,7 @@ static RiskDecision score_session(SessionState *s, int slot, long now)
     s->rekey_required           = d.rekey_required;
     s->last_scored              = now;
     s->full_score_requested     = 0;
+    s->override_reason          = d.override_reason;
     return d;
 }
 
@@ -484,6 +485,7 @@ int risk_get_session_score(const uint8_t *session_id, RiskDecision *out)
     out->component_anomaly       = s->score_behavioral_anomaly;
     out->component_tx_pattern    = s->score_tx_pattern;
     out->boundary_weight_applied = s->boundary_weight_applied;
+    out->override_reason         = s->override_reason;
     pthread_mutex_unlock(&g_session_mutex);
     return 0;
 }

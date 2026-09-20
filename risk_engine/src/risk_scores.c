@@ -114,3 +114,20 @@ float get_boundary_weight(BoundaryID boundary, const GatewayConfig *config)
             return 1.0f;
     }
 }
+
+/* Logit-model analogue of get_boundary_weight: an additive log-odds bias
+ * instead of a multiplier. PLACEHOLDER values — see RISK_SYSTEM.md §7. */
+float get_boundary_logit_bias(BoundaryID boundary, const GatewayConfig *config)
+{
+    if (!config) return 0.0f;
+
+    switch (boundary) {
+        case TB1: return config->boundary_logit_bias_tb1;
+        case TB2: return config->boundary_logit_bias_tb2;
+        default:
+            fprintf(stderr,
+                    "get_boundary_logit_bias: unknown boundary %d, defaulting to 0.0\n",
+                    (int)boundary);
+            return 0.0f;
+    }
+}
