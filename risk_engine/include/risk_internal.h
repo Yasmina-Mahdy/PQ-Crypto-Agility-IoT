@@ -86,6 +86,26 @@ typedef struct {
     int learning_sample_count;      /* real-traffic samples collected so far */
     float score_tx_pattern;         /* last tx pattern sub-score [0, 100] */
 
+    /* Phase 4 — Data Sensitivity Score (DSS) and t=0 floor.
+     * Set once, at handshake, by risk_evaluate_ex(); only ever raised
+     * afterward by risk_redeclare_session_type() — never lowered
+     * mid-session (RISK_SYSTEM.md §5.4 item 2, §6 no-downgrade rule). */
+    char session_type[64]; /* must match DSS_SESSION_TYPE_MAX in risk_dss.h —
+                             * duplicated here rather than including risk_dss.h,
+                             * to avoid a circular include (risk_dss.h includes
+                             * this file for GatewayConfig). */
+    int session_type_known;   /* 0 if session_type was NULL/unregistered at last (re)declaration */
+    float dss_score;          /* [0, 100], 0 if dss_enabled is false */
+
+    /* Phase 4 part 3 — application packet tracing (declared vs. observed).
+     * Bounded, O(1) running counters (no ring buffer needed) — reset every
+     * scoring cycle, mirroring tx_app_packets/tx_app_bytes's pattern. Fed
+     * by risk_report_app_msg(). */
+    long app_msg_count;          /* messages this scoring interval */
+    long app_msg_bytes;          /* total bytes this scoring interval */
+    long app_msg_bytes_dev_to_gw; /* subset of app_msg_bytes flowing device->gateway */
+    float score_declaration_mismatch; /* last sub-score [0, 100] */
+
     /* Category 4: Network Boundary Context */
     float boundary_weight_applied;  /* boundary multiplier used in last scoring cycle */
 
