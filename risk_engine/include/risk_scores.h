@@ -40,4 +40,9 @@ float score_tx_pattern(const TxPatternInputs *current,
  * Applied at the end of ERS computation, not a 0-100 score. */
 float get_boundary_weight(BoundaryID boundary, const GatewayConfig *config);
 
+/* Returns the additive log-odds bias for a boundary, from config:
+ * boundary_logit_bias_tb1/tb2. Used by the logit ERS model in place of
+ * get_boundary_weight's multiplier. */
+float get_boundary_logit_bias(BoundaryID boundary, const GatewayConfig *config);
+
 #endif /* RISK_SCORES_H */

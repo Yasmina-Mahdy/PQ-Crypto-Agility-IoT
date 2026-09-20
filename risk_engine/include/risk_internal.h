@@ -60,6 +60,7 @@ typedef struct {
     int rekey_required;               /* 1 if rekey is needed this cycle */
     long last_scored;                 /* unix time of last completed scoring cycle */
     int full_score_requested;         /* set by fast-watch loop when spike detected */
+    risk_override_reason_t override_reason; /* saturation override reason from last cycle, if any */
 
     int active; /* 1 if this slot is in use, 0 if free */
 } SessionState;
@@ -130,6 +131,41 @@ typedef struct {
     float w_tx_pattern;
 
     float threshold_classical; /* ERS <= this → CLASSICAL; above → PQ */
+
+    /* ── Phase 1: log-odds ERS model (RISK_SYSTEM.md §7) ──────────────────
+     * "linear" (default, existing weighted-sum formula) or "logit". The
+     * default stays "linear" until a later phase's gate approves the
+     * switch — see CLAUDE_CODE_RISK_REDESIGN_PROMPT.md Phase 1 step 4. */
+    char ers_model[16];
+
+    /* Per-boundary log-odds weight blocks. Both blocks currently hold
+     * identical PLACEHOLDER values (see RISK_SYSTEM.md §7 for derivation);
+     * boundary_logit_bias_tb1/tb2 below carry the per-boundary difference
+     * instead, in place of the linear model's multiplicative boundary
+     * weight. This is the first step toward genuinely different per-
+     * boundary scoring (RISK_SYSTEM.md §8, Requirement 2). */
+    float ers_logit_tb1_w0;
+    float ers_logit_tb1_w_age;
+    float ers_logit_tb1_w_anomaly;
+    float ers_logit_tb1_w_tx;
+
+    float ers_logit_tb2_w0;
+    float ers_logit_tb2_w_age;
+    float ers_logit_tb2_w_anomaly;
+    float ers_logit_tb2_w_tx;
+
+    /* Additive log-odds bias per boundary — logit-model analogue of
+     * boundary_risk_weight_tb1/tb2. PLACEHOLDER, derived as ln(weight) so
+     * the existing (also unvalidated) linear multiplier is preserved
+     * exactly in odds-space; see RISK_SYSTEM.md §7. */
+    float boundary_logit_bias_tb1;
+    float boundary_logit_bias_tb2;
+
+    /* If any single ERS sub-score (session age / anomaly / tx pattern,
+     * each 0-100) reaches this, the decision escalates to PQ regardless of
+     * the combined score (Phase 1 "saturation override"). Applies under
+     * both ers_model settings. PLACEHOLDER — not calibrated. */
+    float saturation_override_threshold;
 
     /* Minimum rx packets in a scoring interval before anomaly rates are
      * trusted. Below this, a percentage is too noisy to be meaningful (e.g.

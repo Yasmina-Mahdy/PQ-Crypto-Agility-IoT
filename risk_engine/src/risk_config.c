@@ -108,6 +108,30 @@ void risk_config_set_defaults(GatewayConfig *config)
 
     config->threshold_classical = 40.0f;
 
+    /* Phase 1: log-odds ERS model — see RISK_SYSTEM.md §7 for the derivation
+     * of every placeholder value below. Default model stays "linear" until
+     * a later phase's gate approves the switch. */
+    strncpy(config->ers_model, "linear", sizeof(config->ers_model) - 1);
+
+    /* Both boundary blocks hold identical placeholder weights for now;
+     * boundary_logit_bias_tb1/tb2 carry the per-boundary difference. */
+    config->ers_logit_tb1_w0        = -4.6f;
+    config->ers_logit_tb1_w_age     = 4.6f;
+    config->ers_logit_tb1_w_anomaly = 5.8f;
+    config->ers_logit_tb1_w_tx      = 5.8f;
+
+    config->ers_logit_tb2_w0        = -4.6f;
+    config->ers_logit_tb2_w_age     = 4.6f;
+    config->ers_logit_tb2_w_anomaly = 5.8f;
+    config->ers_logit_tb2_w_tx      = 5.8f;
+
+    /* ln(1.3) — reproduces boundary_risk_weight_tb2's multiplier exactly in
+     * odds-space, so the (also unvalidated) TB2 prior isn't re-guessed. */
+    config->boundary_logit_bias_tb1 = 0.0f;
+    config->boundary_logit_bias_tb2 = 0.2624f;
+
+    config->saturation_override_threshold = 90.0f;
+
     config->anomaly_min_packet_sample = 20;
 
     config->fast_watch_interval_seconds = 2;
@@ -180,6 +204,20 @@ int risk_config_load(const char *config_path, GatewayConfig *config)
     json_get_float(buf, "w_anomaly", &config->w_anomaly);
     json_get_float(buf, "w_tx_pattern", &config->w_tx_pattern);
     json_get_float(buf, "threshold_classical", &config->threshold_classical);
+
+    json_get_string(buf, "ers_model", config->ers_model, sizeof(config->ers_model));
+    json_get_float(buf, "ers_logit.tb1.w0",        &config->ers_logit_tb1_w0);
+    json_get_float(buf, "ers_logit.tb1.w_age",     &config->ers_logit_tb1_w_age);
+    json_get_float(buf, "ers_logit.tb1.w_anomaly", &config->ers_logit_tb1_w_anomaly);
+    json_get_float(buf, "ers_logit.tb1.w_tx",      &config->ers_logit_tb1_w_tx);
+    json_get_float(buf, "ers_logit.tb2.w0",        &config->ers_logit_tb2_w0);
+    json_get_float(buf, "ers_logit.tb2.w_age",     &config->ers_logit_tb2_w_age);
+    json_get_float(buf, "ers_logit.tb2.w_anomaly", &config->ers_logit_tb2_w_anomaly);
+    json_get_float(buf, "ers_logit.tb2.w_tx",      &config->ers_logit_tb2_w_tx);
+    json_get_float(buf, "boundary_logit_bias_tb1", &config->boundary_logit_bias_tb1);
+    json_get_float(buf, "boundary_logit_bias_tb2", &config->boundary_logit_bias_tb2);
+    json_get_float(buf, "saturation_override_threshold", &config->saturation_override_threshold);
+
     json_get_int  (buf, "anomaly_min_packet_sample", &config->anomaly_min_packet_sample);
     json_get_int  (buf, "fast_watch_interval_seconds", &config->fast_watch_interval_seconds);
     json_get_int  (buf, "full_score_interval_seconds",  &config->full_score_interval_seconds);
@@ -254,6 +292,23 @@ int risk_config_validate(const GatewayConfig *config)
         ok = 0;
     }
 
+    /* ers_model must be one of the two known values */
+    if (strcmp(config->ers_model, "linear") != 0 && strcmp(config->ers_model, "logit") != 0) {
+        fprintf(stderr,
+                "risk_config_validate: ers_model '%s' must be \"linear\" or \"logit\"\n",
+                config->ers_model);
+        ok = 0;
+    }
+
+    /* Saturation override threshold must be a reachable sub-score, i.e. (0, 100] */
+    if (config->saturation_override_threshold <= 0.0f ||
+        config->saturation_override_threshold > 100.0f) {
+        fprintf(stderr,
+                "risk_config_validate: saturation_override_threshold (%.1f) must be in (0, 100]\n",
+                config->saturation_override_threshold);
+        ok = 0;
+    }
+
     /* Anomaly rates computed from too few packets are statistically noisy
      * (e.g. 1 retransmit out of 3 packets = 33%) */
     if (config->anomaly_min_packet_sample <= 0) {
@@ -284,6 +339,8 @@ void risk_config_print(const GatewayConfig *config)
     fprintf(stderr, "  w_anomaly:                %.2f\n", config->w_anomaly);
     fprintf(stderr, "  w_tx_pattern:             %.2f\n", config->w_tx_pattern);
     fprintf(stderr, "  threshold_classical:      %.1f\n", config->threshold_classical);
+    fprintf(stderr, "  ers_model:                %s\n", config->ers_model);
+    fprintf(stderr, "  saturation_override_thr:  %.1f\n", config->saturation_override_threshold);
     fprintf(stderr, "  anomaly_min_pkt_sample:   %d\n", config->anomaly_min_packet_sample);
     fprintf(stderr, "=====================\n");
 }
