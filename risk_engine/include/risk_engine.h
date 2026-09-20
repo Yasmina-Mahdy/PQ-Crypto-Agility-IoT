@@ -38,6 +38,20 @@ typedef enum {
 /* Alias used throughout the risk engine and by gateway.c helpers */
 typedef risk_mode_t risk_kem_mode_t;
 
+/* ── Saturation override reason ──────────────────────────────────────────── */
+/*
+ * risk_override_reason_t — which single ERS channel, if any, saturated past
+ * saturation_override_threshold and forced PQ regardless of the combined
+ * score (Phase 1 "saturation override"). RISK_OVERRIDE_NONE if no channel
+ * triggered it this cycle.
+ */
+typedef enum {
+    RISK_OVERRIDE_NONE        = 0,
+    RISK_OVERRIDE_SESSION_AGE = 1,
+    RISK_OVERRIDE_ANOMALY     = 2,
+    RISK_OVERRIDE_TX_PATTERN  = 3
+} risk_override_reason_t;
+
 /* ── RiskDecision — internal scoring result (kept for debugging / logging) ── */
 typedef struct {
     uint8_t    session_id[16];       /* binary session ID */
@@ -49,6 +63,7 @@ typedef struct {
     float      component_anomaly;
     float      component_tx_pattern;
     float      boundary_weight_applied;
+    risk_override_reason_t override_reason; /* which channel (if any) forced PQ via saturation */
 } RiskDecision;
 
 /* ── Rekey callback ──────────────────────────────────────────────────────── */

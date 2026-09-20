@@ -10,7 +10,7 @@
 > live alongside this file in `docs/risk/` — see [§12 File Map](#12-file-map). They are
 > reference material, not a second source of truth, and are timestamped to show their age.
 
-**Last updated:** 2026-09-09  
+**Last updated:** 2026-09-20  
 **Older reference docs (all timestamped):** RiskEngine.md (2026-08-07) | PROGRESS.md (2026-08-07) | INTEGRATION_GUIDE.md (2026-08-07) | SYNTHETIC_RUNNER.md (2026-08-07) | parameter-sharing.md (2026-08-07)
 **Branch:** `feat/session-risk-monitoring`
 **Overall status:** ERS (environmental layer) ~85% done and integrated into `gateway.c`.
@@ -182,6 +182,13 @@ Source of truth for this section: `risk_engine/src/risk_scores.c`, `risk_ers.c`,
 
 ### 4.1 Top-level formula
 
+Two models exist as of Phase 1 (`risk_ers.c::compute_ers()`), selected by
+`config.ers_model`. **Default remains `"linear"`** — the switch to `"logit"` is a
+config change any deployment can make, but it hasn't been reviewed/approved as the new
+default yet.
+
+**Linear (default, unchanged from before Phase 1):**
+
 ```
 ERS = clamp( (w_session_age · age_score + w_anomaly · anomaly_score + w_tx_pattern · tx_score)
              × boundary_weight,
@@ -190,6 +197,32 @@ ERS = clamp( (w_session_age · age_score + w_anomaly · anomaly_score + w_tx_pat
 
 Current weights (`risk_config.json`): `w_session_age = 0.30`, `w_anomaly = 0.35`,
 `w_tx_pattern = 0.35`. Boundary weight: TB1 = 1.0, TB2 = 1.3.
+
+**Logit (Phase 1 addition, opt-in via `"ers_model": "logit"`):**
+
+```
+z_age  = age_score / 100,  z_anom = anomaly_score / 100,  z_tx = tx_pattern_score / 100
+logit_p = w0 + w_age·z_age + w_anomaly·z_anom + w_tx·z_tx + boundary_logit_bias
+ERS = 100 · sigmoid(logit_p)
+```
+
+`w0`/`w_age`/`w_anomaly`/`w_tx` come from a per-boundary block
+(`ers_logit.tb1.*` / `ers_logit.tb2.*`) so each boundary *can* diverge — both blocks
+currently hold identical **PLACEHOLDER, not calibrated** values (see §7). The boundary
+multiplier is replaced by an additive `boundary_logit_bias_tb1`/`_tb2` in this model;
+`boundary_logit_bias_tb2 = ln(1.3)` was chosen specifically to reproduce the linear
+model's 1.3× TB2 multiplier exactly in odds-space, not re-guessed. `sigmoid()` in
+`risk_ers.c` is the numerically-stable two-branch form; `compute_ers()` fails closed
+(`ERS = 100`) if `logit_p` is ever non-finite.
+
+**Saturation override (applies under either model):** if any single sub-score
+(session age, anomaly, or tx pattern — each 0-100) reaches
+`saturation_override_threshold` (config, placeholder 90), `compute_decision()` forces
+`PQ` regardless of the combined ERS/threshold comparison, and records which channel
+did it in `RiskDecision.override_reason` (`risk_decision.c`). This directly fixes the
+dilution case documented below: under the logit weights, `anomaly = 70` alone (with
+age/tx at 0) now crosses `threshold_classical` on its own even without saturating,
+and any channel at ≥90 escalates unconditionally either way.
 
 ### 4.2 Component 1 — Session Age
 
@@ -448,6 +481,30 @@ and cadence, tuned for local demo/diagnostic runs, not production topology.
 | `threshold_classical` | 25.0 | CRS/ERS ≤ this → Classical; above → PQ |
 | `anomaly_min_packet_sample` | 20 | Minimum rx packets/interval before an anomaly rate is trusted |
 | `profile_min_sessions` | 3 | Reserved for cross-session device profiling — currently unused |
+| `ers_model` | `"linear"` | Selects §4.1's formula: `"linear"` (default) or `"logit"` |
+| `ers_logit.tb1.w0` | -4.6 | **PLACEHOLDER, not calibrated.** Logit intercept, TB1 block |
+| `ers_logit.tb1.w_age` | 4.6 | **PLACEHOLDER.** Logit weight on `z_age`, TB1 block |
+| `ers_logit.tb1.w_anomaly` | 5.8 | **PLACEHOLDER.** Logit weight on `z_anomaly`, TB1 block |
+| `ers_logit.tb1.w_tx` | 5.8 | **PLACEHOLDER.** Logit weight on `z_tx`, TB1 block |
+| `ers_logit.tb2.w0` | -4.6 | **PLACEHOLDER.** Identical to TB1 block for now (§4.1) |
+| `ers_logit.tb2.w_age` | 4.6 | **PLACEHOLDER.** Identical to TB1 block for now |
+| `ers_logit.tb2.w_anomaly` | 5.8 | **PLACEHOLDER.** Identical to TB1 block for now |
+| `ers_logit.tb2.w_tx` | 5.8 | **PLACEHOLDER.** Identical to TB1 block for now |
+| `boundary_logit_bias_tb1` | 0.0 | Logit-model boundary bias, TB1 — no bias, matches `boundary_risk_weight_tb1=1.0` |
+| `boundary_logit_bias_tb2` | 0.2624 | Logit-model boundary bias, TB2 — `= ln(1.3)`, reproduces `boundary_risk_weight_tb2` exactly in odds-space, not independently guessed |
+| `saturation_override_threshold` | 90.0 | **PLACEHOLDER.** Any single sub-score ≥ this forces PQ regardless of the combined score (§4.1) |
+
+**How the logit placeholder weights were derived (not data-fitted — a documented
+starting point per Phase 1 step 3):** solved so that (a) a quiet session's crossing
+points stay in the same neighborhood as the linear model's (age alone crosses in the
+mid-70s/100 instead of the low-80s/100 — close enough to reproduce every Phase 0
+baseline decision, see `docs/risk/phase-reports/PHASE_1_REPORT.md`), and (b) a single
+strong anomaly or tx-pattern reading (≥60/100) crosses `threshold_classical=25` on its
+own, fixing the dilution flaw (`anomaly=70` alone previously scored `24.5` under the
+linear model — just under threshold). `w_anomaly`/`w_tx` were set higher than `w_age`
+to reflect that these are the two channels named in the flaw description; this is a
+judgment call, not a derivation, and needs revisiting once real calibration data
+exists (see `RISK_CRITIQUE_AND_CALIBRATION.md` Part III).
 
 **Not yet a config field (design gap):** `alpha`/`beta` (CRS blend weights) and DSS
 scoring constants (`horizon_base`, `reversibility_modifier`, `aggregation_addend`)
@@ -688,6 +745,7 @@ of going stale like the docs it replaces did.
 
 | Date | Change | Detail |
 |---|---|---|
+| 2026-09-20 | Phase 1: log-odds (`"logit"`) ERS model added alongside the existing linear model, opt-in via `ers_model` config (default stays `"linear"`); saturation override added (any sub-score ≥90 forces PQ, applies to both models); `RiskDecision.override_reason` added | `docs/risk/phase-reports/PHASE_1_REPORT.md` |
 | 2026-09-09 | Created this document; consolidated `RiskEngine.md`, `PROGRESS.md`, `INTEGRATION_GUIDE.md`, `SYNTHETIC_RUNNER.md`, and the parameter-sharing prototype doc into `docs/risk/` | This file |
 | 2026-08-07 | ERS weights rebalanced (`w_session_age` 0.25→0.30, `w_anomaly` 0.40→0.35); anomaly min-sample gate added | `docs/risk/PROGRESS.md` §"Two fixes from isolated attack testing" |
 | 2026-08-07 | Transmission-pattern baseline bug fixed (single-snapshot → real running mean/stddev, z-score deviation) | `docs/risk/PROGRESS.md` gap #10 |

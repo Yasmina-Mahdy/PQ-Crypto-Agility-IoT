@@ -1,3 +1,6 @@
+#include <math.h>
+#include <string.h>
+
 #include "risk_ers.h"
 
 static float clampf(float v, float lo, float hi)
@@ -5,9 +8,48 @@ static float clampf(float v, float lo, float hi)
     return v < lo ? lo : v > hi ? hi : v;
 }
 
+/* Numerically stable sigmoid — avoids overflow in expf() for large |x|,
+ * unlike the textbook 1/(1+e^-x) form. */
+static float sigmoidf(float x)
+{
+    if (x >= 0.0f) {
+        float z = expf(-x);
+        return 1.0f / (1.0f + z);
+    } else {
+        float z = expf(x);
+        return z / (1.0f + z);
+    }
+}
+
+/* Selects the per-boundary log-odds weight block. Both blocks currently
+ * hold identical PLACEHOLDER values (RISK_SYSTEM.md §7); boundary_logit_bias
+ * carries the per-boundary difference instead. */
+static void get_logit_weights(BoundaryID boundary, const GatewayConfig *config,
+                              float *w0, float *w_age, float *w_anomaly, float *w_tx)
+{
+    if (boundary == TB2) {
+        *w0        = config->ers_logit_tb2_w0;
+        *w_age     = config->ers_logit_tb2_w_age;
+        *w_anomaly = config->ers_logit_tb2_w_anomaly;
+        *w_tx      = config->ers_logit_tb2_w_tx;
+    } else {
+        *w0        = config->ers_logit_tb1_w0;
+        *w_age     = config->ers_logit_tb1_w_age;
+        *w_anomaly = config->ers_logit_tb1_w_anomaly;
+        *w_tx      = config->ers_logit_tb1_w_tx;
+    }
+}
+
 /*
  * compute_ers — assembles the four scoring categories into a single ERS.
- * Calls score functions, applies weights and boundary multiplier, then clamps.
+ *
+ * Two models, selected by config->ers_model:
+ *   "linear" (default) — the original weighted-sum × boundary-multiplier.
+ *   "logit"            — log-odds combination: ERS = 100 · sigmoid(logit_p),
+ *                         logit_p = w0 + w_age·z_age + w_anom·z_anom
+ *                                   + w_tx·z_tx + boundary_logit_bias,
+ *                         with z = sub-score / 100. Fails closed (ERS=100)
+ *                         if logit_p is ever NaN/Inf.
  */
 ERSResult compute_ers(long session_age_seconds,
                       const AnomalyInputs *anomaly,
@@ -21,16 +63,33 @@ ERSResult compute_ers(long session_age_seconds,
     r.anomaly_score = score_behavioral_anomaly(anomaly);
     r.tx_pattern_score = score_tx_pattern(tx, session);
 
+    BoundaryID boundary = session ? session->boundary_id : TB1;
+
     /* Default to TB1 (1.0) when no session is provided */
-    r.boundary_weight = session
-                        ? get_boundary_weight(session->boundary_id, config)
-                        : 1.0f;
+    r.boundary_weight = get_boundary_weight(boundary, config);
 
-    float weighted = config->w_session_age * r.session_age_score
-                   + config->w_anomaly * r.anomaly_score
-                   + config->w_tx_pattern * r.tx_pattern_score;
+    if (strcmp(config->ers_model, "logit") == 0) {
+        float w0, w_age, w_anomaly, w_tx;
+        get_logit_weights(boundary, config, &w0, &w_age, &w_anomaly, &w_tx);
+        float bias = get_boundary_logit_bias(boundary, config);
 
-    r.ers = clampf(weighted * r.boundary_weight, 0.0f, 100.0f);
+        float z_age  = r.session_age_score  / 100.0f;
+        float z_anom = r.anomaly_score      / 100.0f;
+        float z_tx   = r.tx_pattern_score   / 100.0f;
+
+        float logit_p = w0 + w_age * z_age + w_anomaly * z_anom + w_tx * z_tx + bias;
+
+        /* Security-sensitive default: fail closed toward PQ, never Classical. */
+        r.ers = isfinite(logit_p) ? clampf(100.0f * sigmoidf(logit_p), 0.0f, 100.0f)
+                                  : 100.0f;
+    } else {
+        float weighted = config->w_session_age * r.session_age_score
+                       + config->w_anomaly * r.anomaly_score
+                       + config->w_tx_pattern * r.tx_pattern_score;
+
+        r.ers = clampf(weighted * r.boundary_weight, 0.0f, 100.0f);
+    }
+
     return r;
 }
 
