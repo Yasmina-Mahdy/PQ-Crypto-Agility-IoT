@@ -94,6 +94,49 @@ float score_socket_anomaly(const SocketAnomalyInputs *inputs, const GatewayConfi
                  0.0f, 100.0f);
 }
 
+/* Phase 4 part 3 — declaration_mismatch: how far observed traffic falls
+ * outside the registry entry's declared envelope. Same tolerance-style
+ * approach as score_tx_pattern's flat-tolerance fallback (distance beyond
+ * a bound, scaled to 0-100), applied per-channel then combined. */
+static float range_mismatch(float observed, float lo, float hi, float tolerance_frac)
+{
+    if (hi <= lo || tolerance_frac <= 0.0f) return 0.0f; /* envelope not configured */
+    if (observed >= lo && observed <= hi) return 0.0f;
+
+    float width = hi - lo;
+    float distance = (observed < lo) ? (lo - observed) : (observed - hi);
+    return clampf(distance / (width * tolerance_frac) * 100.0f, 0.0f, 100.0f);
+}
+
+float score_declaration_mismatch(const DeclarationObserved *observed,
+                                 const DssRegistryEntry *entry,
+                                 const GatewayConfig *config)
+{
+    if (!observed || !observed->have_data || !entry || !config) return 0.0f;
+
+    float rate_mismatch = range_mismatch(observed->observed_rate_hz,
+                                         entry->envelope_rate_min_hz,
+                                         entry->envelope_rate_max_hz,
+                                         config->declaration_mismatch_tolerance_frac);
+    float size_mismatch = range_mismatch(observed->observed_size_avg,
+                                         (float)entry->envelope_msg_size_min,
+                                         (float)entry->envelope_msg_size_max,
+                                         config->declaration_mismatch_tolerance_frac);
+
+    float direction_mismatch = 0.0f;
+    if (config->declaration_direction_tolerance > 0.0f) {
+        float diff = observed->observed_direction_ratio - entry->envelope_direction_ratio;
+        if (diff < 0.0f) diff = -diff;
+        direction_mismatch = clampf(diff / config->declaration_direction_tolerance * 100.0f,
+                                    0.0f, 100.0f);
+    }
+
+    return clampf(config->w_decl_rate * rate_mismatch
+                 + config->w_decl_size * size_mismatch
+                 + config->w_decl_direction * direction_mismatch,
+                 0.0f, 100.0f);
+}
+
 /* Category 3 — Transmission Pattern */
 
 /* Number of standard deviations above the mean considered normal.

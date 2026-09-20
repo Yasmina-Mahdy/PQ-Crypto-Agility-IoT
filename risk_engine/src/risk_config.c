@@ -5,6 +5,7 @@
 #include <math.h>
 
 #include "risk_internal.h"
+#include "risk_dss.h"
 
 /* Maximum bytes we will read from a config file */
 #define JSON_MAX_BYTES 4096
@@ -118,15 +119,52 @@ void risk_config_set_defaults(GatewayConfig *config)
     config->learning_window_seconds = 60;
     config->profile_min_sessions = 3;
 
-    /* Phase 2: w_session_age demoted to a small re-auth-freshness term;
-     * w_key_wear now carries the load age used to (RISK_SYSTEM.md §4.2).
-     * Still sums to 1.0: 0.05 + 0.325 + 0.325 + 0.30. */
+    /* Phase 4: rebalanced again for the 5th channel (declaration_mismatch).
+     * Still sums to 1.0: 0.05 + 0.25 + 0.25 + 0.25 + 0.20. Trimmed
+     * proportionally from anomaly/tx/key_wear (0.325/0.325/0.30 -> 0.25
+     * each) rather than from age (already minimal, Phase 2). */
     config->w_session_age = 0.05f;
-    config->w_anomaly = 0.325f;
-    config->w_tx_pattern = 0.325f;
-    config->w_key_wear = 0.30f;
+    config->w_anomaly = 0.25f;
+    config->w_tx_pattern = 0.25f;
+    config->w_key_wear = 0.25f;
+    config->w_declaration_mismatch = 0.20f;
 
     config->threshold_classical = 40.0f;
+
+    /* ── Phase 4: Data Sensitivity Score (DSS) — see RISK_SYSTEM.md §5/§7.
+     * dss_enabled defaults to false: existing deployments keep today's
+     * exact behaviour (crs_score = ers, no floor) until explicitly opted
+     * in, per the redesign prompt's gating instruction. */
+    config->dss_enabled = 0;
+    config->alpha = 0.5f;
+    config->beta  = 0.5f;
+    config->dss_pq_required_floor = 90.0f; /* PLACEHOLDER, not calibrated */
+    strncpy(config->session_registry_path, "risk_engine/config/session_registry.json",
+            sizeof(config->session_registry_path) - 1);
+
+    /* DSS formula's axis tables — ported verbatim from the prototype
+     * (parameter-sharing.md), now config-driven per "nothing stays
+     * hardcoded." Indices: ephemeral/short_term/long_term/permanent;
+     * recoverable/partial/irreversible/reserved; one_off/recurring. */
+    config->dss_horizon_base[DSS_HORIZON_EPHEMERAL]  = 5.0f;
+    config->dss_horizon_base[DSS_HORIZON_SHORT_TERM] = 30.0f;
+    config->dss_horizon_base[DSS_HORIZON_LONG_TERM]  = 70.0f;
+    config->dss_horizon_base[DSS_HORIZON_PERMANENT]  = 95.0f;
+
+    config->dss_reversibility_modifier[DSS_REV_RECOVERABLE]  = 0.70f;
+    config->dss_reversibility_modifier[DSS_REV_PARTIAL]      = 1.00f;
+    config->dss_reversibility_modifier[DSS_REV_IRREVERSIBLE] = 1.25f;
+    config->dss_reversibility_modifier[DSS_REV_RESERVED]     = 1.00f; /* reserved slot, treated as partial */
+
+    config->dss_aggregation_addend[DSS_AGG_ONE_OFF]   = 0.0f;
+    config->dss_aggregation_addend[DSS_AGG_RECURRING] = 10.0f;
+
+    /* Phase 4 part 3 — declaration_mismatch. PLACEHOLDER sub-weights/tolerances. */
+    config->w_decl_rate   = 0.40f;
+    config->w_decl_size   = 0.30f;
+    config->w_decl_direction = 0.30f;
+    config->declaration_mismatch_tolerance_frac = 0.5f; /* 50% beyond the declared range saturates */
+    config->declaration_direction_tolerance     = 0.3f; /* direction_ratio off by 0.3 saturates */
 
     /* Phase 2 key-wear limits — POLICY PLACEHOLDERS set well below the cited
      * hard ceilings (see risk_scores.c::score_key_wear() for the exact
@@ -150,12 +188,16 @@ void risk_config_set_defaults(GatewayConfig *config)
     config->ers_logit_tb1_w_anomaly = 5.8f;
     config->ers_logit_tb1_w_tx      = 5.8f;
     config->ers_logit_tb1_w_key_wear = 5.8f;
+    config->ers_logit_tb1_w_declaration_mismatch = 5.8f;
+    config->ers_logit_tb1_w_dss     = 5.8f; /* Phase 4 — same magnitude class as anomaly/tx/key_wear */
 
     config->ers_logit_tb2_w0        = -4.6f;
     config->ers_logit_tb2_w_age     = 1.5f;
     config->ers_logit_tb2_w_anomaly = 5.8f;
     config->ers_logit_tb2_w_tx      = 5.8f;
     config->ers_logit_tb2_w_key_wear = 5.8f;
+    config->ers_logit_tb2_w_declaration_mismatch = 5.8f;
+    config->ers_logit_tb2_w_dss     = 5.8f;
 
     /* ln(1.3) — reproduces boundary_risk_weight_tb2's multiplier exactly in
      * odds-space, so the (also unvalidated) TB2 prior isn't re-guessed. */
@@ -246,7 +288,43 @@ int risk_config_load(const char *config_path, GatewayConfig *config)
     json_get_float(buf, "w_anomaly", &config->w_anomaly);
     json_get_float(buf, "w_tx_pattern", &config->w_tx_pattern);
     json_get_float(buf, "w_key_wear", &config->w_key_wear);
+    json_get_float(buf, "w_declaration_mismatch", &config->w_declaration_mismatch);
     json_get_float(buf, "threshold_classical", &config->threshold_classical);
+
+    json_get_int(buf, "dss_enabled", &config->dss_enabled);
+    json_get_float(buf, "alpha", &config->alpha);
+    json_get_float(buf, "beta",  &config->beta);
+    json_get_float(buf, "dss_pq_required_floor", &config->dss_pq_required_floor);
+    json_get_string(buf, "session_registry_path", config->session_registry_path,
+                    sizeof(config->session_registry_path));
+    json_get_float(buf, "dss_horizon_base.ephemeral",  &config->dss_horizon_base[DSS_HORIZON_EPHEMERAL]);
+    json_get_float(buf, "dss_horizon_base.short_term", &config->dss_horizon_base[DSS_HORIZON_SHORT_TERM]);
+    json_get_float(buf, "dss_horizon_base.long_term",  &config->dss_horizon_base[DSS_HORIZON_LONG_TERM]);
+    json_get_float(buf, "dss_horizon_base.permanent",  &config->dss_horizon_base[DSS_HORIZON_PERMANENT]);
+    json_get_float(buf, "dss_reversibility_modifier.recoverable",
+                    &config->dss_reversibility_modifier[DSS_REV_RECOVERABLE]);
+    json_get_float(buf, "dss_reversibility_modifier.partial",
+                    &config->dss_reversibility_modifier[DSS_REV_PARTIAL]);
+    json_get_float(buf, "dss_reversibility_modifier.irreversible",
+                    &config->dss_reversibility_modifier[DSS_REV_IRREVERSIBLE]);
+    json_get_float(buf, "dss_reversibility_modifier.reserved",
+                    &config->dss_reversibility_modifier[DSS_REV_RESERVED]);
+    json_get_float(buf, "dss_aggregation_addend.one_off",   &config->dss_aggregation_addend[DSS_AGG_ONE_OFF]);
+    json_get_float(buf, "dss_aggregation_addend.recurring", &config->dss_aggregation_addend[DSS_AGG_RECURRING]);
+
+    json_get_float(buf, "w_decl_rate",      &config->w_decl_rate);
+    json_get_float(buf, "w_decl_size",      &config->w_decl_size);
+    json_get_float(buf, "w_decl_direction", &config->w_decl_direction);
+    json_get_float(buf, "declaration_mismatch_tolerance_frac",
+                    &config->declaration_mismatch_tolerance_frac);
+    json_get_float(buf, "declaration_direction_tolerance",
+                    &config->declaration_direction_tolerance);
+    json_get_float(buf, "ers_logit.tb1.w_declaration_mismatch",
+                    &config->ers_logit_tb1_w_declaration_mismatch);
+    json_get_float(buf, "ers_logit.tb2.w_declaration_mismatch",
+                    &config->ers_logit_tb2_w_declaration_mismatch);
+    json_get_float(buf, "ers_logit.tb1.w_dss", &config->ers_logit_tb1_w_dss);
+    json_get_float(buf, "ers_logit.tb2.w_dss", &config->ers_logit_tb2_w_dss);
 
     json_get_u64(buf, "key_wear_bytes_limit", &config->key_wear_bytes_limit);
     json_get_u64(buf, "key_wear_msgs_limit",  &config->key_wear_msgs_limit);
@@ -294,14 +372,50 @@ int risk_config_validate(const GatewayConfig *config)
 
     /* ERS weights must sum to 1.0 */
     float wsum = config->w_session_age + config->w_anomaly + config->w_tx_pattern
-               + config->w_key_wear;
+               + config->w_key_wear + config->w_declaration_mismatch;
     if (fabsf(wsum - 1.0f) > WEIGHT_SUM_TOL) {
         fprintf(stderr,
                 "risk_config_validate: ERS weights sum to %.6f, must equal 1.0 "
-                "(w_session_age=%.2f + w_anomaly=%.2f + w_tx_pattern=%.2f + w_key_wear=%.2f)\n",
+                "(w_session_age=%.2f + w_anomaly=%.2f + w_tx_pattern=%.2f + w_key_wear=%.2f"
+                " + w_declaration_mismatch=%.2f)\n",
                 wsum,
                 config->w_session_age, config->w_anomaly, config->w_tx_pattern,
-                config->w_key_wear);
+                config->w_key_wear, config->w_declaration_mismatch);
+        ok = 0;
+    }
+
+    /* Phase 4: alpha + beta (CRS blend) must sum to 1.0 */
+    float ab_sum = config->alpha + config->beta;
+    if (fabsf(ab_sum - 1.0f) > WEIGHT_SUM_TOL) {
+        fprintf(stderr,
+                "risk_config_validate: alpha + beta = %.6f, must equal 1.0 "
+                "(alpha=%.2f + beta=%.2f)\n", ab_sum, config->alpha, config->beta);
+        ok = 0;
+    }
+    if (config->dss_pq_required_floor <= 0.0f || config->dss_pq_required_floor > 100.0f) {
+        fprintf(stderr,
+                "risk_config_validate: dss_pq_required_floor (%.1f) must be in (0, 100]\n",
+                config->dss_pq_required_floor);
+        ok = 0;
+    }
+
+    /* Phase 4: declaration_mismatch sub-weights must sum to 1.0 */
+    float decl_wsum = config->w_decl_rate + config->w_decl_size + config->w_decl_direction;
+    if (fabsf(decl_wsum - 1.0f) > WEIGHT_SUM_TOL) {
+        fprintf(stderr,
+                "risk_config_validate: declaration_mismatch sub-weights sum to %.6f, "
+                "must equal 1.0 (w_decl_rate=%.2f + w_decl_size=%.2f + w_decl_direction=%.2f)\n",
+                decl_wsum, config->w_decl_rate, config->w_decl_size, config->w_decl_direction);
+        ok = 0;
+    }
+    if (config->declaration_mismatch_tolerance_frac <= 0.0f) {
+        fprintf(stderr,
+                "risk_config_validate: declaration_mismatch_tolerance_frac must be > 0\n");
+        ok = 0;
+    }
+    if (config->declaration_direction_tolerance <= 0.0f) {
+        fprintf(stderr,
+                "risk_config_validate: declaration_direction_tolerance must be > 0\n");
         ok = 0;
     }
 
@@ -435,5 +549,10 @@ void risk_config_print(const GatewayConfig *config)
     fprintf(stderr, "  anomaly_min_pkt_sample:   %d\n", config->anomaly_min_packet_sample);
     fprintf(stderr, "  socket_w (retx/loss/rtt): %.2f / %.2f / %.2f\n",
             config->socket_w_retransmit, config->socket_w_loss, config->socket_w_rtt_spike);
+    fprintf(stderr, "  dss_enabled:              %d\n", config->dss_enabled);
+    fprintf(stderr, "  alpha/beta:               %.2f / %.2f\n", config->alpha, config->beta);
+    fprintf(stderr, "  dss_pq_required_floor:    %.1f\n", config->dss_pq_required_floor);
+    fprintf(stderr, "  session_registry_path:    %s\n", config->session_registry_path);
+    fprintf(stderr, "  w_declaration_mismatch:   %.2f\n", config->w_declaration_mismatch);
     fprintf(stderr, "=====================\n");
 }

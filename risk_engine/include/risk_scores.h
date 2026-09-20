@@ -4,6 +4,7 @@
 /* risk_scores.h — Individual risk scoring functions. */
 
 #include "risk_internal.h"
+#include "risk_dss.h" /* DssRegistryEntry, for score_declaration_mismatch */
 
 /* Rates derived from interface counter deltas over one scoring interval.
  * Each field is a fraction: delta_count / rx_packet_delta.
@@ -62,6 +63,25 @@ typedef struct {
 /* Scores per-socket TCP_INFO-derived anomaly inputs (Phase 3's preferred,
  * per-session anomaly path). Returns 0.0 if inputs or config is NULL. */
 float score_socket_anomaly(const SocketAnomalyInputs *inputs, const GatewayConfig *config);
+
+/* Phase 4 part 3 — observed traffic measurements for the current scoring
+ * interval, from risk_report_app_msg(). */
+typedef struct {
+    float observed_rate_hz;        /* app_msg_count / time_delta_seconds */
+    float observed_size_avg;       /* app_msg_bytes / app_msg_count, 0 if count == 0 */
+    float observed_direction_ratio; /* app_msg_bytes_dev_to_gw / app_msg_bytes, 0 if bytes == 0 */
+    int   have_data;               /* 0 if app_msg_count == 0 this interval — nothing to compare */
+} DeclarationObserved;
+
+/* Scores how far `observed` falls outside the registry entry's declared
+ * envelope (message size range, rate range, direction ratio) — same
+ * tolerance-style approach as score_tx_pattern's flat-tolerance fallback,
+ * applied against a fixed declared prior instead of a learned baseline.
+ * Returns 0.0 if observed is NULL, !observed->have_data, entry is NULL
+ * (unknown session_type — no envelope to check against), or config is NULL. */
+float score_declaration_mismatch(const DeclarationObserved *observed,
+                                 const DssRegistryEntry *entry,
+                                 const GatewayConfig *config);
 
 /* Scores how much current traffic deviates from the intra-session baseline.
  * Returns 0.0 if current is NULL or no baseline exists yet (Case 3).
