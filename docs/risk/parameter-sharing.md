@@ -1,8 +1,19 @@
 # Application-Specific Parameter Sharing — Implementation Summary
 
-> **Last updated:** 2026-08-07 (snapshot from `feat/application-specific-parameter-sharing` branch)  
-> **See:** [`docs/risk/RISK_SYSTEM.md`](./RISK_SYSTEM.md) for the current canonical source of truth.  
-> **Role:** DSS prototype reference. Use this when porting DSS into the real risk engine (§5 of RISK_SYSTEM.md and the integration task list in §11).
+> **Last updated:** 2026-08-07 (snapshot from `feat/application-specific-parameter-sharing` branch)
+> **See:** [`docs/risk/RISK_SYSTEM.md`](./RISK_SYSTEM.md) for the current canonical source of truth.
+> **Role:** DSS prototype reference — now historical.
+>
+> **🔀 MERGED (2026-09-20, Phase 4):** the DSS design described in this document has
+> been ported into `risk_engine/` — see `RISK_SYSTEM.md §5` for the current formula,
+> registry, and status (gated by `dss_enabled`), `risk_engine/src/risk_dss.c` for the
+> code, and `docs/risk/phase-reports/PHASE_4_REPORT.md` for what changed and why. This
+> document is kept as-is below as the historical prototype reference — it describes the
+> standalone mock gateway/device CLI on `feat/application-specific-parameter-sharing`,
+> not the real risk engine. Two corrections made while porting, not reflected below:
+> `physiological-alarm`'s classification (and several derived DSS values) in
+> `RISK_SYSTEM.md`'s own registry table had drifted from this prototype's actual source
+> — fixed by re-checking against the prototype branch directly; see `RISK_SYSTEM.md §5.3`.
 
 This document describes what was built on the `feat/application-specific-parameter-sharing` branch: a local device simulator and mock gateway that exercise the DSS session-open handshake before it is pointed at the real thesis-station gateway.
 
