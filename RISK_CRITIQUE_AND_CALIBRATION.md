@@ -12,6 +12,33 @@ This document is about *whether what exists is defensible*, and what would make 
 
 ---
 
+## Resolution status (2026-09-20)
+
+Flaws A, C, D, E (§1's table) were addressed by `CLAUDE_CODE_RISK_REDESIGN_PROMPT.md`'s
+Phases 1-4 (branch `risk/redesign-risk-arch`, no commits yet — this table names the
+phase report, not a commit hash, since the work is still in the working tree pending
+review). Flaw B (cost premise / threshold derivation) and Flaw F (DSS near-degeneracy)
+were **not** addressed — out of scope for the redesign prompt this round.
+
+| Flaw | Problem | Phase | What changed | Still open |
+|---|---|---|---|---|
+| **C** | Non-commensurable sub-scores summed linearly; dilution (anomaly=70 alone stays Classical) | Phase 1 | Opt-in log-odds (`"logit"`) ERS model + saturation override (any channel ≥90 forces PQ) | Weights are placeholders, not fitted (§16-20 of this doc still apply in full — M1-M6 never run) |
+| **E** | Anomaly measured host-wide (`/proc/net/snmp`), not per-session; confirmed false positives live | Phase 3 | Per-socket `TCP_INFO` (`risk_register_socket`) as the preferred path, host-wide kept only as a labeled fallback (`anomaly_source`) | The `e`/`d`/`r` correlation concern (§6.2 — "check ρ, collapse if >0.8") not investigated; needs real correlated-fault data, not code |
+| **A** | Reactive escalation timing indefensible for `permanent`/`irreversible` session types (HNDL) | Phase 4 | DSS ported (`risk_dss.c`), t=0 floor (`dss_pq_required_floor`) forces PQ from session open for high-DSS types, gated by `dss_enabled` | **Not reachable from a real device yet** — no wire-protocol field for `session_type` (§23-equivalent gap, tracked as urgent in `RISK_SYSTEM.md §3`). The reframing in §2.4 (age/anomaly still drive *intra-PQ* posture, DSS drives *whether-PQ-at-all*) is implemented in spirit — DSS sets the floor, ERS still drives escalation above it — but the "posture ladder" (§4, R3: `HYBRID`/`PQ-1024`/`QUARANTINE`) was not built; the output is still a binary Classical/PQ, just with a floor added to it. |
+| Session age as HNDL proxy (part of §6.1, folded into Flaw E's fix area) | Age is a weak proxy for real exposure; doesn't account for bytes/messages actually sent | Phase 2 | Key-wear counters (`bytes_under_current_key`/`messages_under_current_key`) replace age as the dominant channel; age demoted to a small freshness term | Key-wear limits are policy placeholders (cited against real specs, but not fitted to this system's actual traffic) |
+| **B** | Threshold_classical assumes PQ is expensive; not supported by current ARM benchmarks | — | Not addressed | Fully open. `assumed_pq_cost_regime` (§3.3's suggestion) was never added to config. `threshold_classical` remains a free constant, not derived from an explicit `C_pq`. |
+| **F** | DSS near-degenerate (13-15/17 types cross threshold from DSS alone; 5 types censored at exactly 100) | — | Not addressed — ported verbatim, degeneracy preserved | Fully open. §7.1's recommendation (3-class ordinal output, or the Mosca's-inequality reframing in §7.3) was not implemented; Phase 4 kept the prototype's continuous 0-100 formula as-is, per the redesign prompt's explicit instruction to port it, not redesign it. |
+| §4 output space (one irreversible bit) | Four-plus sub-scores collapse to a single binary decision for long sessions | Phase 4 (partial) | The t=0 floor adds a second decision point (floor vs. reactive), so the output isn't purely a function of session duration anymore | The full posture ladder (R3) — `HYBRID`, graded PQ postures, `T_rekey`, quarantine — was not built. Still binary Classical/PQ. |
+
+**Everything in Parts II-III of this document (test architecture, calibration
+methodology, weight derivation) remains fully open** — no virtual clock, no L0/L1 test
+seam, no M1-M6 calibration pass was run as part of this redesign. The redesign changed
+*what* the engine computes; it did not add the testing/calibration infrastructure this
+document's Parts II-III call for. That remains the next body of work, not something the
+four phases above quietly covered.
+
+---
+
 ## Scope of this revision
 
 The first version of this review mixed two kinds of problems together: problems with
