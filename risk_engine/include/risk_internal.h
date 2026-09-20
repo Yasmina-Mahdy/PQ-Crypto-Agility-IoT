@@ -29,8 +29,19 @@ typedef struct {
     BoundaryID boundary_id; /* which network boundary this session crosses */
     long start_time;        /* unix timestamp of session establishment */
 
-    /* Category 1: Session Age */
+    /* Category 1: Session Age (demoted to a minor freshness term in Phase 2 —
+     * see Category 1b, key wear, for the dominant HNDL/key-exposure signal) */
     float score_session_age; /* last session age sub-score [0, 100] */
+
+    /* Category 1b: Key Wear (Phase 2) — bytes/messages encrypted under the
+     * CURRENT key, reset by risk_notify_rekeyed() on every real rekey.
+     * Accumulated in risk_report_tx(), independent of tx_app_packets/
+     * tx_app_bytes above (which reset every scoring cycle for tx-pattern
+     * baselining; these never reset except on rekey). 64-bit and saturating
+     * (never wraps) — see risk_report_tx() in risk_api.c. */
+    uint64_t bytes_under_current_key;
+    uint64_t messages_under_current_key;
+    float score_key_wear; /* last key-wear sub-score [0, 100] */
 
     /* Category 2: Behavioral Anomaly Signal */
     float score_behavioral_anomaly; /* last anomaly sub-score [0, 100] */
@@ -126,11 +137,24 @@ typedef struct {
     int learning_window_seconds;
     int profile_min_sessions;
 
-    float w_session_age;  /* ERS weight, must sum to 1.0 with the others */
+    float w_session_age;  /* ERS weight, must sum to 1.0 with the others.
+                            * Phase 2: demoted to a small re-auth-freshness
+                            * term — key_wear now carries the load age used
+                            * to carry (RISK_SYSTEM.md §4.2). */
     float w_anomaly;
     float w_tx_pattern;
+    float w_key_wear;      /* ERS weight, Phase 2. Dominant HNDL/key-exposure
+                             * signal — bytes/messages under the current key. */
 
     float threshold_classical; /* ERS <= this → CLASSICAL; above → PQ */
+
+    /* ── Phase 2: key-wear limits (RISK_SYSTEM.md §4.2) ───────────────────
+     * Hard ceilings come from published AEAD usage limits (cited in
+     * risk_scores.c::score_key_wear() and RISK_SYSTEM.md §7); these config
+     * values are POLICY PLACEHOLDERS set well below those ceilings, not the
+     * ceilings themselves. */
+    uint64_t key_wear_bytes_limit;
+    uint64_t key_wear_msgs_limit;
 
     /* ── Phase 1: log-odds ERS model (RISK_SYSTEM.md §7) ──────────────────
      * "linear" (default, existing weighted-sum formula) or "logit". The
@@ -148,11 +172,13 @@ typedef struct {
     float ers_logit_tb1_w_age;
     float ers_logit_tb1_w_anomaly;
     float ers_logit_tb1_w_tx;
+    float ers_logit_tb1_w_key_wear; /* Phase 2 */
 
     float ers_logit_tb2_w0;
     float ers_logit_tb2_w_age;
     float ers_logit_tb2_w_anomaly;
     float ers_logit_tb2_w_tx;
+    float ers_logit_tb2_w_key_wear; /* Phase 2 */
 
     /* Additive log-odds bias per boundary — logit-model analogue of
      * boundary_risk_weight_tb1/tb2. PLACEHOLDER, derived as ln(weight) so

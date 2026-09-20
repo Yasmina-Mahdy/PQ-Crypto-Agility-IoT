@@ -49,7 +49,8 @@ typedef enum {
     RISK_OVERRIDE_NONE        = 0,
     RISK_OVERRIDE_SESSION_AGE = 1,
     RISK_OVERRIDE_ANOMALY     = 2,
-    RISK_OVERRIDE_TX_PATTERN  = 3
+    RISK_OVERRIDE_TX_PATTERN  = 3,
+    RISK_OVERRIDE_KEY_WEAR    = 4  /* Phase 2 */
 } risk_override_reason_t;
 
 /* ── RiskDecision — internal scoring result (kept for debugging / logging) ── */
@@ -62,6 +63,7 @@ typedef struct {
     float      component_session_age;
     float      component_anomaly;
     float      component_tx_pattern;
+    float      component_key_wear;   /* Phase 2 */
     float      boundary_weight_applied;
     risk_override_reason_t override_reason; /* which channel (if any) forced PQ via saturation */
 } RiskDecision;
@@ -142,6 +144,18 @@ int risk_evaluate(const uint8_t *session_id,
  * instead of iptables, so no root is required and counting is per-session.
  */
 void risk_report_tx(const uint8_t *session_id, long packets, long bytes);
+
+/*
+ * risk_notify_rekeyed — reset the key-wear counters (bytes/messages under
+ * the current key) after a real rekey completes.
+ *
+ * Call once a rekey handshake has actually finished and new keys are
+ * active (e.g. right after receiving MSG_REKEY_DONE), regardless of which
+ * side initiated it. Without this call, key-wear scoring keeps accumulating
+ * against the OLD key's usage and never reflects that a fresh key is now in
+ * use. No-op if session_id is unknown.
+ */
+void risk_notify_rekeyed(const uint8_t *session_id);
 
 /*
  * risk_session_close — deregister a session when it ends.

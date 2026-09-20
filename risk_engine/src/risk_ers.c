@@ -25,18 +25,21 @@ static float sigmoidf(float x)
  * hold identical PLACEHOLDER values (RISK_SYSTEM.md §7); boundary_logit_bias
  * carries the per-boundary difference instead. */
 static void get_logit_weights(BoundaryID boundary, const GatewayConfig *config,
-                              float *w0, float *w_age, float *w_anomaly, float *w_tx)
+                              float *w0, float *w_age, float *w_anomaly, float *w_tx,
+                              float *w_key_wear)
 {
     if (boundary == TB2) {
-        *w0        = config->ers_logit_tb2_w0;
-        *w_age     = config->ers_logit_tb2_w_age;
-        *w_anomaly = config->ers_logit_tb2_w_anomaly;
-        *w_tx      = config->ers_logit_tb2_w_tx;
+        *w0          = config->ers_logit_tb2_w0;
+        *w_age       = config->ers_logit_tb2_w_age;
+        *w_anomaly   = config->ers_logit_tb2_w_anomaly;
+        *w_tx        = config->ers_logit_tb2_w_tx;
+        *w_key_wear  = config->ers_logit_tb2_w_key_wear;
     } else {
-        *w0        = config->ers_logit_tb1_w0;
-        *w_age     = config->ers_logit_tb1_w_age;
-        *w_anomaly = config->ers_logit_tb1_w_anomaly;
-        *w_tx      = config->ers_logit_tb1_w_tx;
+        *w0          = config->ers_logit_tb1_w0;
+        *w_age       = config->ers_logit_tb1_w_age;
+        *w_anomaly   = config->ers_logit_tb1_w_anomaly;
+        *w_tx        = config->ers_logit_tb1_w_tx;
+        *w_key_wear  = config->ers_logit_tb1_w_key_wear;
     }
 }
 
@@ -59,25 +62,30 @@ ERSResult compute_ers(long session_age_seconds,
 {
     ERSResult r = {0};
 
+    BoundaryID boundary = session ? session->boundary_id : TB1;
+
     r.session_age_score = score_session_age(session_age_seconds);
     r.anomaly_score = score_behavioral_anomaly(anomaly);
     r.tx_pattern_score = score_tx_pattern(tx, session);
-
-    BoundaryID boundary = session ? session->boundary_id : TB1;
+    r.key_wear_score = score_key_wear(session ? session->bytes_under_current_key : 0,
+                                      session ? session->messages_under_current_key : 0,
+                                      config);
 
     /* Default to TB1 (1.0) when no session is provided */
     r.boundary_weight = get_boundary_weight(boundary, config);
 
     if (strcmp(config->ers_model, "logit") == 0) {
-        float w0, w_age, w_anomaly, w_tx;
-        get_logit_weights(boundary, config, &w0, &w_age, &w_anomaly, &w_tx);
+        float w0, w_age, w_anomaly, w_tx, w_key_wear;
+        get_logit_weights(boundary, config, &w0, &w_age, &w_anomaly, &w_tx, &w_key_wear);
         float bias = get_boundary_logit_bias(boundary, config);
 
-        float z_age  = r.session_age_score  / 100.0f;
-        float z_anom = r.anomaly_score      / 100.0f;
-        float z_tx   = r.tx_pattern_score   / 100.0f;
+        float z_age      = r.session_age_score  / 100.0f;
+        float z_anom     = r.anomaly_score      / 100.0f;
+        float z_tx       = r.tx_pattern_score   / 100.0f;
+        float z_key_wear = r.key_wear_score     / 100.0f;
 
-        float logit_p = w0 + w_age * z_age + w_anomaly * z_anom + w_tx * z_tx + bias;
+        float logit_p = w0 + w_age * z_age + w_anomaly * z_anom + w_tx * z_tx
+                       + w_key_wear * z_key_wear + bias;
 
         /* Security-sensitive default: fail closed toward PQ, never Classical. */
         r.ers = isfinite(logit_p) ? clampf(100.0f * sigmoidf(logit_p), 0.0f, 100.0f)
@@ -85,7 +93,8 @@ ERSResult compute_ers(long session_age_seconds,
     } else {
         float weighted = config->w_session_age * r.session_age_score
                        + config->w_anomaly * r.anomaly_score
-                       + config->w_tx_pattern * r.tx_pattern_score;
+                       + config->w_tx_pattern * r.tx_pattern_score
+                       + config->w_key_wear * r.key_wear_score;
 
         r.ers = clampf(weighted * r.boundary_weight, 0.0f, 100.0f);
     }

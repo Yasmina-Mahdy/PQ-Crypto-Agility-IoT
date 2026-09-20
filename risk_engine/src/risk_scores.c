@@ -19,6 +19,40 @@ float score_session_age(long session_age_seconds)
     return clampf(score, 0.0f, 100.0f);
 }
 
+/* Category 1b — Key Wear (Phase 2).
+ *
+ * Cited sources for the config limits' hard ceilings (risk_config.c defaults,
+ * RISK_SYSTEM.md §7 — the config values themselves are policy PLACEHOLDERS
+ * set well below these, not the ceilings):
+ *   - NIST SP 800-38D §8.3 ("RBG-based construction"): a random 96-bit GCM
+ *     IV limits a single key to 2^32 invocations (~4.29e9 messages) across
+ *     all uses of that key.
+ *   - RFC 8446 §5.5 ("Limits on Key Usage"): AES-GCM should rekey by
+ *     2^24.5 full-size (2^14-byte) records per connection (~23.7e6 records,
+ *     ~2^38.5 bytes ≈ 389 GB), keeping a ~2^-57 AE-security safety margin.
+ *     This TLS 1.3 record-count limit is far tighter than SP 800-38D's raw
+ *     IV-collision bound and is the binding constraint for messages.
+ *   RFC 9147 (DTLS 1.3) is not cited here: this gateway's data phase runs
+ *   over a persistent TCP connection (framed, not datagram), so DTLS's
+ *   datagram/epoch-specific limits don't apply to it the way TLS 1.3's do. */
+float score_key_wear(uint64_t bytes_under_key, uint64_t messages_under_key,
+                     const GatewayConfig *config)
+{
+    if (!config) return 0.0f;
+    if (config->key_wear_bytes_limit == 0 && config->key_wear_msgs_limit == 0)
+        return 0.0f;
+
+    double byte_frac = (config->key_wear_bytes_limit > 0)
+        ? (double)bytes_under_key / (double)config->key_wear_bytes_limit
+        : 0.0;
+    double msg_frac = (config->key_wear_msgs_limit > 0)
+        ? (double)messages_under_key / (double)config->key_wear_msgs_limit
+        : 0.0;
+
+    double frac = byte_frac > msg_frac ? byte_frac : msg_frac;
+    return clampf((float)(100.0 * frac), 0.0f, 100.0f);
+}
+
 /* Category 2 — Behavioral Anomaly Signal */
 
 /* REVIEW LATER: thresholds and sub-weights need tuning against real IoT traffic captures. */

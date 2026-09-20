@@ -12,9 +12,10 @@
 /* All component scores plus the final ERS.
  * Returned as a struct so callers can log each component without recomputing. */
 typedef struct {
-    float session_age_score; /* Category 1 output [0, 100] */
+    float session_age_score; /* Category 1 output [0, 100] (freshness only, Phase 2) */
     float anomaly_score;     /* Category 2 output [0, 100] */
     float tx_pattern_score;  /* Category 3 output [0, 100] */
+    float key_wear_score;    /* Category 1b output [0, 100] (Phase 2) */
     float boundary_weight;   /* Category 4 multiplier (1.0 or 1.3) */
     float ers;               /* final clamped ERS [0, 100] */
 } ERSResult;
