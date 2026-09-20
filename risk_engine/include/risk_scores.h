@@ -43,8 +43,25 @@ float score_key_wear(uint64_t bytes_under_key, uint64_t messages_under_key,
                      const GatewayConfig *config);
 
 /* Scores error, drop, and retransmit rates against fixed thresholds.
- * Returns 0.0 if inputs is NULL. */
+ * Returns 0.0 if inputs is NULL.
+ * Phase 3: this is now the HOST-WIDE FALLBACK path only (gap #9) — used
+ * when no socket is registered or TCP_INFO is unreadable. See
+ * score_socket_anomaly for the preferred per-socket path. */
 float score_behavioral_anomaly(const AnomalyInputs *inputs);
+
+/* Per-socket anomaly measurements (Phase 3) — a different physical basis
+ * than AnomalyInputs (host-wide error/drop rates): segment-level
+ * retransmit/loss ratios and an RTT-jitter ratio, all derived from one
+ * session's own TCP_INFO, not shared with any other session. */
+typedef struct {
+    float retransmit_rate; /* retransmit_delta / pkt_delta, this scoring interval */
+    float loss_rate;       /* loss_delta / pkt_delta, this scoring interval */
+    float rtt_spike_ratio; /* rttvar_us / max(rtt_us, 1) — instantaneous, not a delta */
+} SocketAnomalyInputs;
+
+/* Scores per-socket TCP_INFO-derived anomaly inputs (Phase 3's preferred,
+ * per-session anomaly path). Returns 0.0 if inputs or config is NULL. */
+float score_socket_anomaly(const SocketAnomalyInputs *inputs, const GatewayConfig *config);
 
 /* Scores how much current traffic deviates from the intra-session baseline.
  * Returns 0.0 if current is NULL or no baseline exists yet (Case 3).

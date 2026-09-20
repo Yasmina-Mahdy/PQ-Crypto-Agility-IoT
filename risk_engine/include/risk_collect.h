@@ -34,6 +34,15 @@ void risk_collect_set_test_mode(int enabled);
  * Wraps time(NULL) so tests can inject a mock clock in the future. */
 long risk_collect_current_time(void);
 
+/* ── Per-socket collection (Phase 3) ─────────────────────────────────────── */
+
+/* Reads getsockopt(fd, IPPROTO_TCP, TCP_INFO, ...) into *out.
+ * Returns 0 on success, -1 on any failure (invalid fd, EBADF, getsockopt
+ * error, or a kernel too old to report the fields this needs) — the caller
+ * falls back to the host-wide /proc path on failure; this function never
+ * crashes on a bad fd. */
+int risk_collect_socket_tcp_info(int fd, SocketTcpInfo *out);
+
 /* ── Interface-level collection ──────────────────────────────────────────── */
 
 /* Read /proc/net/dev for one interface into stats->*_curr fields.

@@ -295,6 +295,37 @@ session start, which is the correct behavior for a session that has never rekeye
 
 ### 4.3 Component 2 — Behavioral Anomaly
 
+**Phase 3 (2026-09-20) replaced the primary measurement path.** There are now two paths,
+selected per-session by whether a socket was registered and `TCP_INFO` was readable —
+`RiskDecision.anomaly_source` reports which one produced `component_anomaly` this cycle.
+
+**Preferred path — per-socket `TCP_INFO`** (`risk_collect_socket_tcp_info()` in
+`risk_collect.c`, scored by `score_socket_anomaly()` in `risk_scores.c`):
+
+```c
+retransmit_rate = retransmit_delta / pkt_delta   // tcpi_total_retrans delta, this session's socket only
+loss_rate       = loss_delta       / pkt_delta   // tcpi_lost delta, this session's socket only
+rtt_spike_ratio = rttvar_us / max(rtt_us, 1)     // instantaneous jitter ratio, not a delta
+
+rt  = clamp(retransmit_rate / socket_retransmit_max × 100, 0, 100)  // default max 0.10
+ls  = clamp(loss_rate       / socket_loss_max       × 100, 0, 100)  // default max 0.05
+jit = clamp(rtt_spike_ratio / socket_rtt_spike_max  × 100, 0, 100)  // default max 0.5
+
+anomaly_score = clamp(socket_w_retransmit·rt + socket_w_loss·ls + socket_w_rtt_spike·jit, 0, 100)
+```
+
+`pkt_delta` is the same app-level packet count `risk_report_tx()` already accumulates for
+tx-pattern scoring (reused here rather than adding a second counter), gated by the same
+`anomaly_min_packet_sample` the host-wide path uses (same "too few samples to trust a
+rate" reasoning). `rt`/`ls`/`jit` use their own PLACEHOLDER maxes/weights
+(`socket_w_retransmit=0.40`, `socket_w_loss=0.30`, `socket_w_rtt_spike=0.30`), distinct
+from the host-wide path's, because these are different physical quantities (segment-level
+ratios and an RTT-jitter ratio, not interface error/drop rates) — reusing the host-wide
+numbers would have been dimensionally wrong, not just imprecise.
+
+**Fallback path — host-wide `/proc/net/dev`/`/proc/net/snmp`** (unchanged from before
+Phase 3):
+
 ```c
 error_rate      = rx_error_delta      / rx_packet_delta
 drop_rate       = rx_drop_delta       / rx_packet_delta
@@ -307,22 +338,30 @@ r = clamp(retransmit_rate / 0.10 × 100, 0, 100)   // saturates at 10% retransmi
 anomaly_score = clamp(0.30·e + 0.30·d + 0.40·r, 0, 100)
 ```
 
-Rates are read from `/proc/net/dev` and `/proc/net/snmp` deltas over one scoring
-interval.
+**When the fallback fires:** no `risk_register_socket()` call was ever made for this
+session (`registered_fd == -1`), or `getsockopt(fd, IPPROTO_TCP, TCP_INFO, ...)` failed
+this cycle (e.g. `EBADF` because the caller closed the fd, or a kernel too old to
+populate the fields this needs) — `risk_collect_socket_tcp_info()` logs once and returns
+-1 rather than crashing, and `update_socket_anomaly()` in `risk_api.c` sets
+`anomaly_source = RISK_ANOMALY_SOURCE_HOST_WIDE_DEGRADED` so the degradation is visible
+in `RiskDecision` and the gateway log, not silent.
 
-**Small-sample guard:** if `rx_packet_delta < anomaly_min_packet_sample` (default 20),
-`compute_anomaly_inputs()` returns an all-zero `AnomalyInputs` instead of computing a
-rate from too few packets — added 2026-08-07 after 1 retransmit out of 3 packets was
-observed reading as 33% and instantly saturating the sub-score.
+**Small-sample guard (both paths):** if the relevant packet delta is below
+`anomaly_min_packet_sample` (default 20), the affected rate(s) are held at 0 instead of
+computing a rate from too few packets — added 2026-08-07 for the host-wide path (1
+retransmit out of 3 packets reading as 33%), reused as-is for the per-socket path.
 
-**Known unresolved issue (gap #9, per-interface not per-session):** `/proc/net/snmp`
-counters are host-wide, not scoped to one session's socket. On a gateway handling more
-than one session, or with any other TCP traffic on the same host, every session sees
-the same anomaly reading — confirmed live in `risk_demo.c` Run 2, where unrelated
-loopback traffic produced a genuine but false `anomaly=40.0` with zero fault injection.
-Not fixable without threading a live socket fd into the risk engine and reading
-per-connection `TCP_INFO` — architecture change, deferred until multi-session scope
-opens up.
+**Gap #9 (per-interface not per-session) — now fixed for any session that registers its
+socket, degraded-not-broken otherwise:** the host-wide `/proc/net/snmp` path is still
+exactly the flaw originally documented here — on a gateway handling more than one
+session, every session sees the same reading, confirmed live in `risk_demo.c` Run 2
+(unrelated loopback traffic produced a false `anomaly=40.0`). Phase 3 doesn't delete
+that flaw, it makes it the *labeled fallback* instead of the *only* path: `gateway.c`
+now calls `risk_register_socket()` right after `step2_evaluate_risk()` (session_id must
+exist first), so the live gateway's own sessions use the per-socket path by default —
+the host-wide path only fires for a session that skipped registration or hit a socket
+error, and that fact is now recorded in `anomaly_source` rather than silently
+conflated with a genuine per-socket reading.
 
 ### 4.4 Component 3 — Transmission Pattern
 
@@ -532,7 +571,13 @@ and cadence, tuned for local demo/diagnostic runs, not production topology.
 | `threshold_classical` | 25.0 | CRS/ERS ≤ this → Classical; above → PQ |
 | `key_wear_bytes_limit` | 4294967296 (2^32) | **PLACEHOLDER policy budget**, well below the ~389 GB RFC 8446 §5.5 ceiling (§4.2b) |
 | `key_wear_msgs_limit` | 1048576 (2^20) | **PLACEHOLDER policy budget**, well below the ~23.7M RFC 8446 §5.5 ceiling (§4.2b) |
-| `anomaly_min_packet_sample` | 20 | Minimum rx packets/interval before an anomaly rate is trusted |
+| `anomaly_min_packet_sample` | 20 | Minimum rx packets/interval before an anomaly rate is trusted (both host-wide and per-socket paths, §4.3) |
+| `socket_w_retransmit` | 0.40 | **PLACEHOLDER.** Per-socket anomaly weight, retransmit channel (§4.3) |
+| `socket_w_loss` | 0.30 | **PLACEHOLDER.** Per-socket anomaly weight, loss channel |
+| `socket_w_rtt_spike` | 0.30 | **PLACEHOLDER.** Per-socket anomaly weight, RTT-jitter channel |
+| `socket_retransmit_max` | 0.10 | **PLACEHOLDER.** Retransmit-rate ratio that saturates the sub-score |
+| `socket_loss_max` | 0.05 | **PLACEHOLDER.** Loss-rate ratio that saturates the sub-score |
+| `socket_rtt_spike_max` | 0.5 | **PLACEHOLDER.** `rttvar/rtt` ratio that saturates the sub-score |
 | `profile_min_sessions` | 3 | Reserved for cross-session device profiling — currently unused |
 | `ers_model` | `"linear"` | Selects §4.1's formula: `"linear"` (default) or `"logit"` |
 | `ers_logit.tb1.w0` | -4.6 | **PLACEHOLDER, not calibrated.** Logit intercept, TB1 block |
@@ -654,6 +699,7 @@ live vs. what a newer `gateway.c` will still need when this wiring is ported ove
 | `risk_evaluate()` at session open | ✅ Wired, passes `device_ip` (4-arg form) | Confirm newer gateway's session-open path has `device_ip` available at the same point |
 | `risk_report_tx()` per packet | ✅ Wired | Carry over as-is |
 | `risk_notify_rekeyed()` after rekey completes (Phase 2) | ✅ Wired — both `handle_rekey_request()` and `request_rekey()` call it right after `MSG_REKEY_DONE` | Carry over as-is |
+| `risk_register_socket()` after session_id exists (Phase 3) | ✅ Wired — called right after `step2_evaluate_risk()` in `run_handshake()` | Carry over as-is |
 | `trust_boundary` set dynamically (not hardcoded TB2) | ❌ Still hardcoded | Needs real TB1/TB2 classification once client-gateway link is in scope |
 | DSS / `session_type` passed to risk engine | ❌ Doesn't exist on this branch | Needs protocol change (§5.4 item 5) before any gateway can pass it |
 | `gateway_risk_patch.c` reference file | 🔴 Stale — calls the old 3-arg `risk_evaluate()` | Fix or delete; it no longer compiles (`make patch` fails) |
@@ -686,7 +732,7 @@ live there — this is the current-state summary).
 - Gap #5 — `gateway_risk_patch.c` is stale, doesn't compile
 - Gap #6 — cross-session device profiling never built (`profile_min_sessions` unused)
 - Gap #8 — anomaly thresholds and boundary weight unvalidated against real traffic
-- Gap #9 — anomaly scoring is per-interface (host-wide), not per-session; confirmed producing false positives live
+- ~~Gap #9 — anomaly scoring is per-interface (host-wide), not per-session~~ — **fixed in Phase 3** for any session that calls `risk_register_socket()` (the live `gateway.c` does, right after session_id exists); a session that doesn't register, or whose fd errors, still falls back to the host-wide path, but that fallback is now labeled (`anomaly_source`), not silent — see §4.3
 
 ---
 
@@ -801,6 +847,7 @@ of going stale like the docs it replaces did.
 
 | Date | Change | Detail |
 |---|---|---|
+| 2026-09-20 | Phase 3: per-socket `TCP_INFO` (retransmit/loss/RTT-jitter) replaces host-wide `/proc/net/snmp` as the preferred anomaly measurement path (gap #9), with an explicit, labeled fallback (`RiskDecision.anomaly_source`) when no socket is registered or the read fails; new `risk_register_socket()`, wired into `gateway.c` right after session_id exists | `docs/risk/phase-reports/PHASE_3_REPORT.md` |
 | 2026-09-20 | Phase 2: key-wear counters (`bytes_under_current_key`/`messages_under_current_key`) replace wall-clock age as the dominant HNDL/key-exposure signal; new `score_key_wear()`, `risk_notify_rekeyed()`; `w_session_age` demoted to 0.05 (freshness only), `w_key_wear=0.30` added; wired into both `gateway.c` rekey-completion paths | `docs/risk/phase-reports/PHASE_2_REPORT.md` |
 | 2026-09-20 | Phase 1: log-odds (`"logit"`) ERS model added alongside the existing linear model, opt-in via `ers_model` config (default stays `"linear"`); saturation override added (any sub-score ≥90 forces PQ, applies to both models); `RiskDecision.override_reason` added | `docs/risk/phase-reports/PHASE_1_REPORT.md` |
 | 2026-09-09 | Created this document; consolidated `RiskEngine.md`, `PROGRESS.md`, `INTEGRATION_GUIDE.md`, `SYNTHETIC_RUNNER.md`, and the parameter-sharing prototype doc into `docs/risk/` | This file |
