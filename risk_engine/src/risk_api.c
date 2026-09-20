@@ -13,6 +13,7 @@
 #include "risk_ers.h"
 #include "risk_decision.h"
 #include "risk_collect.h"
+#include "risk_dss.h"
 
 /* ── Internal session-store function declarations ────────────────────────── */
 void          risk_session_store_init(void);
@@ -37,6 +38,7 @@ static GatewayConfig     g_config;
 static InterfaceStats    g_iface_tb1;
 static InterfaceStats    g_iface_tb2;
 static DeviceIfaceState  g_dev_ifaces[MAX_SESSIONS];
+static DssRegistry       g_dss_registry; /* Phase 4 — loaded in risk_engine_init() */
 
 /* REVIEW LATER: g_available_modes not yet set by Crypto Engine team.
  * Defaulting to Classical + PQ until they call the (internal) set function. */
@@ -115,6 +117,38 @@ static void update_socket_anomaly(SessionState *s, long pkt_delta)
     s->tcp_info_prev        = curr;
 }
 
+/*
+ * update_declaration_mismatch — Phase 4 part 3: score how far this cycle's
+ * observed application traffic (from risk_report_app_msg()) falls outside
+ * the declared session_type's envelope. No-op (score stays 0) if DSS is
+ * disabled, the session never declared a known session_type, or nothing
+ * was reported this cycle — there's nothing to compare against.
+ */
+static void update_declaration_mismatch(SessionState *s, long time_delta)
+{
+    long count      = s->app_msg_count;
+    long bytes      = s->app_msg_bytes;
+    long dev_to_gw  = s->app_msg_bytes_dev_to_gw;
+    s->app_msg_count          = 0;
+    s->app_msg_bytes          = 0;
+    s->app_msg_bytes_dev_to_gw = 0;
+
+    if (!g_config.dss_enabled || !s->session_type_known || !s->session_type[0] ||
+        count <= 0 || time_delta <= 0) {
+        s->score_declaration_mismatch = 0.0f;
+        return;
+    }
+
+    DeclarationObserved obs;
+    obs.have_data = 1;
+    obs.observed_rate_hz  = (float)count / (float)time_delta;
+    obs.observed_size_avg = (float)bytes / (float)count;
+    obs.observed_direction_ratio = (bytes > 0) ? (float)dev_to_gw / (float)bytes : 0.0f;
+
+    DssResult dss = risk_dss_lookup(s->session_type, &g_dss_registry, &g_config);
+    s->score_declaration_mismatch = score_declaration_mismatch(&obs, dss.entry, &g_config);
+}
+
 /* Collect current interface + device counters, compute deltas, advance prev. */
 static void collect_and_compute(SessionState    *s,
                                  int              slot,
@@ -154,6 +188,7 @@ static void collect_and_compute(SessionState    *s,
     *anomaly_out = compute_anomaly_inputs(rx_delta, err_delta, drp_delta, ret_delta,
                                            g_config.anomaly_min_packet_sample);
     update_socket_anomaly(s, pkt_delta);
+    update_declaration_mismatch(s, time_delta);
     *tx_out      = compute_tx_inputs(pkt_delta, byte_delta, time_delta);
     fprintf(stderr, "[risk:dbg] pkt_delta=%ld byte_delta=%ld time=%lds → rate=%.1fpps size=%.1fB\n",
             pkt_delta, byte_delta, time_delta, tx_out->current_packet_rate, tx_out->current_packet_size_avg);
@@ -237,11 +272,15 @@ static RiskDecision score_session(SessionState *s, int slot, long now)
     ERSResult    ers = compute_ers(age, &anomaly, &tx, s, &g_config);
     RiskDecision d   = compute_decision(s->session_id, &ers, s, &g_config);
 
-    s->last_crs_score           = ers.ers;
+    /* d.crs_score, not ers.ers: compute_decision() blends in DSS for the
+     * linear model (Phase 4) — ers.ers alone would silently drop that
+     * blend from the persisted/logged score. */
+    s->last_crs_score           = d.crs_score;
     s->score_session_age        = ers.session_age_score;
     s->score_behavioral_anomaly = ers.anomaly_score;
     s->score_tx_pattern         = ers.tx_pattern_score;
     s->score_key_wear           = ers.key_wear_score;
+    s->score_declaration_mismatch = ers.declaration_mismatch_score;
     s->boundary_weight_applied  = ers.boundary_weight;
     s->last_recommended_mode    = d.recommended_mode;
     s->rekey_required           = d.rekey_required;
@@ -356,6 +395,15 @@ int risk_engine_init(const char *config_path)
 
     risk_session_store_init();
 
+    /* Phase 4: load the DSS registry unconditionally — cheap, and ready the
+     * moment dss_enabled is turned on without needing a re-init. A failed
+     * load still leaves g_dss_registry usable (loaded=0, fallback triple
+     * only) rather than uninitialized — see risk_dss_load_registry(). */
+    if (risk_dss_load_registry(g_config.session_registry_path, &g_dss_registry) != 0)
+        fprintf(stderr, "[risk] session registry load failed from '%s' — "
+                        "DSS lookups will use the worst-case fallback for every session\n",
+                g_config.session_registry_path);
+
     memset(&g_iface_tb1,  0, sizeof(g_iface_tb1));
     memset(&g_iface_tb2,  0, sizeof(g_iface_tb2));
     memset(g_dev_ifaces,  0, sizeof(g_dev_ifaces));
@@ -408,7 +456,9 @@ int risk_register_rekey_callback(risk_rekey_fn callback)
 }
 
 /*
- * risk_evaluate — register a session and return the initial KEM mode.
+ * risk_evaluate_ex — register a session and return the initial KEM mode.
+ * See risk_engine.h for the full doc comment (Phase 4 behaviour, the
+ * dss_enabled gate, and the cross-team wire-protocol note).
  *
  * Derives device_id from session_id (hex-encoded) since the gateway team
  * does not provide a stable device identifier at this call site.
@@ -416,10 +466,11 @@ int risk_register_rekey_callback(risk_rekey_fn callback)
  * Uses device_ip from the caller for iptables-based tx_pattern scoring.
  * Falls back to "0.0.0.0" (no iptables tracking) when device_ip is NULL.
  */
-int risk_evaluate(const uint8_t *session_id,
-                  int            trust_boundary,
-                  time_t         session_created,
-                  const char    *device_ip)
+int risk_evaluate_ex(const uint8_t *session_id,
+                     int            trust_boundary,
+                     time_t         session_created,
+                     const char    *device_ip,
+                     const char    *session_type)
 {
     if (!session_id) return 0;   /* safe default: Classical */
 
@@ -466,6 +517,17 @@ int risk_evaluate(const uint8_t *session_id,
     if (slot >= 0) {
         SessionState *s = risk_session_get_by_index(slot);
         if (s) {
+            /* Phase 4: DSS evaluated once, here, before any application
+             * byte — gated by dss_enabled so existing deployments (default
+             * false) see zero behaviour change. */
+            if (g_config.dss_enabled) {
+                DssResult dss = risk_dss_lookup(session_type, &g_dss_registry, &g_config);
+                s->dss_score = dss.dss_score;
+                s->session_type_known = dss.known;
+                strncpy(s->session_type, session_type ? session_type : "",
+                        sizeof(s->session_type) - 1);
+            }
+
             long now = risk_collect_current_time();
             RiskDecision d = score_session(s, slot, now);
             result = risk_mode_to_kem_mode(d.recommended_mode);
@@ -474,6 +536,53 @@ int risk_evaluate(const uint8_t *session_id,
 
     pthread_mutex_unlock(&g_session_mutex);
     return result;
+}
+
+int risk_evaluate(const uint8_t *session_id,
+                  int            trust_boundary,
+                  time_t         session_created,
+                  const char    *device_ip)
+{
+    return risk_evaluate_ex(session_id, trust_boundary, session_created, device_ip, NULL);
+}
+
+void risk_redeclare_session_type(const uint8_t *session_id, const char *session_type)
+{
+    if (!session_id || !session_type) return;
+    if (!g_config.dss_enabled) return;
+
+    pthread_mutex_lock(&g_session_mutex);
+    SessionState *s = risk_session_get(session_id);
+    if (s) {
+        DssResult dss = risk_dss_lookup(session_type, &g_dss_registry, &g_config);
+        if (dss.dss_score > s->dss_score) {
+            s->dss_score = dss.dss_score;
+            s->session_type_known = dss.known;
+            strncpy(s->session_type, session_type, sizeof(s->session_type) - 1);
+        } else {
+            fprintf(stderr,
+                    "[risk] redeclaration to '%s' (dss=%.1f) ignored — does not exceed "
+                    "current dss_score=%.1f; DSS may only increase mid-session\n",
+                    session_type, dss.dss_score, s->dss_score);
+        }
+    }
+    pthread_mutex_unlock(&g_session_mutex);
+}
+
+void risk_report_app_msg(const uint8_t *session_id, int direction, long len, int app_msg_type)
+{
+    (void)app_msg_type; /* reserved — no per-message-type envelope yet */
+    if (!session_id || len < 0) return;
+
+    pthread_mutex_lock(&g_session_mutex);
+    SessionState *s = risk_session_get(session_id);
+    if (s) {
+        s->app_msg_count++;
+        s->app_msg_bytes += len;
+        if (direction == 0) /* device -> gateway */
+            s->app_msg_bytes_dev_to_gw += len;
+    }
+    pthread_mutex_unlock(&g_session_mutex);
 }
 
 void risk_session_close(const uint8_t *session_id)
@@ -586,9 +695,14 @@ int risk_get_session_score(const uint8_t *session_id, RiskDecision *out)
     out->component_anomaly       = s->score_behavioral_anomaly;
     out->component_tx_pattern    = s->score_tx_pattern;
     out->component_key_wear      = s->score_key_wear;
+    out->component_declaration_mismatch = s->score_declaration_mismatch;
     out->boundary_weight_applied = s->boundary_weight_applied;
     out->override_reason         = s->override_reason;
     out->anomaly_source          = s->anomaly_source;
+    out->dss_score               = s->dss_score;
+    out->session_type_known      = s->session_type_known;
+    out->floor_applied           = g_config.dss_enabled &&
+                                    (s->dss_score >= g_config.dss_pq_required_floor);
     pthread_mutex_unlock(&g_session_mutex);
     return 0;
 }
