@@ -16,8 +16,10 @@ typedef struct {
     float anomaly_score;     /* Category 2 output [0, 100] */
     float tx_pattern_score;  /* Category 3 output [0, 100] */
     float key_wear_score;    /* Category 1b output [0, 100] (Phase 2) */
+    float declaration_mismatch_score; /* Category 3b output [0, 100] (Phase 4) */
     float boundary_weight;   /* Category 4 multiplier (1.0 or 1.3) */
-    float ers;               /* final clamped ERS [0, 100] */
+    float ers;               /* final clamped ERS [0, 100] (== CRS for the logit model when
+                               * dss_enabled — see compute_ers's doc comment) */
     risk_anomaly_source_t anomaly_source; /* which path produced anomaly_score (Phase 3) */
 } ERSResult;
 

@@ -189,6 +189,34 @@ typedef struct {
     float w_tx_pattern;
     float w_key_wear;      /* ERS weight, Phase 2. Dominant HNDL/key-exposure
                              * signal — bytes/messages under the current key. */
+    float w_declaration_mismatch; /* ERS weight, Phase 4 part 3. */
+
+    /* ── Phase 4: Data Sensitivity Score (DSS) — RISK_SYSTEM.md §5 ────────
+     * dss_enabled gates ALL of this: false (default) preserves the exact
+     * pre-Phase-4 behavior (crs_score = ers, no floor, no fail-closed-on-
+     * unknown-session_type) so existing deployments don't flip unexpectedly
+     * — see risk_evaluate_ex() in risk_api.c. */
+    int dss_enabled;
+    float alpha; /* CRS = alpha*DSS + beta*ERS, linear model only (logit folds DSS in directly) */
+    float beta;
+    float dss_pq_required_floor; /* DSS >= this -> initial posture is PQ_REQUIRED, t=0, sticky */
+    char session_registry_path[256];
+
+    /* DSS formula's three axis tables (risk_dss.c), config-driven per the
+     * redesign prompt's "nothing stays hardcoded" rule. Indexed by
+     * dss_horizon_t (4), dss_reversibility_t (4), dss_aggregation_t (2). */
+    float dss_horizon_base[4];
+    float dss_reversibility_modifier[4];
+    float dss_aggregation_addend[2];
+
+    /* Phase 4 part 3 — declaration_mismatch scoring (risk_scores.c).
+     * PLACEHOLDER sub-weights (must sum to 1.0) and tolerances. */
+    float w_decl_rate;
+    float w_decl_size;
+    float w_decl_direction;
+    float declaration_mismatch_tolerance_frac; /* distance outside [min,max], as a
+                                                 * fraction of range width, that saturates */
+    float declaration_direction_tolerance;     /* |observed - declared| direction_ratio that saturates */
 
     float threshold_classical; /* ERS <= this → CLASSICAL; above → PQ */
 
@@ -217,12 +245,19 @@ typedef struct {
     float ers_logit_tb1_w_anomaly;
     float ers_logit_tb1_w_tx;
     float ers_logit_tb1_w_key_wear; /* Phase 2 */
+    float ers_logit_tb1_w_declaration_mismatch; /* Phase 4 */
+    float ers_logit_tb1_w_dss; /* Phase 4 — DSS folded in directly, per the
+                                 * redesign prompt's "add DSS as another
+                                 * log-odds term instead of a raw weighted
+                                 * sum" instruction (logit model only). */
 
     float ers_logit_tb2_w0;
     float ers_logit_tb2_w_age;
     float ers_logit_tb2_w_anomaly;
     float ers_logit_tb2_w_tx;
     float ers_logit_tb2_w_key_wear; /* Phase 2 */
+    float ers_logit_tb2_w_declaration_mismatch; /* Phase 4 */
+    float ers_logit_tb2_w_dss; /* Phase 4 */
 
     /* Additive log-odds bias per boundary — logit-model analogue of
      * boundary_risk_weight_tb1/tb2. PLACEHOLDER, derived as ln(weight) so

@@ -26,7 +26,7 @@ static float sigmoidf(float x)
  * carries the per-boundary difference instead. */
 static void get_logit_weights(BoundaryID boundary, const GatewayConfig *config,
                               float *w0, float *w_age, float *w_anomaly, float *w_tx,
-                              float *w_key_wear)
+                              float *w_key_wear, float *w_declaration_mismatch, float *w_dss)
 {
     if (boundary == TB2) {
         *w0          = config->ers_logit_tb2_w0;
@@ -34,25 +34,41 @@ static void get_logit_weights(BoundaryID boundary, const GatewayConfig *config,
         *w_anomaly   = config->ers_logit_tb2_w_anomaly;
         *w_tx        = config->ers_logit_tb2_w_tx;
         *w_key_wear  = config->ers_logit_tb2_w_key_wear;
+        *w_declaration_mismatch = config->ers_logit_tb2_w_declaration_mismatch;
+        *w_dss       = config->ers_logit_tb2_w_dss;
     } else {
         *w0          = config->ers_logit_tb1_w0;
         *w_age       = config->ers_logit_tb1_w_age;
         *w_anomaly   = config->ers_logit_tb1_w_anomaly;
         *w_tx        = config->ers_logit_tb1_w_tx;
         *w_key_wear  = config->ers_logit_tb1_w_key_wear;
+        *w_declaration_mismatch = config->ers_logit_tb1_w_declaration_mismatch;
+        *w_dss       = config->ers_logit_tb1_w_dss;
     }
 }
 
 /*
- * compute_ers — assembles the four scoring categories into a single ERS.
+ * compute_ers — assembles the scoring categories into a single ERS.
  *
  * Two models, selected by config->ers_model:
  *   "linear" (default) — the original weighted-sum × boundary-multiplier.
+ *                         DSS is NOT folded in here — the linear model's
+ *                         CRS = alpha·DSS + beta·ERS blend happens in
+ *                         compute_decision(), a raw weighted sum of two
+ *                         already-0-100 scores.
  *   "logit"            — log-odds combination: ERS = 100 · sigmoid(logit_p),
  *                         logit_p = w0 + w_age·z_age + w_anom·z_anom
- *                                   + w_tx·z_tx + boundary_logit_bias,
- *                         with z = sub-score / 100. Fails closed (ERS=100)
- *                         if logit_p is ever NaN/Inf.
+ *                                   + w_tx·z_tx + w_key_wear·z_key_wear
+ *                                   + w_declaration_mismatch·z_decl
+ *                                   + w_dss·z_dss (only if config->dss_enabled)
+ *                                   + boundary_logit_bias,
+ *                         with z = sub-score / 100. Per
+ *                         CLAUDE_CODE_RISK_REDESIGN_PROMPT.md Phase 4 part 2
+ *                         step 3, DSS is "another log-odds term instead of
+ *                         a raw weighted sum" for this model — so for the
+ *                         logit model, this function's own output IS CRS,
+ *                         and compute_decision() does not blend DSS again.
+ *                         Fails closed (ERS=100) if logit_p is ever NaN/Inf.
  */
 ERSResult compute_ers(long session_age_seconds,
                       const AnomalyInputs *anomaly,
@@ -82,22 +98,32 @@ ERSResult compute_ers(long session_age_seconds,
     r.key_wear_score = score_key_wear(session ? session->bytes_under_current_key : 0,
                                       session ? session->messages_under_current_key : 0,
                                       config);
+    /* Phase 4: like key_wear/anomaly, the caller (risk_api.c) precomputes
+     * this into session->score_declaration_mismatch each cycle. */
+    r.declaration_mismatch_score = session ? session->score_declaration_mismatch : 0.0f;
 
     /* Default to TB1 (1.0) when no session is provided */
     r.boundary_weight = get_boundary_weight(boundary, config);
 
     if (strcmp(config->ers_model, "logit") == 0) {
-        float w0, w_age, w_anomaly, w_tx, w_key_wear;
-        get_logit_weights(boundary, config, &w0, &w_age, &w_anomaly, &w_tx, &w_key_wear);
+        float w0, w_age, w_anomaly, w_tx, w_key_wear, w_decl, w_dss;
+        get_logit_weights(boundary, config, &w0, &w_age, &w_anomaly, &w_tx, &w_key_wear,
+                          &w_decl, &w_dss);
         float bias = get_boundary_logit_bias(boundary, config);
 
         float z_age      = r.session_age_score  / 100.0f;
         float z_anom     = r.anomaly_score      / 100.0f;
         float z_tx       = r.tx_pattern_score   / 100.0f;
         float z_key_wear = r.key_wear_score     / 100.0f;
+        float z_decl     = r.declaration_mismatch_score / 100.0f;
 
         float logit_p = w0 + w_age * z_age + w_anomaly * z_anom + w_tx * z_tx
-                       + w_key_wear * z_key_wear + bias;
+                       + w_key_wear * z_key_wear + w_decl * z_decl + bias;
+
+        if (config->dss_enabled && session) {
+            float z_dss = session->dss_score / 100.0f;
+            logit_p += w_dss * z_dss;
+        }
 
         /* Security-sensitive default: fail closed toward PQ, never Classical. */
         r.ers = isfinite(logit_p) ? clampf(100.0f * sigmoidf(logit_p), 0.0f, 100.0f)
@@ -106,7 +132,8 @@ ERSResult compute_ers(long session_age_seconds,
         float weighted = config->w_session_age * r.session_age_score
                        + config->w_anomaly * r.anomaly_score
                        + config->w_tx_pattern * r.tx_pattern_score
-                       + config->w_key_wear * r.key_wear_score;
+                       + config->w_key_wear * r.key_wear_score
+                       + config->w_declaration_mismatch * r.declaration_mismatch_score;
 
         r.ers = clampf(weighted * r.boundary_weight, 0.0f, 100.0f);
     }

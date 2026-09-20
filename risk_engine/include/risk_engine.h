@@ -50,7 +50,8 @@ typedef enum {
     RISK_OVERRIDE_SESSION_AGE = 1,
     RISK_OVERRIDE_ANOMALY     = 2,
     RISK_OVERRIDE_TX_PATTERN  = 3,
-    RISK_OVERRIDE_KEY_WEAR    = 4  /* Phase 2 */
+    RISK_OVERRIDE_KEY_WEAR    = 4, /* Phase 2 */
+    RISK_OVERRIDE_DECLARATION_MISMATCH = 5 /* Phase 4 */
 } risk_override_reason_t;
 
 /* ── Anomaly measurement source (Phase 3) ────────────────────────────────── */
@@ -83,9 +84,15 @@ typedef struct {
     float      component_anomaly;
     float      component_tx_pattern;
     float      component_key_wear;   /* Phase 2 */
+    float      component_declaration_mismatch; /* Phase 4 */
     float      boundary_weight_applied;
     risk_override_reason_t override_reason; /* which channel (if any) forced PQ via saturation */
     risk_anomaly_source_t  anomaly_source;  /* Phase 3: which path produced component_anomaly */
+
+    /* Phase 4 — Data Sensitivity Score */
+    float dss_score;          /* [0, 100], 0 if dss_enabled is false */
+    int   session_type_known; /* 0 if session_type was NULL/unregistered */
+    int   floor_applied;      /* 1 if dss_score >= dss_pq_required_floor forced PQ at t=0 */
 } RiskDecision;
 
 /* ── Rekey callback ──────────────────────────────────────────────────────── */
@@ -156,6 +163,79 @@ int risk_evaluate(const uint8_t *session_id,
                   int            trust_boundary,
                   time_t         session_created,
                   const char    *device_ip);
+
+/*
+ * risk_evaluate_ex — Phase 4: risk_evaluate() plus a declared session_type,
+ * so the Data Sensitivity Score (DSS) can be computed once, at handshake,
+ * before any application byte (RISK_SYSTEM.md §5, §6).
+ *
+ * session_type: the device's declared session type (e.g.
+ * "patient-vitals-stream"), looked up in the config-driven session
+ * registry (risk_engine/config/session_registry.json). Pass NULL if the
+ * caller has no session_type to offer — risk_evaluate() does exactly this.
+ *
+ * IMPORTANT — behaviour change gated by config: only takes effect if
+ * config's "dss_enabled" is true (default: false, so existing deployments
+ * keep today's exact behaviour). When enabled: NULL or an unregistered
+ * session_type maps to the registry's worst-case fallback triple
+ * (session_type_known=0 in RiskDecision) rather than being treated as
+ * "no data sensitivity risk" — this is the prototype's documented
+ * conservative-by-failure fix (RISK_SYSTEM.md §5.4 item 1), ported as-is.
+ * If dss_score then reaches dss_pq_required_floor, the session's initial
+ * posture is PQ regardless of ERS, and — like the existing no-downgrade
+ * rule — this can never be relaxed mid-session, only raised further by
+ * risk_redeclare_session_type().
+ *
+ * *** CROSS-TEAM NOTE (urgent — see RISK_SYSTEM.md §5, marked urgent) ***
+ * There is currently NO WIRE PROTOCOL FIELD carrying session_type from
+ * device to gateway (session-management/protocol.h has no such field).
+ * gateway.c on this branch therefore still only calls risk_evaluate()
+ * (session_type=NULL) — this function is fully implemented and usable by
+ * any caller that already has a session_type string (tests, a future
+ * gateway once the protocol is extended), but is NOT yet wired into the
+ * live handshake. This needs a scoped discussion with the
+ * session-management owners before protocol.h changes.
+ *
+ * Returns the same as risk_evaluate().
+ */
+int risk_evaluate_ex(const uint8_t *session_id,
+                     int            trust_boundary,
+                     time_t         session_created,
+                     const char    *device_ip,
+                     const char    *session_type);
+
+/*
+ * risk_redeclare_session_type — Phase 4: a session later declares a
+ * (possibly different) session_type. DSS may only go UP: if the new
+ * type's DSS exceeds the session's current dss_score, it replaces it
+ * (session_type_known updated too); otherwise the redeclaration is
+ * ignored and logged (RISK_SYSTEM.md §5.4 item 2 — a device cannot
+ * downgrade its own declared sensitivity mid-session).
+ *
+ * No-op if session_id is unknown, session_type is NULL, or dss_enabled is
+ * false. Not currently called from gateway.c — same wire-protocol gap as
+ * risk_evaluate_ex (see its doc comment).
+ */
+void risk_redeclare_session_type(const uint8_t *session_id, const char *session_type);
+
+/*
+ * risk_report_app_msg — Phase 4 part 3: report one application-layer
+ * message for the declared-vs-observed traffic-envelope check
+ * (declaration_mismatch, RISK_SYSTEM.md §4.3b).
+ *
+ * Call from the gateway data loop for each application message, in
+ * addition to (not instead of) risk_report_tx(). direction: 0 = device to
+ * gateway, 1 = gateway to device. app_msg_type is reserved for a future
+ * per-message-type envelope and may be 0 if the protocol doesn't carry one
+ * yet — this build ignores it. Accumulates into small O(1) running
+ * counters (never an unbounded list), reset every scoring cycle.
+ *
+ * Not currently called from gateway.c — no wire field carries a message
+ * boundary/direction distinct from what risk_report_tx() already reports,
+ * pending the same protocol discussion as risk_evaluate_ex.
+ */
+void risk_report_app_msg(const uint8_t *session_id, int direction, long len,
+                         int app_msg_type);
 
 /*
  * risk_report_tx — report bytes/packets sent or received in this session.
