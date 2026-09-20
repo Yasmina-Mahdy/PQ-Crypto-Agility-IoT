@@ -22,8 +22,25 @@ typedef struct {
 } TxPatternInputs;
 
 /* Score grows with session length, asymptotically approaches 100.
- * Returns 0.0 for age <= 0. */
+ * Returns 0.0 for age <= 0.
+ * Phase 2: demoted to a minor re-auth-freshness term — see score_key_wear
+ * for the dominant HNDL/key-exposure signal. */
 float score_session_age(long session_age_seconds);
+
+/* Category 1b (Phase 2) — Key Wear.
+ * score_key_wear(bytes, messages, config) =
+ *   100 * clamp(max(bytes / key_wear_bytes_limit, messages / key_wear_msgs_limit), 0, 1)
+ * Linear to the configured policy limit (not exponential/saturating like
+ * session age): these limits are hard usage ceilings, not a decaying-hazard
+ * curve, so "50" should mean "half the policy budget used," not an
+ * early-saturating proxy. See RISK_SYSTEM.md §7 for the cited source of the
+ * default limits (NIST SP 800-38D §8.3, RFC 8446 §5.5) and how far below
+ * the actual hard ceilings the defaults are set.
+ * Returns 0.0 if config is NULL or either limit is <= 0 (misconfigured —
+ * treated as "no policy limit set" for that channel, not a division guard
+ * to route around). */
+float score_key_wear(uint64_t bytes_under_key, uint64_t messages_under_key,
+                     const GatewayConfig *config);
 
 /* Scores error, drop, and retransmit rates against fixed thresholds.
  * Returns 0.0 if inputs is NULL. */

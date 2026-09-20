@@ -224,24 +224,74 @@ dilution case documented below: under the logit weights, `anomaly = 70` alone (w
 age/tx at 0) now crosses `threshold_classical` on its own even without saturating,
 and any channel at ≥90 escalates unconditionally either way.
 
-### 4.2 Component 1 — Session Age
+### 4.2 Component 1 — Session Age (demoted to a freshness term, Phase 2)
 
 ```c
 score_session_age(age_seconds) = 100 × (1 − e^(−age_seconds / 3600))
 ```
 
 Exponential, asymptotic to 100 — never actually reaches it for any finite session.
-Reference points: ~63 at 1 hour, ~87 at 2 hours.
+Reference points: ~63 at 1 hour, ~87 at 2 hours. **The formula itself is unchanged by
+Phase 2** — only its weight changed (see below). This score alone can no longer force a
+decision the way it used to; see §4.2b for the component that now carries that role.
 
-**Why it was rebalanced (2026-08-07):** with the old `w_session_age = 0.25`, the
-weighted contribution's ceiling was exactly `0.25 × 100 = 25.0` — landing exactly on
-`threshold_classical = 25`. Since the decision check is strictly `ers > threshold`
-(`risk_decision.c:41`), age alone could approach but never *cross* 25 on TB1
-(multiplier 1.0), meaning a stale/replayed session on the internal boundary could never
-be flagged by age alone, no matter how old. Fixed by raising `w_session_age` to 0.30
-(new ceiling 30.0, comfortably above 25) and lowering `w_anomaly` from 0.40 to 0.35 to
-compensate. New crossing points: age alone reaches PQ at ~108 min on TB1, ~61 min on
-TB2.
+**History (2026-08-07 rebalance, superseded by Phase 2's reweighting below):** with the
+old `w_session_age = 0.25`, the weighted contribution's ceiling was exactly
+`0.25 × 100 = 25.0` — landing exactly on `threshold_classical = 25`. Since the decision
+check is strictly `ers > threshold` (`risk_decision.c:41`), age alone could approach but
+never *cross* 25 on TB1 (multiplier 1.0), meaning a stale/replayed session on the
+internal boundary could never be flagged by age alone, no matter how old. Fixed at the
+time by raising `w_session_age` to 0.30 and lowering `w_anomaly` from 0.40 to 0.35.
+
+**Phase 2 (2026-09-20) — demoted further, to `w_session_age = 0.05`:** wall-clock age was
+always a weak proxy for the risk that actually matters for HNDL and key-wear exposure —
+an idle 4-hour session that sent 12 packets scored the same as a saturated one of the
+same age (`RISK_CRITIQUE_AND_CALIBRATION.md` §6.1). §4.2b below replaces it as the
+dominant signal with something the engine can measure directly: bytes and messages
+actually encrypted under the current key. Session age is kept only as a small
+re-auth-freshness term — a session that has run a very long time without ever
+rekeying is still slightly more suspicious independent of how much it actually sent —
+not as the primary HNDL-exposure signal. Logit model: `w_age` demoted from 4.6 to 1.5
+for the same reason (`risk_config.json`, both boundary blocks).
+
+### 4.2b Component 1b — Key Wear (Phase 2 addition)
+
+```c
+key_wear = 100 × clamp( max( bytes_under_current_key / key_wear_bytes_limit,
+                             messages_under_current_key / key_wear_msgs_limit ),
+                        0, 1 )
+```
+
+`risk_scores.c::score_key_wear()`. Linear to the configured limit, not exponential —
+these are hard usage ceilings from published AEAD guidance, not a decaying-hazard curve,
+so "50" is meant to read as "half the policy budget used."
+
+**Counters:** `bytes_under_current_key` / `messages_under_current_key` on `SessionState`
+accumulate every call to `risk_report_tx()` (the same bytes/packets parameter it already
+took — no signature change was needed) and are 64-bit and **saturating**, never wrapping,
+so a counter overflow fails toward PQ rather than silently resetting to a low score.
+They reset to 0 only on `risk_notify_rekeyed(session_id)` — a new public function that
+both of `gateway.c`'s rekey completion paths (`handle_rekey_request()` and
+`request_rekey()`) now call right after receiving `MSG_REKEY_DONE` (wired in this same
+phase — see §9). Before any rekey, these counters simply track bytes/messages since
+session start, which is the correct behavior for a session that has never rekeyed.
+
+**Limits (config, POLICY PLACEHOLDERS — not the cryptographic hard ceilings themselves):**
+
+| Field | Default | Hard ceiling it stays well below |
+|---|---|---|
+| `key_wear_bytes_limit` | 2^32 = 4,294,967,296 bytes (~4.3 GB) | ~2^38.5 bytes (~389 GB) per RFC 8446 §5.5's record-count limit |
+| `key_wear_msgs_limit` | 2^20 = 1,048,576 messages | ~2^24.5 messages (~23.7M) per RFC 8446 §5.5 — the binding constraint, tighter than SP 800-38D's raw 2^32 IV-uniqueness bound |
+
+**Cited sources (full citation with URLs in `risk_scores.c`):**
+- NIST SP 800-38D §8.3 ("RBG-based construction"): a random 96-bit GCM IV limits a
+  single key to 2^32 invocations across all uses of that key.
+- RFC 8446 §5.5 ("Limits on Key Usage"): AES-GCM should rekey by 2^24.5 full-size
+  (2^14-byte) TLS records per connection, keeping a ~2^-57 AE-security safety margin —
+  this is the tighter, binding constraint on messages, not SP 800-38D's raw bound.
+- RFC 9147 (DTLS 1.3) is **not** cited: this gateway's data phase runs over a persistent
+  TCP connection (framed, not datagram), so DTLS's datagram/epoch-specific limits don't
+  apply the way TLS 1.3's do.
 
 ### 4.3 Component 2 — Behavioral Anomaly
 
@@ -475,21 +525,26 @@ and cadence, tuned for local demo/diagnostic runs, not production topology.
 | `fast_watch_interval_seconds` | 2 | Fast anomaly-spike watch cadence |
 | `fast_watch_pkt_threshold` | 100 | Packets/interval that trip the fast-watch path |
 | `fast_watch_err_threshold` | 10 | Errors/interval that trip the fast-watch path |
-| `w_session_age` | 0.30 | ERS weight, session age component |
-| `w_anomaly` | 0.35 | ERS weight, behavioral anomaly component |
-| `w_tx_pattern` | 0.35 | ERS weight, transmission-pattern component |
+| `w_session_age` | 0.05 | ERS weight, session age / freshness component (demoted, Phase 2 — §4.2) |
+| `w_anomaly` | 0.325 | ERS weight, behavioral anomaly component |
+| `w_tx_pattern` | 0.325 | ERS weight, transmission-pattern component |
+| `w_key_wear` | 0.30 | ERS weight, key-wear component (Phase 2 — §4.2b) |
 | `threshold_classical` | 25.0 | CRS/ERS ≤ this → Classical; above → PQ |
+| `key_wear_bytes_limit` | 4294967296 (2^32) | **PLACEHOLDER policy budget**, well below the ~389 GB RFC 8446 §5.5 ceiling (§4.2b) |
+| `key_wear_msgs_limit` | 1048576 (2^20) | **PLACEHOLDER policy budget**, well below the ~23.7M RFC 8446 §5.5 ceiling (§4.2b) |
 | `anomaly_min_packet_sample` | 20 | Minimum rx packets/interval before an anomaly rate is trusted |
 | `profile_min_sessions` | 3 | Reserved for cross-session device profiling — currently unused |
 | `ers_model` | `"linear"` | Selects §4.1's formula: `"linear"` (default) or `"logit"` |
 | `ers_logit.tb1.w0` | -4.6 | **PLACEHOLDER, not calibrated.** Logit intercept, TB1 block |
-| `ers_logit.tb1.w_age` | 4.6 | **PLACEHOLDER.** Logit weight on `z_age`, TB1 block |
+| `ers_logit.tb1.w_age` | 1.5 | **PLACEHOLDER.** Logit weight on `z_age` (freshness only, Phase 2), TB1 block |
 | `ers_logit.tb1.w_anomaly` | 5.8 | **PLACEHOLDER.** Logit weight on `z_anomaly`, TB1 block |
 | `ers_logit.tb1.w_tx` | 5.8 | **PLACEHOLDER.** Logit weight on `z_tx`, TB1 block |
+| `ers_logit.tb1.w_key_wear` | 5.8 | **PLACEHOLDER.** Logit weight on `z_key_wear` (Phase 2), TB1 block |
 | `ers_logit.tb2.w0` | -4.6 | **PLACEHOLDER.** Identical to TB1 block for now (§4.1) |
-| `ers_logit.tb2.w_age` | 4.6 | **PLACEHOLDER.** Identical to TB1 block for now |
+| `ers_logit.tb2.w_age` | 1.5 | **PLACEHOLDER.** Identical to TB1 block for now |
 | `ers_logit.tb2.w_anomaly` | 5.8 | **PLACEHOLDER.** Identical to TB1 block for now |
 | `ers_logit.tb2.w_tx` | 5.8 | **PLACEHOLDER.** Identical to TB1 block for now |
+| `ers_logit.tb2.w_key_wear` | 5.8 | **PLACEHOLDER.** Identical to TB1 block for now |
 | `boundary_logit_bias_tb1` | 0.0 | Logit-model boundary bias, TB1 — no bias, matches `boundary_risk_weight_tb1=1.0` |
 | `boundary_logit_bias_tb2` | 0.2624 | Logit-model boundary bias, TB2 — `= ln(1.3)`, reproduces `boundary_risk_weight_tb2` exactly in odds-space, not independently guessed |
 | `saturation_override_threshold` | 90.0 | **PLACEHOLDER.** Any single sub-score ≥ this forces PQ regardless of the combined score (§4.1) |
@@ -598,6 +653,7 @@ live vs. what a newer `gateway.c` will still need when this wiring is ported ove
 | Rekey callback + flag-based handoff to data loop | ✅ Wired | Carry over as-is |
 | `risk_evaluate()` at session open | ✅ Wired, passes `device_ip` (4-arg form) | Confirm newer gateway's session-open path has `device_ip` available at the same point |
 | `risk_report_tx()` per packet | ✅ Wired | Carry over as-is |
+| `risk_notify_rekeyed()` after rekey completes (Phase 2) | ✅ Wired — both `handle_rekey_request()` and `request_rekey()` call it right after `MSG_REKEY_DONE` | Carry over as-is |
 | `trust_boundary` set dynamically (not hardcoded TB2) | ❌ Still hardcoded | Needs real TB1/TB2 classification once client-gateway link is in scope |
 | DSS / `session_type` passed to risk engine | ❌ Doesn't exist on this branch | Needs protocol change (§5.4 item 5) before any gateway can pass it |
 | `gateway_risk_patch.c` reference file | 🔴 Stale — calls the old 3-arg `risk_evaluate()` | Fix or delete; it no longer compiles (`make patch` fails) |
@@ -745,6 +801,7 @@ of going stale like the docs it replaces did.
 
 | Date | Change | Detail |
 |---|---|---|
+| 2026-09-20 | Phase 2: key-wear counters (`bytes_under_current_key`/`messages_under_current_key`) replace wall-clock age as the dominant HNDL/key-exposure signal; new `score_key_wear()`, `risk_notify_rekeyed()`; `w_session_age` demoted to 0.05 (freshness only), `w_key_wear=0.30` added; wired into both `gateway.c` rekey-completion paths | `docs/risk/phase-reports/PHASE_2_REPORT.md` |
 | 2026-09-20 | Phase 1: log-odds (`"logit"`) ERS model added alongside the existing linear model, opt-in via `ers_model` config (default stays `"linear"`); saturation override added (any sub-score ≥90 forces PQ, applies to both models); `RiskDecision.override_reason` added | `docs/risk/phase-reports/PHASE_1_REPORT.md` |
 | 2026-09-09 | Created this document; consolidated `RiskEngine.md`, `PROGRESS.md`, `INTEGRATION_GUIDE.md`, `SYNTHETIC_RUNNER.md`, and the parameter-sharing prototype doc into `docs/risk/` | This file |
 | 2026-08-07 | ERS weights rebalanced (`w_session_age` 0.25→0.30, `w_anomaly` 0.40→0.35); anomaly min-sample gate added | `docs/risk/PROGRESS.md` §"Two fixes from isolated attack testing" |

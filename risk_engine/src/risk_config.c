@@ -83,6 +83,22 @@ static int json_get_int(const char *json, const char *key, int *out)
     return (sscanf(val, "%d", out) == 1) ? 0 : -1;
 }
 
+/* Reads a numeric uint64_t value (key-wear limits can exceed INT32_MAX).
+ * Uses strtoull rather than sscanf("%llu", ...) since uint64_t isn't
+ * guaranteed to be exactly "unsigned long long" on every platform.
+ * Returns 0 on success, -1 if key not found or value not parseable. */
+static int json_get_u64(const char *json, const char *key, uint64_t *out)
+{
+    const char *val = find_key(json, key);
+    if (!val)
+        return -1;
+    char *end = NULL;
+    unsigned long long v = strtoull(val, &end, 10);
+    if (end == val) return -1;
+    *out = (uint64_t)v;
+    return 0;
+}
+
 /* ── Public API ──────────────────────────────────────────────────────────── */
 
 /*
@@ -102,11 +118,23 @@ void risk_config_set_defaults(GatewayConfig *config)
     config->learning_window_seconds = 60;
     config->profile_min_sessions = 3;
 
-    config->w_session_age = 0.30f;
-    config->w_anomaly = 0.35f;
-    config->w_tx_pattern = 0.35f;
+    /* Phase 2: w_session_age demoted to a small re-auth-freshness term;
+     * w_key_wear now carries the load age used to (RISK_SYSTEM.md §4.2).
+     * Still sums to 1.0: 0.05 + 0.325 + 0.325 + 0.30. */
+    config->w_session_age = 0.05f;
+    config->w_anomaly = 0.325f;
+    config->w_tx_pattern = 0.325f;
+    config->w_key_wear = 0.30f;
 
     config->threshold_classical = 40.0f;
+
+    /* Phase 2 key-wear limits — POLICY PLACEHOLDERS set well below the cited
+     * hard ceilings (see risk_scores.c::score_key_wear() for the exact
+     * NIST SP 800-38D / RFC 8446 citations and RISK_SYSTEM.md §7):
+     *   bytes:    2^32 = 4,294,967,296  (~4.3 GB; hard ceiling ~389 GB)
+     *   messages: 2^20 = 1,048,576      (hard ceiling ~23.7e6 records) */
+    config->key_wear_bytes_limit = 4294967296ULL;
+    config->key_wear_msgs_limit  = 1048576ULL;
 
     /* Phase 1: log-odds ERS model — see RISK_SYSTEM.md §7 for the derivation
      * of every placeholder value below. Default model stays "linear" until
@@ -114,16 +142,20 @@ void risk_config_set_defaults(GatewayConfig *config)
     strncpy(config->ers_model, "linear", sizeof(config->ers_model) - 1);
 
     /* Both boundary blocks hold identical placeholder weights for now;
-     * boundary_logit_bias_tb1/tb2 carry the per-boundary difference. */
+     * boundary_logit_bias_tb1/tb2 carry the per-boundary difference.
+     * Phase 2: w_age demoted to match the linear model's freshness-only
+     * role; w_key_wear added at the same magnitude as w_anomaly/w_tx. */
     config->ers_logit_tb1_w0        = -4.6f;
-    config->ers_logit_tb1_w_age     = 4.6f;
+    config->ers_logit_tb1_w_age     = 1.5f;
     config->ers_logit_tb1_w_anomaly = 5.8f;
     config->ers_logit_tb1_w_tx      = 5.8f;
+    config->ers_logit_tb1_w_key_wear = 5.8f;
 
     config->ers_logit_tb2_w0        = -4.6f;
-    config->ers_logit_tb2_w_age     = 4.6f;
+    config->ers_logit_tb2_w_age     = 1.5f;
     config->ers_logit_tb2_w_anomaly = 5.8f;
     config->ers_logit_tb2_w_tx      = 5.8f;
+    config->ers_logit_tb2_w_key_wear = 5.8f;
 
     /* ln(1.3) — reproduces boundary_risk_weight_tb2's multiplier exactly in
      * odds-space, so the (also unvalidated) TB2 prior isn't re-guessed. */
@@ -203,7 +235,13 @@ int risk_config_load(const char *config_path, GatewayConfig *config)
     json_get_float(buf, "w_session_age", &config->w_session_age);
     json_get_float(buf, "w_anomaly", &config->w_anomaly);
     json_get_float(buf, "w_tx_pattern", &config->w_tx_pattern);
+    json_get_float(buf, "w_key_wear", &config->w_key_wear);
     json_get_float(buf, "threshold_classical", &config->threshold_classical);
+
+    json_get_u64(buf, "key_wear_bytes_limit", &config->key_wear_bytes_limit);
+    json_get_u64(buf, "key_wear_msgs_limit",  &config->key_wear_msgs_limit);
+    json_get_float(buf, "ers_logit.tb1.w_key_wear", &config->ers_logit_tb1_w_key_wear);
+    json_get_float(buf, "ers_logit.tb2.w_key_wear", &config->ers_logit_tb2_w_key_wear);
 
     json_get_string(buf, "ers_model", config->ers_model, sizeof(config->ers_model));
     json_get_float(buf, "ers_logit.tb1.w0",        &config->ers_logit_tb1_w0);
@@ -238,13 +276,25 @@ int risk_config_validate(const GatewayConfig *config)
     int ok = 1;
 
     /* ERS weights must sum to 1.0 */
-    float wsum = config->w_session_age + config->w_anomaly + config->w_tx_pattern;
+    float wsum = config->w_session_age + config->w_anomaly + config->w_tx_pattern
+               + config->w_key_wear;
     if (fabsf(wsum - 1.0f) > WEIGHT_SUM_TOL) {
         fprintf(stderr,
                 "risk_config_validate: ERS weights sum to %.6f, must equal 1.0 "
-                "(w_session_age=%.2f + w_anomaly=%.2f + w_tx_pattern=%.2f)\n",
+                "(w_session_age=%.2f + w_anomaly=%.2f + w_tx_pattern=%.2f + w_key_wear=%.2f)\n",
                 wsum,
-                config->w_session_age, config->w_anomaly, config->w_tx_pattern);
+                config->w_session_age, config->w_anomaly, config->w_tx_pattern,
+                config->w_key_wear);
+        ok = 0;
+    }
+
+    /* Key-wear limits must be reachable policy budgets, not zero/unset */
+    if (config->key_wear_bytes_limit == 0) {
+        fprintf(stderr, "risk_config_validate: key_wear_bytes_limit must be > 0\n");
+        ok = 0;
+    }
+    if (config->key_wear_msgs_limit == 0) {
+        fprintf(stderr, "risk_config_validate: key_wear_msgs_limit must be > 0\n");
         ok = 0;
     }
 
@@ -338,6 +388,11 @@ void risk_config_print(const GatewayConfig *config)
     fprintf(stderr, "  w_session_age:            %.2f\n", config->w_session_age);
     fprintf(stderr, "  w_anomaly:                %.2f\n", config->w_anomaly);
     fprintf(stderr, "  w_tx_pattern:             %.2f\n", config->w_tx_pattern);
+    fprintf(stderr, "  w_key_wear:               %.2f\n", config->w_key_wear);
+    fprintf(stderr, "  key_wear_bytes_limit:     %llu\n",
+            (unsigned long long)config->key_wear_bytes_limit);
+    fprintf(stderr, "  key_wear_msgs_limit:      %llu\n",
+            (unsigned long long)config->key_wear_msgs_limit);
     fprintf(stderr, "  threshold_classical:      %.1f\n", config->threshold_classical);
     fprintf(stderr, "  ers_model:                %s\n", config->ers_model);
     fprintf(stderr, "  saturation_override_thr:  %.1f\n", config->saturation_override_threshold);

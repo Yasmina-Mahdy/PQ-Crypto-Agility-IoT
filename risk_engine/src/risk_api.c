@@ -184,6 +184,7 @@ static RiskDecision score_session(SessionState *s, int slot, long now)
     s->score_session_age        = ers.session_age_score;
     s->score_behavioral_anomaly = ers.anomaly_score;
     s->score_tx_pattern         = ers.tx_pattern_score;
+    s->score_key_wear           = ers.key_wear_score;
     s->boundary_weight_applied  = ers.boundary_weight;
     s->last_recommended_mode    = d.recommended_mode;
     s->rekey_required           = d.rekey_required;
@@ -451,6 +452,37 @@ void risk_report_tx(const uint8_t *session_id, long packets, long bytes)
     if (s) {
         s->tx_app_packets += packets;
         s->tx_app_bytes   += bytes;
+
+        /* Key-wear counters: independent of tx_app_packets/tx_app_bytes
+         * above (which reset every scoring cycle) — these only reset on a
+         * real rekey (risk_notify_rekeyed). Saturate instead of wrapping:
+         * a wraparound would make key-wear silently drop back to a low
+         * score, which is the opposite of fail-closed. */
+        if (packets > 0) {
+            uint64_t p = (uint64_t)packets;
+            s->messages_under_current_key =
+                (UINT64_MAX - s->messages_under_current_key < p)
+                    ? UINT64_MAX : s->messages_under_current_key + p;
+        }
+        if (bytes > 0) {
+            uint64_t b = (uint64_t)bytes;
+            s->bytes_under_current_key =
+                (UINT64_MAX - s->bytes_under_current_key < b)
+                    ? UINT64_MAX : s->bytes_under_current_key + b;
+        }
+    }
+    pthread_mutex_unlock(&g_session_mutex);
+}
+
+void risk_notify_rekeyed(const uint8_t *session_id)
+{
+    if (!session_id) return;
+    pthread_mutex_lock(&g_session_mutex);
+    SessionState *s = risk_session_get(session_id);
+    if (s) {
+        s->bytes_under_current_key    = 0;
+        s->messages_under_current_key = 0;
+        fprintf(stderr, "[risk] key-wear counters reset after rekey\n");
     }
     pthread_mutex_unlock(&g_session_mutex);
 }
@@ -484,6 +516,7 @@ int risk_get_session_score(const uint8_t *session_id, RiskDecision *out)
     out->component_session_age   = s->score_session_age;
     out->component_anomaly       = s->score_behavioral_anomaly;
     out->component_tx_pattern    = s->score_tx_pattern;
+    out->component_key_wear      = s->score_key_wear;
     out->boundary_weight_applied = s->boundary_weight_applied;
     out->override_reason         = s->override_reason;
     pthread_mutex_unlock(&g_session_mutex);

@@ -49,6 +49,8 @@ RiskDecision compute_decision(const uint8_t *session_id,
         override_reason = RISK_OVERRIDE_ANOMALY;
     else if (ers_result->tx_pattern_score >= config->saturation_override_threshold)
         override_reason = RISK_OVERRIDE_TX_PATTERN;
+    else if (ers_result->key_wear_score >= config->saturation_override_threshold)
+        override_reason = RISK_OVERRIDE_KEY_WEAR;
 
     risk_kem_mode_t recommended;
     if (override_reason != RISK_OVERRIDE_NONE)     recommended = CRYPTO_MODE_PQ;
@@ -87,6 +89,7 @@ RiskDecision compute_decision(const uint8_t *session_id,
     d.component_session_age = ers_result->session_age_score;
     d.component_anomaly = ers_result->anomaly_score;
     d.component_tx_pattern = ers_result->tx_pattern_score;
+    d.component_key_wear = ers_result->key_wear_score;
     d.boundary_weight_applied = ers_result->boundary_weight;
     d.override_reason = override_reason;
     /* score_timestamp is set by the caller — only the scoring loop has the clock */
