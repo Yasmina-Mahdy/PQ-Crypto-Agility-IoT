@@ -164,6 +164,16 @@ void risk_config_set_defaults(GatewayConfig *config)
 
     config->saturation_override_threshold = 90.0f;
 
+    /* Phase 3: per-socket anomaly scoring — PLACEHOLDER maxes/weights, not
+     * calibrated. Weights mirror the host-wide path's 0.30/0.30/0.40
+     * emphasis (retransmit weighted highest, as the most direct signal). */
+    config->socket_w_retransmit   = 0.40f;
+    config->socket_w_loss         = 0.30f;
+    config->socket_w_rtt_spike    = 0.30f;
+    config->socket_retransmit_max = 0.10f; /* same ceiling as the host-wide retransmit_max */
+    config->socket_loss_max       = 0.05f; /* same ceiling as the host-wide drop_max */
+    config->socket_rtt_spike_max  = 0.5f;  /* rttvar/rtt >= 0.5 saturates: high jitter relative to RTT itself */
+
     config->anomaly_min_packet_sample = 20;
 
     config->fast_watch_interval_seconds = 2;
@@ -256,6 +266,13 @@ int risk_config_load(const char *config_path, GatewayConfig *config)
     json_get_float(buf, "boundary_logit_bias_tb2", &config->boundary_logit_bias_tb2);
     json_get_float(buf, "saturation_override_threshold", &config->saturation_override_threshold);
 
+    json_get_float(buf, "socket_w_retransmit",   &config->socket_w_retransmit);
+    json_get_float(buf, "socket_w_loss",         &config->socket_w_loss);
+    json_get_float(buf, "socket_w_rtt_spike",    &config->socket_w_rtt_spike);
+    json_get_float(buf, "socket_retransmit_max", &config->socket_retransmit_max);
+    json_get_float(buf, "socket_loss_max",       &config->socket_loss_max);
+    json_get_float(buf, "socket_rtt_spike_max",  &config->socket_rtt_spike_max);
+
     json_get_int  (buf, "anomaly_min_packet_sample", &config->anomaly_min_packet_sample);
     json_get_int  (buf, "fast_watch_interval_seconds", &config->fast_watch_interval_seconds);
     json_get_int  (buf, "full_score_interval_seconds",  &config->full_score_interval_seconds);
@@ -285,6 +302,25 @@ int risk_config_validate(const GatewayConfig *config)
                 wsum,
                 config->w_session_age, config->w_anomaly, config->w_tx_pattern,
                 config->w_key_wear);
+        ok = 0;
+    }
+
+    /* Phase 3: per-socket anomaly weights must also sum to 1.0 */
+    float socket_wsum = config->socket_w_retransmit + config->socket_w_loss
+                       + config->socket_w_rtt_spike;
+    if (fabsf(socket_wsum - 1.0f) > WEIGHT_SUM_TOL) {
+        fprintf(stderr,
+                "risk_config_validate: socket anomaly weights sum to %.6f, must equal 1.0 "
+                "(socket_w_retransmit=%.2f + socket_w_loss=%.2f + socket_w_rtt_spike=%.2f)\n",
+                socket_wsum, config->socket_w_retransmit, config->socket_w_loss,
+                config->socket_w_rtt_spike);
+        ok = 0;
+    }
+    if (config->socket_retransmit_max <= 0.0f || config->socket_loss_max <= 0.0f ||
+        config->socket_rtt_spike_max <= 0.0f) {
+        fprintf(stderr,
+                "risk_config_validate: socket_retransmit_max/socket_loss_max/"
+                "socket_rtt_spike_max must all be > 0\n");
         ok = 0;
     }
 
@@ -397,5 +433,7 @@ void risk_config_print(const GatewayConfig *config)
     fprintf(stderr, "  ers_model:                %s\n", config->ers_model);
     fprintf(stderr, "  saturation_override_thr:  %.1f\n", config->saturation_override_threshold);
     fprintf(stderr, "  anomaly_min_pkt_sample:   %d\n", config->anomaly_min_packet_sample);
+    fprintf(stderr, "  socket_w (retx/loss/rtt): %.2f / %.2f / %.2f\n",
+            config->socket_w_retransmit, config->socket_w_loss, config->socket_w_rtt_spike);
     fprintf(stderr, "=====================\n");
 }

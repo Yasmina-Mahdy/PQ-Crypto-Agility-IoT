@@ -185,7 +185,8 @@ static void log_risk_score(const RiskDecision *d) {
     printf("  ┌─ RISK SCORE ──────────────────────────────────────┐\n");
     printf("  │  ERS         : %5.1f / 100\n",  d->crs_score);
     printf("  │  Session age : %5.1f  (w=0.05, freshness only)\n", d->component_session_age);
-    printf("  │  Anomaly     : %5.1f  (w=0.325)\n", d->component_anomaly);
+    printf("  │  Anomaly     : %5.1f  (w=0.325, src=%s)\n", d->component_anomaly,
+           d->anomaly_source == RISK_ANOMALY_SOURCE_PER_SOCKET ? "per-socket" : "HOST-WIDE-DEGRADED");
     printf("  │  TX pattern  : %5.1f  (w=0.325)\n", d->component_tx_pattern);
     printf("  │  Key wear    : %5.1f  (w=0.30)\n", d->component_key_wear);
     printf("  │  Boundary wt : %5.2f\n",           d->boundary_weight_applied);
@@ -772,6 +773,10 @@ static int run_handshake(gw_ctx_t *g) {
 
     if (step1_recv_gateway_hello(g) < 0) return -1;
     step2_evaluate_risk(g);
+    /* Phase 3: register this session's socket so the risk engine can read
+     * per-connection TCP_INFO instead of falling back to host-wide
+     * /proc/net/snmp. session_id only exists from this point on. */
+    risk_register_socket(g->sess.session_id, g->conn_fd);
     {
         RiskDecision rscore;
         if (risk_get_session_score(g->sess.session_id, &rscore) == 0)

@@ -53,6 +53,25 @@ typedef enum {
     RISK_OVERRIDE_KEY_WEAR    = 4  /* Phase 2 */
 } risk_override_reason_t;
 
+/* ── Anomaly measurement source (Phase 3) ────────────────────────────────── */
+/*
+ * risk_anomaly_source_t — which measurement path produced the last anomaly
+ * sub-score. PER_SOCKET is the correct, per-session TCP_INFO path
+ * (risk_register_socket). HOST_WIDE_DEGRADED means no fd was registered, or
+ * getsockopt(TCP_INFO) failed, and the engine fell back to the old
+ * host-wide /proc/net/snmp path — which conflates this session's traffic
+ * with every other session's and unrelated host traffic (gap #9). Surfaced
+ * so the fallback is visible in decisions/logs, not silent.
+ */
+typedef enum {
+    /* 0 is the zero-initialized default (matches every existing SessionState
+     * this session doesn't touch, and every existing test's zero-init
+     * fixtures) — so an untouched session correctly reports the pre-Phase-3
+     * host-wide path, not a per-socket score that was never computed. */
+    RISK_ANOMALY_SOURCE_HOST_WIDE_DEGRADED = 0,
+    RISK_ANOMALY_SOURCE_PER_SOCKET         = 1
+} risk_anomaly_source_t;
+
 /* ── RiskDecision — internal scoring result (kept for debugging / logging) ── */
 typedef struct {
     uint8_t    session_id[16];       /* binary session ID */
@@ -66,6 +85,7 @@ typedef struct {
     float      component_key_wear;   /* Phase 2 */
     float      boundary_weight_applied;
     risk_override_reason_t override_reason; /* which channel (if any) forced PQ via saturation */
+    risk_anomaly_source_t  anomaly_source;  /* Phase 3: which path produced component_anomaly */
 } RiskDecision;
 
 /* ── Rekey callback ──────────────────────────────────────────────────────── */
@@ -156,6 +176,27 @@ void risk_report_tx(const uint8_t *session_id, long packets, long bytes);
  * use. No-op if session_id is unknown.
  */
 void risk_notify_rekeyed(const uint8_t *session_id);
+
+/*
+ * risk_register_socket — register a session's TCP socket fd so the engine
+ * can read per-connection TCP_INFO instead of host-wide /proc/net/snmp for
+ * the behavioral anomaly channel (Phase 3, gap #9).
+ *
+ * Call once, right after accept()/connect() succeeds for this session (as
+ * soon as fd and session_id are both known — before or after risk_evaluate,
+ * either order is fine). The engine only reads from fd; it never closes it
+ * or duplicates it — the caller owns its lifetime. risk_session_close()
+ * drops the reference (does not close the fd).
+ *
+ * If this is never called for a session, or the registered fd later fails
+ * getsockopt(TCP_INFO) (e.g. EBADF because the caller closed it), the
+ * engine falls back to the host-wide /proc path for that session's anomaly
+ * score and flags it via RiskDecision.anomaly_source =
+ * RISK_ANOMALY_SOURCE_HOST_WIDE_DEGRADED — it never crashes.
+ *
+ * No-op if session_id is unknown or fd < 0.
+ */
+void risk_register_socket(const uint8_t *session_id, int fd);
 
 /*
  * risk_session_close — deregister a session when it ends.

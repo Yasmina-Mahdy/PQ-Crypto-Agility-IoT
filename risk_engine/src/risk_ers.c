@@ -65,8 +65,20 @@ ERSResult compute_ers(long session_age_seconds,
     BoundaryID boundary = session ? session->boundary_id : TB1;
 
     r.session_age_score = score_session_age(session_age_seconds);
-    r.anomaly_score = score_behavioral_anomaly(anomaly);
     r.tx_pattern_score = score_tx_pattern(tx, session);
+
+    /* Phase 3: prefer the per-socket TCP_INFO score the caller (risk_api.c's
+     * collect_and_compute) already computed into session->score_socket_anomaly,
+     * when it actually ran this cycle. Falls back to the host-wide path
+     * otherwise — including for every existing test's zero-initialized
+     * SessionState, and for session == NULL, since
+     * RISK_ANOMALY_SOURCE_HOST_WIDE_DEGRADED is the enum's zero value. */
+    if (session && session->anomaly_source == RISK_ANOMALY_SOURCE_PER_SOCKET) {
+        r.anomaly_score = session->score_socket_anomaly;
+    } else {
+        r.anomaly_score = score_behavioral_anomaly(anomaly);
+    }
+    r.anomaly_source = session ? session->anomaly_source : RISK_ANOMALY_SOURCE_HOST_WIDE_DEGRADED;
     r.key_wear_score = score_key_wear(session ? session->bytes_under_current_key : 0,
                                       session ? session->messages_under_current_key : 0,
                                       config);

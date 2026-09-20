@@ -62,6 +62,59 @@ static InterfaceStats *iface_stats_for_boundary(int boundary_id)
     return (boundary_id == (int)TB2) ? &g_iface_tb2 : &g_iface_tb1;
 }
 
+/*
+ * update_socket_anomaly — Phase 3: attempt the per-socket TCP_INFO anomaly
+ * path for this session. Sets s->anomaly_source and, when it succeeds,
+ * s->score_socket_anomaly (which compute_ers() reads in preference to the
+ * host-wide anomaly_out this same scoring cycle already computed).
+ *
+ * Falls back to RISK_ANOMALY_SOURCE_HOST_WIDE_DEGRADED — never crashes —
+ * when no fd is registered, or getsockopt(TCP_INFO) fails (e.g. the caller
+ * closed the fd: EBADF).
+ */
+static void update_socket_anomaly(SessionState *s, long pkt_delta)
+{
+    if (s->registered_fd < 0) {
+        s->anomaly_source = RISK_ANOMALY_SOURCE_HOST_WIDE_DEGRADED;
+        return;
+    }
+
+    SocketTcpInfo curr;
+    if (risk_collect_socket_tcp_info(s->registered_fd, &curr) != 0) {
+        s->anomaly_source = RISK_ANOMALY_SOURCE_HOST_WIDE_DEGRADED;
+        return;
+    }
+
+    if (!s->tcp_info_seeded) {
+        /* First successful read: seed the baseline, no delta yet this cycle
+         * (same pattern as InterfaceStats' first-read seeding). */
+        s->tcp_info_prev        = curr;
+        s->tcp_info_seeded      = 1;
+        s->score_socket_anomaly = 0.0f;
+        s->anomaly_source       = RISK_ANOMALY_SOURCE_PER_SOCKET;
+        return;
+    }
+
+    long retrans_delta = (curr.total_retrans >= s->tcp_info_prev.total_retrans)
+                       ? (long)(curr.total_retrans - s->tcp_info_prev.total_retrans) : 0L;
+    long loss_delta = (curr.lost >= s->tcp_info_prev.lost)
+                     ? (long)(curr.lost - s->tcp_info_prev.lost) : 0L;
+
+    /* Same "too few samples to trust a rate" reasoning as the host-wide
+     * path's anomaly_min_packet_sample gate. */
+    SocketAnomalyInputs sai = {0};
+    if (pkt_delta > 0 && pkt_delta >= (long)g_config.anomaly_min_packet_sample) {
+        sai.retransmit_rate = (float)retrans_delta / (float)pkt_delta;
+        sai.loss_rate       = (float)loss_delta     / (float)pkt_delta;
+    }
+    /* RTT variance ratio is instantaneous (not a delta) — always computable. */
+    sai.rtt_spike_ratio = (float)curr.rttvar_us / (float)(curr.rtt_us > 0 ? curr.rtt_us : 1);
+
+    s->score_socket_anomaly = score_socket_anomaly(&sai, &g_config);
+    s->anomaly_source       = RISK_ANOMALY_SOURCE_PER_SOCKET;
+    s->tcp_info_prev        = curr;
+}
+
 /* Collect current interface + device counters, compute deltas, advance prev. */
 static void collect_and_compute(SessionState    *s,
                                  int              slot,
@@ -95,8 +148,12 @@ static void collect_and_compute(SessionState    *s,
                     : (long)g_config.full_score_interval_seconds;
     if (time_delta <= 0) time_delta = 1;
 
+    /* Host-wide anomaly inputs — computed unconditionally so they're ready
+     * as the Phase 3 fallback the moment update_socket_anomaly() (below)
+     * reports RISK_ANOMALY_SOURCE_HOST_WIDE_DEGRADED. */
     *anomaly_out = compute_anomaly_inputs(rx_delta, err_delta, drp_delta, ret_delta,
                                            g_config.anomaly_min_packet_sample);
+    update_socket_anomaly(s, pkt_delta);
     *tx_out      = compute_tx_inputs(pkt_delta, byte_delta, time_delta);
     fprintf(stderr, "[risk:dbg] pkt_delta=%ld byte_delta=%ld time=%lds → rate=%.1fpps size=%.1fB\n",
             pkt_delta, byte_delta, time_delta, tx_out->current_packet_rate, tx_out->current_packet_size_avg);
@@ -474,6 +531,18 @@ void risk_report_tx(const uint8_t *session_id, long packets, long bytes)
     pthread_mutex_unlock(&g_session_mutex);
 }
 
+void risk_register_socket(const uint8_t *session_id, int fd)
+{
+    if (!session_id || fd < 0) return;
+    pthread_mutex_lock(&g_session_mutex);
+    SessionState *s = risk_session_get(session_id);
+    if (s) {
+        s->registered_fd   = fd;
+        s->tcp_info_seeded = 0; /* re-seed: a new fd has no prior TCP_INFO baseline */
+    }
+    pthread_mutex_unlock(&g_session_mutex);
+}
+
 void risk_notify_rekeyed(const uint8_t *session_id)
 {
     if (!session_id) return;
@@ -519,6 +588,7 @@ int risk_get_session_score(const uint8_t *session_id, RiskDecision *out)
     out->component_key_wear      = s->score_key_wear;
     out->boundary_weight_applied = s->boundary_weight_applied;
     out->override_reason         = s->override_reason;
+    out->anomaly_source          = s->anomaly_source;
     pthread_mutex_unlock(&g_session_mutex);
     return 0;
 }

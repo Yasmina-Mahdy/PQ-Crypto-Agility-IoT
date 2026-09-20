@@ -92,6 +92,7 @@ RiskDecision compute_decision(const uint8_t *session_id,
     d.component_key_wear = ers_result->key_wear_score;
     d.boundary_weight_applied = ers_result->boundary_weight;
     d.override_reason = override_reason;
+    d.anomaly_source = ers_result->anomaly_source;
     /* score_timestamp is set by the caller — only the scoring loop has the clock */
 
     return d;

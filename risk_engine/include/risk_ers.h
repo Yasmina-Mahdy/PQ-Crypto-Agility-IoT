@@ -18,6 +18,7 @@ typedef struct {
     float key_wear_score;    /* Category 1b output [0, 100] (Phase 2) */
     float boundary_weight;   /* Category 4 multiplier (1.0 or 1.3) */
     float ers;               /* final clamped ERS [0, 100] */
+    risk_anomaly_source_t anomaly_source; /* which path produced anomaly_score (Phase 3) */
 } ERSResult;
 
 /* Assemble ERS from pre-computed inputs. session may be NULL (uses TB1 weight, no baseline). */
