@@ -64,6 +64,7 @@ int risk_session_create(const uint8_t *session_id,
     s->boundary_id            = boundary;
     s->start_time             = start_timestamp;
     s->last_recommended_mode  = CRYPTO_MODE_CLASSICAL;
+    s->registered_fd          = -1; /* 0 is a valid fd (stdin) — must not default to it */
     s->active                 = 1;
     return 0;
 }

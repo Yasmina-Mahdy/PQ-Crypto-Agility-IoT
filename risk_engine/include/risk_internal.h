@@ -18,6 +18,20 @@
 #define MAX_CRYPTO_MODES 3
 
 /* -------------------------------------------------------------------------
+ * SocketTcpInfo — a per-socket TCP_INFO snapshot (Phase 3), decoupled from
+ * <netinet/tcp.h>'s struct tcp_info so this header stays free of kernel
+ * headers. Populated by risk_collect_socket_tcp_info() in risk_collect.c.
+ * All four fields are cumulative kernel counters/estimates except rtt/
+ * rttvar, which are instantaneous (not deltas).
+ * ------------------------------------------------------------------------- */
+typedef struct {
+    uint32_t total_retrans; /* tcpi_total_retrans — cumulative retransmitted segments */
+    uint32_t lost;          /* tcpi_lost — cumulative RFC3517 loss estimate */
+    uint32_t rtt_us;        /* tcpi_rtt — instantaneous smoothed RTT, microseconds */
+    uint32_t rttvar_us;     /* tcpi_rttvar — instantaneous RTT variance, microseconds */
+} SocketTcpInfo;
+
+/* -------------------------------------------------------------------------
  * SessionState — one entry per active session.
  * Stored in a flat array in risk_session.c, keyed by session_id string.
  * Created on risk_session_start, cleared on risk_session_end.
@@ -45,6 +59,16 @@ typedef struct {
 
     /* Category 2: Behavioral Anomaly Signal */
     float score_behavioral_anomaly; /* last anomaly sub-score [0, 100] */
+
+    /* Phase 3: per-socket TCP_INFO, preferred anomaly measurement path.
+     * registered_fd = -1 means no socket registered (risk_register_socket
+     * never called, or risk_session_close already dropped it) — falls back
+     * to host-wide /proc/net/snmp. The engine never closes this fd. */
+    int registered_fd;
+    SocketTcpInfo tcp_info_prev;   /* previous cumulative snapshot, for deltas */
+    int tcp_info_seeded;           /* 1 once tcp_info_prev holds a real first read */
+    float score_socket_anomaly;    /* last per-socket anomaly sub-score [0, 100] */
+    risk_anomaly_source_t anomaly_source; /* which path produced the last anomaly score */
 
     /* Category 3: Transmission Pattern */
     float baseline_packet_rate; /* packets/sec mean from learning window */
@@ -195,8 +219,23 @@ typedef struct {
 
     /* Minimum rx packets in a scoring interval before anomaly rates are
      * trusted. Below this, a percentage is too noisy to be meaningful (e.g.
-     * 1 retransmit out of 3 packets = 33%) — anomaly score is held at 0. */
+     * 1 retransmit out of 3 packets = 33%) — anomaly score is held at 0.
+     * Reused as the per-socket path's sample gate too (Phase 3) — same
+     * "too few samples to trust a rate" reasoning applies either way. */
     int anomaly_min_packet_sample;
+
+    /* ── Phase 3: per-socket TCP_INFO anomaly scoring (RISK_SYSTEM.md §4.3) ─
+     * PLACEHOLDER maxes/weights — distinct from the host-wide path's
+     * error_max/drop_max/retransmit_max (score_behavioral_anomaly) because
+     * these are different physical quantities (segment-level retransmit/
+     * loss ratios and an RTT-jitter ratio, not interface error/drop rates).
+     * Must sum to 1.0 (validated), same invariant as w_session_age/etc. */
+    float socket_w_retransmit;
+    float socket_w_loss;
+    float socket_w_rtt_spike;
+    float socket_retransmit_max;  /* retransmit_delta/pkt_delta ratio that saturates the sub-score */
+    float socket_loss_max;        /* loss_delta/pkt_delta ratio that saturates the sub-score */
+    float socket_rtt_spike_max;   /* rttvar_us/rtt_us ratio that saturates the sub-score */
 
     /* Scoring loop timing */
     int fast_watch_interval_seconds;  /* how often the fast-watch thread polls */

@@ -75,6 +75,25 @@ float score_behavioral_anomaly(const AnomalyInputs *inputs)
     return clampf(w_error * e + w_drop * d + w_retransmit * r, 0.0f, 100.0f);
 }
 
+/* Category 2, per-socket path (Phase 3) — see score_behavioral_anomaly for
+ * the host-wide fallback this replaces as the preferred measurement. */
+float score_socket_anomaly(const SocketAnomalyInputs *inputs, const GatewayConfig *config)
+{
+    if (!inputs || !config) return 0.0f;
+
+    float rt  = clampf(inputs->retransmit_rate / config->socket_retransmit_max * 100.0f,
+                       0.0f, 100.0f);
+    float ls  = clampf(inputs->loss_rate       / config->socket_loss_max       * 100.0f,
+                       0.0f, 100.0f);
+    float jit = clampf(inputs->rtt_spike_ratio / config->socket_rtt_spike_max  * 100.0f,
+                       0.0f, 100.0f);
+
+    return clampf(config->socket_w_retransmit * rt
+                 + config->socket_w_loss       * ls
+                 + config->socket_w_rtt_spike  * jit,
+                 0.0f, 100.0f);
+}
+
 /* Category 3 — Transmission Pattern */
 
 /* Number of standard deviations above the mean considered normal.
