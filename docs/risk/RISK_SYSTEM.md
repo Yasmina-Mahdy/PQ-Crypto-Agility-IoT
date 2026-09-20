@@ -11,7 +11,7 @@
 > reference material, not a second source of truth, and are timestamped to show their age.
 
 **Last updated:** 2026-09-20  
-**Older reference docs (all timestamped):** RiskEngine.md (2026-08-07) | PROGRESS.md (2026-08-07) | INTEGRATION_GUIDE.md (2026-08-07) | SYNTHETIC_RUNNER.md (2026-08-07) | parameter-sharing.md (2026-08-07)
+**Older reference docs (all timestamped):** RiskEngine.md (2026-09-20) | PROGRESS.md (2026-09-20) | INTEGRATION_GUIDE.md (2026-09-20) | SYNTHETIC_RUNNER.md (2026-09-20) | parameter-sharing.md (2026-08-07, historical — merged banner added 2026-09-20, body kept as the original prototype snapshot)
 **Branch:** `risk/redesign-risk-arch` (Phases 0-4 of `CLAUDE_CODE_RISK_REDESIGN_PROMPT.md`)
 **Overall status:** ERS now has 5 channels (age/anomaly/tx/key-wear/declaration-mismatch,
 §4) with an opt-in log-odds model alongside the original linear one (§4.1). DSS is
@@ -55,7 +55,7 @@ Risk is meant to have two layers:
 | Layer | Name | Answers | Status |
 |---|---|---|---|
 | **Environmental** | ERS (Effective/Environmental Risk Score) | "How risky does this session's *behavior and context* look right now?" | ✅ Implemented, integrated into `gateway.c` |
-| **Application** | DSS (Data Sensitivity Score) | "How sensitive is the *data* this session carries?" | 🟡 Prototype only, on a separate branch, not merged |
+| **Application** | DSS (Data Sensitivity Score) | "How sensitive is the *data* this session carries?" | ✅ Ported into `risk_engine` (Phase 4), gated by `dss_enabled` — 🚨 not yet reachable from the live gateway, see [§3](#3-combined-risk-score-crs) |
 
 The two combine into one **Combined Risk Score (CRS)**, which is what actually drives
 the crypto decision. See [§3](#3-combined-risk-score-crs).
@@ -100,20 +100,27 @@ asks for each boundary to follow genuinely different scoring — that is a desig
 gap, not something already in place. This document treats that as an open next step,
 not a completed feature.
 
-### 2.2 Two branches, one system
+### 2.2 Two branches, one system — MERGED (Phase 4, 2026-09-20)
 
-Right now the risk logic is split across two branches that haven't been reconciled:
+**Historical, kept for context.** The risk logic used to be split across two
+unreconciled branches: `feat/session-risk-monitoring` (the full ERS pipeline, live in
+`gateway.c`, but `crs_score` was literally the ERS value with no DSS term) and
+`feat/application-specific-parameter-sharing` (the DSS formula + 17-entry registry +
+`CRS = alpha·DSS + beta·ERS` logic, but only as a standalone mock gateway/device CLI —
+no real ERS, no real crypto, not wired to any real session state, and its `protocol.h`
+was an explicit reconstruction, not extracted from the real codebase).
 
-| Branch | What it has | What it's missing |
-|---|---|---|
-| `feat/session-risk-monitoring` (this branch) | Full ERS pipeline (age, anomaly, tx-pattern, boundary weight), background scoring loop, rekey callback, **live integration into `gateway.c`/`server.c`** | No DSS at all. `crs_score` in the code *is* the ERS value — see `risk_decision.c`. No real per-boundary scoring difference. |
-| `feat/application-specific-parameter-sharing` | DSS formula + 17-entry medical session-type registry, `CRS = alpha·DSS + beta·ERS` combination logic, a mock device/gateway CLI that exercises the DSS handshake | No real ERS (`--ers` is a fixed CLI flag, not the real scoring loop). No real crypto. Not wired to the real gateway/session state at all — it's a standalone protocol prototype (`protocol.h` is a reconstruction, not extracted from the real codebase). |
-
-**This is the central integration task ahead of the module:** port the DSS formula and
-session-type registry from the parameter-sharing branch into this branch's real
-`risk_engine`, and replace `d.crs_score = ers` (today's placeholder) with the real
-`CRS = alpha·DSS + beta·ERS` combination. See [§8](#8-gap-analysis-what-the-requirements-ask-for-vs-what-exists)
-and [§10](#10-progress-snapshot).
+**What actually happened:** Phase 4 of the 2026-09-20 redesign ported the DSS formula
+and registry into this branch's real `risk_engine` (`risk_dss.c`,
+`session_registry.json`) and replaced the `crs_score = ers` placeholder with the real
+combination (§3) — gated by `dss_enabled` so existing behavior doesn't change until
+explicitly opted in. **What did *not* happen:** the parameter-sharing prototype's
+`protocol.h` reconstruction was never reconciled with the real
+`session-management/protocol.h`, and still isn't — the real protocol has no
+`session_type` field, so the ported DSS logic has no way to receive a real device's
+declared type yet. See [§3](#3-combined-risk-score-crs)'s urgent note — this is the one
+piece of "the central integration task" that's still open, not the DSS/CRS logic
+itself, which is done. Full detail in `docs/risk/phase-reports/PHASE_4_REPORT.md`.
 
 ### 2.3 Data flow (today, ERS only, TB2 only)
 
@@ -776,11 +783,15 @@ forward-looking task list.
 - An isolated-attack tool (`risk_attack_sim.c`) that moves one ERS component at a time
   — good for confirming each component independently detects what it's meant to, not
   for calibration against real traffic distributions.
-- All current weights (`w_session_age=0.30`, `w_anomaly=0.35`, `w_tx_pattern=0.35`,
-  `boundary_weight_tb2=1.3`, anomaly thresholds 5%/5%/10%, tx-pattern `k=2.0σ`) are
-  explicitly marked in code and PROGRESS.md as **placeholders needing validation
-  against real IoT traffic captures** — none have been tuned against real data or a
-  documented threat model.
+- Every ERS weight, threshold, and axis table introduced across Phases 1-4 (§7 has the
+  full current list — it has grown substantially: 5 ERS weights, the logit model's
+  per-boundary blocks, key-wear limits, per-socket anomaly weights, the DSS axis tables,
+  declaration-mismatch sub-weights) is explicitly marked **PLACEHOLDER, not calibrated
+  against real IoT traffic** — none have been tuned against real data or a documented
+  threat model. The redesign added structure (more channels, two models, DSS) without
+  adding calibration data — see `RISK_CRITIQUE_AND_CALIBRATION.md`'s "Resolution
+  status" table (top of that document) for which specific flaws that does and doesn't
+  address.
 
 This is genuinely the open, hard part of the module, not a documentation gap — see
 §11 for a proposed approach and the concrete next actions.
@@ -811,20 +822,28 @@ live vs. what a newer `gateway.c` will still need when this wiring is ported ove
 Condensed from `docs/risk/PROGRESS.md` (full narrative + dated investigation logs
 live there — this is the current-state summary).
 
-**Overall: ~85% done for the ERS/server-gateway scope.** DSS/app-specific layer:
-~0% merged (prototype exists on another branch).
+**Overall (post-Phase-4, 2026-09-20): the engine's own logic is essentially complete**
+for what the redesign prompt scoped — 5-channel ERS with two selectable models, DSS
+ported and CRS implemented, per-socket anomaly measurement, key-wear tracking.
+**What's still open is entirely at the boundary with the rest of the system:** TB1
+classification (unchanged, pre-existing gap) and the DSS wire-protocol field (new,
+urgent — §3).
 
 | Component | Status |
 |---|---|
-| Session Age scoring | ✅ Done, weight rebalanced 2026-08-07 |
-| Behavioral Anomaly scoring | ✅ Done, min-sample gate added 2026-08-07; thresholds unvalidated against real data |
-| Transmission Pattern (intra-session baseline) | ✅ Done, statistical z-score baseline live since 2026-08-07; cross-session device profiling not built |
-| Network Boundary Context (multiplier) | 🟡 Config-driven and correct, but only expresses a scalar difference, not distinct scoring (§4.5, §8) |
-| Rekey policy | ✅ Done, confirmed single-threshold upgrade-only design |
-| Data Sensitivity Score (DSS) | ⬜ Prototype only, not merged (§5) |
-| CRS = α·DSS + β·ERS | ⬜ Not implemented on this branch; `crs_score = ers` placeholder |
-| Gateway integration (this branch's gateway.c) | ✅ Done, five wiring points all live (§9) |
-| Test suite | 🟡 `test_scores.c`, `test_ers.c`, `test_decision.c`, `test_session.c`, `test_collect.c` pass; `test_config.c`/`test_integration.c` reference removed fields and don't compile — rewrite pending |
+| Session Age scoring | ✅ Done, demoted to a freshness term (Phase 2) |
+| Key Wear scoring | ✅ Done (Phase 2), dominant HNDL/key-exposure channel |
+| Behavioral Anomaly scoring | ✅ Done, two paths: per-socket `TCP_INFO` preferred (Phase 3), host-wide fallback labeled via `anomaly_source` |
+| Transmission Pattern (intra-session baseline) | ✅ Done, unchanged by the redesign; cross-session device profiling still not built |
+| Declaration Mismatch scoring | ✅ Done (Phase 4); traffic envelopes are uncalibrated placeholders |
+| Network Boundary Context (multiplier) | 🟡 Config-driven and correct; per-boundary logit weight blocks exist (Phase 1) but both still hold identical values — still only a scalar difference in practice (§4.5, §8) |
+| Rekey policy | ✅ Done, confirmed single-threshold upgrade-only design, unchanged |
+| Log-odds (logit) ERS model | ✅ Done (Phase 1), opt-in, not the default |
+| Saturation override | ✅ Done (Phase 1) |
+| Data Sensitivity Score (DSS) | ✅ Ported into `risk_engine` (Phase 4), gated by `dss_enabled` (§5) |
+| CRS = α·DSS + β·ERS | ✅ Implemented (Phase 4, §3); reduces to `crs_score = ers` while `dss_enabled` is false (the default) |
+| Gateway integration (this branch's gateway.c) | ✅ Phases 0-3's wiring live (§9); Phase 4's DSS/app-tracing calls **deliberately not wired** — blocked on protocol.h |
+| Test suite | 🟡 Unchanged by the redesign — `test_scores.c`, `test_ers.c`, `test_decision.c`, `test_session.c`, `test_collect.c` still pass (verified no signature changes broke them); `test_config.c`/`test_integration.c` still don't compile, still not rewritten |
 
 **Open gaps carried forward from PROGRESS.md** (full detail there):
 - Gap #3 — TB1 trust boundary detection is hardcoded/dormant (deferred on purpose, now blocking Requirement 2)
@@ -833,17 +852,27 @@ live there — this is the current-state summary).
 - Gap #6 — cross-session device profiling never built (`profile_min_sessions` unused)
 - Gap #8 — anomaly thresholds and boundary weight unvalidated against real traffic
 - ~~Gap #9 — anomaly scoring is per-interface (host-wide), not per-session~~ — **fixed in Phase 3** for any session that calls `risk_register_socket()` (the live `gateway.c` does, right after session_id exists); a session that doesn't register, or whose fd errors, still falls back to the host-wide path, but that fallback is now labeled (`anomaly_source`), not silent — see §4.3
+- 🚨 **Gap #11 (new, Phase 4) — DSS has no wire-protocol path to the real gateway.** The single biggest open item post-redesign. See §3's urgent note.
+- Gap #12 (new, Phase 4) — `session_registry.json`'s traffic envelopes are uncalibrated guesses, same category as gap #8
+- Gap #13 (new, Phase 1) — `risk_dss.c` duplicates a small array-of-objects JSON reader rather than generalizing `risk_config.c`'s flat parser; documented, not considered a defect
 
 ---
 
 ## 11. Testing & Threat-Model-Driven Weight Calibration
 
-This is the explicitly-flagged hard part of finishing the module. There is currently
-**no formal process** for deriving `w_session_age` / `w_anomaly` / `w_tx_pattern` /
-`boundary_weight` / `α` / `β` / thresholds from an actual threat model — every value in
-use today is a reasoned starting guess, confirmed only by hand-verification that the
-formula behaves sanely (see PROGRESS.md's "isolated attack scenarios" log), not by
-calibration against real attack data or a documented risk model.
+This is the explicitly-flagged hard part of finishing the module, and **the redesign
+(Phases 0-4) deliberately did not attempt it** — it changed *what* the engine computes
+(5 ERS channels, DSS, per-socket measurement), not how the weights are derived. There is
+still **no formal process** for deriving any of the now-considerably-larger placeholder
+set (§7 — every ERS weight, `α`/`β`, the DSS axis tables, the declaration-mismatch
+sub-weights, the per-socket anomaly weights, every threshold) from an actual threat
+model — every value in use today is a reasoned starting guess, confirmed only by
+hand-verification that the formula behaves sanely (see PROGRESS.md's "isolated attack
+scenarios" log and each phase report's before/after tables), not by calibration against
+real attack data or a documented risk model. `RISK_CRITIQUE_AND_CALIBRATION.md`'s
+"Resolution status" table (top of that document) tracks exactly which flaws this
+redesign addressed and which — including all of that document's Parts II-III, weight
+derivation and testing methodology — remain fully open.
 
 ### 11.1 What exists today (regression tools, not calibration tools)
 
@@ -889,20 +918,31 @@ Not yet built. Proposed shape, for discussion before implementation starts:
    will then be checked against `α·DSS + β·ERS`, not ERS alone, every weight set
    calibrated before that point will need re-validation.
 
-### 11.3 Immediate, concrete next actions (not yet started)
+### 11.3 Immediate, concrete next actions (updated post-Phase-4)
 
+- [x] ~~Port DSS formula + registry into `risk_engine`, add `alpha`/`beta`, replace the
+      `crs_score = ers` placeholder~~ — **done, Phase 4.**
+- [ ] 🚨 Extend `session-management/protocol.h` to carry `session_type` from client to
+      gateway (blocks DSS in the real system entirely — §5.4 item 5, §3 urgent note).
+      **Now the single most consequential remaining item.**
 - [ ] Decide and document what "different scoring per trust boundary" means concretely
-      (separate weight sets? separate formula structure? — §8, Requirement 2)
-- [ ] Port DSS formula + registry into `risk_engine`, add `alpha`/`beta` to
-      `risk_config.json`, replace the `crs_score = ers` placeholder
-- [ ] Extend `session-management/protocol.h` to carry `session_type` from client to
-      gateway (blocks DSS in the real system entirely — §5.4 item 5)
-- [ ] Turn `SYNTHETIC_RUNNER.md`'s 4 scenarios into machine-checkable assertions
-      (currently manual "what to observe" prose)
+      (separate weight sets? separate formula structure? — §8, Requirement 2). The
+      per-boundary logit weight blocks (Phase 1) are infrastructure for this, not a
+      decision — both blocks still hold identical values.
+- [ ] Turn `SYNTHETIC_RUNNER.md`'s scenarios into machine-checkable assertions
+      (currently manual "what to observe" prose) — now 9 candidate scenarios, not 4,
+      per that doc's "New scenarios worth adding" section
+- [ ] Replace every PLACEHOLDER value introduced by Phases 1-4 (§7 has the full list)
+      with something calibrated — this set grew substantially this redesign and none of
+      it has been fit to data
 - [ ] Collect or source real IoT traffic captures to replace placeholder anomaly
-      thresholds (5%/5%/10%) and `k=2.0σ` tx-pattern boundary
-- [ ] Fix or delete `gateway_risk_patch.c` (currently fails to compile)
-- [ ] Rewrite `test_config.c` / `test_integration.c` against current fields
+      thresholds and calibrate the `session_registry.json` traffic envelopes (Phase 4,
+      gap #12) — the two placeholder categories most likely to matter in practice
+- [ ] Fix or delete `gateway_risk_patch.c` (still fails to compile — confirmed again in
+      Phase 0, not fixed by this redesign)
+- [ ] Rewrite `test_config.c` / `test_integration.c` against current fields (unchanged
+      gap — confirmed the existing test suite still doesn't reference any of the new
+      Phase 1-4 fields, since it doesn't compile in the first place)
 - [ ] Decide fate of cross-session device profiling (`profile_min_sessions`) — build it
       or formally drop the dead config field
 

@@ -1,14 +1,81 @@
 # Risk Module — Progress & Status
 
-> **Last updated:** 2026-08-07  
-> **See:** [`docs/risk/RISK_SYSTEM.md`](./RISK_SYSTEM.md) for the current canonical source of truth.  
+> **Last updated:** 2026-09-20
+> **See:** [`docs/risk/RISK_SYSTEM.md`](./RISK_SYSTEM.md) for the current canonical source of truth.
 > **Role:** Historical narrative and investigation log. Read this to understand *why* we chose the weights we did and what each gap entails.
 
 This document preserves the detailed reasoning and investigation logs behind the risk module's current design. It should always reflect reality, not the original design doc.
 
-**Last update snapshot:** 2026-08-07 (ERS weights rebalanced + anomaly min-sample gate added — see "Two fixes from isolated attack testing")
+**Last update snapshot:** 2026-09-20 — Phases 0-4 of the risk-engine redesign landed
+(log-odds ERS, key-wear counters, per-socket anomaly, DSS + t=0 floor + app tracing).
+See "Phases 0-4 — Redesign" below for the narrative; `docs/risk/phase-reports/` for the
+full per-phase detail. Everything above that section (2026-08-07 and earlier) is the
+prior narrative, left as historical record.
 
-**Current scope:** solidifying the **server–gateway** trust boundary only. Client–gateway is deferred to a later phase, and so is anything cross-session / multi-concurrent-session — treat those as out of scope until explicitly picked back up.
+**Current scope:** the redesign kept the original server–gateway-only scope for actual
+gateway wiring (client–gateway / TB1 is still dormant), but the *engine's own logic* now
+covers considerably more than ERS alone — see below.
+
+---
+
+## Phases 0-4 — Redesign (2026-09-20)
+
+Driven by `CLAUDE_CODE_RISK_REDESIGN_PROMPT.md` and the adversarial review in
+`RISK_CRITIQUE_AND_CALIBRATION.md`. One branch per phase's worth of intent
+(`risk/redesign-risk-arch`), full detail in `docs/risk/phase-reports/PHASE_{0..4}_REPORT.md`
+— this is the condensed "why," not a duplicate of that detail.
+
+**Phase 0 — Recon and baseline.** No code changes. Verified every formula/signature the
+redesign prompt assumed against the real code (all checked out true), inventoried the
+DSS prototype branch, and found five small discrepancies worth knowing before touching
+anything: `SYNTHETIC_RUNNER.md` described a config that hadn't existed in the scoring
+code for a while; `risk_config.c`'s compiled-in `threshold_classical` default (40.0)
+disagreed with all three deployed JSON configs (25.0); `gateway.c`'s demo log printed
+stale weight labels; `gateway_risk_patch.c` was confirmed stale (still true, unfixed);
+and the DSS prototype's 4-entry `reversibility_modifier` table turned out to be a
+deliberate reserved slot, not a bug.
+
+**Phase 1 — Log-odds ERS + saturation override (Flaw C).** Added an opt-in `"logit"`
+ERS model alongside the existing linear one (`ers_model` config switch, default stays
+`"linear"`) — fixes the dilution flaw where a strong single-channel anomaly (70/100)
+couldn't cross the threshold alone under the old linear weights. Added a saturation
+override: any channel ≥90 forces PQ regardless of the combined score. Every new
+constant is a config PLACEHOLDER, not calibrated.
+
+**Phase 2 — Key-wear counters replace wall-clock age (Flaw E).** The critique doc's
+concrete example — an idle 4-hour session that sent 12 packets scoring as risky as a
+saturated one — is fixed: wall-clock age demoted to a small freshness term
+(`w_session_age`: 0.30→0.05), replaced as the dominant signal by
+`bytes_under_current_key`/`messages_under_current_key`, reset only by a new
+`risk_notify_rekeyed()` call wired into both of `gateway.c`'s rekey-completion paths.
+Limits cited against NIST SP 800-38D §8.3 and RFC 8446 §5.5 (fetched and cross-checked
+this session, not quoted from memory), set well below the actual ceilings.
+
+**Phase 3 — Per-socket TCP_INFO replaces host-wide /proc/net/snmp for anomaly (Flaw D).**
+Gap #9 below is now fixed for any session that calls the new `risk_register_socket()`
+(the live gateway does, right after `session_id` exists) — falls back to the old
+host-wide path, now visibly labeled (`RiskDecision.anomaly_source`), for any session
+that doesn't register or whose socket errors. Sidestepped the kernel-version
+compatibility question the redesign prompt raised for `tcpi_segs_in/out` by reusing the
+app-level packet counter `risk_report_tx()` already tracks, instead of needing those
+newer, less-universally-available fields at all.
+
+**Phase 4 — DSS ported + t=0 policy floor + application packet tracing (Flaw A).**
+The biggest phase. DSS (formula, 17-type registry, conservative-by-failure fallback,
+per-session escalation scope) is now inside `risk_engine/` (`risk_dss.c`), gated end to
+end by `dss_enabled` (default false). CRS is finally implemented (`α·DSS + β·ERS` for
+the linear model; DSS folded in as another log-odds term for the logit model, per
+explicit instruction) — replacing the `crs_score = ers` placeholder that stood since
+before this redesign started. New `declaration_mismatch` scoring checks observed
+traffic against each session type's expected envelope. **Explicitly, deliberately does
+not touch `session-management/protocol.h` or `gateway.c`'s handshake parsing** — there
+is still no wire field for `session_type`, and extending the protocol was scoped out
+pending a discussion with the session-management team. See `RISK_SYSTEM.md §3`'s urgent
+callout — this is the single biggest thing left before any of Phase 4 reaches a real
+device. Also caught and fixed a real bug while porting: this doc's/`RISK_SYSTEM.md`'s
+own DSS registry table had `physiological-alarm`'s classification wrong (and several
+DSS values arithmetically wrong), found by checking the actual prototype source instead
+of trusting the existing table.
 
 ---
 
@@ -56,20 +123,35 @@ The boundary weights (1.0/1.3) and `threshold_classical` (25.0) remain carried f
 
 | Component | Status | Notes |
 |---|---|---|
-| **Session Age** | ✅ Done | Exponential curve, fully tested. `w_session_age` rebalanced to 0.30 (2026-08-07) so age alone can trigger PQ on TB1, not just TB2 — see below. |
-| **Behavioral Anomaly** (PER, drop, retransmit) | ✅ Done | Real `/proc/net/dev` + `/proc/net/snmp` data, fully tested. Min-packet-sample gate added (2026-08-07) to suppress small-sample noise. Thresholds (5%/5%/10%) and host-wide (not per-session) counter attribution — gap #9 — still unvalidated/unresolved against real traffic. |
-| **Transmission Pattern** | ✅ Done (intra-session) | Statistical baseline (mean+stddev, z-score deviation) now wired into production, not just the test harness. Cross-session device profiling ("Case 1") still deliberately deferred — not in scope. |
-| **Network Boundary Context** | 🟡 Partial | Scoring math now config-driven and tested (gap #2 resolved). Always scores TB2 today since only the server–gateway link is in scope — TB1 classification deferred with the client-gateway phase, not a current bug (see gap #3). |
-| **Rekey policy** | ✅ Done | Single-threshold, upgrade-only, no downgrade. Confirmed design, code already matched it — docs fixed. |
-| **Data Sensitivity Score** (app-specific layer) | ⬜ Not started | Deferred — CRS = ERS only for now. See design note below. |
+| **Session Age** | ✅ Done, demoted | Exponential curve unchanged. Weight went 0.25→0.30 (2026-08-07) then 0.30→0.05 (Phase 2) once key wear took over as the dominant HNDL signal — see "Phases 0-4" above. |
+| **Behavioral Anomaly** | ✅ Done, two paths | Per-socket `TCP_INFO` (Phase 3) is now preferred; host-wide `/proc/net/dev`+`/proc/net/snmp` is the labeled fallback (`anomaly_source`) — gap #9 below updated accordingly. Thresholds still unvalidated against real traffic. |
+| **Transmission Pattern** | ✅ Done (intra-session) | Unchanged by the redesign. Cross-session device profiling ("Case 1") still deliberately deferred — not in scope. |
+| **Key Wear** (Phase 2) | ✅ Done | `bytes_under_current_key`/`messages_under_current_key`, now the dominant ERS channel (0.25). Limits cited against NIST SP 800-38D / RFC 8446. |
+| **Declaration Mismatch** (Phase 4) | ✅ Done, envelopes are placeholders | Observed vs. declared traffic envelope. Every envelope value in `session_registry.json` is an uncalibrated guess — see `RISK_SYSTEM.md §5.3b`. |
+| **Network Boundary Context** | 🟡 Partial | Scoring math config-driven (gap #2 resolved, long since). Always scores TB2 today — TB1 classification still deferred (gap #3, unchanged by the redesign). Per-boundary logit weight blocks (Phase 1) are a first step toward genuinely different scoring but both blocks still hold identical values. |
+| **Rekey policy** | ✅ Done | Unchanged: single-threshold, upgrade-only, no downgrade. |
+| **Data Sensitivity Score** (app-specific layer) | ✅ Ported (Phase 4), gated by `dss_enabled` | See design note below — now superseded. |
 
 ---
 
-## Design note: CRS = ERS only (for now)
+## Design note: CRS = ERS only (for now) — SUPERSEDED by Phase 4
 
-Question raised: since the server initiates the handshake (`MSG_GATEWAY_HELLO` is Server→Gateway), doesn't it make sense for CRS to already include the Data Sensitivity Score, since the server is effectively the data owner here?
+**Original question (pre-redesign):** since the server initiates the handshake
+(`MSG_GATEWAY_HELLO` is Server→Gateway), doesn't it make sense for CRS to already
+include the Data Sensitivity Score, since the server is effectively the data owner here?
 
-**Decision: no, not yet.** It's a reasonable fit conceptually — server→gateway is a more natural place for DS than gateway→client, since the server really is the data owner. But the wire protocol has no support for it today: `msg_encrypted_payload_t` (`session-management/protocol.h`) carries only `seq_num` and `ciphertext`, no classification/type/sensitivity field. Adding DS now means a protocol change, not just gateway-side scoring — that's the app-specific-layer work that's explicitly deferred. For this phase: **CRS = ERS**. When the DS phase starts, prioritize server–gateway first.
+**Original decision:** no, not yet — the wire protocol had no support for it, so
+`CRS = ERS` for that phase.
+
+**What changed (Phase 4, 2026-09-20):** CRS is now genuinely implemented
+(`α·DSS + β·ERS` for the linear model, DSS folded into the logit model directly) and
+gated by `dss_enabled` (default false, so `crs_score = ers` remains the actual default
+behavior until that flag flips). The original blocker — no wire-protocol field for
+`session_type` — is **still unresolved**; Phase 4 built the DSS/CRS machinery fully
+inside `risk_engine/` but deliberately did not touch `session-management/protocol.h` or
+`gateway.c`'s handshake parsing, pending a scoped discussion with the session-management
+team. See `RISK_SYSTEM.md §3`'s urgent note. This design note is kept for the historical
+"why," not as current guidance — `RISK_SYSTEM.md §3` is now authoritative.
 
 ---
 
@@ -104,8 +186,47 @@ The code has comments (`REVIEW LATER: device profile removed for now`) marking w
 ### 8. Unvalidated thresholds
 Anomaly thresholds (5% error / 5% drop / 10% retransmit, weights 0.3/0.3/0.4) and the TB2 boundary weight (1.3×) are explicitly marked as placeholders in code comments — never tuned against real IoT traffic captures.
 
-### 9. Anomaly scoring is per-interface, not per-session — deferred (multi-session, out of scope)
+### 9. Anomaly scoring is per-interface, not per-session — ✅ FIXED with fallback (Phase 3, 2026-09-20)
 `/proc/net/dev`/`/proc/net/snmp` counters are read per trust-boundary interface, shared by whatever's using it. Every session on the same boundary would see an identical anomaly score. Not relevant while the gateway only handles one session per process — explicitly out of scope until multi-session work is picked back up. Not just theoretical: `risk_demo.c` Run 2 (below) caught this happening for real — unrelated local traffic on `lo` twice produced a genuine `anomaly=40.0` reading with zero fault injection.
+
+**Fixed in Phase 3:** `risk_register_socket(session_id, fd)` lets the engine read
+per-connection `TCP_INFO` (`tcpi_total_retrans`, `tcpi_lost`, `tcpi_rtt`, `tcpi_rttvar`)
+instead of the host-wide `/proc/net/snmp` counters — genuinely per-session, immune to
+this exact false positive. `gateway.c` calls it right after `session_id` exists. Still
+falls back to the old host-wide path (now labeled via `RiskDecision.anomaly_source =
+RISK_ANOMALY_SOURCE_HOST_WIDE_DEGRADED`, not silent) for any session that doesn't
+register a socket, or whose fd later errors — so this gap is closed for the live
+gateway's own sessions, not eliminated as a code path entirely. See
+`docs/risk/phase-reports/PHASE_3_REPORT.md`.
+
+### 11. (New, Phase 4) DSS has no wire-protocol path to the real gateway
+`risk_evaluate_ex()`, `risk_redeclare_session_type()`, and `risk_report_app_msg()` are
+fully implemented in `risk_engine/` and gated by `dss_enabled`, but
+`session-management/protocol.h` has no field to carry `session_type` from device to
+gateway, and `gateway.c` was deliberately not modified to parse one that doesn't exist.
+This is now the single biggest gap standing between the redesign and a real deployment
+— **flagged as urgent, needs a scoped discussion with the session-management team**
+about the wire format (length-prefixed vs. fixed-size, versioning, bounds-checking)
+before any protocol.h change lands. See `RISK_SYSTEM.md §3`.
+
+### 12. (New, Phase 4) `session_registry.json`'s traffic envelopes are uncalibrated guesses
+Each of the 17 registry entries carries a message-size/rate/direction envelope for
+`declaration_mismatch` scoring, but every value is an order-of-magnitude guess based on
+the session type's description (e.g. "imaging-upload gets a large one-off size"), not
+measured from any real device. `declaration_mismatch` won't produce meaningful scores
+until these are replaced with real captures — same category of gap as #8 (unvalidated
+thresholds), just for a channel that didn't exist before Phase 4.
+
+### 13. (New, Phase 1) Config's flat-JSON parser needed a small duplicate for the DSS registry
+`risk_config.c`'s `find_key()`/`json_get_*()` helpers only handle a flat top-level
+object — not nested arrays of objects, which `session_registry.json`'s 17-entry array
+needs. Rather than generalize that parser (out of scope, and risks introducing a real
+JSON-parsing bug for a config file that's only ever hand-edited), `risk_dss.c` has its
+own small, purpose-built array-of-objects reader (~40 lines, brace-matching + the same
+`find_key` pattern, scoped to session_registry.json's one fixed shape). Noting the
+duplication here so nobody mistakes it for an oversight — it's the same "not a
+general-purpose parser" philosophy the original `risk_config.c` comment already states,
+applied to a second, differently-shaped file.
 
 ### 10. Transmission Pattern baseline was a single-snapshot bug — ✅ RESOLVED (2026-08-07)
 Found while redesigning this component: `maybe_close_learning_window()` in `risk_api.c` wasn't learning a baseline at all — it grabbed whichever single scoring interval happened to be running the instant the window timer expired and froze that as "normal" for the rest of the session. If that one interval was quiet (rate=0), the baseline was zero, and `score_tx_pattern`'s `upper<=0` guard silently disabled tx-pattern scoring for that session permanently. Meanwhile `SessionState` already had `learning_rate_sum`/`learning_size_sum`/`learning_sample_count` fields for a proper running mean, and `tests/synthetic_runner.c` already implemented that correctly — it just never made it into the real scoring path.
@@ -236,10 +357,13 @@ Full suite after both fixes: `scores` 19/19, `ers` 18/18 (was 15 — 3 new), `de
 | `risk_engine/src/risk_ers.c` | Combines component scores into one ERS |
 | `risk_engine/src/risk_decision.c` | ERS → crypto mode + rekey decision |
 | `risk_engine/src/risk_api.c` | Public API + background scoring loop |
-| `risk_engine/src/risk_collect.c` | Reads `/proc` and iptables for real data |
+| `risk_engine/src/risk_collect.c` | Reads `/proc`, iptables, and per-socket `TCP_INFO` (Phase 3) |
+| `risk_engine/src/risk_dss.c` | DSS formula + `session_registry.json` loader (Phase 4) |
+| `docs/risk/phase-reports/` | Per-phase detail for the 2026-09-20 redesign (Phases 0-4) |
 | `risk_engine/config/risk_config.json` | Tunable weights, thresholds, intervals (real deployment) |
 | `risk_engine/config/risk_demo_config.json` | Same, tuned for the live demo (lo interface, agreed cadence) |
 | `risk_engine/config/risk_attack_config.json` | Fast cadence for `risk_attack_sim.c` (diagnostic, not realistic pacing) |
+| `risk_engine/config/session_registry.json` | 17-type DSS registry + traffic envelopes (Phase 4) |
 | `risk_demo.c` | Live simulation against real `/proc` data + real TCP traffic — `make risk_demo` |
 | `risk_attack_sim.c` | Isolated per-component attack scenarios — `make risk_attack_sim` |
 | `risk_engine/tests/` | `make scores` / `ers` / `decisions` / `test_config` / `test_session` / `collect` / `integration` |
