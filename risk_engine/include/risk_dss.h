@@ -8,8 +8,8 @@
  * DSS = clamp(horizon_base[h] * reversibility_modifier[r] + aggregation_addend[a], 0, 100)
  *
  * Every constant (the three axis tables AND the 17-entry registry) is
- * config-driven — see risk_config.c for dss_horizon_base_*/
- * dss_reversibility_modifier_*/dss_aggregation_addend_* and
+ * config-driven — see risk_config.c for the dss_horizon_base,
+ * dss_reversibility_modifier, and dss_aggregation_addend tables, and
  * risk_engine/config/session_registry.json for the registry. Nothing here
  * is hardcoded, per CLAUDE_CODE_RISK_REDESIGN_PROMPT.md Phase 4 part 1 step 2.
  */
