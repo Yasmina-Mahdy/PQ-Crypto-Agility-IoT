@@ -116,7 +116,7 @@ WOLFSSL_MARKER    := $(WOLFSSL_INSTALL)/lib/libwolfssl.a
 WOLFSSL_SRC_CACHE := $(HOME)/.cache/pq-crypto-agility-iot/wolfssl-src
 
 # ── Targets ───────────────────────────────────────────────────────────────────
-.PHONY: all server gateway client client_store ca_tool test_risk realtest clean \
+.PHONY: all server gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim clean \
         deps deps-liboqs deps-libsodium deps-oqsprovider deps-wolfssl clean-deps \
         run-gateway run-server pki-demo test-trust test-e2e test-esp32-port test-ca-interop
 
@@ -178,6 +178,12 @@ ca_tool: ca/tools/ca_tool.c ca/src/ca_openssl.c $(CRYPTO_SRCS) $(TRUST_CORE_SRCS
 test_risk: test_risk.c $(RISK_SRCS)
 	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $^ -lpthread -lm
 
+risk_demo: risk_demo.c $(RISK_SRCS)
+	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $^ -lpthread -lm
+
+risk_attack_sim: risk_attack_sim.c $(RISK_SRCS)
+	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $^ -lpthread -lm
+
 realtest: test_realnet.c $(CRYPTO_SRCS) ca/src/ca_openssl.c $(RISK_SRCS) $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
 
@@ -221,7 +227,7 @@ test-ca-interop: test_ca_openssl test_ca_wolfssl
 	./test_ca_wolfssl csr pq
 
 clean:
-	rm -f server gateway client client_store ca_tool test_risk realtest test_ca_openssl test_ca_wolfssl
+	rm -f server gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim test_ca_openssl test_ca_wolfssl
 	rm -rf build/test-trust build/test-e2e build/test-esp32-port
 
 # ── Dependency builds ───────────────────────────────────────────────────────
