@@ -1,0 +1,16 @@
+# wolfCrypt source files (wolfcrypt/src/<name>.c) needed by the verify-only client,
+# for use with wolfcrypt_min/user_settings.h. One name per line; '#' starts a comment.
+# Any build system can consume this list (the ESP-IDF component does).
+ed25519
+fe_low_mem
+ge_low_mem
+sha512
+sha3
+wc_mldsa
+sha256
+memory
+wc_port
+logging
+error
+hash
+misc

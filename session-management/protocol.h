@@ -21,10 +21,12 @@ typedef enum __attribute__((packed)) {
     MSG_SERVER_HELLO = 0x02, /* step 3: Gateway -> Server */
     MSG_CONFIRM_MODE = 0x03, /* step 4: Server -> Gateway (mode selection confirmed) */
     MSG_KEY_EXCHANGE = 0x05, /* step 6 & 7: bidirectional */
-    MSG_SIGNED_CERTIFICATE = 0x06, /* step 12b: Gateway -> Server, CSR response (Gateway is the only CA — see ca/include/ca.h) */
+    MSG_SIGNED_CERTIFICATE = 0x06, /* step 10 & 12: bidirectional, each node's own pre-issued (baked-in) cert */
     MSG_FINISHED = 0x07, /* step 14 & 15: HMAC proof */
-    MSG_CSR = 0x08, /* step 10: Server -> Gateway (raw pubkey submission, replaces self-issued cert) */
-    MSG_CA_ROOT_CERT = 0x0A, /* step 12a: Gateway -> Server, the CA's own self-signed root cert */
+    MSG_CERT_VERIFY = 0x09, /* step 13 & 13b: bidirectional, signature proving possession of the cert's key */
+    /* 0x08 (MSG_CSR) and 0x0A (MSG_CA_ROOT_CERT) are retired: certs are now
+     * issued at enrollment time, after human approval (ca/tools/ca_tool.c),
+     * not requested over the wire mid-handshake. */
 
     /* Data phase */
     MSG_ENCRYPTED_PAYLOAD = 0x10, /* loop: AES-encrypted packet */
@@ -140,41 +142,18 @@ typedef struct __attribute__((packed)) {
     uint8_t ciphertext[STUB_CT_SIZE];
 } msg_key_exchange_t;
 
-/* MSG_CSR (Server -> Gateway, step 10)
+/* MSG_SIGNED_CERTIFICATE (bidirectional, steps 10 & 12: Server first, then Gateway)
  *
- * The Server no longer runs a CA or self-issues a cert (see ca/include/ca.h —
- * the Gateway is the only node that ever calls into ca.h). Instead it submits
- * its long-term signature public key, generated via sig_keygen() (Crypto/
- * include/crypto_api.h — liboqs/libsodium directly, no ca.h involved), for
- * the Gateway's CA to certify.
- */
-typedef struct __attribute__((packed)) {
-    uint8_t  pubkey[STUB_SIG_PK_SIZE];
-    uint16_t pubkey_len;      /* actual key length: 32 (Ed25519) or 1952 (ML-DSA-65) */
-    char     subject_cn[32];
-} msg_csr_t;
-
-/* MSG_CA_ROOT_CERT (Gateway -> Server, step 12a)
+ * The sender's OWN certificate: a real DER-encoded X.509 cert that was issued
+ * by the CA at enrollment time (after a human approved the node's request) and
+ * baked into the sender's binary — see trust/include/trust_anchor.h. The CA's
+ * signature is part of the DER itself (X509.signatureValue). The receiver
+ * checks it against the CA public key baked into ITS binary and extracts the
+ * sender's public key from the cert (trust/src/der_min.c — no ca.h/X.509
+ * library needed).
  *
- * The Gateway's CA's own self-signed root X.509 cert (issuer == subject ==
- * the CA itself) — a real DER cert, not a flat blob. The Server still has no
- * ca.h/X.509 library linked, so it doesn't parse this with an ASN.1 library;
- * instead it uses a small hand-rolled DER reader (server.c) to pull out just
- * the TBSCertificate bytes and the raw signatureValue, then checks the
- * signature with a single crypto_api verify() call against the CA's public
- * key, which it was pre-provisioned with out-of-band (see server.c). Reuses
- * msg_signed_certificate_t's shape (same variable-length DER framing) under
- * a distinct message tag.
- */
-
-/* MSG_SIGNED_CERTIFICATE (Gateway -> Server, step 12b: the CSR response)
- *
- * A real DER-encoded X.509 certificate, issued by the Gateway's CA for the
- * public key the Server submitted in its MSG_CSR. The issuing CA's signature
- * is part of the DER itself (X509.signatureValue), so no separate signature
- * field is needed. The Server stores this DER blob for its own future
- * presentation purposes — it never parses or verifies it itself (that would
- * need ca.h, which the Server does not link).
+ * A cert alone proves nothing about the sender — it is public, anyone could
+ * replay it. Possession of the matching secret key is proven by MSG_CERT_VERIFY.
  *
  * VARIABLE LENGTH: only sizeof(cert_len) + cert_len bytes go on the wire —
  * NOT sizeof(msg_signed_certificate_t). Use net_send_cert() to send and
@@ -186,6 +165,24 @@ typedef struct __attribute__((packed)) {
     uint32_t cert_len;                   /* bytes of cert_der actually used */
     uint8_t  cert_der[MAX_CERT_DER_SIZE];
 } msg_signed_certificate_t;
+
+/* MSG_CERT_VERIFY (bidirectional, steps 13 & 13b: Server first, then Gateway)
+ *
+ * A signature, made with the sender's long-term secret key (the one bound by
+ * its cert), over the running handshake transcript hash — see
+ * trust/include/cert_verify.h. Because the transcript covers both sides'
+ * fresh KEM keys and nonces, a replayed cert cannot produce it.
+ *
+ * VARIABLE LENGTH: 64 B for Ed25519, 3309 B for ML-DSA-65 — only
+ * sizeof(sig_len) + sig_len bytes go on the wire. Use net_send_cert_verify()
+ * and cert_verify_msg_validate().
+ */
+#define CERT_VERIFY_MSG_HEADER_SIZE ((size_t)sizeof(uint16_t))
+
+typedef struct __attribute__((packed)) {
+    uint16_t sig_len;                    /* bytes of sig actually used */
+    uint8_t  sig[DILITHIUM_SIG_SIZE];
+} msg_cert_verify_t;
 
 /* MSG_FINISHED (bidirectional, steps 14 & 15) */
 typedef struct __attribute__((packed)) {

@@ -203,6 +203,45 @@ static inline int cert_msg_validate(const msg_signed_certificate_t *msg,
     return 0;
 }
 
+/* Variable-length CertificateVerify frames (see msg_cert_verify_t) — same
+ * pattern as the certificate frames above: only the used prefix of sig[] is
+ * transmitted. */
+
+static inline size_t cert_verify_msg_wire_size(const msg_cert_verify_t *msg) {
+    return CERT_VERIFY_MSG_HEADER_SIZE + (size_t)msg->sig_len;
+}
+
+static inline int net_send_cert_verify(int fd, const msg_cert_verify_t *msg)
+{
+    if (!msg || msg->sig_len == 0 || msg->sig_len > DILITHIUM_SIG_SIZE) {
+        fprintf(stderr, "[NET] Refusing to send CertVerify with sig_len=%u\n",
+                msg ? (unsigned)msg->sig_len : 0u);
+        return -1;
+    }
+    return net_send_frame(fd, MSG_CERT_VERIFY, msg, cert_verify_msg_wire_size(msg));
+}
+
+static inline int cert_verify_msg_validate(const msg_cert_verify_t *msg,
+                                            size_t payload_len)
+{
+    if (payload_len < CERT_VERIFY_MSG_HEADER_SIZE) {
+        fprintf(stderr, "[NET] CertVerify frame too short: %zu B\n", payload_len);
+        return -1;
+    }
+    if (msg->sig_len == 0 || msg->sig_len > DILITHIUM_SIG_SIZE) {
+        fprintf(stderr, "[NET] CertVerify signature length out of range: %u\n",
+                (unsigned)msg->sig_len);
+        return -1;
+    }
+    if (payload_len != cert_verify_msg_wire_size(msg)) {
+        fprintf(stderr, "[NET] CertVerify frame length mismatch: frame=%zu, "
+                        "sig_len implies %zu\n",
+                payload_len, cert_verify_msg_wire_size(msg));
+        return -1;
+    }
+    return 0;
+}
+
 /* Convenience: print a hex dump (debug) */
 static inline void hex_dump(const char *label, const uint8_t *buf, size_t len) {
     printf("  [HEX] %s (%zu bytes): ", label, len);
