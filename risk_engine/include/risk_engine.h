@@ -205,6 +205,65 @@ int risk_evaluate_ex(const uint8_t *session_id,
                      const char    *session_type);
 
 /*
+ * risk_evaluate_ex2 — risk_evaluate_ex() plus a SECOND, independently
+ * declared session_type for the OTHER direction: the Server's own declared
+ * type for what it's opening toward the Gateway (mirror registry —
+ * risk_engine/config/server_session_registry.json — since the Gateway
+ * remains the sole DSS-scoring authority for both directions, per
+ * RISK_SYSTEM.md §5.1; the Server does not get its own risk-engine
+ * instance).
+ *
+ * server_session_type: looked up in the server-side registry the same way
+ * session_type is looked up in the device-side one. Pass NULL if the
+ * caller has no server-declared type to offer — risk_evaluate_ex() does
+ * exactly this (forwards NULL here).
+ *
+ * When both types are known, the resulting session DSS is whichever side's
+ * lookup scores HIGHER (never an average) — the same "DSS may only go up"
+ * principle already applied by risk_redeclare_session_type(), just applied
+ * across two simultaneous declarations instead of across time.
+ *
+ * Same wire-protocol caveat as risk_evaluate_ex(): session_type and
+ * server_session_type are both demo-only local stand-ins today (e.g. a CLI
+ * argument to the gateway/server binaries) — protocol.h carries neither.
+ *
+ * Returns the same as risk_evaluate().
+ */
+int risk_evaluate_ex2(const uint8_t *session_id,
+                      int            trust_boundary,
+                      time_t         session_created,
+                      const char    *device_ip,
+                      const char    *session_type,
+                      const char    *server_session_type);
+
+/*
+ * RiskSessionEnvelope — a session type's declared traffic envelope, read
+ * back out of either registry (see risk_get_session_envelope() /
+ * risk_get_server_session_envelope() below). Lets a caller (e.g. gateway.c's
+ * data_loop) shape real traffic pacing to match what a session type is
+ * actually supposed to look like, instead of a fixed size/rate.
+ */
+typedef struct {
+    int   known;                 /* 0 if session_type is NULL/unregistered */
+    long  msg_size_min, msg_size_max;   /* bytes */
+    float rate_min_hz, rate_max_hz;     /* messages/sec */
+    float direction_ratio;       /* device/server->gateway fraction of bytes,
+                                   * depending on which getter was called —
+                                   * see each registry's own _comment field */
+    float dss_score;
+} RiskSessionEnvelope;
+
+/*
+ * risk_get_session_envelope / risk_get_server_session_envelope — look up a
+ * session type's envelope in the device registry / server (mirror)
+ * registry, without registering or scoring a session. Returns 0 and fills
+ * *out when the type is known, -1 (with *out still zeroed/fallback-filled)
+ * when it's NULL or unregistered.
+ */
+int risk_get_session_envelope(const char *session_type, RiskSessionEnvelope *out);
+int risk_get_server_session_envelope(const char *server_session_type, RiskSessionEnvelope *out);
+
+/*
  * risk_redeclare_session_type — Phase 4: a session later declares a
  * (possibly different) session_type. DSS may only go UP: if the new
  * type's DSS exceeds the session's current dss_score, it replaces it

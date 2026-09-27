@@ -201,6 +201,12 @@ typedef struct {
     float beta;
     float dss_pq_required_floor; /* DSS >= this -> initial posture is PQ_REQUIRED, t=0, sticky */
     char session_registry_path[256];
+    /* Mirror registry for the OTHER declaring direction (Server -> Gateway,
+     * since GatewayHello is sent BY the Server -- see gateway.c's header
+     * comment). Same schema/formula, loaded into a second DssRegistry
+     * instance (risk_api.c's g_server_dss_registry) alongside the device
+     * one; see risk_get_server_session_envelope() in risk_engine.h. */
+    char server_session_registry_path[256];
 
     /* DSS formula's three axis tables (risk_dss.c), config-driven per the
      * redesign prompt's "nothing stays hardcoded" rule. Indexed by

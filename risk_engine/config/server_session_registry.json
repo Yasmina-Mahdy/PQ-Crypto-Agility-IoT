@@ -1,0 +1,61 @@
+{
+    "_comment": "Mirror of session_registry.json for the OTHER declaring direction: session types the Server initiates toward the Gateway (Server -> Gateway is the true first message of the handshake -- see gateway.c's header comment, GatewayHello is sent by the Server). Same schema, same risk_dss_score() formula, same DssRegistryEntry parser (risk_dss.c is generic over registry path/instance). IMPORTANT reinterpretation: envelope_direction_ratio here means 'fraction of bytes flowing server->gateway' (initiator->other side), the mirror of session_registry.json's device->gateway definition, NOT the same physical direction. Every horizon/reversibility/aggregation/envelope value below is a PLACEHOLDER order-of-magnitude guess, drafted for the live demo, not calibrated against real traffic -- same caveat as session_registry.json's own _comment.",
+
+    "unknown_fallback": {
+        "horizon": "permanent",
+        "reversibility": "irreversible",
+        "aggregation": "recurring"
+    },
+
+    "session_types": [
+        {
+            "session_type": "certificate-rotation",
+            "horizon": "permanent", "reversibility": "irreversible", "aggregation": "one_off",
+            "envelope_msg_size_min": 500, "envelope_msg_size_max": 5000,
+            "envelope_rate_min_hz": 0.0, "envelope_rate_max_hz": 0.01,
+            "envelope_direction_ratio": 0.95
+        },
+        {
+            "session_type": "session-teardown",
+            "horizon": "permanent", "reversibility": "irreversible", "aggregation": "one_off",
+            "envelope_msg_size_min": 50, "envelope_msg_size_max": 200,
+            "envelope_rate_min_hz": 0.0, "envelope_rate_max_hz": 0.01,
+            "envelope_direction_ratio": 0.95
+        },
+        {
+            "session_type": "firmware-push",
+            "horizon": "long_term", "reversibility": "irreversible", "aggregation": "one_off",
+            "envelope_msg_size_min": 10000, "envelope_msg_size_max": 10000000,
+            "envelope_rate_min_hz": 0.0, "envelope_rate_max_hz": 0.01,
+            "envelope_direction_ratio": 0.90
+        },
+        {
+            "session_type": "policy-update",
+            "horizon": "long_term", "reversibility": "partial", "aggregation": "recurring",
+            "envelope_msg_size_min": 500, "envelope_msg_size_max": 5000,
+            "envelope_rate_min_hz": 0.001, "envelope_rate_max_hz": 0.05,
+            "envelope_direction_ratio": 0.90
+        },
+        {
+            "session_type": "audit-log-retrieval",
+            "horizon": "long_term", "reversibility": "partial", "aggregation": "recurring",
+            "envelope_msg_size_min": 50, "envelope_msg_size_max": 300,
+            "envelope_rate_min_hz": 0.001, "envelope_rate_max_hz": 0.1,
+            "envelope_direction_ratio": 0.20
+        },
+        {
+            "session_type": "bulk-command",
+            "horizon": "short_term", "reversibility": "partial", "aggregation": "recurring",
+            "envelope_msg_size_min": 50, "envelope_msg_size_max": 500,
+            "envelope_rate_min_hz": 0.01, "envelope_rate_max_hz": 0.5,
+            "envelope_direction_ratio": 0.85
+        },
+        {
+            "session_type": "remote-diagnostic-request",
+            "horizon": "ephemeral", "reversibility": "recoverable", "aggregation": "recurring",
+            "envelope_msg_size_min": 50, "envelope_msg_size_max": 300,
+            "envelope_rate_min_hz": 0.001, "envelope_rate_max_hz": 0.1,
+            "envelope_direction_ratio": 0.30
+        }
+    ]
+}
