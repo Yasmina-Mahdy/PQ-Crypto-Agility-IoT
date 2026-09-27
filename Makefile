@@ -64,6 +64,7 @@ RISK_SRCS = \
     risk_engine/src/risk_collect.c \
     risk_engine/src/risk_config.c \
     risk_engine/src/risk_decision.c \
+    risk_engine/src/risk_dss.c \
     risk_engine/src/risk_ers.c \
     risk_engine/src/risk_scores.c \
     risk_engine/src/risk_session.c
