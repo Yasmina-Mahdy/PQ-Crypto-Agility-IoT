@@ -1,0 +1,25 @@
+# Stage 1 of Secure Boot, V2 (RSA-3072) — signed app images, NO eFuse is burned (fully reversible).
+#
+# Not part of the default build. scripts/esp32_secure_boot.sh layers this file on top of
+# sdkconfig.defaults and builds into esp32/build-secure/ (the normal esp32/build/ is untouched):
+#     scripts/esp32_secure_boot.sh keygen
+#     scripts/esp32_secure_boot.sh build
+#
+# Secure Boot V2 on the classic ESP32 needs a chip of revision v3.0 or later (ESP32-D0WD-V3,
+# WROOM-32E, ...). Firmware built with this file will not run on an older chip. For a v1.x chip use
+# sdkconfig.secureboot-stage1-v1 (legacy V1, SB_VERSION=1).
+#
+# What this stage does: the app image is signed at build time (RSA-3072) and the signature is
+# checked whenever the OTA APIs (esp_ota_ops / esp_image_format) verify an image. It does NOT make
+# the bootloader refuse an unsigned app at boot: that check is done by the chip's ROM once the
+# Secure Boot V2 eFuses are burned (Stage 2). Until then the value is rehearsing the signing
+# pipeline and producing images that are already in the final signed format.
+CONFIG_ESP32_REV_MIN_3=y
+CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT=y
+CONFIG_SECURE_SIGNED_APPS_RSA_SCHEME=y
+CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT=y
+CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=y
+# CONFIG_SECURE_BOOT_SIGNING_KEY is supplied by the script (a path outside the repo).
+# Room for the larger signed bootloader that Stage 2 needs (a V2 bootloader carries a 4 KB signature
+# block): partition table at 0xC000 instead of 0x8000, so the app lands at 0x20000.
+CONFIG_PARTITION_TABLE_OFFSET=0xC000
