@@ -43,10 +43,22 @@
  * Build: `make gateway` (needs the generated trust headers — see README).
  *
  * Usage:
- *   ./gateway <server_ip> [port]
- *   e.g.  ./gateway 34.201.xx.xx 9000        (AWS server)
- *         ./gateway 127.0.0.1 9000           (same-machine testing)
+ *   ./gateway <server_ip> [port] [device_session_type] [server_session_type]
+ *   e.g.  ./gateway 34.201.xx.xx 9000                                    (AWS server)
+ *         ./gateway 127.0.0.1 9000                                       (same-machine testing)
+ *         ./gateway 127.0.0.1 9000 ecg-waveform-stream firmware-push     (Phase 4 DSS demo)
  * Reads its secret key from $PQ_PKI_DIR (default ./pki)/gateway_identity_*.key.
+ *
+ * device_session_type / server_session_type (optional, Phase 4 demo only):
+ * locally-declared stand-ins for what the device/Server would eventually
+ * declare over the wire once session-management signs off on a protocol
+ * change (there is no such wire field today — see risk_evaluate_ex2()'s
+ * doc comment in risk_engine.h). device_session_type is looked up in
+ * risk_engine/config/session_registry.json, server_session_type in
+ * risk_engine/config/server_session_registry.json. Also requires a config
+ * with dss_enabled=true (point PQ_RISK_CONFIG at one — the shipped default
+ * risk_config.json keeps dss_enabled=false, so omitting these two args
+ * reproduces the exact pre-Phase-4 behavior).
  */
 
 /* Must precede every include: usleep()/SIGRTMIN etc. are hidden under -std=c11
@@ -138,6 +150,14 @@ typedef struct {
     /* Risk engine session tracking */
     char            device_id[64];
     char            device_ip[INET_ADDRSTRLEN];
+
+    /* Phase 4 demo: locally-declared session types (CLI args — no wire
+     * field carries these yet, see risk_evaluate_ex2()'s doc comment).
+     * device_session_type stands in for what the device would eventually
+     * declare; server_session_type stands in for what the Server declares
+     * about the session IT is opening. Empty string = not declared. */
+    char            device_session_type[64];
+    char            server_session_type[64];
 
     /* Negotiated modes (locked after step 5) */
     wire_kem_mode_t kem_mode;
@@ -242,6 +262,10 @@ static void log_risk_score(const RiskDecision *d) {
     printf("  │  TX pattern  : %5.1f  (w=0.325)\n", d->component_tx_pattern);
     printf("  │  Key wear    : %5.1f  (w=0.30)\n", d->component_key_wear);
     printf("  │  Boundary wt : %5.2f\n",           d->boundary_weight_applied);
+    if (d->dss_score > 0.0f)
+        printf("  │  DSS         : %5.1f  (%s%s)\n", d->dss_score,
+               d->session_type_known ? "known type" : "UNKNOWN type, fail-closed fallback",
+               d->floor_applied ? ", *** t=0 PQ FLOOR ***" : "");
     if (d->override_reason != RISK_OVERRIDE_NONE)
         printf("  │  *** SATURATION OVERRIDE (reason=%d) ***\n", (int)d->override_reason);
     printf("  │  Mode        : %s\n",
@@ -342,16 +366,26 @@ static void step2_evaluate_risk(gw_ctx_t *g) {
     for (int i = 0; i < STUB_SESSION_ID_SIZE; i++)
         g->sess.session_id[i] = (uint8_t)(0x20 + i);
 
-    int recommended_kem = risk_evaluate(
+    const char *device_type = g->device_session_type[0] ? g->device_session_type : NULL;
+    const char *server_type = g->server_session_type[0] ? g->server_session_type : NULL;
+
+    int recommended_kem = risk_evaluate_ex2(
         g->sess.session_id,
         (int)g->trust_boundary,
         g->session_created,
-        g->device_ip
+        g->device_ip,
+        device_type,
+        server_type
     );
 
     g->kem_mode = (wire_kem_mode_t)recommended_kem;
     g->sig_mode = (wire_sig_mode_t)recommended_kem;
 
+    if (device_type || server_type) {
+        printf("  [GW]  Declared session types — device: %s   server: %s\n",
+               device_type ? device_type : "(none)",
+               server_type ? server_type : "(none)");
+    }
     printf("  [GW]  Risk engine recommends KEM=%s\n",
            recommended_kem == 1 ? "PQ" : "Classical");
 }
@@ -833,6 +867,43 @@ static int maybe_trigger_risk_rekey(gw_ctx_t *g) {
 }
 
 static int data_loop(gw_ctx_t *g) {
+    /* Phase 4 demo: shape baseline pacing from the declared device session
+     * type's envelope (risk_engine/config/session_registry.json) instead
+     * of the fixed ~64 B/2 s default — so a run genuinely looks like the
+     * declared type (e.g. ecg-waveform-stream paces much faster/larger
+     * than device-heartbeat). No session type given -> byte-for-byte the
+     * old fixed behavior. g_fast_mode/g_large_mode (SIGUSR1/SIGRTMIN)
+     * still override this baseline for manual anomaly injection. */
+    size_t base_msg_size    = 64;   /* old default */
+    long   base_interval_us = 2000000; /* old default: 2s */
+    if (g->device_session_type[0]) {
+        RiskSessionEnvelope env;
+        if (risk_get_session_envelope(g->device_session_type, &env) == 0 && env.known) {
+            long mid_size = (env.msg_size_min + env.msg_size_max) / 2;
+            if (mid_size < 16) mid_size = 16;
+            if (mid_size > MAX_PAYLOAD - 100) {
+                printf("  [GW]  NOTE: '%s' envelope size (%ld-%ld B) exceeds this demo's "
+                       "MAX_PAYLOAD — clamping to %d B (no real fragmentation implemented)\n",
+                       g->device_session_type, env.msg_size_min, env.msg_size_max,
+                       MAX_PAYLOAD - 100);
+                mid_size = MAX_PAYLOAD - 100;
+            }
+            base_msg_size = (size_t)mid_size;
+
+            float mid_rate = (env.rate_min_hz + env.rate_max_hz) / 2.0f;
+            if (mid_rate > 0.0f)
+                base_interval_us = (long)(1000000.0f / mid_rate);
+            else
+                base_interval_us = 60000000; /* effectively one-shot-paced: 60s between sends */
+
+            printf("  [GW]  '%s' envelope: ~%zu B/msg, ~%.3f Hz (interval %.2fs)\n",
+                   g->device_session_type, base_msg_size, mid_rate, base_interval_us / 1e6);
+        } else {
+            printf("  [GW]  NOTE: declared session type '%s' not found in registry — "
+                   "using default traffic pacing\n", g->device_session_type);
+        }
+    }
+
     printf("\n══════════════════════════════════════\n");
     printf("  SESSION ACTIVE  (data loop — Ctrl-C to stop)\n");
     printf("  Gateway PID: %d\n", (int)getpid());
@@ -861,8 +932,21 @@ static int data_loop(gw_ctx_t *g) {
             msg_len = MAX_PAYLOAD - 100;
             msg[msg_len] = '\0';
         } else {
-            msg_len = (size_t)snprintf(msg, 64,
-                          "Gateway sensor data — round %d", round);
+            /* Pad to base_msg_size (envelope-derived, or the 64 B default).
+             * snprintf's return value is how much it WOULD write if
+             * unbounded, not the truncated length, so clamp explicitly
+             * rather than trusting it as msg_len — a naive use of the
+             * return value here would overrun into uninitialized stack
+             * bytes for small envelopes (e.g. device-heartbeat, ~16 B). */
+            size_t target = base_msg_size;
+            if (target > sizeof(msg) - 1) target = sizeof(msg) - 1;
+            if (target < 2) target = 2;
+            int written = snprintf(msg, target + 1, "R%d", round);
+            size_t hdr_len = (written < 0) ? 0
+                            : ((size_t)written < target ? (size_t)written : target);
+            if (hdr_len < target) memset(msg + hdr_len, '.', target - hdr_len);
+            msg_len = target;
+            msg[msg_len] = '\0';
         }
         if (send_encrypted_payload(g, msg, msg_len) < 0) return -1;
         risk_report_tx(g->sess.session_id, 1, (long)msg_len);
@@ -885,9 +969,18 @@ static int data_loop(gw_ctx_t *g) {
             log_risk_score(&rscore);
         }
 
-        /* Normal: 1 round/2s = 1 pps baseline. Fast mode: 50 rounds/s = 50 pps anomaly */
-        if (g_fast_mode) usleep(20000);
-        else sleep(2);
+        /* Fast mode (SIGUSR1): 50 rounds/s, overrides envelope pacing for
+         * anomaly injection. Otherwise pace at base_interval_us (envelope-
+         * derived, or the old fixed 2s default) — nanosleep, not usleep,
+         * since envelope-derived intervals can exceed usleep's ~1s limit
+         * (e.g. a near-zero-rate one-shot type paces at 60s). */
+        if (g_fast_mode) {
+            usleep(20000);
+        } else {
+            struct timespec ts = { .tv_sec  = base_interval_us / 1000000,
+                                    .tv_nsec = (base_interval_us % 1000000) * 1000 };
+            nanosleep(&ts, NULL);
+        }
     }
     return 0;
 }
@@ -945,9 +1038,17 @@ int main(int argc, char *argv[]) {
     int         port = DEFAULT_PORT;
     int         risk_running = 0;
     int         rc = 0;
+    /* Phase 4 demo: session types declared locally via argv (no wire field
+     * carries these yet — see risk_evaluate_ex2()'s doc comment). Both are
+     * optional; omitting them reproduces the pre-Phase-4 fixed behavior
+     * exactly. */
+    const char *device_session_type = NULL;
+    const char *server_session_type = NULL;
     setvbuf(stdout, NULL, _IOLBF, 0);   /* logs stay live when redirected to a file / pipe */
     if (argc > 1) host = argv[1];
     if (argc > 2) port = atoi(argv[2]);
+    if (argc > 3 && argv[3][0]) device_session_type = argv[3];
+    if (argc > 4 && argv[4][0]) server_session_type = argv[4];
     signal(SIGUSR1,    handle_sigusr1);
     signal(SIGUSR2,    handle_sigusr2);
     signal(SIGRTMIN,   handle_sigrtmin);
@@ -989,8 +1090,18 @@ int main(int argc, char *argv[]) {
     g.state   = GW_STATE_WAIT_GATEWAY_HELLO;
     strncpy(g.device_ip, host, sizeof(g.device_ip) - 1);
     snprintf(g.device_id, sizeof(g.device_id), "server-%s", host);
+    if (device_session_type)
+        strncpy(g.device_session_type, device_session_type, sizeof(g.device_session_type) - 1);
+    if (server_session_type)
+        strncpy(g.server_session_type, server_session_type, sizeof(g.server_session_type) - 1);
 
-    if (risk_engine_init("risk_engine/config/risk_config.json") != 0) {
+    /* PQ_RISK_CONFIG lets a demo point at a dss_enabled config without
+     * touching the default used by ordinary `make server`/`make gateway`
+     * runs (which keep dss_enabled=0 — see risk_config.c's default). */
+    const char *risk_config_path = getenv("PQ_RISK_CONFIG");
+    if (!risk_config_path || !risk_config_path[0])
+        risk_config_path = "risk_engine/config/risk_config.json";
+    if (risk_engine_init(risk_config_path) != 0) {
         log_err("risk_engine_init failed"); rc = 1; goto cleanup;
     }
     {
