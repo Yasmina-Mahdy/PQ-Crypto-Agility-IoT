@@ -119,7 +119,8 @@ WOLFSSL_SRC_CACHE := $(HOME)/.cache/pq-crypto-agility-iot/wolfssl-src
 # ── Targets ───────────────────────────────────────────────────────────────────
 .PHONY: all server gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim clean \
         deps deps-liboqs deps-libsodium deps-oqsprovider deps-wolfssl clean-deps \
-        run-gateway run-server pki-demo test-trust test-e2e test-esp32-port test-ca-interop
+        run-gateway run-server pki-demo test-trust test-e2e test-esp32-port test-ca-interop \
+        live-demo live-demo-list
 
 # `client` is not in `all`: it needs wolfSSL (`make deps-wolfssl`), which the
 # Gateway/Server path does not.
@@ -354,3 +355,21 @@ run-gateway: gateway
 
 run-server: server
 	PQ_PKI_DIR=$(PKI_DIR) ./server 9000
+
+# Phase 4 DSS demo: real Gateway<->Server handshake + risk-engine session,
+# watched live in one terminal (both processes' output prefixed and
+# interleaved, also logged under build/live-demo/) — see scripts/live_demo.sh.
+# DEVICE_TYPE/SERVER_TYPE are locally-declared session-type stand-ins (no
+# wire field yet — see risk_evaluate_ex2()'s doc comment); LIVE_PORT avoids
+# clashing with a `make run-server`/`run-gateway` already using 9000.
+#   make live-demo DEVICE_TYPE=ecg-waveform-stream SERVER_TYPE=firmware-push
+#   make live-demo-list                                    (valid type names)
+DEVICE_TYPE ?= patient-vitals-stream
+SERVER_TYPE ?= policy-update
+LIVE_PORT   ?= 19970
+
+live-demo: server gateway ca_tool
+	./scripts/live_demo.sh "$(DEVICE_TYPE)" "$(SERVER_TYPE)" "$(LIVE_PORT)"
+
+live-demo-list:
+	./scripts/live_demo.sh --list

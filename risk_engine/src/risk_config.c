@@ -141,6 +141,8 @@ void risk_config_set_defaults(GatewayConfig *config)
     config->dss_pq_required_floor = 90.0f; /* PLACEHOLDER, not calibrated */
     strncpy(config->session_registry_path, "risk_engine/config/session_registry.json",
             sizeof(config->session_registry_path) - 1);
+    strncpy(config->server_session_registry_path, "risk_engine/config/server_session_registry.json",
+            sizeof(config->server_session_registry_path) - 1);
 
     /* DSS formula's axis tables — ported verbatim from the prototype
      * (parameter-sharing.md), now config-driven per "nothing stays
@@ -297,6 +299,8 @@ int risk_config_load(const char *config_path, GatewayConfig *config)
     json_get_float(buf, "dss_pq_required_floor", &config->dss_pq_required_floor);
     json_get_string(buf, "session_registry_path", config->session_registry_path,
                     sizeof(config->session_registry_path));
+    json_get_string(buf, "server_session_registry_path", config->server_session_registry_path,
+                    sizeof(config->server_session_registry_path));
     json_get_float(buf, "dss_horizon_base.ephemeral",  &config->dss_horizon_base[DSS_HORIZON_EPHEMERAL]);
     json_get_float(buf, "dss_horizon_base.short_term", &config->dss_horizon_base[DSS_HORIZON_SHORT_TERM]);
     json_get_float(buf, "dss_horizon_base.long_term",  &config->dss_horizon_base[DSS_HORIZON_LONG_TERM]);
@@ -553,6 +557,7 @@ void risk_config_print(const GatewayConfig *config)
     fprintf(stderr, "  alpha/beta:               %.2f / %.2f\n", config->alpha, config->beta);
     fprintf(stderr, "  dss_pq_required_floor:    %.1f\n", config->dss_pq_required_floor);
     fprintf(stderr, "  session_registry_path:    %s\n", config->session_registry_path);
+    fprintf(stderr, "  server_session_registry_path: %s\n", config->server_session_registry_path);
     fprintf(stderr, "  w_declaration_mismatch:   %.2f\n", config->w_declaration_mismatch);
     fprintf(stderr, "=====================\n");
 }

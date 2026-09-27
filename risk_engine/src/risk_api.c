@@ -39,6 +39,7 @@ static InterfaceStats    g_iface_tb1;
 static InterfaceStats    g_iface_tb2;
 static DeviceIfaceState  g_dev_ifaces[MAX_SESSIONS];
 static DssRegistry       g_dss_registry; /* Phase 4 — loaded in risk_engine_init() */
+static DssRegistry       g_server_dss_registry; /* Server->Gateway mirror registry */
 
 /* REVIEW LATER: g_available_modes not yet set by Crypto Engine team.
  * Defaulting to Classical + PQ until they call the (internal) set function. */
@@ -404,6 +405,15 @@ int risk_engine_init(const char *config_path)
                         "DSS lookups will use the worst-case fallback for every session\n",
                 g_config.session_registry_path);
 
+    /* Mirror registry for the Server->Gateway declaring direction (see
+     * risk_internal.h's server_session_registry_path comment). Same
+     * unconditional-load / fail-closed-fallback treatment as the device
+     * registry above. */
+    if (risk_dss_load_registry(g_config.server_session_registry_path, &g_server_dss_registry) != 0)
+        fprintf(stderr, "[risk] server session registry load failed from '%s' — "
+                        "server-declared DSS lookups will use the worst-case fallback\n",
+                g_config.server_session_registry_path);
+
     memset(&g_iface_tb1,  0, sizeof(g_iface_tb1));
     memset(&g_iface_tb2,  0, sizeof(g_iface_tb2));
     memset(g_dev_ifaces,  0, sizeof(g_dev_ifaces));
@@ -466,11 +476,12 @@ int risk_register_rekey_callback(risk_rekey_fn callback)
  * Uses device_ip from the caller for iptables-based tx_pattern scoring.
  * Falls back to "0.0.0.0" (no iptables tracking) when device_ip is NULL.
  */
-int risk_evaluate_ex(const uint8_t *session_id,
-                     int            trust_boundary,
-                     time_t         session_created,
-                     const char    *device_ip,
-                     const char    *session_type)
+int risk_evaluate_ex2(const uint8_t *session_id,
+                      int            trust_boundary,
+                      time_t         session_created,
+                      const char    *device_ip,
+                      const char    *session_type,
+                      const char    *server_session_type)
 {
     if (!session_id) return 0;   /* safe default: Classical */
 
@@ -526,6 +537,22 @@ int risk_evaluate_ex(const uint8_t *session_id,
                 s->session_type_known = dss.known;
                 strncpy(s->session_type, session_type ? session_type : "",
                         sizeof(s->session_type) - 1);
+
+                /* Mutual declaration: if the Server also declared a session
+                 * type (server_session_type, looked up in the mirror
+                 * registry), fold its DSS in too. "DSS may only go up" —
+                 * same rule risk_redeclare_session_type() already applies —
+                 * so the combined score is whichever side is more
+                 * sensitive, never an average that could dilute either
+                 * side's signal. */
+                if (server_session_type) {
+                    DssResult srv_dss = risk_dss_lookup(server_session_type,
+                                                        &g_server_dss_registry, &g_config);
+                    if (srv_dss.dss_score > s->dss_score) {
+                        s->dss_score = srv_dss.dss_score;
+                        s->session_type_known = srv_dss.known;
+                    }
+                }
             }
 
             long now = risk_collect_current_time();
@@ -538,12 +565,51 @@ int risk_evaluate_ex(const uint8_t *session_id,
     return result;
 }
 
+int risk_evaluate_ex(const uint8_t *session_id,
+                     int            trust_boundary,
+                     time_t         session_created,
+                     const char    *device_ip,
+                     const char    *session_type)
+{
+    return risk_evaluate_ex2(session_id, trust_boundary, session_created, device_ip,
+                             session_type, NULL);
+}
+
 int risk_evaluate(const uint8_t *session_id,
                   int            trust_boundary,
                   time_t         session_created,
                   const char    *device_ip)
 {
-    return risk_evaluate_ex(session_id, trust_boundary, session_created, device_ip, NULL);
+    return risk_evaluate_ex2(session_id, trust_boundary, session_created, device_ip, NULL, NULL);
+}
+
+static int envelope_from_dss_result(const DssResult *dss, RiskSessionEnvelope *out)
+{
+    memset(out, 0, sizeof(*out));
+    out->known = dss->known;
+    out->dss_score = dss->dss_score;
+    if (dss->entry) {
+        out->msg_size_min     = dss->entry->envelope_msg_size_min;
+        out->msg_size_max     = dss->entry->envelope_msg_size_max;
+        out->rate_min_hz      = dss->entry->envelope_rate_min_hz;
+        out->rate_max_hz      = dss->entry->envelope_rate_max_hz;
+        out->direction_ratio  = dss->entry->envelope_direction_ratio;
+    }
+    return dss->known ? 0 : -1;
+}
+
+int risk_get_session_envelope(const char *session_type, RiskSessionEnvelope *out)
+{
+    if (!out) return -1;
+    DssResult dss = risk_dss_lookup(session_type, &g_dss_registry, &g_config);
+    return envelope_from_dss_result(&dss, out);
+}
+
+int risk_get_server_session_envelope(const char *server_session_type, RiskSessionEnvelope *out)
+{
+    if (!out) return -1;
+    DssResult dss = risk_dss_lookup(server_session_type, &g_server_dss_registry, &g_config);
+    return envelope_from_dss_result(&dss, out);
 }
 
 void risk_redeclare_session_type(const uint8_t *session_id, const char *session_type)
