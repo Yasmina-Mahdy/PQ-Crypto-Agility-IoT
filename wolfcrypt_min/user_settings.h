@@ -1,0 +1,73 @@
+/*
+ * user_settings.h — a minimal wolfCrypt for the client.
+ *
+ * Just enough to check certificates signed with Ed25519 or ML-DSA-65 against a
+ * baked-in CA public key (signature VERIFICATION), and for a device that holds
+ * its own key: key generation and SIGNING for the same two algorithms, plus
+ * SHA-256. No TLS, no filesystem, no threads. Portable to any device with a C
+ * compiler (see wolfcrypt_min/sources.txt for the .c files to build).
+ *
+ * wolfCrypt's own RNG is left out (WC_NO_RNG): key seeds and signing randomness
+ * are passed in explicitly by trust/src/trust_backend_wolfssl.c, drawn from the
+ * platform's TRNG through trust_port_random().
+ *
+ * Build wolfCrypt with -DWOLFSSL_USER_SETTINGS and this file on the include
+ * path. Tuned for small RAM: ML-DSA uses the small-memory variants.
+ */
+#ifndef WOLFCRYPT_MIN_USER_SETTINGS_H
+#define WOLFCRYPT_MIN_USER_SETTINGS_H
+
+#define WOLFCRYPT_ONLY
+#define SINGLE_THREADED
+#define NO_FILESYSTEM
+#define NO_WRITEV
+#define NO_MAIN_DRIVER
+#define WOLFSSL_IGNORE_FILE_WARN
+#define WOLFSSL_SMALL_STACK              /* heap-allocate big temporaries instead of using the stack */
+#define WC_NO_RNG                        /* randomness is supplied by the caller (trust_port_random) */
+#define WC_NO_HARDEN
+
+/* Ed25519: verify, sign, key generation from a caller-supplied seed; small-footprint implementation */
+#define HAVE_ED25519
+#define HAVE_ED25519_VERIFY
+#define HAVE_ED25519_SIGN
+#define HAVE_ED25519_MAKE_KEY
+#define HAVE_ED25519_KEY_IMPORT
+#define HAVE_ED25519_KEY_EXPORT
+#define ED25519_SMALL
+#define WOLFSSL_SHA512                   /* Ed25519 hashes with SHA-512 */
+
+/* ML-DSA-65: verify, sign and key generation (from a caller-supplied seed), small memory */
+#define WOLFSSL_HAVE_MLDSA
+#define WOLFSSL_MLDSA_NO_ASN1            /* no ASN.1 / OID helpers (we parse DER ourselves) */
+#define WOLFSSL_MLDSA_VERIFY_SMALL_MEM
+#define WOLFSSL_MLDSA_SIGN_SMALL_MEM
+#define WOLFSSL_MLDSA_MAKE_KEY_SMALL_MEM
+#define WOLFSSL_MLDSA_SMALL
+#define WOLFSSL_SHA3                     /* ML-DSA hashes with SHAKE */
+#define WOLFSSL_SHAKE128
+#define WOLFSSL_SHAKE256
+
+/* SHA-256 is used for the fingerprints in the logs */
+
+/* everything else off */
+#define NO_RSA
+#define NO_DH
+#define NO_DSA
+#define NO_AES
+#define NO_DES3
+#define NO_RC4
+#define NO_MD4
+#define NO_MD5
+#define NO_SHA
+#define NO_HMAC
+#define NO_PWDBASED
+#define NO_PSK
+#define NO_OLD_TLS
+#define NO_CERTS
+#define NO_ASN
+#define NO_CODING
+#define NO_WOLFSSL_MEMORY
+#define NO_ERROR_STRINGS                 /* drop the ~9 KB error-message table */
+
+#endif /* WOLFCRYPT_MIN_USER_SETTINGS_H */

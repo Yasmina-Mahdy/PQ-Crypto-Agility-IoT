@@ -1,0 +1,9 @@
+# Name,   Type, SubType, Offset,  Size,   Flags
+# nvs and phy_init are the ESP-IDF defaults. pq_keys holds this device's own secret keys and the
+# certificates the CA issued to it (esp32/components/pq_trust/trust_port_esp32.c). It is flagged
+# `encrypted`: once ESP32 flash encryption is enabled (an eFuse step, not done by default) its
+# contents are encrypted at rest automatically. `idf.py flash` never writes it; `erase-flash` clears it.
+nvs,      data, nvs,     ,        0x6000,
+phy_init, data, phy,     ,        0x1000,
+pq_keys,  data, 0x40,    ,        0x6000, encrypted
+factory,  app,  factory, ,        1M,

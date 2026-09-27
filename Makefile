@@ -24,9 +24,8 @@ INCLUDES = \
     -I$(SODIUM_INC) \
     -I$(OQS_INC)
 
-# server.c has zero ca.h/X.509 dependency (see ca/include/ca.h and
-# server.c's header comment — the Gateway is the only node that calls into
-# ca.h) — no -I./ca/include needed for it.
+# server.c has zero ca.h/X.509 dependency (see server.c's header comment) —
+# no -I./ca/include needed for it.
 SERVER_INCLUDES = \
     -I. \
     -I./session-management \
@@ -43,6 +42,22 @@ CRYPTO_SRCS = \
     Crypto/src/kdf.c \
     Crypto/src/kem.c \
     Crypto/src/utils.c
+
+# ── Build-time trust (see trust/include/trust_anchor.h) ────────────────────
+# Every node compiles in the CA public key and its OWN CA-issued cert. Both live
+# in trust/generated/, written by `ca_tool embed --node <name>` after a human
+# approved that node's request (ca_tool sign) — see README. trust_anchor.c
+# includes them as "ca_pk.h" and "node_cert.h", so each binary gets its own
+# -I./trust/generated/<node>.
+TRUST_GEN        := trust/generated
+TRUST_CORE_SRCS  := trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c
+TRUST_ANCHOR_SRC := trust/src/trust_anchor.c
+# platform port: where the SECRET key lives (see trust/include/trust_port.h)
+TRUST_PORT_POSIX := trust/port/posix/trust_port_posix.c
+# signature backend for server/gateway/ca_tool (liboqs/libsodium)...
+TRUST_CAPI_SRCS  := trust/src/trust_backend_cryptoapi.c trust/src/cert_verify.c
+# ...and for the client (wolfCrypt only)
+TRUST_WOLF_SRC   := trust/src/trust_backend_wolfssl.c
 
 RISK_SRCS = \
     risk_engine/src/risk_api.c \
@@ -101,16 +116,63 @@ WOLFSSL_MARKER    := $(WOLFSSL_INSTALL)/lib/libwolfssl.a
 WOLFSSL_SRC_CACHE := $(HOME)/.cache/pq-crypto-agility-iot/wolfssl-src
 
 # ── Targets ───────────────────────────────────────────────────────────────────
-.PHONY: all server gateway test_risk realtest clean \
+.PHONY: all server gateway client client_store ca_tool test_risk realtest clean \
         deps deps-liboqs deps-libsodium deps-oqsprovider deps-wolfssl clean-deps \
-        run-gateway run-server test-ca-interop
+        run-gateway run-server pki-demo test-trust test-e2e test-esp32-port test-ca-interop
 
+# `client` is not in `all`: it needs wolfSSL (`make deps-wolfssl`), which the
+# Gateway/Server path does not.
 all: server gateway
 
-server: server.c $(CRYPTO_SRCS) $(LIBOQS_MARKER) $(SODIUM_MARKER)
-	$(CC) $(CFLAGS) $(SERVER_INCLUDES) -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
+# The generated trust headers are produced by `ca_tool embed`, never by make:
+# a build must not silently mint or rotate trust. If one is missing, say how to
+# create it. (Present headers are ordinary prerequisites, so re-embedding
+# rebuilds the affected binaries.)
+$(TRUST_GEN)/ca_pk.h:
+	@echo "error: $@ does not exist." >&2
+	@echo "  Enroll the node and embed its trust: ca_tool keygen / sign / embed (see README)," >&2
+	@echo "  or, for a local demo with NO human approval: make pki-demo" >&2
+	@false
 
-gateway: gateway.c $(CRYPTO_SRCS) ca/src/ca_openssl.c $(RISK_SRCS) $(LIBOQS_MARKER) $(SODIUM_MARKER)
+$(TRUST_GEN)/%/node_id.h:
+	@echo "error: $@ does not exist." >&2
+	@echo "  Write it with:  ca_tool embed --node <name> --ca-only   (needs only the CA public key)" >&2
+	@false
+
+$(TRUST_GEN)/%/node_cert.h:
+	@echo "error: $@ does not exist." >&2
+	@echo "  Enroll the node and embed its trust: ca_tool keygen / sign / embed (see README)," >&2
+	@echo "  or, for a local demo with NO human approval: make pki-demo" >&2
+	@false
+
+server: server.c $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) \
+        $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/server/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
+	$(CC) $(CFLAGS) $(SERVER_INCLUDES) -I$(TRUST_GEN) -I$(TRUST_GEN)/server -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
+
+# The Gateway no longer links ca.h / ca_openssl.c: it runs no CA and issues
+# nothing (that is ca_tool's job) — it just carries its own baked-in cert.
+gateway: gateway.c $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS) \
+         $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/gateway/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
+	$(CC) $(CFLAGS) $(INCLUDES) -I$(TRUST_GEN) -I$(TRUST_GEN)/gateway -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
+
+# Client: wolfCrypt-only trust-anchor verifier (no liboqs/libsodium/OpenSSL).
+client: client.c client_console.c $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_WOLF_SRC) \
+        $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/client/node_cert.h $(WOLFSSL_MARKER)
+	$(CC) $(CFLAGS) -I. -I./session-management -I$(WOLFSSL_INC) -I$(TRUST_GEN) -I$(TRUST_GEN)/client \
+	    -o $@ $(filter %.c,$^) -L$(WOLFSSL_LIB) -lwolfssl -lm -lpthread
+
+# Client that generates its own keys and stores the CA-issued cert (the flow the ESP32
+# runs): -DTRUST_NODE_CERT_STORE, so only the CA public key and node_id.h are compiled in.
+# Keys and certs live as files under $PQ_PKI_DIR (trust_port_posix.c). For testing on a PC.
+client_store: client.c client_console.c $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_WOLF_SRC) \
+        $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/client/node_id.h $(WOLFSSL_MARKER)
+	$(CC) $(CFLAGS) -DTRUST_NODE_CERT_STORE -I. -I./session-management -I$(WOLFSSL_INC) -I$(TRUST_GEN) -I$(TRUST_GEN)/client \
+	    -o $@ $(filter %.c,$^) -L$(WOLFSSL_LIB) -lwolfssl -lm -lpthread
+
+# CA administration + node enrollment (ca/tools/ca_tool.c). Uses the OpenSSL
+# ca.h backend to issue certs, so PQ needs oqsprovider on OpenSSL < 3.5.
+ca_tool: ca/tools/ca_tool.c ca/src/ca_openssl.c $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) \
+         trust/src/trust_backend_cryptoapi.c $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
 
 test_risk: test_risk.c $(RISK_SRCS)
@@ -159,7 +221,8 @@ test-ca-interop: test_ca_openssl test_ca_wolfssl
 	./test_ca_wolfssl csr pq
 
 clean:
-	rm -f server gateway test_risk realtest test_ca_openssl test_ca_wolfssl
+	rm -f server gateway client client_store ca_tool test_risk realtest test_ca_openssl test_ca_wolfssl
+	rm -rf build/test-trust build/test-e2e build/test-esp32-port
 
 # ── Dependency builds ───────────────────────────────────────────────────────
 # Each target is keyed off a marker file that its build produces, so `make`
@@ -223,31 +286,64 @@ clean-deps:
 	rm -rf $(LIBOQS_BUILD) $(LIBOQS_INSTALL) $(SODIUM_DIR)/install $(OQSPROV_BUILD) \
 	       extern/wolfssl/install $(WOLFSSL_SRC_CACHE)
 
+# ── PKI / trust ─────────────────────────────────────────────────────────────
+# ca_tool loads oqsprovider via $OPENSSL_MODULES for ML-DSA-65 on OpenSSL < 3.5
+# (OpenSSL 3.5+ has it built in; a missing provider is then only a warning).
+PKI_DIR ?= pki
+CA_ENV   = $(if $(wildcard $(OQSPROV_MODULE)),OPENSSL_MODULES=$(abspath $(OQSPROV_BUILD))/lib,)
+
+# DEMO ONLY: runs the whole enrollment on this machine and approves every
+# request itself (--assume-yes), i.e. WITHOUT the human approval that is the
+# point of ca_tool sign. For a real deployment run the steps by hand:
+#   ca_tool init                       (CA machine, once)
+#   ca_tool keygen --node server       (on the node)   -> pki/server.csr
+#   ca_tool sign pki/server.csr        (CA machine; a human compares fingerprints)
+#   ca_tool embed --node server        (node build machine), then make server
+# Re-run over an existing PKI with:  make pki-demo FORCE=--force
+pki-demo: ca_tool
+	@echo "== DEMO PKI: auto-approving every certificate request (no human check) =="
+	$(CA_ENV) ./ca_tool init --pki-dir $(PKI_DIR) $(FORCE)
+	@for n in server gateway client; do \
+	    ./ca_tool keygen --node $$n --pki-dir $(PKI_DIR) $(FORCE) && \
+	    $(CA_ENV) ./ca_tool sign $(PKI_DIR)/$$n.csr --pki-dir $(PKI_DIR) --assume-yes && \
+	    ./ca_tool embed --node $$n --pki-dir $(PKI_DIR) --gen-dir $(TRUST_GEN) || exit 1; \
+	done
+	@echo "== done: now  make server gateway client =="
+
+# Scripted checks (scripts/test_trust.sh): enrolls in a scratch dir, then has a
+# freshly built client accept CA-issued certs and reject foreign / tampered /
+# wrong-CN ones, in both modes.
+test-trust: ca_tool
+	CC="$(CC)" CFLAGS="$(CFLAGS)" WOLFSSL_INC="$(WOLFSSL_INC)" WOLFSSL_LIB="$(WOLFSSL_LIB)" \
+	CA_ENV="$(CA_ENV)" TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" ./scripts/test_trust.sh
+
+# The embedded / ESP32 configuration, checked on this machine: the client built
+# against the MINIMAL wolfCrypt (wolfcrypt_min/) with the "none" port, then driven
+# through its console with real certificates (scripts/test_wolfcrypt_min.sh).
+test-esp32-port: ca_tool $(WOLFSSL_MARKER)
+	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" WOLFSSL_ROOT="$(WOLFSSL_SRC_CACHE)" ./scripts/test_wolfcrypt_min.sh
+
+# Full Gateway <-> Server handshake over loopback with certs from a scratch PKI,
+# plus negative runs (scripts/test_e2e.sh).
+test-e2e: ca_tool
+	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" \
+	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" \
+	CRYPTO_SRCS="$(CRYPTO_SRCS)" RISK_SRCS="$(RISK_SRCS)" \
+	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" \
+	TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" \
+	./scripts/test_e2e.sh
+
 # ── Run convenience targets ─────────────────────────────────────────────────
-# ca_global_init() loads "oqsprovider" via OpenSSL's provider search path,
-# which reads $OPENSSL_MODULES — without it, PQ (ML-DSA-65) identity/cert
-# generation fails ("algorithm 'mldsa65' not available") while Classical
-# (Ed25519) mode keeps working. These targets set it for you; PQ mode still
-# needs `make deps-oqsprovider` to have been run at least once.
+# Both nodes read their secret key from $(PKI_DIR)/<node>_identity_*.key
+# (override with PQ_PKI_DIR) and carry the CA public key + their own cert baked
+# in — see `make pki-demo`.
 
 # SERVER_HOST lets `make run-gateway` target a remote server, e.g.:
 #   make run-gateway SERVER_HOST=34.201.xx.xx
 SERVER_HOST ?= 127.0.0.1
 
 run-gateway: gateway
-	@if [ -f $(OQSPROV_MODULE) ]; then \
-	    OPENSSL_MODULES=$(abspath $(OQSPROV_BUILD))/lib ./gateway $(SERVER_HOST) 9000; \
-	else \
-	    echo "[make] oqsprovider not built — PQ (ML-DSA-65) mode unavailable, Classical still works."; \
-	    echo "[make] run 'make deps-oqsprovider' to enable PQ mode."; \
-	    ./gateway $(SERVER_HOST) 9000; \
-	fi
+	PQ_PKI_DIR=$(PKI_DIR) ./gateway $(SERVER_HOST) 9000
 
 run-server: server
-	@if [ -f $(OQSPROV_MODULE) ]; then \
-	    OPENSSL_MODULES=$(abspath $(OQSPROV_BUILD))/lib ./server 9000; \
-	else \
-	    echo "[make] oqsprovider not built — PQ (ML-DSA-65) mode unavailable, Classical still works."; \
-	    echo "[make] run 'make deps-oqsprovider' to enable PQ mode."; \
-	    ./server 9000; \
-	fi
+	PQ_PKI_DIR=$(PKI_DIR) ./server 9000

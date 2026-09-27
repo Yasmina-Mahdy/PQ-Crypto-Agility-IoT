@@ -1,0 +1,25 @@
+# Stage 1 of Secure Boot, LEGACY V1 (ECDSA-P256) — for classic ESP32 chips of revision v1.x/v2.x only.
+# Boards of revision v3.0+ (like this project's ESP32-D0WD-V3) should use V2: sdkconfig.secureboot-stage1.
+# Signed app images, NO eFuse is burned (fully reversible).
+#
+# Not part of the default build. scripts/esp32_secure_boot.sh layers this file on top of
+# sdkconfig.defaults and builds into esp32/build-secure-v1/ (the normal esp32/build/ is untouched):
+#     SB_VERSION=1 scripts/esp32_secure_boot.sh keygen
+#     SB_VERSION=1 scripts/esp32_secure_boot.sh build
+#
+# What it does: the app image is signed at build time (ECDSA-P256, the only scheme a classic
+# ESP32 rev v1.1 has — Secure Boot V2 needs rev >= v3.0), the public key is embedded in the
+# bootloader, and the bootloader refuses to start an app whose signature does not verify.
+#
+# What it does NOT do: the bootloader itself is still replaceable, so someone with physical
+# access can flash a different bootloader. That needs the eFuse step (Stage 2).
+CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT=y
+CONFIG_SECURE_SIGNED_APPS_ECDSA_SCHEME=y
+CONFIG_SECURE_SIGNED_ON_BOOT_NO_SECURE_BOOT=y
+CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT=y
+CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=y
+# CONFIG_SECURE_BOOT_SIGNING_KEY is supplied by the script (a path outside the repo).
+# The bootloader with signature checking is ~31 KB — over the 28 KB the default layout allows
+# (partition table at 0x8000). Move the table up; the app moves with it (partition offsets are
+# computed, not hard-coded). Leaves room for the bigger Stage 2 bootloader as well.
+CONFIG_PARTITION_TABLE_OFFSET=0xC000

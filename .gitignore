@@ -7,13 +7,15 @@ extern/wolfssl/
 test_ca_openssl
 test_ca_wolfssl
 
-# Gateway's persistent identity (gateway.c) — gw_identity_*.key holds raw
-# private key material and must never be committed; the .pub files are the
-# Server's out-of-band trust anchors, regenerated per-deployment.
-gw_identity_classical.key
-gw_identity_pq.key
-gateway_pubkey_classical.pub
-gateway_pubkey_pq.pub
+# Trust material (see README "Trust"): pki/ holds SECRET keys (ca_identity_*.key,
+# <node>_identity_*.key) and must never be committed; trust/generated/ is the
+# per-deployment public trust (CA public key + node certs) written by
+# `ca_tool embed` and compiled into each node.
+pki/
+trust/generated/
+/ca_tool
+/client
+/client_store
 
 # Object files
 *.o
@@ -24,3 +26,15 @@ gateway_pubkey_pq.pub
 *~
 .vscode/
 graphify-out/
+
+# ESP-IDF project (esp32/)
+esp32/build/
+esp32/sdkconfig
+esp32/sdkconfig.old
+esp32/managed_components/
+esp32/dependencies.lock
+esp32/build-secure*/
+
+# Secure Boot signing keys live outside the repo (~/.pq-iot/); never commit one by accident
+*.pem
+secure_boot_*

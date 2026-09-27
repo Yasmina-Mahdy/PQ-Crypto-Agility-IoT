@@ -1,0 +1,10 @@
+# Defaults for the PQ-IoT client (classic ESP32). Applied on the first `idf.py build`.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_UART_BAUDRATE=115200
+# smaller code; wolfCrypt + this app are ~100 KB
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+# full printf (the logs use %zu)
+CONFIG_NEWLIB_NANO_FORMAT=n
+# custom table: adds the pq_keys partition for the device's own keys
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
