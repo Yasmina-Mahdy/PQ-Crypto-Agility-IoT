@@ -151,14 +151,20 @@ TEST(tx_no_session_returns_zero)
  * 4.4 — Boundary Weight
  * ════════════════════════════════════════════════════════════════════════ */
 
-TEST(boundary_tb1_returns_1_0)
+TEST(boundary_tb1_returns_configured_weight)
 {
-    ASSERT_EQ_FLOAT(get_boundary_weight(TB1), 1.0f, 1e-6f);
+    GatewayConfig cfg = {0};
+    cfg.boundary_risk_weight_tb1 = 1.0f;
+    cfg.boundary_risk_weight_tb2 = 1.3f;
+    ASSERT_EQ_FLOAT(get_boundary_weight(TB1, &cfg), 1.0f, 1e-6f);
 }
 
-TEST(boundary_tb2_returns_1_3)
+TEST(boundary_tb2_returns_configured_weight)
 {
-    ASSERT_EQ_FLOAT(get_boundary_weight(TB2), 1.3f, 1e-6f);
+    GatewayConfig cfg = {0};
+    cfg.boundary_risk_weight_tb1 = 1.0f;
+    cfg.boundary_risk_weight_tb2 = 1.3f;
+    ASSERT_EQ_FLOAT(get_boundary_weight(TB2, &cfg), 1.3f, 1e-6f);
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -194,8 +200,8 @@ int main(int argc, char **argv)
     RUN_TEST(tx_no_profile_baseline_complete_3x_rate_gives_nonzero);
     RUN_TEST(tx_no_session_returns_zero);
 
-    RUN_TEST(boundary_tb1_returns_1_0);
-    RUN_TEST(boundary_tb2_returns_1_3);
+    RUN_TEST(boundary_tb1_returns_configured_weight);
+    RUN_TEST(boundary_tb2_returns_configured_weight);
 
     PRINT_TEST_RESULTS();
     return TEST_EXIT_CODE();

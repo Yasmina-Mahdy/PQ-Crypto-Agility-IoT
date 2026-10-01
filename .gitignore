@@ -2,12 +2,47 @@
 build/
 extern/liboqs/build/
 extern/libsodium/src/libsodium/.libs/
+extern/oqs-provider/
+extern/wolfssl/
+test_ca_openssl
+test_ca_wolfssl
+
+# Trust material (see README "Trust"): pki/ holds SECRET keys (ca_identity_*.key,
+# <node>_identity_*.key) and must never be committed; trust/generated/ is the
+# per-deployment public trust (CA public key + node certs) written by
+# `ca_tool embed` and compiled into each node.
+pki/
+trust/generated/
+/ca_tool
+/client
+/client_store
 
 # Object files
 *.o
 *.a
 
+# Compiled binaries (extensionless, built via Makefile)
+/server
+/gateway
+/test_risk
+/realtest
+/risk_demo
+/risk_attack_sim
+
 # Editor files
 *.swp
 *~
 .vscode/
+graphify-out/
+
+# ESP-IDF project (esp32/)
+esp32/build/
+esp32/sdkconfig
+esp32/sdkconfig.old
+esp32/managed_components/
+esp32/dependencies.lock
+esp32/build-secure*/
+
+# Secure Boot signing keys live outside the repo (~/.pq-iot/); never commit one by accident
+*.pem
+secure_boot_*

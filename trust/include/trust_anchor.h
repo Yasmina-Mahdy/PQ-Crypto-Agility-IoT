@@ -1,0 +1,152 @@
+#ifndef TRUST_ANCHOR_H
+#define TRUST_ANCHOR_H
+
+/*
+ * trust_anchor.h — build-time trust: the CA public key and this node's own
+ * CA-issued certificate, both compiled into the binary.
+ *
+ * Enrollment (ca/tools/ca_tool.c) is where trust is created: a human on the
+ * CA machine approves a node's request, the CA signs its cert, and
+ * `ca_tool embed` writes trust/generated/{ca_pk.h, <node>/node_cert.h}. The
+ * node's SECRET key never leaves the node (a 0600 file, or on a self-
+ * provisioning device like the ESP32 a key it generated itself — see
+ * trust_port.h) and is never baked in.
+ *
+ * At runtime peers swap their baked certs and check them here against the
+ * baked CA public key — no runtime CSR, no CA root cert on the wire.
+ *
+ * Deliberately free of any X.509 / OpenSSL / wolfSSL dependency: signatures
+ * are checked by a pluggable backend (trust_backend_verify), provided by
+ * trust_backend_cryptoapi.c (liboqs/libsodium — server, gateway, ca_tool) or
+ * trust_backend_wolfssl.c (wolfCrypt — client).
+ */
+
+#include <stdint.h>
+#include <stddef.h>
+#include <stdio.h>
+#include "session-management/session_ctx.h"
+
+/* Common names of the demo topology (kept in sync with ca/include/ca.h). */
+#define TRUST_CN_CA      "IoT-Local-CA"
+#define TRUST_CN_GATEWAY "Gateway-Node-01"
+#define TRUST_CN_SERVER  "Server-Node-01"
+#define TRUST_CN_CLIENT  "Client-Node-01"
+
+/* Where a node keeps its secret key files (<dir>/<node>_identity_<mode>.key,
+ * raw pk||sk). Defaults to "pki"; override with the PQ_PKI_DIR env var. */
+#define TRUST_KEY_DIR_ENV     "PQ_PKI_DIR"
+#define TRUST_DEFAULT_KEY_DIR "pki"
+
+/* Raw key sizes: Ed25519 (libsodium: 32 B pk / 64 B sk) and ML-DSA-65
+ * (liboqs: 1952 B pk / 4032 B sk). */
+size_t trust_sig_pk_len(sig_mode_t mode);
+size_t trust_sig_sk_len(sig_mode_t mode);
+
+/* Signature backend. Returns 0 iff `sig` is a valid signature over `msg`
+ * under raw public key `pk` for `mode`. */
+int trust_backend_verify(sig_mode_t mode,
+                         const uint8_t *pk, size_t pk_len,
+                         const uint8_t *msg, size_t msg_len,
+                         const uint8_t *sig, size_t sig_len);
+
+/* Largest signature any mode produces (ML-DSA-65: 3309 B; Ed25519: 64 B). */
+#define TRUST_SIG_MAX 3309
+
+/* Generates a long-term keypair for `mode`: pk_out gets trust_sig_pk_len(mode)
+ * bytes, sk_out trust_sig_sk_len(mode) bytes (Ed25519: seed||pk, like libsodium;
+ * ML-DSA-65: the FIPS 204 secret key). Returns 0 / -1. The wolfCrypt backend
+ * draws its randomness from trust_port_random(). */
+int trust_backend_keygen(sig_mode_t mode, uint8_t *pk_out, uint8_t *sk_out);
+
+/* Signs msg with secret key sk (trust_sig_sk_len(mode) bytes); sig_out must hold
+ * TRUST_SIG_MAX bytes. Returns 0 / -1. Pure ML-DSA with an empty context. */
+int trust_backend_sign(sig_mode_t mode, const uint8_t *sk,
+                       const uint8_t *msg, size_t msg_len,
+                       uint8_t *sig_out, size_t *sig_len_out);
+
+/* SHA-256, from the same backend (used for the fingerprints in the logs). */
+int trust_backend_sha256(const uint8_t *data, size_t len, uint8_t out[32]);
+
+/* ── Logging ────────────────────────────────────────────────────────────
+ * Off by default. With a stream set (server and gateway pass stdout),
+ * trust_verify_cert_with_pk() narrates each check it makes, and cert_verify.c
+ * narrates what it signs / verifies. Purely descriptive: nothing here affects
+ * the accept/reject decision. */
+void  trust_set_trace(FILE *f);
+FILE *trust_trace_file(void);
+
+/* Lowercase hex of n bytes into out (needs 2n+1 bytes). */
+void trust_hex(const uint8_t *b, size_t n, char *out);
+/* SHA-256 of data as 64 lowercase hex chars (+NUL); "?" if the backend fails. */
+void trust_fingerprint_hex(const uint8_t *data, size_t len, char out[65]);
+/* Human-readable name of a mode's algorithm ("Ed25519" / "ML-DSA-65"). */
+const char *trust_mode_name(sig_mode_t mode);
+
+/* Whether trust_print_cert_info() also dumps the full public key (hex) and the
+ * full certificate (PEM). On by default; the server and gateway turn it off
+ * when PQ_LOG_BRIEF is set (ML-DSA-65 certs are ~5.4 KB, so the dump is long).
+ * Only PUBLIC material is ever dumped — secret keys are never logged. */
+void trust_set_dump(int on);
+int  trust_dump_enabled(void);
+
+/* Hex dump, 32 bytes per line with a byte offset, each line prefixed with `indent`. */
+void trust_print_hex_block(FILE *f, const char *indent, const uint8_t *b, size_t n);
+/* PEM armour ("-----BEGIN <label>-----", base64 at 64 columns, END line). */
+void trust_print_pem(FILE *f, const char *indent, const char *label, const uint8_t *der, size_t len);
+
+/* Prints a breakdown of a DER cert to f, each line prefixed with `indent`:
+ * size and SHA-256, serial, issuer, subject, validity, signature algorithm,
+ * subject key algorithm / size / SHA-256 — and, if trust_dump_enabled(), the
+ * full subject public key (hex) and the full certificate (PEM).
+ * Silently skips fields it can't read. */
+void trust_print_cert_info(FILE *f, const char *indent, const uint8_t *cert_der, size_t cert_len);
+
+/* Checks a DER cert against an explicit CA public key:
+ *   - well-formed, issuer CN == TRUST_CN_CA
+ *   - subject CN == expected_cn (skipped if expected_cn is NULL)
+ *   - SubjectPublicKeyInfo holds a key of the right size for `mode`
+ *   - the CA's signature over the TBSCertificate verifies under ca_pk
+ * On success the cert's raw public key is copied to pk_out (if non-NULL).
+ * Returns 0 on success, -1 on any failure (reason printed to stderr).
+ * Dates are NOT checked (see README: no trusted clock on constrained nodes). */
+int trust_verify_cert_with_pk(sig_mode_t mode,
+                              const uint8_t *ca_pk, size_t ca_pk_len,
+                              const uint8_t *cert_der, size_t cert_len,
+                              const char *expected_cn,
+                              uint8_t *pk_out, size_t pk_cap, size_t *pk_len_out);
+
+/* ── Baked-in data (needs trust/generated/ headers at build time) ──────── */
+
+/* The baked CA public key / this node's cert for `mode`. Normally the cert is
+ * baked in too; a node built with -DTRUST_NODE_CERT_STORE (the self-provisioning
+ * ESP32) reads the cert the CA issued to it from the platform port instead and
+ * gets NULL (len 0) while none is installed. The pointer stays valid until the
+ * next call for the same mode. */
+const uint8_t *trust_ca_pk(sig_mode_t mode, size_t *len_out);
+const uint8_t *trust_node_cert(sig_mode_t mode, size_t *len_out);
+
+/* This node's short name ("server", "gateway", "client") and expected CN. */
+const char *trust_node_name(void);
+const char *trust_node_cn(void);
+
+/* trust_verify_cert_with_pk() against the baked CA public key. */
+int trust_verify_peer_cert(sig_mode_t mode,
+                           const uint8_t *cert_der, size_t cert_len,
+                           const char *expected_cn,
+                           uint8_t *pk_out, size_t pk_cap, size_t *pk_len_out);
+
+/* Checks that this node's own cert is a valid one under the baked CA key
+ * (right issuer, own CN, CA signature). Needs no secret key. 0 / -1 (also -1,
+ * silently, when no cert is installed yet on a TRUST_NODE_CERT_STORE node). */
+int trust_check_baked_cert(sig_mode_t mode);
+
+/* trust_check_baked_cert() plus loading this node's secret key through the
+ * platform port (trust_port.h) and checking that it belongs to the cert
+ * (public half == the cert's SPKI key). pk_out gets trust_sig_pk_len(mode)
+ * bytes, sk_out trust_sig_sk_len(mode). Returns 0 on success,
+ * TRUST_PORT_NO_KEYSTORE if this device keeps no secret key, TRUST_PORT_NO_KEY
+ * if none has been generated yet, -1 otherwise (reason on stderr) — call at
+ * startup and fail fast. */
+int trust_load_node_identity(sig_mode_t mode, uint8_t *pk_out, uint8_t *sk_out);
+
+#endif /* TRUST_ANCHOR_H */

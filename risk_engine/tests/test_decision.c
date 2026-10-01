@@ -35,16 +35,17 @@ static ERSResult make_ers(float score)
     return r;
 }
 
-/* Session with a given last_crs_score for rekey delta tests.
- * last_scored is set non-zero to indicate at least one prior cycle —
+/* Session carrying the mode recommended on the previous scoring cycle.
+ * Rekey is decided purely by comparing this against the newly-computed
+ * mode — last_scored is set non-zero to indicate a prior cycle exists;
  * rekey triggers are skipped on the very first cycle (last_scored == 0). */
-static SessionState session_with_last_score(float last)
+static SessionState session_with_mode(risk_kem_mode_t last_mode)
 {
     SessionState s;
     memset(&s, 0, sizeof(s));
-    s.last_crs_score = last;
     s.boundary_id = (int)TB1;
     s.last_scored = 1;
+    s.last_recommended_mode = last_mode;
     return s;
 }
 
@@ -125,70 +126,64 @@ TEST(zero_available_modes_means_no_constraint)
     // ASSERT_EQ_INT(d.recommended_mode, (int)CRYPTO_MODE_HYBRID);
 }
 
-/* Rekey — delta trigger (threshold = 15.0) */
+/* Rekey — fires only when CRS crosses above threshold_classical and the
+ * mode escalates Classical -> PQ. No downgrades, ever. */
 
-TEST(rekey_delta_trigger_fires_when_delta_gte_threshold)
+TEST(rekey_fires_when_ers_crosses_above_threshold)
 {
-    /* last=40, new=56 → delta=16 ≥ 15 → rekey */
+    /* previously CLASSICAL; ERS now above threshold_classical (40) → rekey */
     GatewayConfig cfg = all_modes_config();
-    SessionState s = session_with_last_score(40.0f);
-    ERSResult ers = make_ers(56.0f);
+    SessionState s = session_with_mode(CRYPTO_MODE_CLASSICAL);
+    ERSResult ers = make_ers(55.0f);
     RiskDecision d = compute_decision(NULL, &ers, &s, &cfg);
+    ASSERT_EQ_INT(d.recommended_mode, (int)CRYPTO_MODE_PQ);
     ASSERT_EQ_INT(d.rekey_required, 1);
 }
 
-TEST(rekey_delta_trigger_does_not_fire_when_delta_lt_threshold)
+TEST(rekey_does_not_fire_while_still_classical)
 {
-    /* last=40, new=54 → delta=14 < 15 → no rekey */
+    /* ERS stays at/below threshold_classical → mode unchanged → no rekey */
     GatewayConfig cfg = all_modes_config();
-    SessionState s = session_with_last_score(40.0f);
-    ERSResult ers = make_ers(54.0f);
+    SessionState s = session_with_mode(CRYPTO_MODE_CLASSICAL);
+    ERSResult ers = make_ers(30.0f);
     RiskDecision d = compute_decision(NULL, &ers, &s, &cfg);
+    ASSERT_EQ_INT(d.recommended_mode, (int)CRYPTO_MODE_CLASSICAL);
     ASSERT_EQ_INT(d.rekey_required, 0);
 }
 
-TEST(rekey_delta_exactly_at_threshold_fires)
+TEST(rekey_does_not_repeat_once_already_pq)
 {
-    /* delta == threshold is >= so it triggers */
+    /* already PQ from a prior cycle; ERS climbs further → no repeat rekey */
     GatewayConfig cfg = all_modes_config();
-    SessionState s = session_with_last_score(40.0f);
-    ERSResult ers = make_ers(55.0f); /* delta = 15.0 exactly */
+    SessionState s = session_with_mode(CRYPTO_MODE_PQ);
+    ERSResult ers = make_ers(90.0f);
     RiskDecision d = compute_decision(NULL, &ers, &s, &cfg);
-    ASSERT_EQ_INT(d.rekey_required, 1);
-}
-
-/* Rekey — absolute threshold crossing (threshold = 70.0) */
-
-TEST(rekey_absolute_fires_on_upward_crossing)
-{
-    /* last=65 (below 70), new=75 (above 70) → crossing upward → rekey */
-    GatewayConfig cfg = all_modes_config();
-    SessionState s = session_with_last_score(65.0f);
-    ERSResult ers = make_ers(75.0f);
-    RiskDecision d = compute_decision(NULL, &ers, &s, &cfg);
-    ASSERT_EQ_INT(d.rekey_required, 1);
-}
-
-TEST(rekey_absolute_does_not_fire_when_already_above)
-{
-    /* last=75 (already above 70), new=85 → not a new crossing → no rekey
-     * (delta=10 < 15 so delta trigger also silent) */
-    GatewayConfig cfg = all_modes_config();
-    SessionState s = session_with_last_score(75.0f);
-    ERSResult ers = make_ers(85.0f);
-    RiskDecision d = compute_decision(NULL, &ers, &s, &cfg);
+    ASSERT_EQ_INT(d.recommended_mode, (int)CRYPTO_MODE_PQ);
     ASSERT_EQ_INT(d.rekey_required, 0);
 }
 
-/* Rekey — score decrease must never trigger rekey */
-
-TEST(rekey_not_triggered_on_score_decrease)
+TEST(no_downgrade_and_no_rekey_when_ers_drops)
 {
-    /* last=80 → new=50: score dropped 30 points → no rekey */
+    /* session already escalated to PQ; ERS drops back down — mode must
+     * stay PQ (no downgrade) and rekey never fires on a decrease. */
     GatewayConfig cfg = all_modes_config();
-    SessionState s = session_with_last_score(80.0f);
-    ERSResult ers = make_ers(50.0f);
+    SessionState s = session_with_mode(CRYPTO_MODE_PQ);
+    ERSResult ers = make_ers(10.0f);
     RiskDecision d = compute_decision(NULL, &ers, &s, &cfg);
+    ASSERT_EQ_INT(d.recommended_mode, (int)CRYPTO_MODE_PQ);
+    ASSERT_EQ_INT(d.rekey_required, 0);
+}
+
+TEST(rekey_skipped_on_first_scoring_cycle)
+{
+    /* last_scored == 0 → no prior cycle to compare against, even if ERS
+     * is already high on session start. */
+    GatewayConfig cfg = all_modes_config();
+    SessionState s = session_with_mode(CRYPTO_MODE_CLASSICAL);
+    s.last_scored = 0;
+    ERSResult ers = make_ers(90.0f);
+    RiskDecision d = compute_decision(NULL, &ers, &s, &cfg);
+    ASSERT_EQ_INT(d.recommended_mode, (int)CRYPTO_MODE_PQ);
     ASSERT_EQ_INT(d.rekey_required, 0);
 }
 
@@ -197,7 +192,7 @@ TEST(rekey_not_triggered_on_score_decrease)
 TEST(decision_does_not_modify_session)
 {
     GatewayConfig cfg = all_modes_config();
-    SessionState s = session_with_last_score(30.0f);
+    SessionState s = session_with_mode(CRYPTO_MODE_CLASSICAL);
 
     float saved_crs = s.last_crs_score;
     int saved_mode = s.last_recommended_mode;
@@ -260,14 +255,11 @@ int main(int argc, char **argv)
     RUN_TEST(hybrid_and_pq_unavailable_downgrades_to_classical);
     RUN_TEST(zero_available_modes_means_no_constraint);
 
-    RUN_TEST(rekey_delta_trigger_fires_when_delta_gte_threshold);
-    RUN_TEST(rekey_delta_trigger_does_not_fire_when_delta_lt_threshold);
-    RUN_TEST(rekey_delta_exactly_at_threshold_fires);
-
-    RUN_TEST(rekey_absolute_fires_on_upward_crossing);
-    RUN_TEST(rekey_absolute_does_not_fire_when_already_above);
-
-    RUN_TEST(rekey_not_triggered_on_score_decrease);
+    RUN_TEST(rekey_fires_when_ers_crosses_above_threshold);
+    RUN_TEST(rekey_does_not_fire_while_still_classical);
+    RUN_TEST(rekey_does_not_repeat_once_already_pq);
+    RUN_TEST(no_downgrade_and_no_rekey_when_ers_drops);
+    RUN_TEST(rekey_skipped_on_first_scoring_cycle);
 
     RUN_TEST(decision_does_not_modify_session);
     RUN_TEST(decision_output_fields_populated);
