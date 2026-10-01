@@ -2,8 +2,21 @@
  * gateway.c — Gateway / Local-CA node
  *
  * Implements the Gateway side of the Gateway ↔ Server handshake.
- * The Gateway also acts as the Local Certificate Authority (Local CA):
- * it issues certificates for both itself and the server.
+ * Trust is fixed at build time (trust/include/trust_anchor.h): the CA's PUBLIC
+ * key and the Gateway's OWN CA-issued certificate are compiled in (written by
+ * `ca_tool embed --node gateway`). Certs are issued at enrollment, after a
+ * human approves the request on the CA machine (ca/tools/ca_tool.c) — the
+ * running Gateway no longer touches the CA secret key, runs no CA and issues
+ * nothing. Its own secret key is a 0600 file that never leaves this machine.
+ *
+ * Connection setup: the Gateway is the TCP CLIENT — it dials out to the
+ * Server's address. This is deliberate: the Gateway typically sits behind
+ * NAT/CGNAT (home, campus, mobile, or eventually an embedded board) with no
+ * way to be reached inbound, whereas the Server has a routable public IP
+ * (e.g. a cloud VM). Only the TCP connect/accept roles are swapped from what
+ * you might expect from the "Gateway ↔ Server" naming — the PROTOCOL roles
+ * below (who sends which message) are unaffected; the Gateway still waits to
+ * receive GatewayHello first, same as always.
  *
  * Sequence diagram reference (images 7 & 8):
  *
@@ -16,18 +29,46 @@
  *  Step  7  : [GW → Server]  Key exchange  (gateway sends its PK + ciphertext)
  *  Step  8  : [Server]       Derive session keys via HKDF
  *  Step  9  : [GW internal]  Derive session keys via HKDF
- *  Step 10  : [Server → GW]  Signed Certificate
- *  Step 11  : [GW internal]  Verify Server signature
- *  Step 12  : [GW → Server]  Signed Certificate  (issued by Local CA)
- *  Step 13  : [Server]       Verify Gateway signature
+ *  Step 10  : [Server → GW]  Certificate (Server's own baked-in, CA-issued cert)
+ *  Step 11  : [GW internal]  Verify the Server's cert against the baked-in CA public key
+ *  Step 12  : [GW → Server]  Certificate (Gateway's own baked-in, CA-issued cert)
+ *  Step 13  : [Server]       Verifies the Gateway's cert the same way
+ *  Step 13b : [Server → GW]  CertVerify (signature over the transcript)
+ *  Step 13c : [GW → Server]  CertVerify (signature over the transcript)
  *  Step 14  : [Server → GW]  Finished with HMAC proof
  *  Step 15  : [GW → Server]  Finished with HMAC proof
  *  Loop     :                Encrypted payload with AES (bidirectional)
  *  Opt 7.*  :                Risk escalation → rekey
  *
- * Build:
- *   gcc -Wall -Wextra -o gateway gateway.c -I. -I./session-management -I./ca/include -I./risk_engine/include -I./Crypto/include -Iextern/liboqs/build/include
+ * Build: `make gateway` (needs the generated trust headers — see README).
+ *
+ * Usage:
+ *   ./gateway <server_ip> [port] [device_session_type] [server_session_type]
+ *   e.g.  ./gateway 34.201.xx.xx 9000                                    (AWS server)
+ *         ./gateway 127.0.0.1 9000                                       (same-machine testing)
+ *         ./gateway 127.0.0.1 9000 ecg-waveform-stream firmware-push     (Phase 4 DSS demo)
+ * Reads its secret key from $PQ_PKI_DIR (default ./pki)/gateway_identity_*.key.
+ *
+ * device_session_type / server_session_type (optional, Phase 4 demo only):
+ * locally-declared stand-ins for what the device/Server would eventually
+ * declare over the wire once session-management signs off on a protocol
+ * change (there is no such wire field today — see risk_evaluate_ex2()'s
+ * doc comment in risk_engine.h). device_session_type is looked up in
+ * risk_engine/config/session_registry.json, server_session_type in
+ * risk_engine/config/server_session_registry.json. Also requires a config
+ * with dss_enabled=true (point PQ_RISK_CONFIG at one — the shipped default
+ * risk_config.json keeps dss_enabled=false, so omitting these two args
+ * reproduces the exact pre-Phase-4 behavior).
  */
+
+/* Must precede every include: usleep()/SIGRTMIN etc. are hidden under -std=c11
+ * otherwise (newer compilers reject the implicit declaration outright). */
+#ifndef _DEFAULT_SOURCE
+#  define _DEFAULT_SOURCE
+#endif
+#ifndef _BSD_SOURCE
+#  define _BSD_SOURCE
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,9 +78,6 @@
 #include <unistd.h>
 #include <time.h>
 #include <signal.h>
-#ifndef _BSD_SOURCE
-#  define _BSD_SOURCE
-#endif
 #include <sodium.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
@@ -48,8 +86,9 @@
 #include "session-management/session_ctx.h"
 #include "session-management/protocol.h"
 #include "Crypto/include/crypto_api.h"
-#include "ca/include/ca.h"
 #include "session-management/net_utils.h"
+#include "trust/include/trust_anchor.h"
+#include "trust/include/cert_verify.h"
 #include "risk_engine/include/risk_engine.h"
 
 /* ── Anomaly simulation flags ─────────────────────────────────────────── */
@@ -67,7 +106,7 @@ static void handle_sigrtmin1(int sig)  { (void)sig; g_large_mode = 0; }
 
 /* ── Configuration ───────────────────────────────────────────────────── */
 #define DEFAULT_PORT    9000
-#define BACKLOG         1
+#define DEFAULT_HOST    "127.0.0.1"
 
 /* ── Internal state machine ─────────────────────────────────────────── */
 typedef enum {
@@ -112,13 +151,23 @@ typedef struct {
     char            device_id[64];
     char            device_ip[INET_ADDRSTRLEN];
 
+    /* Phase 4 demo: locally-declared session types (CLI args — no wire
+     * field carries these yet, see risk_evaluate_ex2()'s doc comment).
+     * device_session_type stands in for what the device would eventually
+     * declare; server_session_type stands in for what the Server declares
+     * about the session IT is opening. Empty string = not declared. */
+    char            device_session_type[64];
+    char            server_session_type[64];
+
     /* Negotiated modes (locked after step 5) */
     wire_kem_mode_t kem_mode;
     wire_sig_mode_t sig_mode;
 
-    /* Local CA signing key (gateway IS the local CA) */
-    uint8_t         ca_sk[STUB_SIG_SK_SIZE];
-    uint8_t         ca_pk[STUB_SIG_PK_SIZE];
+    /* Public key extracted from the Server's cert once it verified against the
+     * baked-in CA public key (step 11). Used to check its CertVerify. (The
+     * Gateway's own keys are process-lifetime, see g_identity[] below.) */
+    uint8_t         peer_pk[STUB_SIG_PK_SIZE];
+    size_t          peer_pk_len;
 
     /*
      * Separate TX / RX sequence counters.
@@ -139,12 +188,6 @@ typedef struct {
     int             conn_fd;
     gw_state_t      state;
 } gw_ctx_t;
-
-/* ── Stub helpers ────────────────────────────────────────────────────── */
-static void stub_fill(uint8_t *buf, size_t len, uint8_t val) {
-    for (size_t i = 0; i < len; i++) buf[i] = val;
-}
-
 
 /* ── Risk rekey callback (called from risk engine background thread) ─────── */
 static volatile int g_rekey_pending    = 0;
@@ -167,9 +210,38 @@ static wire_sig_mode_t map_risk_sig_mode(risk_kem_mode_t mode) {
 }
 
 static int stub_supports_pq(void) {
-    return (STUB_PK_SIZE >= KYBER768_PK_SIZE) &&
-           (STUB_CT_SIZE >= KYBER768_CT_SIZE) &&
-           (STUB_SIG_SIZE >= DILITHIUM_SIG_SIZE);
+    return (STUB_PK_SIZE     >= KYBER768_PK_SIZE)  &&
+           (STUB_CT_SIZE     >= KYBER768_CT_SIZE)  &&
+           (STUB_SIG_PK_SIZE >= DILITHIUM_PK_SIZE) &&
+           (STUB_SIG_SK_SIZE >= DILITHIUM_SK_SIZE);
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+ * Gateway's own long-term identity (process-lifetime)
+ *
+ * One keypair per sig_mode (indexed by sig_mode_t), loaded once in main()
+ * before any connection from the 0600 key files by trust_load_node_identity(),
+ * which also checks that each key is exactly the one bound by the baked-in
+ * cert of that mode (and that the cert verifies under the baked-in CA key).
+ * ══════════════════════════════════════════════════════════════════════ */
+static void log_err(const char *msg); /* defined below, in Logging helpers */
+
+typedef struct {
+    uint8_t pk[STUB_SIG_PK_SIZE];
+    uint8_t sk[STUB_SIG_SK_SIZE];
+} gw_identity_t;
+
+static gw_identity_t g_identity[2];
+
+static int gw_load_all_identities(void) {
+    for (int m = SIG_CLASSICAL; m <= SIG_PQ; m++) {
+        if (trust_load_node_identity((sig_mode_t)m, g_identity[m].pk, g_identity[m].sk) < 0) {
+            log_err("could not load the Gateway identity — see the messages above / README");
+            return -1;
+        }
+    }
+    printf("  [GW]  Loaded Gateway identity (Classical + PQ); baked-in CA trust anchor ✓\n");
+    return 0;
 }
 
 /* ── Logging helpers ─────────────────────────────────────────────────── */
@@ -184,10 +256,18 @@ static void log_err(const char *msg)  { fprintf(stderr, "  [GW ERROR]  %s\n", ms
 static void log_risk_score(const RiskDecision *d) {
     printf("  ┌─ RISK SCORE ──────────────────────────────────────┐\n");
     printf("  │  ERS         : %5.1f / 100\n",  d->crs_score);
-    printf("  │  Session age : %5.1f  (w=0.25)\n", d->component_session_age);
-    printf("  │  Anomaly     : %5.1f  (w=0.40)\n", d->component_anomaly);
-    printf("  │  TX pattern  : %5.1f  (w=0.35)\n", d->component_tx_pattern);
+    printf("  │  Session age : %5.1f  (w=0.05, freshness only)\n", d->component_session_age);
+    printf("  │  Anomaly     : %5.1f  (w=0.325, src=%s)\n", d->component_anomaly,
+           d->anomaly_source == RISK_ANOMALY_SOURCE_PER_SOCKET ? "per-socket" : "HOST-WIDE-DEGRADED");
+    printf("  │  TX pattern  : %5.1f  (w=0.325)\n", d->component_tx_pattern);
+    printf("  │  Key wear    : %5.1f  (w=0.30)\n", d->component_key_wear);
     printf("  │  Boundary wt : %5.2f\n",           d->boundary_weight_applied);
+    if (d->dss_score > 0.0f)
+        printf("  │  DSS         : %5.1f  (%s%s)\n", d->dss_score,
+               d->session_type_known ? "known type" : "UNKNOWN type, fail-closed fallback",
+               d->floor_applied ? ", *** t=0 PQ FLOOR ***" : "");
+    if (d->override_reason != RISK_OVERRIDE_NONE)
+        printf("  │  *** SATURATION OVERRIDE (reason=%d) ***\n", (int)d->override_reason);
     printf("  │  Mode        : %s\n",
            d->recommended_mode == CRYPTO_MODE_PQ ? "PQ (Kyber/Dilithium)" : "Classical (X25519/ECDSA)");
     if (d->rekey_required)
@@ -220,6 +300,14 @@ static void transcript_update(gw_ctx_t *g, msg_type_t type, const void *payload,
 static void transcript_hash(gw_ctx_t *g, uint8_t out[crypto_hash_sha256_BYTES]) {
     crypto_hash_sha256_state st = g->transcript;
     crypto_hash_sha256_final(&st, out);
+}
+
+static void log_transcript(gw_ctx_t *g, const char *when) {
+    uint8_t h[crypto_hash_sha256_BYTES];
+    char hex[2 * crypto_hash_sha256_BYTES + 1];
+    transcript_hash(g, h);
+    trust_hex(h, sizeof(h), hex);
+    printf("    transcript SHA-256 (%s): %s\n", when, hex);
 }
 
 /* ── Recv helper with type check ─────────────────────────────────────── */
@@ -278,16 +366,26 @@ static void step2_evaluate_risk(gw_ctx_t *g) {
     for (int i = 0; i < STUB_SESSION_ID_SIZE; i++)
         g->sess.session_id[i] = (uint8_t)(0x20 + i);
 
-    int recommended_kem = risk_evaluate(
+    const char *device_type = g->device_session_type[0] ? g->device_session_type : NULL;
+    const char *server_type = g->server_session_type[0] ? g->server_session_type : NULL;
+
+    int recommended_kem = risk_evaluate_ex2(
         g->sess.session_id,
         (int)g->trust_boundary,
         g->session_created,
-        g->device_ip
+        g->device_ip,
+        device_type,
+        server_type
     );
 
     g->kem_mode = (wire_kem_mode_t)recommended_kem;
     g->sig_mode = (wire_sig_mode_t)recommended_kem;
 
+    if (device_type || server_type) {
+        printf("  [GW]  Declared session types — device: %s   server: %s\n",
+               device_type ? device_type : "(none)",
+               server_type ? server_type : "(none)");
+    }
     printf("  [GW]  Risk engine recommends KEM=%s\n",
            recommended_kem == 1 ? "PQ" : "Classical");
 }
@@ -398,48 +496,131 @@ static int step9_derive_keys(gw_ctx_t *g) {
     return 0;
 }
 
-static int step10_recv_cert(gw_ctx_t *g, msg_signed_certificate_t *msg) {
-    log_step(10, "Receive Signed Certificate  [Server → Gateway]");
-    if (!msg) return -1;
-    if (recv_expect(g, MSG_SIGNED_CERTIFICATE, msg, sizeof(*msg), NULL) < 0) return -1;
-    hex_dump("Server certificate", msg->certificate, STUB_CERT_SIZE);
-    hex_dump("Server signature",   msg->signature,   STUB_SIG_SIZE);
-    transcript_update(g, MSG_SIGNED_CERTIFICATE, msg, sizeof(*msg));
-    return 0;
-}
-
-static int step11_verify_server_cert(gw_ctx_t *g, const msg_signed_certificate_t *msg) {
-    log_step(11, "Verify Server signature  [Internal]");
-    uint8_t server_pk[STUB_SIG_PK_SIZE];
-    memcpy(server_pk, msg->certificate, sizeof(server_pk));
-    if (verify(&g->sess,
-               (uint8_t *)msg->certificate, STUB_CERT_SIZE,
-               server_pk,
-               (uint8_t *)msg->signature, STUB_SIG_SIZE) != CRYPTO_OK) {
-        log_err("Server signature verification FAILED");
+static int step10_recv_verify_server_cert(gw_ctx_t *g) {
+    log_step(10, "Receive Server certificate  [Server → Gateway]");
+    msg_signed_certificate_t msg;
+    size_t len = 0;
+    if (recv_expect(g, MSG_SIGNED_CERTIFICATE, &msg, sizeof(msg), &len) < 0) return -1;
+    if (cert_msg_validate(&msg, len) < 0) {
+        log_err("Malformed Server certificate message");
         return -1;
     }
-    log_info("Server signature OK ✓");
+    printf("    ← received MSG_SIGNED_CERTIFICATE (0x%02X): %zu B payload (cert_len field = %u) + %d B frame header\n",
+           (unsigned)MSG_SIGNED_CERTIFICATE, len, msg.cert_len, FRAME_HEADER_SIZE);
+    printf("    what the Server claims to be (nothing below is trusted yet):\n");
+    trust_print_cert_info(stdout, "    ", msg.cert_der, msg.cert_len);
+    transcript_update(g, MSG_SIGNED_CERTIFICATE, &msg, cert_msg_wire_size(&msg));
+    log_transcript(g, "after Server certificate");
+
+    log_step(11, "Verify Server certificate against baked-in CA public key  [Internal]");
+    if (trust_verify_peer_cert(g->sig_mode, msg.cert_der, msg.cert_len, TRUST_CN_SERVER,
+                               g->peer_pk, sizeof(g->peer_pk), &g->peer_pk_len) < 0) {
+        log_err("Server certificate REJECTED");
+        return -1;
+    }
+    char fp[65];
+    trust_fingerprint_hex(g->peer_pk, g->peer_pk_len, fp);
+    log_info("Server certificate verified against baked-in CA public key ✓");
+    printf("    Server's public key (%zu bytes, SHA-256 %s) is now the key its CertVerify must match\n",
+           g->peer_pk_len, fp);
     return 0;
 }
 
 static int step12_send_cert(gw_ctx_t *g) {
-    log_step(12, "Send Signed Certificate  [Gateway → Server]  (Local CA)");
+    log_step(12, "Send own certificate  [Gateway → Server]  (baked-in, CA-issued)");
+
+    size_t len = 0;
+    const uint8_t *der = trust_node_cert(g->sig_mode, &len);
     msg_signed_certificate_t msg;
-    size_t sig_len;
-    if (ca_issue_certificate(&g->sess,
-                             g->ca_pk, sizeof(g->ca_pk),
-                             g->ca_sk, sizeof(g->ca_sk),
-                             NULL, 0,
-                             msg.certificate, msg.signature, &sig_len) != CRYPTO_OK) {
-        log_err("ca_issue_certificate failed");
+    if (!der || len == 0 || len > sizeof(msg.cert_der)) {
+        log_err("Baked-in Gateway certificate is missing or too large");
         return -1;
     }
-    if (NET_SEND(g->conn_fd, MSG_SIGNED_CERTIFICATE, &msg) < 0) return -1;
-    hex_dump("Gateway certificate sent", msg.certificate, STUB_CERT_SIZE);
-    hex_dump("CA signature sent",        msg.signature,   STUB_SIG_SIZE);
-    log_info("Certificate issued by Local CA (Gateway)");
-    transcript_update(g, MSG_SIGNED_CERTIFICATE, &msg, sizeof(msg));
+    memcpy(msg.cert_der, der, len);
+    msg.cert_len = (uint32_t)len;
+
+    printf("    presenting the baked-in %s certificate (the one matching the negotiated mode);\n"
+           "    it was issued by the CA at enrollment — the CA is not contacted now\n",
+           trust_mode_name(g->sig_mode));
+    trust_print_cert_info(stdout, "    ", der, len);
+
+    if (net_send_cert(g->conn_fd, MSG_SIGNED_CERTIFICATE, &msg) < 0) return -1;
+    printf("    → sent MSG_SIGNED_CERTIFICATE (0x%02X): %zu B payload + %d B frame header = %zu B on the wire\n",
+           (unsigned)MSG_SIGNED_CERTIFICATE, cert_msg_wire_size(&msg), FRAME_HEADER_SIZE,
+           cert_msg_wire_size(&msg) + FRAME_HEADER_SIZE);
+    transcript_update(g, MSG_SIGNED_CERTIFICATE, &msg, cert_msg_wire_size(&msg));
+    log_transcript(g, "after Gateway certificate");
+    return 0;
+}
+
+static int step13b_recv_cert_verify(gw_ctx_t *g) {
+    log_step(13, "Receive CertVerify (proof of key possession)  [Server → Gateway]");
+    msg_cert_verify_t cv;
+    size_t len = 0;
+    if (recv_expect(g, MSG_CERT_VERIFY, &cv, sizeof(cv), &len) < 0) return -1;
+    if (cert_verify_msg_validate(&cv, len) < 0) {
+        log_err("Malformed CertVerify message");
+        return -1;
+    }
+    printf("    ← received MSG_CERT_VERIFY (0x%02X): %zu B payload + %d B frame header\n",
+           (unsigned)MSG_CERT_VERIFY, len, FRAME_HEADER_SIZE);
+    uint8_t thash[crypto_hash_sha256_BYTES];
+    transcript_hash(g, thash);
+    if (cert_verify_check(&g->sess, CERT_VERIFY_LABEL_SERVER, thash, g->peer_pk, &cv) < 0) {
+        log_err("Server CertVerify FAILED — peer does not hold its certificate's key");
+        return -1;
+    }
+    log_info("Server proved possession of its certificate's key ✓");
+    transcript_update(g, MSG_CERT_VERIFY, &cv, cert_verify_msg_wire_size(&cv));
+    log_transcript(g, "after Server CertVerify");
+    return 0;
+}
+
+static int step13c_send_cert_verify(gw_ctx_t *g) {
+    log_step(13, "Send CertVerify (proof of key possession)  [Gateway → Server]");
+    printf("    why: a certificate is public; this signature shows we hold the matching secret key\n");
+    uint8_t thash[crypto_hash_sha256_BYTES];
+    transcript_hash(g, thash);
+
+    msg_cert_verify_t cv;
+    if (cert_verify_make(&g->sess, CERT_VERIFY_LABEL_GATEWAY, thash, g_identity[g->sig_mode].sk, &cv) < 0) {
+        log_err("Could not sign the transcript with the Gateway's key");
+        return -1;
+    }
+    if (net_send_cert_verify(g->conn_fd, &cv) < 0) return -1;
+    printf("    → sent MSG_CERT_VERIFY (0x%02X): %zu B payload + %d B frame header = %zu B on the wire\n",
+           (unsigned)MSG_CERT_VERIFY, cert_verify_msg_wire_size(&cv), FRAME_HEADER_SIZE,
+           cert_verify_msg_wire_size(&cv) + FRAME_HEADER_SIZE);
+    transcript_update(g, MSG_CERT_VERIFY, &cv, cert_verify_msg_wire_size(&cv));
+    log_transcript(g, "after Gateway CertVerify — feeds the Finished HMACs");
+    return 0;
+}
+
+/* Steps 10-13c: mutual authentication from the baked-in trust. Runs after
+ * key derivation, on the initial handshake and again on every rekey (g->sig_mode
+ * may have flipped, which just selects the other mode's cert and key). */
+static int gateway_authenticate(gw_ctx_t *g) {
+    size_t ca_len = 0;
+    const uint8_t *ca = trust_ca_pk(g->sig_mode, &ca_len);
+    char ca_fp[65], own_fp[65];
+    trust_fingerprint_hex(ca, ca_len, ca_fp);
+    trust_fingerprint_hex(g_identity[g->sig_mode].pk, trust_sig_pk_len(g->sig_mode), own_fp);
+    printf("\n  ┌── CERTIFICATE EXCHANGE (mutual authentication) ──────────────────────\n");
+    printf("  │  signature mode : %s\n", trust_mode_name(g->sig_mode));
+    printf("  │  trust anchor   : baked-in CA public key, %zu B, SHA-256 %s\n", ca_len, ca_fp);
+    if (trust_dump_enabled()) trust_print_hex_block(stdout, "  │      ", ca, ca_len);
+    printf("  │  own identity   : CN=%s, public key SHA-256 %s\n", trust_node_cn(), own_fp);
+    if (trust_dump_enabled()) trust_print_hex_block(stdout, "  │      ", g_identity[g->sig_mode].pk, trust_sig_pk_len(g->sig_mode));
+    printf("  │  own secret key : %zu B, loaded from its 0600 file — NOT logged, never leaves this node\n",
+           trust_sig_sk_len(g->sig_mode));
+    printf("  │  message order  : Server cert → Gateway cert → verify → Server CertVerify → Gateway CertVerify\n");
+    printf("  └───────────────────────────────────────────────────────────────────────\n");
+
+    if (step10_recv_verify_server_cert(g) < 0) return -1;
+    if (step12_send_cert(g)               < 0) return -1;
+    if (step13b_recv_cert_verify(g)       < 0) return -1;
+    if (step13c_send_cert_verify(g)       < 0) return -1;
+    log_info("Mutual authentication complete ✓ — both sides proved identity from the same CA");
     return 0;
 }
 
@@ -613,19 +794,17 @@ static int handle_rekey_request(gw_ctx_t *g, const uint8_t *req_buf, size_t req_
     g->kem_mode = req.new_kem_mode;
     g->sig_mode = req.new_sig_mode;
 
+    /* sig_mode may have flipped classical↔PQ — gateway_authenticate() below
+     * presents/verifies the certs and keys of the new mode. */
     if (step6_recv_key_exchange(g) < 0) return -1;
     if (step7_send_key_exchange(g) < 0) return -1;
     if (step9_derive_keys(g)       < 0) return -1;
-    {
-        msg_signed_certificate_t msg;
-        if (step10_recv_cert(g, &msg)          < 0) return -1;
-        if (step11_verify_server_cert(g, &msg) < 0) return -1;
-    }
-    if (step12_send_cert(g) < 0) return -1;
+    if (gateway_authenticate(g)    < 0) return -1;
 
     msg_rekey_done_t done;
     if (recv_expect(g, MSG_REKEY_DONE, &done, sizeof(done), NULL) < 0) return -1;
     log_info("New session keys active ✓");
+    risk_notify_rekeyed(g->sess.session_id);
     printf("  └────────────────────────────────────────────────────┘\n");
     return 0;
 }
@@ -658,19 +837,17 @@ static int request_rekey(gw_ctx_t *g,
     g->kem_mode = req.new_kem_mode;
     g->sig_mode = req.new_sig_mode;
 
+    /* sig_mode may have flipped classical↔PQ — gateway_authenticate() below
+     * presents/verifies the certs and keys of the new mode. */
     if (step6_recv_key_exchange(g) < 0) return -1;
     if (step7_send_key_exchange(g) < 0) return -1;
     if (step9_derive_keys(g)       < 0) return -1;
-    {
-        msg_signed_certificate_t msg;
-        if (step10_recv_cert(g, &msg)          < 0) return -1;
-        if (step11_verify_server_cert(g, &msg) < 0) return -1;
-    }
-    if (step12_send_cert(g) < 0) return -1;
+    if (gateway_authenticate(g)    < 0) return -1;
 
     msg_rekey_done_t done;
     if (recv_expect(g, MSG_REKEY_DONE, &done, sizeof(done), NULL) < 0) return -1;
     log_info("New session keys active ✓");
+    risk_notify_rekeyed(g->sess.session_id);
     printf("  └────────────────────────────────────────────────────┘\n");
     return 0;
 }
@@ -690,6 +867,43 @@ static int maybe_trigger_risk_rekey(gw_ctx_t *g) {
 }
 
 static int data_loop(gw_ctx_t *g) {
+    /* Phase 4 demo: shape baseline pacing from the declared device session
+     * type's envelope (risk_engine/config/session_registry.json) instead
+     * of the fixed ~64 B/2 s default — so a run genuinely looks like the
+     * declared type (e.g. ecg-waveform-stream paces much faster/larger
+     * than device-heartbeat). No session type given -> byte-for-byte the
+     * old fixed behavior. g_fast_mode/g_large_mode (SIGUSR1/SIGRTMIN)
+     * still override this baseline for manual anomaly injection. */
+    size_t base_msg_size    = 64;   /* old default */
+    long   base_interval_us = 2000000; /* old default: 2s */
+    if (g->device_session_type[0]) {
+        RiskSessionEnvelope env;
+        if (risk_get_session_envelope(g->device_session_type, &env) == 0 && env.known) {
+            long mid_size = (env.msg_size_min + env.msg_size_max) / 2;
+            if (mid_size < 16) mid_size = 16;
+            if (mid_size > MAX_PAYLOAD - 100) {
+                printf("  [GW]  NOTE: '%s' envelope size (%ld-%ld B) exceeds this demo's "
+                       "MAX_PAYLOAD — clamping to %d B (no real fragmentation implemented)\n",
+                       g->device_session_type, env.msg_size_min, env.msg_size_max,
+                       MAX_PAYLOAD - 100);
+                mid_size = MAX_PAYLOAD - 100;
+            }
+            base_msg_size = (size_t)mid_size;
+
+            float mid_rate = (env.rate_min_hz + env.rate_max_hz) / 2.0f;
+            if (mid_rate > 0.0f)
+                base_interval_us = (long)(1000000.0f / mid_rate);
+            else
+                base_interval_us = 60000000; /* effectively one-shot-paced: 60s between sends */
+
+            printf("  [GW]  '%s' envelope: ~%zu B/msg, ~%.3f Hz (interval %.2fs)\n",
+                   g->device_session_type, base_msg_size, mid_rate, base_interval_us / 1e6);
+        } else {
+            printf("  [GW]  NOTE: declared session type '%s' not found in registry — "
+                   "using default traffic pacing\n", g->device_session_type);
+        }
+    }
+
     printf("\n══════════════════════════════════════\n");
     printf("  SESSION ACTIVE  (data loop — Ctrl-C to stop)\n");
     printf("  Gateway PID: %d\n", (int)getpid());
@@ -718,8 +932,21 @@ static int data_loop(gw_ctx_t *g) {
             msg_len = MAX_PAYLOAD - 100;
             msg[msg_len] = '\0';
         } else {
-            msg_len = (size_t)snprintf(msg, 64,
-                          "Gateway sensor data — round %d", round);
+            /* Pad to base_msg_size (envelope-derived, or the 64 B default).
+             * snprintf's return value is how much it WOULD write if
+             * unbounded, not the truncated length, so clamp explicitly
+             * rather than trusting it as msg_len — a naive use of the
+             * return value here would overrun into uninitialized stack
+             * bytes for small envelopes (e.g. device-heartbeat, ~16 B). */
+            size_t target = base_msg_size;
+            if (target > sizeof(msg) - 1) target = sizeof(msg) - 1;
+            if (target < 2) target = 2;
+            int written = snprintf(msg, target + 1, "R%d", round);
+            size_t hdr_len = (written < 0) ? 0
+                            : ((size_t)written < target ? (size_t)written : target);
+            if (hdr_len < target) memset(msg + hdr_len, '.', target - hdr_len);
+            msg_len = target;
+            msg[msg_len] = '\0';
         }
         if (send_encrypted_payload(g, msg, msg_len) < 0) return -1;
         risk_report_tx(g->sess.session_id, 1, (long)msg_len);
@@ -742,9 +969,18 @@ static int data_loop(gw_ctx_t *g) {
             log_risk_score(&rscore);
         }
 
-        /* Normal: 1 round/2s = 1 pps baseline. Fast mode: 50 rounds/s = 50 pps anomaly */
-        if (g_fast_mode) usleep(20000);
-        else sleep(2);
+        /* Fast mode (SIGUSR1): 50 rounds/s, overrides envelope pacing for
+         * anomaly injection. Otherwise pace at base_interval_us (envelope-
+         * derived, or the old fixed 2s default) — nanosleep, not usleep,
+         * since envelope-derived intervals can exceed usleep's ~1s limit
+         * (e.g. a near-zero-rate one-shot type paces at 60s). */
+        if (g_fast_mode) {
+            usleep(20000);
+        } else {
+            struct timespec ts = { .tv_sec  = base_interval_us / 1000000,
+                                    .tv_nsec = (base_interval_us % 1000000) * 1000 };
+            nanosleep(&ts, NULL);
+        }
     }
     return 0;
 }
@@ -767,6 +1003,10 @@ static int run_handshake(gw_ctx_t *g) {
 
     if (step1_recv_gateway_hello(g) < 0) return -1;
     step2_evaluate_risk(g);
+    /* Phase 3: register this session's socket so the risk engine can read
+     * per-connection TCP_INFO instead of falling back to host-wide
+     * /proc/net/snmp. session_id only exists from this point on. */
+    risk_register_socket(g->sess.session_id, g->conn_fd);
     {
         RiskDecision rscore;
         if (risk_get_session_score(g->sess.session_id, &rscore) == 0)
@@ -775,22 +1015,12 @@ static int run_handshake(gw_ctx_t *g) {
     if (step3_send_server_hello(g)  < 0) return -1;
     if (step4_recv_confirm_mode(g)  < 0) return -1;
 
-    if (ca_generate_keypair(&g->sess,
-                            g->ca_pk, sizeof(g->ca_pk),
-                            g->ca_sk, sizeof(g->ca_sk)) != CRYPTO_OK) {
-        log_err("ca_generate_keypair failed");
-        return -1;
-    }
-
+    /* Mode is locked now — g_identity[g->sig_mode] and the baked-in cert of
+     * that mode are the ones used for the agreed signature algorithm. */
     if (step6_recv_key_exchange(g) < 0) return -1;
     if (step7_send_key_exchange(g) < 0) return -1;
     if (step9_derive_keys(g)       < 0) return -1;
-    {
-        msg_signed_certificate_t msg;
-        if (step10_recv_cert(g, &msg)          < 0) return -1;
-        if (step11_verify_server_cert(g, &msg) < 0) return -1;
-    }
-    if (step12_send_cert(g)        < 0) return -1;
+    if (gateway_authenticate(g)    < 0) return -1;
     if (step14_recv_finished(g)    < 0) return -1;
     if (step15_send_finished(g)    < 0) return -1;
 
@@ -804,55 +1034,74 @@ static int run_handshake(gw_ctx_t *g) {
  * Entry point
  * ══════════════════════════════════════════════════════════════════════ */
 int main(int argc, char *argv[]) {
-    int port = DEFAULT_PORT;
-    int risk_running = 0;
-    int rc = 0;
-    if (argc > 1) port = atoi(argv[1]);
+    const char *host = DEFAULT_HOST;
+    int         port = DEFAULT_PORT;
+    int         risk_running = 0;
+    int         rc = 0;
+    /* Phase 4 demo: session types declared locally via argv (no wire field
+     * carries these yet — see risk_evaluate_ex2()'s doc comment). Both are
+     * optional; omitting them reproduces the pre-Phase-4 fixed behavior
+     * exactly. */
+    const char *device_session_type = NULL;
+    const char *server_session_type = NULL;
+    setvbuf(stdout, NULL, _IOLBF, 0);   /* logs stay live when redirected to a file / pipe */
+    if (argc > 1) host = argv[1];
+    if (argc > 2) port = atoi(argv[2]);
+    if (argc > 3 && argv[3][0]) device_session_type = argv[3];
+    if (argc > 4 && argv[4][0]) server_session_type = argv[4];
     signal(SIGUSR1,    handle_sigusr1);
     signal(SIGUSR2,    handle_sigusr2);
     signal(SIGRTMIN,   handle_sigrtmin);
     signal(SIGRTMIN+1, handle_sigrtmin1);
 
     printf("╔══════════════════════════════════════╗\n");
-    printf("║   GATEWAY (Local CA)  –  TCP server  ║\n");
+    printf("║   GATEWAY  –  TCP client             ║\n");
     printf("╚══════════════════════════════════════╝\n");
-    printf("  Listening on port %d ...\n", port);
 
-    int listen_fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (listen_fd < 0) { perror("socket"); return 1; }
+    /* Load the Gateway's secret keys BEFORE connecting, so a missing or
+     * mismatched identity fails fast instead of after the TCP connect. */
+    if (gw_load_all_identities() < 0) return 1;
+    trust_set_trace(stdout);   /* from here on, narrate every certificate check in the handshake log */
+    if (getenv("PQ_LOG_BRIEF")) trust_set_dump(0);   /* skip the full key / PEM dumps (PQ certs are ~5.4 KB) */
 
-    int opt = 1;
-    setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+    printf("  Connecting to %s:%d ...\n", host, port);
+
+    int conn_fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (conn_fd < 0) { perror("socket"); return 1; }
 
     struct sockaddr_in addr;
     memset(&addr, 0, sizeof(addr));
-    addr.sin_family      = AF_INET;
-    addr.sin_addr.s_addr = INADDR_ANY;
-    addr.sin_port        = htons((uint16_t)port);
-
-    if (bind(listen_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-        perror("bind"); return 1;
+    addr.sin_family = AF_INET;
+    addr.sin_port   = htons((uint16_t)port);
+    if (inet_pton(AF_INET, host, &addr.sin_addr) <= 0) {
+        fprintf(stderr, "Invalid address: %s\n", host);
+        return 1;
     }
-    if (listen(listen_fd, BACKLOG) < 0) { perror("listen"); return 1; }
 
-    struct sockaddr_in peer_addr;
-    socklen_t peer_len = sizeof(peer_addr);
-    int conn_fd = accept(listen_fd, (struct sockaddr *)&peer_addr, &peer_len);
-    if (conn_fd < 0) { perror("accept"); return 1; }
-
-    char peer_ip[INET_ADDRSTRLEN];
-    inet_ntop(AF_INET, &peer_addr.sin_addr, peer_ip, sizeof(peer_ip));
-    printf("  Connection from %s:%u\n\n", peer_ip, ntohs(peer_addr.sin_port));
-    close(listen_fd);
+    if (connect(conn_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+        perror("connect");
+        return 1;
+    }
+    printf("  Connected ✓\n\n");
 
     gw_ctx_t g;
     memset(&g, 0, sizeof(g));
     g.conn_fd = conn_fd;
     g.state   = GW_STATE_WAIT_GATEWAY_HELLO;
-    strncpy(g.device_ip, peer_ip, sizeof(g.device_ip) - 1);
-    snprintf(g.device_id, sizeof(g.device_id), "server-%s", peer_ip);
+    strncpy(g.device_ip, host, sizeof(g.device_ip) - 1);
+    snprintf(g.device_id, sizeof(g.device_id), "server-%s", host);
+    if (device_session_type)
+        strncpy(g.device_session_type, device_session_type, sizeof(g.device_session_type) - 1);
+    if (server_session_type)
+        strncpy(g.server_session_type, server_session_type, sizeof(g.server_session_type) - 1);
 
-    if (risk_engine_init("risk_engine/config/risk_config.json") != 0) {
+    /* PQ_RISK_CONFIG lets a demo point at a dss_enabled config without
+     * touching the default used by ordinary `make server`/`make gateway`
+     * runs (which keep dss_enabled=0 — see risk_config.c's default). */
+    const char *risk_config_path = getenv("PQ_RISK_CONFIG");
+    if (!risk_config_path || !risk_config_path[0])
+        risk_config_path = "risk_engine/config/risk_config.json";
+    if (risk_engine_init(risk_config_path) != 0) {
         log_err("risk_engine_init failed"); rc = 1; goto cleanup;
     }
     {
@@ -876,6 +1125,7 @@ int main(int argc, char *argv[]) {
 cleanup:
     risk_session_close(g.sess.session_id);
     if (risk_running) risk_engine_stop();
+    sodium_memzero(g_identity, sizeof(g_identity));
     session_destroy(&g.sess);
     close(conn_fd);
     printf("\n  [GW] Session ended.\n");
