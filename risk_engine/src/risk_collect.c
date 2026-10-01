@@ -1,10 +1,15 @@
 #define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
 #include <time.h>
 #include <unistd.h>
+#include <stddef.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
 
 #include "risk_collect.h"
 
@@ -42,6 +47,58 @@ void risk_collect_set_test_mode(int enabled)
 long risk_collect_current_time(void)
 {
     return (long)time(NULL);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * Per-socket TCP_INFO (Phase 3, gap #9 fix)
+ *
+ * struct tcp_info's layout has grown across kernel versions (fields added
+ * over time, e.g. tcpi_segs_in/out came much later than the struct's
+ * original fields). The four fields this reads — tcpi_total_retrans,
+ * tcpi_lost, tcpi_rtt, tcpi_rttvar — are all part of the struct's original,
+ * long-stable layout, present on any kernel this project targets (Ubuntu
+ * x86-64 per RISK_COLLECT.h's existing REVIEW LATER note; unconfirmed on
+ * Zynq ARM, same open item as the /proc paths below).
+ *
+ * The compatibility guard here is deliberately simple: trust getsockopt's
+ * own success/failure and the optlen it returns, rather than probing
+ * individual field offsets — if the kernel is too old or the fd is bad,
+ * getsockopt itself reports that, and the caller (risk_ers.c) falls back to
+ * the host-wide /proc path entirely. There is no partial/degraded read.
+ * ════════════════════════════════════════════════════════════════════════ */
+int risk_collect_socket_tcp_info(int fd, SocketTcpInfo *out)
+{
+    if (!out) return -1;
+    if (fd < 0) return -1;
+
+    struct tcp_info info;
+    socklen_t len = sizeof(info);
+    memset(&info, 0, sizeof(info));
+
+    if (getsockopt(fd, IPPROTO_TCP, TCP_INFO, &info, &len) != 0) {
+        /* EBADF (caller closed the fd), ENOPROTOOPT (not a TCP socket), etc.
+         * Log once per call so a stuck bad registration is visible, but
+         * never crash — the caller falls back to /proc. */
+        fprintf(stderr, "risk_collect_socket_tcp_info: getsockopt(fd=%d) failed: %s\n",
+                fd, strerror(errno));
+        return -1;
+    }
+
+    /* Kernel returned less than we asked for — too old to trust the fields
+     * this needs (offsetof(tcpi_rttvar) is well within any struct tcp_info
+     * that has ever shipped, so this check is a floor, not a real limit). */
+    if (len < (socklen_t)(offsetof(struct tcp_info, tcpi_rttvar) + sizeof(info.tcpi_rttvar))) {
+        fprintf(stderr,
+                "risk_collect_socket_tcp_info: kernel returned only %u bytes of "
+                "tcp_info, too old for this path\n", (unsigned)len);
+        return -1;
+    }
+
+    out->total_retrans = info.tcpi_total_retrans;
+    out->lost          = info.tcpi_lost;
+    out->rtt_us        = info.tcpi_rtt;
+    out->rttvar_us      = info.tcpi_rttvar;
+    return 0;
 }
 
 /* ══════════════════════════════════════════════════════════════════════════

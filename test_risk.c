@@ -163,7 +163,7 @@ static void test_anomaly(void)
 
     section("Clean traffic (no errors)");
     {
-        AnomalyInputs a = compute_anomaly_inputs(100000, 0, 0, 0);
+        AnomalyInputs a = compute_anomaly_inputs(100000, 0, 0, 0, 0);
         float s = score_behavioral_anomaly(&a);
         printf("  error_rate=0  drop_rate=0  retransmit_rate=0  score=%.1f\n", s);
         CHECK(s < 1.0f, "Clean traffic: anomaly < 1 (got %.1f)", s);
@@ -172,7 +172,7 @@ static void test_anomaly(void)
     section("Moderate errors (error_rate=0.02, drop_rate=0.02, retrans_rate=0.05)");
     {
         /* 2000 errors, 2000 drops, 5000 retransmits out of 100000 packets */
-        AnomalyInputs a = compute_anomaly_inputs(100000, 2000, 2000, 5000);
+        AnomalyInputs a = compute_anomaly_inputs(100000, 2000, 2000, 5000, 0);
         float s = score_behavioral_anomaly(&a);
         printf("  error_rate=%.3f  drop_rate=%.3f  retrans_rate=%.3f  score=%.1f\n",
                a.error_rate, a.drop_rate, a.retransmit_rate, s);
@@ -182,7 +182,7 @@ static void test_anomaly(void)
     section("Severe errors (error_rate=0.35, drop_rate=0.27, retrans_rate=0.47) — packet burst attack");
     {
         /* Simulates: 30000 new pkts, 10500 errors, 8000 drops, 14000 retransmits */
-        AnomalyInputs a = compute_anomaly_inputs(30000, 10500, 8000, 14000);
+        AnomalyInputs a = compute_anomaly_inputs(30000, 10500, 8000, 14000, 0);
         float s = score_behavioral_anomaly(&a);
         printf("  error_rate=%.3f  drop_rate=%.3f  retrans_rate=%.3f  score=%.1f\n",
                a.error_rate, a.drop_rate, a.retransmit_rate, s);
