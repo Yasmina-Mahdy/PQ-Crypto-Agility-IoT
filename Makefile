@@ -119,7 +119,7 @@ WOLFSSL_SRC_CACHE := $(HOME)/.cache/pq-crypto-agility-iot/wolfssl-src
 # ── Targets ───────────────────────────────────────────────────────────────────
 .PHONY: all server gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim clean \
         deps deps-liboqs deps-libsodium deps-oqsprovider deps-wolfssl clean-deps \
-        run-gateway run-server pki-demo test-trust test-e2e test-esp32-port test-ca-interop \
+        run-gateway run-server pki-demo test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
         live-demo live-demo-list
 
 # `client` is not in `all`: it needs wolfSSL (`make deps-wolfssl`), which the
@@ -231,7 +231,7 @@ test-ca-interop: test_ca_openssl test_ca_wolfssl
 
 clean:
 	rm -f server gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim test_ca_openssl test_ca_wolfssl
-	rm -rf build/test-trust build/test-e2e build/test-esp32-port
+	rm -rf build/test-trust build/test-enroll build/test-e2e build/test-esp32-port
 
 # ── Dependency builds ───────────────────────────────────────────────────────
 # Each target is keyed off a marker file that its build produces, so `make`
@@ -325,6 +325,12 @@ pki-demo: ca_tool
 test-trust: ca_tool
 	CC="$(CC)" CFLAGS="$(CFLAGS)" WOLFSSL_INC="$(WOLFSSL_INC)" WOLFSSL_LIB="$(WOLFSSL_LIB)" \
 	CA_ENV="$(CA_ENV)" TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" ./scripts/test_trust.sh
+
+# Network enrollment end to end on loopback: device console `enroll` -> ca/tools/enroll_server.py ->
+# ca_tool sign -> `enroll-fetch` (scripts/test_enroll.sh).
+test-enroll: ca_tool
+	CC="$(CC)" CFLAGS="$(CFLAGS)" WOLFSSL_INC="$(WOLFSSL_INC)" WOLFSSL_LIB="$(WOLFSSL_LIB)" \
+	CA_ENV="$(CA_ENV)" TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" ./scripts/test_enroll.sh
 
 # The embedded / ESP32 configuration, checked on this machine: the client built
 # against the MINIMAL wolfCrypt (wolfcrypt_min/) with the "none" port, then driven
