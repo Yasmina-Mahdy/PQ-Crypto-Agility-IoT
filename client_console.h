@@ -1,6 +1,9 @@
 #ifndef CLIENT_CONSOLE_H
 #define CLIENT_CONSOLE_H
 
+#include <stddef.h>
+#include <stdint.h>
+
 /*
  * client_console.h — the client's interactive command loop, portable to any
  * device with a byte-oriented console (a UART, a USB-CDC port, stdin...).
@@ -14,6 +17,10 @@
  *                                          and finish with an empty line
  *   keygen [force]                         make this device's own keys (secret keys never printed)
  *   csr                                    print the certificate request for the CA operator (PEM)
+ *   enroll                                 (needs a network transport) keygen if needed, then send the
+ *                                          certificate request to the enrollment service
+ *   enroll-fetch                           (needs a network transport) fetch the issued certs and install
+ *                                          them — after the CA operator approved the request
  *   install-cert <classical|pq>            then paste the certificate the CA issued
  *   wipe yes                               erase this device's keys and certificates
  *   quit                                   (host builds) leave the loop
@@ -35,6 +42,12 @@ typedef struct {
      * the input is already echoed (a terminal) or is piped. Pasted certificates
      * are never echoed. Line endings may be CR, LF or CRLF either way. */
     int echo;
+    /* Optional (NULL = this build has no network). One request/response exchange with the
+     * enrollment service (trust/include/enroll_proto.h): send `req`, then read the reply into
+     * `resp` (at most `resp_cap` bytes) until the peer closes. `req` and `resp` never alias.
+     * Returns 0 on success (*resp_len set), -1 on any network error. */
+    int (*net_exchange)(const uint8_t *req, size_t req_len,
+                        uint8_t *resp, size_t resp_cap, size_t *resp_len);
 } client_io_t;
 
 /* Runs the command loop until `quit` or end of input. Returns 0. */

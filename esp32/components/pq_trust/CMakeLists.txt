@@ -23,7 +23,7 @@ idf_component_register(
          "${REPO_ROOT}/trust/src/csr.c"
          "${REPO_ROOT}/trust/src/codec.c"
          "trust_port_esp32.c"
-    INCLUDE_DIRS "${REPO_ROOT}" "${GEN}" "${GEN}/client"
+    INCLUDE_DIRS "include" "${REPO_ROOT}" "${GEN}" "${GEN}/client"
     REQUIRES wolfcrypt_min esp_partition esp_hw_support esp_rom efuse bootloader_support)
 
 # the cert comes from the flash partition, not from the firmware image
