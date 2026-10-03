@@ -9,6 +9,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <errno.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
@@ -116,18 +117,21 @@ int esp32_net_exchange(const uint8_t *req, size_t req_len,
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
 
-    if (connect(fd, res->ai_addr, res->ai_addrlen) != 0) { printf("cannot connect to %s:%s\n", CONFIG_PQ_ENROLL_HOST, port); goto out; }
+    if (connect(fd, res->ai_addr, res->ai_addrlen) != 0) {
+        printf("cannot connect to %s:%s (errno %d: %s)\n", CONFIG_PQ_ENROLL_HOST, port, errno, strerror(errno));
+        goto out;
+    }
     for (size_t off = 0; off < req_len; ) {
         int w = send(fd, req + off, req_len - off, 0);
-        if (w <= 0) goto out;
+        if (w <= 0) { printf("send failed after %u of %u bytes (errno %d: %s)\n", (unsigned)off, (unsigned)req_len, errno, strerror(errno)); goto out; }
         off += (size_t)w;
     }
     shutdown(fd, SHUT_WR);
     size_t got = 0;
     for (;;) {
-        if (got == resp_cap) goto out;
+        if (got == resp_cap) { printf("reply longer than the %u-byte buffer\n", (unsigned)resp_cap); goto out; }
         int r = recv(fd, resp + got, resp_cap - got, 0);
-        if (r < 0) goto out;
+        if (r < 0) { printf("receive failed after %u bytes (errno %d: %s)\n", (unsigned)got, errno, strerror(errno)); goto out; }
         if (r == 0) break;
         got += (size_t)r;
     }

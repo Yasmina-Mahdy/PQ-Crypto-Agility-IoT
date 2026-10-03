@@ -17,10 +17,12 @@
  *                                          and finish with an empty line
  *   keygen [force]                         make this device's own keys (secret keys never printed)
  *   csr                                    print the certificate request for the CA operator (PEM)
- *   enroll                                 (needs a network transport) keygen if needed, then send the
- *                                          certificate request to the enrollment service
- *   enroll-fetch                           (needs a network transport) fetch the issued certs and install
- *                                          them — after the CA operator approved the request
+ *   enroll [nowait]                        (needs a network transport) keygen if needed, send the
+ *                                          certificate request to the enrollment service, then wait for the
+ *                                          CA operator's approval and install the certs by itself (any key
+ *                                          stops the wait). `nowait` only sends the request.
+ *   enroll-fetch                           (needs a network transport) fetch the issued certs once and
+ *                                          install them — the manual alternative to waiting
  *   install-cert <classical|pq>            then paste the certificate the CA issued
  *   wipe yes                               erase this device's keys and certificates
  *   quit                                   (host builds) leave the loop
@@ -48,6 +50,9 @@ typedef struct {
      * Returns 0 on success (*resp_len set), -1 on any network error. */
     int (*net_exchange)(const uint8_t *req, size_t req_len,
                         uint8_t *resp, size_t resp_cap, size_t *resp_len);
+    /* Optional: sleep `ms` milliseconds. Returns non-zero if the user pressed a key meanwhile
+     * (the keypress is consumed). NULL = `enroll` cannot wait; use `enroll-fetch` later. */
+    int (*wait_ms)(unsigned ms);
 } client_io_t;
 
 /* Runs the command loop until `quit` or end of input. Returns 0. */

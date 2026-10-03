@@ -14,6 +14,11 @@
  *       writes a self-signed <pki>/ca_root_*.der for inspection with openssl —
  *       it is NOT baked in or sent on the wire.
  *
+ *   ca_tool protect
+ *       Encrypts an existing plaintext CA key with a passphrase you choose, in place — the CA
+ *       identity does not change, so every embedded CA public key and issued cert stays valid.
+ *       On an already-encrypted key it changes the passphrase (asks for the old one first).
+ *
  *   ca_tool keygen  --node NAME [--cn CN] [--force]
  *       Run ON THE NODE. Generates the node's own keypairs into
  *       <pki>/NAME_identity_{classical,pq}.key (secret, 0600 — never leaves
@@ -454,6 +459,72 @@ static int cmd_init(const opts_t *o)
 }
 
 /* ══════════════════════════════════════════════════════════════════════
+ * protect — passphrase-encrypt (or re-key) the CA secret key files in place
+ * ══════════════════════════════════════════════════════════════════════ */
+static int cmd_protect(const opts_t *o)
+{
+    uint8_t plain[2][KEYFILE_MAX];
+    char path[2][512];
+    long plen[2] = { 0, 0 };
+    int was_encrypted = 0, rc = 1;
+
+    for (int i = 0; i < 2; i++) {
+        sig_mode_t m = MODES[i];
+        uint8_t buf[CAK_FILE_MAX + 1];
+        if (path_join(path[i], sizeof(path[i]), o->pki_dir, "ca_identity_%s.key", mode_tag(m)) < 0) goto out;
+        long n = read_file(path[i], buf, sizeof(buf));
+        if (n < 0) goto out;
+        if (n >= CAK_MAGIC_LEN && memcmp(buf, CAK_MAGIC, CAK_MAGIC_LEN) == 0) {
+            was_encrypted = 1;
+            if (get_passphrase(0) != 0) goto out;
+            plen[i] = cak_open(buf, (size_t)n, plain[i], sizeof(plain[i]));
+            if (plen[i] < 0) { sleep(1); fprintf(stderr, "ca_tool: could not unlock %s — wrong passphrase or damaged file\n", path[i]); goto out; }
+        } else if ((size_t)n == trust_sig_pk_len(m) + trust_sig_sk_len(m)) {
+            memcpy(plain[i], buf, (size_t)n);
+            plen[i] = n;
+        } else {
+            fprintf(stderr, "ca_tool: %s has an unexpected size (%ld)\n", path[i], n);
+            goto out;
+        }
+        sodium_memzero(buf, sizeof(buf));
+    }
+    wipe_passphrase();   /* the old one is done with */
+
+    printf(was_encrypted ? "Changing the CA key passphrase.\n"
+                         : "The CA key is stored UNENCRYPTED; it will be encrypted with a passphrase.\n");
+    printf("If you lose the passphrase the CA is lost: every node would need a new CA and new certs.\n\n");
+    if (get_passphrase(1) != 0) goto out;
+
+    uint8_t sealed[2][CAK_FILE_MAX];
+    long slen[2];
+    for (int i = 0; i < 2; i++) {      /* seal and check both before replacing either file */
+        uint8_t back[KEYFILE_MAX];
+        slen[i] = cak_seal(plain[i], (size_t)plen[i], sealed[i], sizeof(sealed[i]));
+        long bn = slen[i] < 0 ? -1 : cak_open(sealed[i], (size_t)slen[i], back, sizeof(back));
+        int good = bn == plen[i] && sodium_memcmp(back, plain[i], (size_t)bn) == 0;
+        sodium_memzero(back, sizeof(back));
+        if (!good) { fprintf(stderr, "ca_tool: could not encrypt %s — nothing changed\n", path[i]); goto out; }
+    }
+    for (int i = 0; i < 2; i++) {
+        char tmp[520];
+        snprintf(tmp, sizeof(tmp), "%s.new", path[i]);
+        if (write_file(tmp, sealed[i], (size_t)slen[i], 0600, 1) < 0 || rename(tmp, path[i]) != 0) {
+            perror(path[i]);
+            goto out;
+        }
+        printf("  encrypted %s\n", path[i]);
+    }
+    printf("\nDone. `ca_tool sign` now asks for the passphrase. The CA public keys are unchanged.\n"
+           "Note: the old plaintext key may still exist in unused disk blocks; to be rid of it, copy the\n"
+           "PKI to a fresh disk or secure-erase this one.\n");
+    rc = 0;
+out:
+    sodium_memzero(plain, sizeof(plain));
+    wipe_passphrase();
+    return rc;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
  * keygen  (runs on the node)
  * ══════════════════════════════════════════════════════════════════════ */
 static int cmd_keygen(const opts_t *o)
@@ -625,6 +696,9 @@ static int cmd_sign(const opts_t *o, const char *csr_path)
             return 1;
         }
     }
+
+    if (!g_ca_key_encrypted)
+        fprintf(stderr, "ca_tool: WARNING — the CA secret key is NOT passphrase-protected. Run `ca_tool protect`.\n");
 
     /* Approve everything first, issue only if the human accepted all of it. */
     for (int i = 0; i < count; i++) {
@@ -831,12 +905,13 @@ static int usage(const char *argv0)
     fprintf(stderr,
         "usage:\n"
         "  %s init    [--force] [--no-passphrase]\n"
+        "  %s protect\n"
         "  %s keygen  --node NAME [--cn CN] [--force]\n"
         "  %s sign    <NAME.csr> [--assume-yes]\n"
         "  %s embed   --node NAME [--cn CN] [--ca-only]\n"
         "  %s verify  <classical|pq> <cert.der> [expected_cn]\n"
         "options: --pki-dir D (default $%s or \"%s\"), --gen-dir G (default trust/generated)\n",
-        argv0, argv0, argv0, argv0, argv0, TRUST_KEY_DIR_ENV, TRUST_DEFAULT_KEY_DIR);
+        argv0, argv0, argv0, argv0, argv0, argv0, TRUST_KEY_DIR_ENV, TRUST_DEFAULT_KEY_DIR);
     return 2;
 }
 
@@ -871,6 +946,7 @@ int main(int argc, char *argv[])
     }
 
     if (strcmp(cmd, "init") == 0   && npos == 0) return cmd_init(&o);
+    if (strcmp(cmd, "protect") == 0 && npos == 0) return cmd_protect(&o);
     if (strcmp(cmd, "keygen") == 0 && npos == 0) return cmd_keygen(&o);
     if (strcmp(cmd, "sign") == 0   && npos == 1) return cmd_sign(&o, pos[0]);
     if (strcmp(cmd, "embed") == 0  && npos == 0) return cmd_embed(&o);

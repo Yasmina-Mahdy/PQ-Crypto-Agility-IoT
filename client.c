@@ -28,6 +28,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <errno.h>
 #include <unistd.h>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -96,6 +97,9 @@ static int self_test(void)
 
 static int stdin_getch(void) { return getchar(); }
 
+/* Host build: just sleep; a piped console has no keypress to watch for. */
+static int host_wait_ms(unsigned ms) { usleep((useconds_t)ms * 1000u); return 0; }
+
 /* Host-side transport for the console's `enroll` / `enroll-fetch` (the ESP32 uses Wi-Fi instead):
  * the enrollment service is at $PQ_ENROLL_HOST:$PQ_ENROLL_PORT (port default 9100). */
 static int posix_net_exchange(const uint8_t *req, size_t req_len,
@@ -113,18 +117,18 @@ static int posix_net_exchange(const uint8_t *req, size_t req_len,
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
     int rc = -1;
-    if (connect(fd, res->ai_addr, res->ai_addrlen) != 0) goto out;
+    if (connect(fd, res->ai_addr, res->ai_addrlen) != 0) { fprintf(stderr, "connect to %s failed: %s\n", host, strerror(errno)); goto out; }
     for (size_t off = 0; off < req_len; ) {
         ssize_t w = send(fd, req + off, req_len - off, 0);
-        if (w <= 0) goto out;
+        if (w <= 0) { fprintf(stderr, "send failed: %s\n", strerror(errno)); goto out; }
         off += (size_t)w;
     }
     shutdown(fd, SHUT_WR);
     size_t got = 0;
     for (;;) {
-        if (got == resp_cap) goto out;                      /* longer than we can hold */
+        if (got == resp_cap) { fprintf(stderr, "reply longer than %zu bytes\n", resp_cap); goto out; }
         ssize_t r = recv(fd, resp + got, resp_cap - got, 0);
-        if (r < 0) goto out;
+        if (r < 0) { fprintf(stderr, "receive failed: %s\n", strerror(errno)); goto out; }
         if (r == 0) break;
         got += (size_t)r;
     }
@@ -140,7 +144,7 @@ int main(int argc, char *argv[])
 {
     if (argc == 2 && strcmp(argv[1], "--self-test") == 0) return self_test();
     if (argc == 2 && strcmp(argv[1], "--console") == 0) {
-        client_io_t io = { stdin_getch, 0, posix_net_exchange };
+        client_io_t io = { stdin_getch, 0, posix_net_exchange, host_wait_ms };
         trust_set_trace(stdout);      /* narrate each certificate check, as on the device */
         trust_set_dump(0);            /* summaries only; `info full` shows keys / PEM */
         return client_console_run(&io);
