@@ -5,9 +5,11 @@
  * approving it here, on the CA machine; the running gateway/server never
  * touch the CA secret key and never issue certs.
  *
- *   ca_tool init    [--force]
+ *   ca_tool init    [--force] [--no-passphrase]
  *       Generate the CA keypair (Ed25519 + ML-DSA-65) into
- *       <pki>/ca_identity_{classical,pq}.key (secret, 0600) and write the
+ *       <pki>/ca_identity_{classical,pq}.key (secret, 0600), encrypted with a
+ *       passphrase you choose (Argon2id + XSalsa20-Poly1305; `sign` asks for it).
+ *       --no-passphrase stores it unencrypted (demo/tests ONLY). Writes the
  *       public halves to <pki>/ca_pk_{classical,pq}.bin (distributable). Also
  *       writes a self-signed <pki>/ca_root_*.der for inspection with openssl —
  *       it is NOT baked in or sent on the wire.
@@ -65,6 +67,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <termios.h>
 #include <sodium.h>
 
 #include "session-management/session_ctx.h"
@@ -78,6 +81,17 @@
 #define CSR_MAX       16384
 #define SIG_MAX       DILITHIUM_SIG_SIZE
 #define KEYFILE_MAX   (1952 + 4032)
+
+/* Passphrase-protected CA key file:
+ *   "PQCAK1" | salt[16] | ops(u32 LE) | mem_KiB(u32 LE) | nonce[24] | secretbox(pk||sk)
+ * The key is Argon2id(passphrase, salt, ops, mem); the CA key itself is random and does not
+ * depend on the passphrase, so the passphrase can change without changing the CA identity. */
+#define CAK_MAGIC       "PQCAK1"
+#define CAK_MAGIC_LEN   6
+#define CAK_HDR_LEN     (CAK_MAGIC_LEN + crypto_pwhash_SALTBYTES + 4 + 4 + crypto_secretbox_NONCEBYTES)
+#define CAK_FILE_MAX    (CAK_HDR_LEN + KEYFILE_MAX + crypto_secretbox_MACBYTES)
+#define PASS_MIN_LEN    12
+#define PASS_MAX_LEN    256
 
 static const sig_mode_t MODES[2] = { SIG_CLASSICAL, SIG_PQ };
 
@@ -93,6 +107,7 @@ typedef struct {
     int force;
     int assume_yes;
     int ca_only;
+    int no_passphrase;   /* init: store the CA key unencrypted (demo/tests ONLY) */
 } opts_t;
 
 /* ── small file / string helpers ──────────────────────────────────────── */
@@ -204,15 +219,128 @@ static const char *default_cn(const char *node)
     return NULL;
 }
 
-/* Loads <dir>/<name>_identity_<mode>.key (pk||sk). */
+/* ── CA key passphrase ────────────────────────────────────────────────── */
+static char g_pass[PASS_MAX_LEN + 1];   /* asked for once per run, wiped at exit */
+static int  g_have_pass;
+static int  g_ca_key_encrypted;         /* set when the CA key was read from / written to an encrypted file */
+
+static void wipe_passphrase(void) { sodium_memzero(g_pass, sizeof(g_pass)); g_have_pass = 0; }
+
+/* Reads one line without echo when stdin is a terminal; from a pipe otherwise
+ * (so scripts can feed it — never from argv or the environment, which leak). */
+static int read_secret_line(const char *prompt, char *out, size_t cap)
+{
+    struct termios old, quiet;
+    int tty = isatty(STDIN_FILENO), restore = 0;
+    fputs(prompt, stderr);
+    fflush(stderr);
+    if (tty && tcgetattr(STDIN_FILENO, &old) == 0) {
+        quiet = old;
+        quiet.c_lflag &= ~(tcflag_t)ECHO;
+        if (tcsetattr(STDIN_FILENO, TCSAFLUSH, &quiet) == 0) restore = 1;
+    }
+    char *r = fgets(out, (int)cap, stdin);
+    if (restore) { tcsetattr(STDIN_FILENO, TCSAFLUSH, &old); fputc('\n', stderr); }
+    if (!r) return -1;
+    out[strcspn(out, "\r\n")] = '\0';
+    return 0;
+}
+
+/* Fills g_pass. `creating`: ask twice and enforce a minimum length. */
+static int get_passphrase(int creating)
+{
+    if (g_have_pass) return 0;
+    if (read_secret_line(creating ? "New CA passphrase: " : "CA passphrase: ", g_pass, sizeof(g_pass)) < 0)
+        return die("could not read the passphrase");
+    if (creating) {
+        char again[PASS_MAX_LEN + 1];
+        if (strlen(g_pass) < PASS_MIN_LEN) {
+            wipe_passphrase();
+            fprintf(stderr, "ca_tool: passphrase must be at least %d characters\n", PASS_MIN_LEN);
+            return 1;
+        }
+        if (read_secret_line("Repeat passphrase: ", again, sizeof(again)) < 0 || strcmp(again, g_pass) != 0) {
+            sodium_memzero(again, sizeof(again));
+            wipe_passphrase();
+            return die("passphrases do not match");
+        }
+        sodium_memzero(again, sizeof(again));
+    } else if (g_pass[0] == '\0') {
+        return die("empty passphrase");
+    }
+    g_have_pass = 1;
+    return 0;
+}
+
+static void put_u32(uint8_t *p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i)); }
+static uint32_t get_u32(const uint8_t *p)   { uint32_t v = 0; for (int i = 0; i < 4; i++) v |= (uint32_t)p[i] << (8 * i); return v; }
+
+/* pk||sk (len bytes) -> encrypted key file image. Returns its length, or -1. */
+static long cak_seal(const uint8_t *plain, size_t len, uint8_t *out, size_t cap)
+{
+    const unsigned long long ops = crypto_pwhash_OPSLIMIT_MODERATE;
+    const size_t mem = crypto_pwhash_MEMLIMIT_MODERATE;
+    if (CAK_HDR_LEN + len + crypto_secretbox_MACBYTES > cap) return -1;
+    uint8_t *salt = out + CAK_MAGIC_LEN, *nonce = out + CAK_MAGIC_LEN + crypto_pwhash_SALTBYTES + 8;
+    memcpy(out, CAK_MAGIC, CAK_MAGIC_LEN);
+    randombytes_buf(salt, crypto_pwhash_SALTBYTES);
+    put_u32(salt + crypto_pwhash_SALTBYTES, (uint32_t)ops);
+    put_u32(salt + crypto_pwhash_SALTBYTES + 4, (uint32_t)(mem / 1024));
+    randombytes_buf(nonce, crypto_secretbox_NONCEBYTES);
+
+    uint8_t key[crypto_secretbox_KEYBYTES];
+    if (crypto_pwhash(key, sizeof(key), g_pass, strlen(g_pass), salt, ops, mem,
+                      crypto_pwhash_ALG_ARGON2ID13) != 0) {
+        fprintf(stderr, "ca_tool: out of memory deriving the passphrase key\n");
+        return -1;
+    }
+    crypto_secretbox_easy(out + CAK_HDR_LEN, plain, len, nonce, key);
+    sodium_memzero(key, sizeof(key));
+    return (long)(CAK_HDR_LEN + len + crypto_secretbox_MACBYTES);
+}
+
+/* Encrypted key file image -> pk||sk. Returns plaintext length, or -1 (wrong passphrase / damaged). */
+static long cak_open(const uint8_t *in, size_t in_len, uint8_t *plain, size_t cap)
+{
+    if (in_len < CAK_HDR_LEN + crypto_secretbox_MACBYTES) return -1;
+    size_t len = in_len - CAK_HDR_LEN - crypto_secretbox_MACBYTES;
+    if (len > cap) return -1;
+    const uint8_t *salt = in + CAK_MAGIC_LEN, *nonce = in + CAK_MAGIC_LEN + crypto_pwhash_SALTBYTES + 8;
+    unsigned long long ops = get_u32(salt + crypto_pwhash_SALTBYTES);
+    size_t mem = (size_t)get_u32(salt + crypto_pwhash_SALTBYTES + 4) * 1024;
+    if (ops < crypto_pwhash_OPSLIMIT_MIN || mem < crypto_pwhash_MEMLIMIT_MIN) return -1;   /* no downgraded files */
+
+    uint8_t key[crypto_secretbox_KEYBYTES];
+    if (crypto_pwhash(key, sizeof(key), g_pass, strlen(g_pass), salt, ops, mem,
+                      crypto_pwhash_ALG_ARGON2ID13) != 0) return -1;
+    int rc = crypto_secretbox_open_easy(plain, in + CAK_HDR_LEN, in_len - CAK_HDR_LEN, nonce, key);
+    sodium_memzero(key, sizeof(key));
+    return rc == 0 ? (long)len : -1;
+}
+
+/* Loads <dir>/<name>_identity_<mode>.key (pk||sk), decrypting it first if it is passphrase-protected. */
 static int load_identity(const char *dir, const char *name, sig_mode_t m, uint8_t *pk, uint8_t *sk)
 {
     char path[512];
-    uint8_t buf[KEYFILE_MAX + 1];
+    uint8_t buf[CAK_FILE_MAX + 1];
     size_t pk_len = trust_sig_pk_len(m), sk_len = trust_sig_sk_len(m);
     if (path_join(path, sizeof(path), dir, "%s_identity_%s.key", name, mode_tag(m)) < 0) return -1;
     long n = read_file(path, buf, sizeof(buf));
     if (n < 0) return -1;
+    if (n >= CAK_MAGIC_LEN && memcmp(buf, CAK_MAGIC, CAK_MAGIC_LEN) == 0) {
+        uint8_t plain[KEYFILE_MAX];
+        if (get_passphrase(0) != 0) return -1;
+        long pn = cak_open(buf, (size_t)n, plain, sizeof(plain));
+        if (pn < 0) {
+            sleep(1);   /* slow down guessing */
+            fprintf(stderr, "ca_tool: could not unlock %s — wrong passphrase or damaged file\n", path);
+            return -1;
+        }
+        memcpy(buf, plain, (size_t)pn);
+        sodium_memzero(plain, sizeof(plain));
+        n = pn;
+        if (strcmp(name, "ca") == 0) g_ca_key_encrypted = 1;
+    }
     if ((size_t)n != pk_len + sk_len) {
         fprintf(stderr, "ca_tool: %s has the wrong size (%ld, want %zu)\n", path, n, pk_len + sk_len);
         return -1;
@@ -239,9 +367,19 @@ static int generate_identity(const opts_t *o, const char *name, sig_mode_t m, ui
 
     char path[512];
     if (path_join(path, sizeof(path), o->pki_dir, "%s_identity_%s.key", name, mode_tag(m)) < 0) return -1;
-    int rc = write_file(path, buf, pk_len + sk_len, 0600, o->force);
+    int rc;
+    if (strcmp(name, "ca") == 0 && !o->no_passphrase) {
+        uint8_t sealed[CAK_FILE_MAX];
+        if (get_passphrase(1) != 0) { sodium_memzero(buf, sizeof(buf)); return -1; }
+        long sn = cak_seal(buf, pk_len + sk_len, sealed, sizeof(sealed));
+        rc = sn < 0 ? -1 : write_file(path, sealed, (size_t)sn, 0600, o->force);
+        sodium_memzero(sealed, sizeof(sealed));
+        if (rc == 0) printf("  wrote %s (secret, mode 0600, encrypted with your passphrase)\n", path);
+    } else {
+        rc = write_file(path, buf, pk_len + sk_len, 0600, o->force);
+        if (rc == 0) printf("  wrote %s (secret, mode 0600)\n", path);
+    }
     sodium_memzero(buf, sizeof(buf));
-    if (rc == 0) printf("  wrote %s (secret, mode 0600)\n", path);
     return rc;
 }
 
@@ -267,6 +405,11 @@ static int cmd_init(const opts_t *o)
     if (!o->force && key_files_exist(o, "ca")) return 1;
     if (ca_global_init() != CRYPTO_OK) return die("ca_global_init failed");
 
+    if (o->no_passphrase)
+        printf("WARNING: --no-passphrase — the CA secret key is stored UNENCRYPTED. Demo/tests ONLY.\n\n");
+    else
+        printf("The CA secret key will be encrypted with a passphrase (min %d characters).\n"
+               "If you lose it the CA is lost: every node would need a new CA and new certs.\n\n", PASS_MIN_LEN);
     int rc = 0;
     for (int i = 0; i < 2 && rc == 0; i++) {
         sig_mode_t m = MODES[i];
@@ -443,9 +586,9 @@ static void log_issue(const opts_t *o, const char *node, const char *cn, const c
     char ts[32];
     strftime(ts, sizeof(ts), "%Y-%m-%dT%H:%M:%SZ", gmtime(&now));
     const char *who = getenv("USER");
-    fprintf(f, "%s node=%s cn=%s alg=%s key_fp=%s cert_fp=%s approved_by=%s%s\n",
+    fprintf(f, "%s node=%s cn=%s alg=%s key_fp=%s cert_fp=%s approved_by=%s%s ca_key=%s\n",
             ts, node, cn, mode_name(r->mode), r->fp, cert_fp, who ? who : "unknown",
-            o->assume_yes ? " (assume-yes)" : "");
+            o->assume_yes ? " (assume-yes)" : "", g_ca_key_encrypted ? "passphrase" : "plaintext");
     fclose(f);
 }
 
@@ -473,26 +616,37 @@ static int cmd_sign(const opts_t *o, const char *csr_path)
     if (parse_csr(buf, (size_t)n, node, cn, recs, &count) < 0)
         return die("malformed or unauthentic certificate request — nothing issued");
 
-    /* Approve everything first, issue only if the human accepted all of it. */
+    /* Unlock the CA key first: whoever approves must be able to use it (passphrase). */
+    static uint8_t ca_pks[2][1952], ca_sks[2][4032];
     for (int i = 0; i < count; i++) {
-        if (!confirm(&recs[i], node, cn, o->assume_yes)) {
-            fprintf(stderr, "\nca_tool: request NOT approved — nothing issued.\n");
+        if (load_identity(o->pki_dir, "ca", recs[i].mode, ca_pks[i], ca_sks[i]) < 0) {
+            sodium_memzero(ca_sks, sizeof(ca_sks));
+            wipe_passphrase();
             return 1;
         }
     }
 
-    if (ca_global_init() != CRYPTO_OK) return die("ca_global_init failed");
+    /* Approve everything first, issue only if the human accepted all of it. */
+    for (int i = 0; i < count; i++) {
+        if (!confirm(&recs[i], node, cn, o->assume_yes)) {
+            fprintf(stderr, "\nca_tool: request NOT approved — nothing issued.\n");
+            sodium_memzero(ca_sks, sizeof(ca_sks));
+            wipe_passphrase();
+            return 1;
+        }
+    }
+
+    if (ca_global_init() != CRYPTO_OK) { sodium_memzero(ca_sks, sizeof(ca_sks)); wipe_passphrase(); return die("ca_global_init failed"); }
     int rc = 0;
     for (int i = 0; i < count && rc == 0; i++) {
         const csr_rec_t *r = &recs[i];
-        uint8_t ca_pk[1952], ca_sk[4032], der[MAX_CERT_DER_SIZE], got_pk[1952];
+        uint8_t *ca_pk = ca_pks[i], *ca_sk = ca_sks[i], der[MAX_CERT_DER_SIZE], got_pk[1952];
         size_t der_len = 0, got_len = 0;
         session_ctx_t ctx;
         memset(&ctx, 0, sizeof(ctx));
         ctx.sig_mode = r->mode;
         ca_identity_t *ca_id = NULL;
 
-        if (load_identity(o->pki_dir, "ca", r->mode, ca_pk, ca_sk) < 0) { rc = 1; break; }
         if (ca_import_identity(&ctx, r->mode, ca_pk, trust_sig_pk_len(r->mode),
                                ca_sk, trust_sig_sk_len(r->mode), &ca_id) != CRYPTO_OK ||
             ca_import_and_issue_cert(&ctx, ca_id, r->mode, r->pk, r->pk_len, TRUST_CN_CA, cn,
@@ -502,7 +656,7 @@ static int cmd_sign(const opts_t *o, const char *csr_path)
             rc = 1;
         }
         ca_free_identity(ca_id);
-        sodium_memzero(ca_sk, sizeof(ca_sk));
+        sodium_memzero(ca_sk, trust_sig_sk_len(r->mode));
         if (rc) break;
 
         /* Never hand out a cert the nodes couldn't verify: check it exactly
@@ -523,6 +677,8 @@ static int cmd_sign(const opts_t *o, const char *csr_path)
         printf("issued %s (%zu bytes)\n", path, der_len);
     }
     ca_global_cleanup();
+    sodium_memzero(ca_sks, sizeof(ca_sks));
+    wipe_passphrase();
     if (rc == 0) printf("\nnext: ca_tool embed --node %s   (then rebuild that node)\n", node);
     return rc;
 }
@@ -674,7 +830,7 @@ static int usage(const char *argv0)
 {
     fprintf(stderr,
         "usage:\n"
-        "  %s init    [--force]\n"
+        "  %s init    [--force] [--no-passphrase]\n"
         "  %s keygen  --node NAME [--cn CN] [--force]\n"
         "  %s sign    <NAME.csr> [--assume-yes]\n"
         "  %s embed   --node NAME [--cn CN] [--ca-only]\n"
@@ -700,6 +856,7 @@ int main(int argc, char *argv[])
         if      (strcmp(a, "--force") == 0)      o.force = 1;
         else if (strcmp(a, "--assume-yes") == 0) o.assume_yes = 1;
         else if (strcmp(a, "--ca-only") == 0)    o.ca_only = 1;
+        else if (strcmp(a, "--no-passphrase") == 0) o.no_passphrase = 1;
         else if ((strcmp(a, "--pki-dir") == 0 || strcmp(a, "--gen-dir") == 0 ||
                   strcmp(a, "--node") == 0    || strcmp(a, "--cn") == 0) && i + 1 < argc) {
             const char *v = argv[++i];

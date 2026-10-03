@@ -175,7 +175,8 @@ client_store: client.c client_console.c $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $
 # ca.h backend to issue certs, so PQ needs oqsprovider on OpenSSL < 3.5.
 ca_tool: ca/tools/ca_tool.c ca/src/ca_openssl.c $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) \
          trust/src/trust_backend_cryptoapi.c $(LIBOQS_MARKER) $(SODIUM_MARKER)
-	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
+	$(CC) $(CFLAGS) $(INCLUDES) $(if $(wildcard $(OQSPROV_MODULE)),-DOQSPROV_DEFAULT_DIR='"$(abspath $(OQSPROV_BUILD))/lib"',) \
+	    -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
 
 test_risk: test_risk.c $(RISK_SRCS)
 	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $^ -lpthread -lm
@@ -310,7 +311,7 @@ CA_ENV   = $(if $(wildcard $(OQSPROV_MODULE)),OPENSSL_MODULES=$(abspath $(OQSPRO
 # Re-run over an existing PKI with:  make pki-demo FORCE=--force
 pki-demo: ca_tool
 	@echo "== DEMO PKI: auto-approving every certificate request (no human check) =="
-	$(CA_ENV) ./ca_tool init --pki-dir $(PKI_DIR) $(FORCE)
+	$(CA_ENV) ./ca_tool init --pki-dir $(PKI_DIR) --no-passphrase $(FORCE)
 	@for n in server gateway client; do \
 	    ./ca_tool keygen --node $$n --pki-dir $(PKI_DIR) $(FORCE) && \
 	    $(CA_ENV) ./ca_tool sign $(PKI_DIR)/$$n.csr --pki-dir $(PKI_DIR) --assume-yes && \
