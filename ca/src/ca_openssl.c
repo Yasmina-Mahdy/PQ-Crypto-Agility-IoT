@@ -1,3 +1,6 @@
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE   /* setenv under -std=c11 */
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,6 +23,10 @@ static OSSL_PROVIDER *g_oqs_provider     = NULL;
 
 int ca_global_init(void)
 {
+#ifdef OQSPROV_DEFAULT_DIR
+    /* Build-time location of the repo's oqsprovider; an OPENSSL_MODULES set by the user wins. */
+    setenv("OPENSSL_MODULES", OQSPROV_DEFAULT_DIR, 0);
+#endif
     g_default_provider = OSSL_PROVIDER_load(NULL, "default");
     if (!g_default_provider) {
         fprintf(stderr, "[ca] failed to load OpenSSL default provider\n");
