@@ -17,6 +17,7 @@
 #include "driver/uart.h"
 
 #include "client_console.h"
+#include "net_enroll.h"
 #include "trust/include/trust_anchor.h"
 
 #define CONSOLE_UART   UART_NUM_0
@@ -37,7 +38,7 @@ static void console_task(void *arg)
 {
     (void)arg;
     /* echo: the UART line has no terminal doing it for us (idf.py monitor sends CR on Enter) */
-    static const client_io_t io = { uart_getch, 1 };
+    static const client_io_t io = { uart_getch, 1, esp32_net_exchange };
     trust_set_trace(stdout);   /* narrate every certificate check on the console */
     trust_set_dump(0);         /* summaries; `info full` prints keys and PEM */
     client_console_run(&io);
