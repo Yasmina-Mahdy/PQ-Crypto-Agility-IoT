@@ -100,6 +100,7 @@
 #include "session-management/net_utils.h"
 #include "session-management/data_channel.h"
 #include "session-management/conn_utils.h"
+#include "session-management/l2_link.h"
 #include "trust/include/trust_anchor.h"
 #include "trust/include/cert_verify.h"
 #include "risk_engine/include/risk_engine.h"
@@ -1220,6 +1221,8 @@ int main(int argc, char *argv[]) {
     const char *host = DEFAULT_HOST;
     int         port = DEFAULT_PORT;
     int         listen_port = 0;      /* >0: accept instead of dial */
+    const char *l2_spec = NULL;       /* --l2: accept the peer over layer 2 (raw frames), no TCP */
+    l2_link_t  *l2 = NULL;
     int         reconnect   = 0;
     int         risk_running = 0;
     int         rc = 0;
@@ -1236,12 +1239,13 @@ int main(int argc, char *argv[]) {
     int npos = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--listen") && i + 1 < argc) listen_port = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--l2") && i + 1 < argc) l2_spec = argv[++i];
         else if (!strcmp(argv[i], "--reconnect"))          reconnect = 1;
         else if (!strcmp(argv[i], "--console"))            g_console = 1;
         else if (npos < 8)                                 pos[npos++] = argv[i];
     }
     int p = 0;
-    if (!listen_port) {
+    if (!listen_port && !l2_spec) {
         if (p < npos) host = pos[p++];
         if (p < npos) port = atoi(pos[p++]);
     }
@@ -1256,7 +1260,7 @@ int main(int argc, char *argv[]) {
     signal(SIGPIPE,    SIG_IGN);   /* a dead peer must surface as EPIPE, not kill us (reconnect) */
 
     printf("╔══════════════════════════════════════╗\n");
-    printf("║   GATEWAY  –  TCP %-18s ║\n", listen_port ? "server (accepts)" : "client (dials)");
+    printf("║   GATEWAY  –  %-22s ║\n", l2_spec ? "layer 2 (accepts)" : listen_port ? "TCP server (accepts)" : "TCP client (dials)");
     printf("╚══════════════════════════════════════╝\n");
 
     /* Load the Gateway's secret keys BEFORE connecting, so a missing or
@@ -1266,7 +1270,11 @@ int main(int argc, char *argv[]) {
     if (getenv("PQ_LOG_BRIEF")) trust_set_dump(0);   /* skip the full key / PEM dumps (PQ certs are ~5.4 KB) */
 
     int listen_fd = -1;
-    if (listen_port) {
+    if (l2_spec) {
+        l2 = l2_open(l2_spec);
+        if (!l2) return 1;
+        printf("  Waiting for a peer on layer 2 (%s) ...\n", l2_spec);
+    } else if (listen_port) {
         listen_fd = conn_listen(listen_port);
         if (listen_fd < 0) return 1;
         printf("  Listening on port %d ...\n", listen_port);
@@ -1296,7 +1304,11 @@ int main(int argc, char *argv[]) {
         int  conn_fd;
         char peer_ip[INET_ADDRSTRLEN];
 
-        if (listen_port) {
+        if (l2) {
+            conn_fd = l2_accept(l2, -1);
+            snprintf(peer_ip, sizeof(peer_ip), "l2");
+            if (conn_fd >= 0) printf("  Layer-2 peer connected\n\n");
+        } else if (listen_port) {
             unsigned peer_port = 0;
             conn_fd = conn_accept(listen_fd, peer_ip, &peer_port);
             if (conn_fd >= 0) printf("  Connection from %s:%u\n\n", peer_ip, peer_port);
@@ -1322,6 +1334,7 @@ int main(int argc, char *argv[]) {
 cleanup:
     if (risk_running) risk_engine_stop();
     if (listen_fd >= 0) close(listen_fd);
+    if (l2) l2_close(l2);
     sodium_memzero(g_identity, sizeof(g_identity));
     return rc;
 }
