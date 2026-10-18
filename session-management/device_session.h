@@ -1,0 +1,50 @@
+#ifndef DEVICE_SESSION_H
+#define DEVICE_SESSION_H
+
+/*
+ * device_session.h -- the device side of the Gateway handshake, for constrained devices.
+ *
+ * This is server.c's role (it sends GatewayHello first and picks the key-exchange role "peer"),
+ * rewritten to be portable: no sockets, no stdio logging, no libsodium. All I/O goes through
+ * two callbacks over a reliable byte stream (the layer-2 stream, l2_stream.h), and all crypto
+ * goes through crypto_api.h (built from Crypto/src/crypto_api_wolf.c on the ESP32) and the
+ * trust module. The message order, the transcript hashing and the Finished MACs are
+ * byte-for-byte the ones in server.c, so ./gateway cannot tell the two apart.
+ *
+ * Only the classical suite (X25519 + Ed25519) is offered for now.
+ */
+
+#include <stddef.h>
+#include <stdint.h>
+#include "session-management/session_ctx.h"
+
+typedef struct {
+    /* write all len bytes; 0 on success */
+    int (*write)(void *io, const uint8_t *buf, size_t len);
+    /* read exactly len bytes, blocking; 0 on success, <0 on error / timeout / closed */
+    int (*read)(void *io, uint8_t *buf, size_t len);
+    void (*log)(void *io, const char *msg);          /* may be NULL */
+    void *io;
+} dev_io_t;
+
+typedef struct dev_session dev_session_t;
+
+/* Allocates the session. Returns NULL if out of memory. */
+dev_session_t *dev_new(const dev_io_t *io);
+void           dev_free(dev_session_t *d);
+
+/* Runs the whole handshake (steps 1-15). Returns 0, or a negative step-specific code
+ * (-1 I/O, -2 protocol, -3 crypto, -4 peer certificate rejected, -5 CertVerify, -6 Finished). */
+int  dev_handshake(dev_session_t *d);
+
+/* Encrypted records, after a successful handshake.
+ * dev_send: one MSG_ENCRYPTED_PAYLOAD record (<= 1500 bytes). 0 / -1.
+ * dev_recv: waits for the next record; control messages from the gateway (rekey, hello
+ *           request) are answered or skipped. Returns the plaintext length (>= 0),
+ *           or -1 on error / closed. */
+int  dev_send(dev_session_t *d, const uint8_t *pt, size_t len);
+int  dev_recv(dev_session_t *d, uint8_t *pt, size_t cap);
+
+const char *dev_strerror(int code);
+
+#endif
