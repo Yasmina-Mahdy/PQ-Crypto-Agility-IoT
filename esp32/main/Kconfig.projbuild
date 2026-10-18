@@ -1,0 +1,27 @@
+menu "PQ-IoT enrollment"
+
+    config PQ_WIFI_SSID
+        string "Wi-Fi network name (SSID)"
+        default ""
+        help
+            Used only by the console's `enroll` / `enroll-fetch`. Leave empty to build a device
+            without network enrollment (use `csr` / `install-cert` over the serial line instead).
+            Stored in the firmware image — and in your local, git-ignored sdkconfig, never in
+            a committed file.
+
+    config PQ_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+
+    config PQ_ENROLL_HOST
+        string "Enrollment service address (the CA/gateway machine)"
+        default ""
+        help
+            Host name or IPv4 address where ca/tools/enroll_server.py runs.
+
+    config PQ_ENROLL_PORT
+        int "Enrollment service TCP port"
+        range 1 65535
+        default 9100
+
+endmenu
