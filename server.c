@@ -60,6 +60,12 @@
  * process ends up listening on (e.g. an EC2 instance's public IP).
  */
 
+/* Must precede every include: getaddrinfo()/usleep() are hidden under -std=c11
+ * otherwise (the enrollment transport in enroll_net_posix.h needs them). */
+#ifndef _DEFAULT_SOURCE
+#  define _DEFAULT_SOURCE
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -82,6 +88,10 @@
 #include "session-management/conn_utils.h"
 #include "trust/include/trust_anchor.h"
 #include "trust/include/cert_verify.h"
+#ifdef TRUST_NODE_CERT_STORE
+#  include "client_console.h"
+#  include "trust/port/posix/enroll_net_posix.h"
+#endif
 
 /* ── Stub helpers ────────────────────────────────────────────────────── */
 static int stub_supports_pq(void) {
@@ -800,11 +810,50 @@ done:
     return rc;
 }
 
+#ifdef TRUST_NODE_CERT_STORE
+/*
+ * Self-provisioning build (make server_store): the Server holds no baked-in
+ * certificate. It makes its own keys, sends the certificate request to the
+ * enrollment service (ca/tools/enroll_server.py), waits for the CA operator to
+ * approve it, and keeps the issued certs under $PQ_PKI_DIR. This reuses the
+ * client's console (client_console.c), so the commands are identical.
+ */
+static const char *g_script;
+static int script_getch(void) { return (g_script && *g_script) ? (unsigned char)*g_script++ : -1; }
+static int stdin_getch(void)  { return getchar(); }
+
+/* hostport: "HOST" or "HOST:PORT" (NULL = rely on $PQ_ENROLL_HOST / $PQ_ENROLL_PORT).
+ * interactive: run the full console on stdin; otherwise just `enroll`.
+ * Returns 0 when both certificates are installed afterwards, 1 otherwise. */
+static int run_enrollment(const char *hostport, int interactive)
+{
+    if (hostport && *hostport) {
+        char host[128];
+        const char *colon = strrchr(hostport, ':');
+        size_t hl = colon ? (size_t)(colon - hostport) : strlen(hostport);
+        if (hl == 0 || hl >= sizeof(host)) { fprintf(stderr, "bad enrollment address '%s'\n", hostport); return 1; }
+        memcpy(host, hostport, hl);
+        host[hl] = '\0';
+        setenv("PQ_ENROLL_HOST", host, 1);
+        if (colon && colon[1]) setenv("PQ_ENROLL_PORT", colon + 1, 1);
+    }
+    g_script = interactive ? NULL : "enroll\nquit\n";
+    client_io_t io = { interactive ? stdin_getch : script_getch, 0, posix_net_exchange, host_wait_ms };
+    trust_set_trace(stdout);
+    trust_set_dump(0);
+    client_console_run(&io);
+    return (trust_check_baked_cert(SIG_CLASSICAL) == 0 && trust_check_baked_cert(SIG_PQ) == 0) ? 0 : 1;
+}
+#endif
+
 /*
  * Usage:
  *   server [port]                    listen and accept the gateway's connection (default)
  *   server --connect <host>:<port>   dial the gateway instead (it runs `gateway --listen <port>`)
  * Options (anywhere on the line):
+ *   --enroll <host>[:<port>]   get this server's certificate from the enrollment service
+ *                              (self-provisioning build only: make server_store), then exit
+ *   --provision                the same commands as the client console (info, keygen, csr, enroll, ...)
  *   --reconnect   after a session ends or fails, accept (or dial) again instead of exiting
  *   --console     send each line typed on stdin to the gateway as an encrypted record
  * Which side opens the TCP connection does not change the handshake: the Server
@@ -816,6 +865,8 @@ int main(int argc, char *argv[]) {
     int         reconnect = 0;
     char        dial_host[64] = "";
     int         dial_port = 0;
+    const char *enroll_addr = NULL;
+    int         enroll_mode = 0;      /* 1 = --enroll, 2 = --provision */
 
     setvbuf(stdout, NULL, _IOLBF, 0);   /* logs stay live when redirected to a file / pipe */
 
@@ -831,11 +882,23 @@ int main(int argc, char *argv[]) {
             dial_host[colon - hp] = '\0';
             dial_port = atoi(colon + 1);
         }
+        else if (!strcmp(argv[i], "--enroll") && i + 1 < argc) { enroll_mode = 1; enroll_addr = argv[++i]; }
+        else if (!strcmp(argv[i], "--provision")) enroll_mode = 2;
         else if (!strcmp(argv[i], "--reconnect")) reconnect = 1;
         else if (!strcmp(argv[i], "--console"))   g_console = 1;
         else                                      port = atoi(argv[i]);
     }
     signal(SIGPIPE, SIG_IGN);   /* a dead peer must surface as EPIPE, not kill us (reconnect) */
+
+    if (enroll_mode) {
+#ifdef TRUST_NODE_CERT_STORE
+        return run_enrollment(enroll_addr, enroll_mode == 2);
+#else
+        fprintf(stderr, "This server has its certificate compiled in, so it cannot enroll itself.\n"
+                        "Build the self-provisioning one:  make server_store\n");
+        return 2;
+#endif
+    }
 
     printf("╔══════════════════════════════════════╗\n");
     printf("║    SERVER  —  TCP %-18s ║\n", dial_port ? "client (dials)" : "server (accepts)");
@@ -852,6 +915,9 @@ int main(int argc, char *argv[]) {
             fprintf(stderr, "  [SRV ERROR]  Could not load the Server identity (%s) — "
                             "see the messages above / README.\n",
                     m == SIG_PQ ? "PQ" : "Classical");
+#ifdef TRUST_NODE_CERT_STORE
+            fprintf(stderr, "  Not enrolled yet?  %s --enroll <enrollment-host>[:port]\n", argv[0]);
+#endif
             return 1;
         }
     }
