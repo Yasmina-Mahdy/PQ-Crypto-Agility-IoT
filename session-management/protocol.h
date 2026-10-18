@@ -32,9 +32,16 @@ typedef enum __attribute__((packed)) {
     MSG_ENCRYPTED_PAYLOAD = 0x10, /* loop: AES-encrypted packet */
 
     /* Rekey (risk escalation) */
-    MSG_REKEY_REQUEST = 0x20, /* opt 7.1: request higher mode */
+    MSG_REKEY_REQUEST = 0x20, /* opt 7.1: request a rekey in the given modes. Either side may send it; if both do at once the Gateway wins */
     MSG_REKEY_ACK = 0x21, /* opt 7.2: acknowledge rekey */
     MSG_REKEY_DONE = 0x22, /* opt 7.4: new session keys active */
+
+    /* Renegotiation (like TLS 1.2 HelloRequest) */
+    MSG_HELLO_REQUEST = 0x23, /* Gateway -> Server, no payload: "please start a handshake". The Server
+                               * answers with a fresh GatewayHello and the whole handshake runs again
+                               * (new nonces, new keys, mutual auth, Finished). The Gateway then picks
+                               * the modes in its ServerHello, as at connect. The short REKEY_* flow
+                               * above is unchanged. */
 
     /* Errors / control */
     MSG_ERROR = 0xFF,

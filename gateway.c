@@ -51,7 +51,9 @@
  *   ./gateway <server_ip> [port] [device_session_type] [server_session_type]
  *   ./gateway --listen <port> [device_session_type] [server_session_type]
  *   options: --reconnect (re-dial / re-accept after a session ends),
- *            --console   (send each stdin line to the server as a record)
+ *            --console   (send each stdin line to the server as a record;
+ *                         "/renegotiate" instead sends a HelloRequest and runs a new handshake;
+ *                         "/rekey [pq|classical]" starts the short rekey)
  *   e.g.  ./gateway 34.201.xx.xx 9000                                    (AWS server)
  *         ./gateway 127.0.0.1 9000                                       (same-machine testing)
  *         ./gateway 127.0.0.1 9000 ecg-waveform-stream firmware-push     (Phase 4 DSS demo)
@@ -805,6 +807,12 @@ static int recv_rekey_ack(gw_ctx_t *g, msg_rekey_ack_t *ack) {
             memcpy(ack, buf, sizeof(*ack));
             return 0;
         }
+        if (type == MSG_REKEY_REQUEST) {
+            /* The Server asked for a rekey at the same moment. Ours wins: drop theirs; the Server
+             * sees our request, yields, and answers it with the ACK we are waiting for. */
+            log_info("The Server also asked for a rekey — ours wins, ignoring theirs");
+            continue;
+        }
         fprintf(stderr, "  [GW] Expected REKEY_ACK, got 0x%02X (%zu B)\n", (unsigned)type, len);
         return -1;
     }
@@ -865,6 +873,93 @@ static int maybe_trigger_risk_rekey(gw_ctx_t *g) {
 
     log_info("Risk engine triggered rekey");
     return request_rekey(g, new_kem, new_sig, 0x01);
+}
+
+/*
+ * Steps 3-15 of the handshake: everything after the Gateway has chosen the
+ * modes. Shared by the first handshake (run_handshake) and a renegotiation.
+ */
+static int handshake_finish(gw_ctx_t *g) {
+    if (step3_send_server_hello(g)  < 0) return -1;
+    if (step4_recv_confirm_mode(g)  < 0) return -1;
+
+    /* Mode is locked now — g_identity[g->sig_mode] and the baked-in cert of
+     * that mode are the ones used for the agreed signature algorithm. */
+    if (step6_recv_key_exchange(g) < 0) return -1;
+    if (step7_send_key_exchange(g) < 0) return -1;
+    if (step9_derive_keys(g)       < 0) return -1;
+    if (gateway_authenticate(g)    < 0) return -1;
+    if (step14_recv_finished(g)    < 0) return -1;
+    if (step15_send_finished(g)    < 0) return -1;
+    return 0;
+}
+
+/*
+ * Renegotiation, Gateway-initiated (the TLS HelloRequest pattern).
+ *
+ * The Gateway sends a bare MSG_HELLO_REQUEST. The Server answers with a fresh
+ * GatewayHello and the normal handshake runs again over the live connection:
+ * new nonces, new KEM exchange, mutual authentication, Finished. The Gateway
+ * chooses the modes (from the risk engine's current score for this session),
+ * exactly as it does at connect. The short REKEY_* flow is separate and unchanged.
+ *
+ * The link is full duplex, so records the Server sent before it saw the poke may
+ * still be in flight. They are sealed under the OLD keys, which stay active until
+ * step 3 of the new handshake, so they are delivered normally; TCP order puts
+ * them ahead of the GatewayHello.
+ */
+static int request_renegotiation(gw_ctx_t *g) {
+    printf("\n  ┌─ RENEGOTIATION (Gateway → HelloRequest) ───────────┐\n");
+    if (net_send_frame(g->conn_fd, MSG_HELLO_REQUEST, NULL, 0) < 0) return -1;
+    log_info("HelloRequest sent — waiting for the Server's GatewayHello");
+
+    for (;;) {
+        msg_type_t next;
+        if (net_peek_type(g->conn_fd, &next) < 0) return -1;
+        if (next == MSG_GATEWAY_HELLO) break;
+        if (next == MSG_REKEY_REQUEST) {
+            /* The Server's rekey crossed our poke. The renegotiation supersedes it: drop the request
+             * (the Server sees our HelloRequest while waiting for its ACK and gives its rekey up). */
+            uint8_t    junk[DC_MAX_RECORD];
+            msg_type_t type;
+            size_t     len;
+            if (net_recv_frame(g->conn_fd, &type, junk, sizeof(junk), &len) < 0) return -1;
+            log_info("The Server's rekey request crossed our HelloRequest — ignoring it");
+            continue;
+        }
+        if (next != MSG_ENCRYPTED_PAYLOAD) {
+            fprintf(stderr, "  [GW] Unexpected msg 0x%02X while waiting for GatewayHello\n", (unsigned)next);
+            return -1;
+        }
+        uint8_t    buf[DC_MAX_RECORD];
+        msg_type_t type;
+        size_t     len;
+        if (net_recv_frame(g->conn_fd, &type, buf, sizeof(buf), &len) < 0) return -1;
+        if (deliver_payload(g, buf, len) < 0) return -1;
+    }
+
+    wire_kem_mode_t cur_kem = g->kem_mode;      /* step1 overwrites these with the Server's capabilities */
+    wire_sig_mode_t cur_sig = g->sig_mode;
+
+    g->transcript_initialized = 0;              /* fresh transcript: this is a new handshake */
+    if (step1_recv_gateway_hello(g) < 0) return -1;
+
+    RiskDecision d;
+    if (risk_get_session_score(g->sess.session_id, &d) == 0) {
+        g->kem_mode = map_risk_kem_mode(d.recommended_mode);
+        g->sig_mode = map_risk_sig_mode(d.recommended_mode);
+        printf("  [GW]  Risk engine recommends KEM=%s\n", g->kem_mode == KEM_PQ ? "PQ" : "Classical");
+    } else {
+        g->kem_mode = cur_kem;                  /* no score available: keep the current modes */
+        g->sig_mode = cur_sig;
+        log_info("No risk score available — keeping the current modes");
+    }
+
+    if (handshake_finish(g) < 0) return -1;
+    risk_notify_rekeyed(g->sess.session_id);
+    log_info("Renegotiation complete — new session keys active ✓");
+    printf("  └────────────────────────────────────────────────────┘\n");
+    return 0;
 }
 
 static long now_ms(void) {
@@ -974,7 +1069,16 @@ static int data_loop(gw_ctx_t *g) {
                 console_open = 0;           /* EOF: stop watching stdin */
             } else {
                 while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r')) n--;
-                if (n > 0) {
+                if (n == 12 && memcmp(line, "/renegotiate", 12) == 0) {
+                    if (request_renegotiation(g) < 0) return -1;     /* reserved console command */
+                } else if (n >= 6 && memcmp(line, "/rekey", 6) == 0 && (n == 6 || line[6] == ' ')) {
+                    /* reserved console command: /rekey [pq|classical] — omitted = refresh the keys in the current mode */
+                    wire_kem_mode_t k = g->kem_mode;
+                    wire_sig_mode_t sg = g->sig_mode;
+                    if (n >= 9 && memcmp(line + 7, "pq", 2) == 0)             { k = KEM_PQ;        sg = SIG_PQ; }
+                    else if (n >= 16 && memcmp(line + 7, "classical", 9) == 0) { k = KEM_CLASSICAL; sg = SIG_CLASSICAL; }
+                    if (request_rekey(g, k, sg, 0x02) < 0) return -1;
+                } else if (n > 0) {
                     if (send_encrypted_payload(g, line, (size_t)n) < 0) return -1;
                     risk_report_tx(g->sess.session_id, 1, (long)n);
                 }
@@ -1052,17 +1156,7 @@ static int run_handshake(gw_ctx_t *g) {
         if (risk_get_session_score(g->sess.session_id, &rscore) == 0)
             log_risk_score(&rscore);
     }
-    if (step3_send_server_hello(g)  < 0) return -1;
-    if (step4_recv_confirm_mode(g)  < 0) return -1;
-
-    /* Mode is locked now — g_identity[g->sig_mode] and the baked-in cert of
-     * that mode are the ones used for the agreed signature algorithm. */
-    if (step6_recv_key_exchange(g) < 0) return -1;
-    if (step7_send_key_exchange(g) < 0) return -1;
-    if (step9_derive_keys(g)       < 0) return -1;
-    if (gateway_authenticate(g)    < 0) return -1;
-    if (step14_recv_finished(g)    < 0) return -1;
-    if (step15_send_finished(g)    < 0) return -1;
+    if (handshake_finish(g) < 0) return -1;
 
     printf("\n  ╔══════════════════════════════════════╗\n");
     printf("  ║   HANDSHAKE COMPLETE ✓               ║\n");
