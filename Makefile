@@ -117,7 +117,7 @@ WOLFSSL_MARKER    := $(WOLFSSL_INSTALL)/lib/libwolfssl.a
 WOLFSSL_SRC_CACHE := $(HOME)/.cache/pq-crypto-agility-iot/wolfssl-src
 
 # ── Targets ───────────────────────────────────────────────────────────────────
-.PHONY: all server gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim clean \
+.PHONY: all server server_store gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim clean \
         deps deps-liboqs deps-libsodium deps-oqsprovider deps-wolfssl clean-deps \
         run-gateway run-server pki-demo test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
         live-demo live-demo-list
@@ -150,6 +150,14 @@ $(TRUST_GEN)/%/node_cert.h:
 server: server.c $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) \
         $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/server/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	$(CC) $(CFLAGS) $(SERVER_INCLUDES) -I$(TRUST_GEN) -I$(TRUST_GEN)/server -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
+
+# Server that enrolls itself (the flow the client_store / ESP32 runs): -DTRUST_NODE_CERT_STORE, so the
+# certificate is NOT compiled in — only the CA public key and node_id.h (`ca_tool embed --node server
+# --ca-only`). `./server_store --enroll <host>[:port]` makes its keys, sends its request to
+# ca/tools/enroll_server.py and installs the issued certs under $$PQ_PKI_DIR. Same handshake otherwise.
+server_store: server.c client_console.c $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) \
+        $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/server/node_id.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
+	$(CC) $(CFLAGS) -DTRUST_NODE_CERT_STORE $(SERVER_INCLUDES) -I$(TRUST_GEN) -I$(TRUST_GEN)/server -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
 
 # The Gateway no longer links ca.h / ca_openssl.c: it runs no CA and issues
 # nothing (that is ca_tool's job) — it just carries its own baked-in cert.
@@ -230,7 +238,7 @@ test-ca-interop: test_ca_openssl test_ca_wolfssl
 	./test_ca_wolfssl csr pq
 
 clean:
-	rm -f server gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim test_ca_openssl test_ca_wolfssl
+	rm -f server server_store gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim test_ca_openssl test_ca_wolfssl
 	rm -rf build/test-trust build/test-enroll build/test-e2e build/test-esp32-port
 
 # ── Dependency builds ───────────────────────────────────────────────────────
