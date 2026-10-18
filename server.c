@@ -86,6 +86,7 @@
 #include "session-management/net_utils.h"
 #include "session-management/data_channel.h"
 #include "session-management/conn_utils.h"
+#include "session-management/l2_link.h"
 #include "trust/include/trust_anchor.h"
 #include "trust/include/cert_verify.h"
 #ifdef TRUST_NODE_CERT_STORE
@@ -965,6 +966,8 @@ int main(int argc, char *argv[]) {
     int         port = DEFAULT_PORT;
     int         rc = 0;
     int         reconnect = 0;
+    const char *l2_spec = NULL;       /* --l2: dial the gateway over layer 2 (raw frames), no TCP */
+    l2_link_t  *l2 = NULL;
     char        dial_host[64] = "";
     int         dial_port = 0;
     const char *enroll_addr = NULL;
@@ -988,6 +991,7 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--enroll") && i + 1 < argc) { if (!enroll_mode) enroll_mode = 1; enroll_addr = argv[++i]; }
         else if (!strcmp(argv[i], "--enroll-listen") && i + 1 < argc) { if (!enroll_mode) enroll_mode = 1; enroll_listen_port = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "--provision")) enroll_mode = 2;   /* wins over --enroll* */
+        else if (!strcmp(argv[i], "--l2") && i + 1 < argc) l2_spec = argv[++i];
         else if (!strcmp(argv[i], "--reconnect")) reconnect = 1;
         else if (!strcmp(argv[i], "--console"))   g_console = 1;
         else                                      port = atoi(argv[i]);
@@ -1006,7 +1010,7 @@ int main(int argc, char *argv[]) {
     }
 
     printf("╔══════════════════════════════════════╗\n");
-    printf("║    SERVER  —  TCP %-18s ║\n", dial_port ? "client (dials)" : "server (accepts)");
+    printf("║    SERVER  —  %-22s ║\n", l2_spec ? "layer 2 (dials)" : dial_port ? "TCP client (dials)" : "TCP server (accepts)");
     printf("╚══════════════════════════════════════╝\n");
 
     /* Load this node's secret keys before doing anything else, and check
@@ -1031,7 +1035,10 @@ int main(int argc, char *argv[]) {
     if (getenv("PQ_LOG_BRIEF")) trust_set_dump(0);   /* skip the full key / PEM dumps (PQ certs are ~5.4 KB) */
 
     int listen_fd = -1;
-    if (!dial_port) {
+    if (l2_spec) {
+        l2 = l2_open(l2_spec);
+        if (!l2) return 1;
+    } else if (!dial_port) {
         printf("  Listening on port %d ...\n", port);
         listen_fd = conn_listen(port);
         if (listen_fd < 0) return 1;
@@ -1042,7 +1049,11 @@ int main(int argc, char *argv[]) {
         int  conn_fd;
         char peer_ip[64];           /* >= INET_ADDRSTRLEN; also holds the --connect host */
 
-        if (dial_port) {
+        if (l2) {
+            printf("  Dialing the gateway over layer 2 (%s) ...\n", l2_spec);
+            conn_fd = l2_dial(l2);
+            snprintf(peer_ip, sizeof(peer_ip), "l2");
+        } else if (dial_port) {
             printf("  Connecting to %s:%d ...\n", dial_host, dial_port);
             conn_fd = conn_dial(dial_host, dial_port);
             if (conn_fd >= 0) printf("  Connected ✓\n\n");
@@ -1066,6 +1077,7 @@ int main(int argc, char *argv[]) {
     }
 
     if (listen_fd >= 0) close(listen_fd);
+    if (l2) l2_close(l2);
     sodium_memzero(s.id_sk, sizeof(s.id_sk));
     return rc;
 }
