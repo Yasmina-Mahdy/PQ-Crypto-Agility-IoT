@@ -4,6 +4,7 @@ enroll_server.py — enrollment mailbox for devices, run on the CA / gateway hos
 Standard library only.  Protocol: trust/include/enroll_proto.h.
 
   enroll_server.py [--pki-dir pki] [--host 0.0.0.0] [--port 9100] [--sign-on-arrival]
+  enroll_server.py --dial HOST:PORT [--pki-dir pki] [--sign-on-arrival]
 
 What it does
   * SUBMIT: a device sends its certificate request. The server checks only that it
@@ -11,6 +12,12 @@ What it does
     <pki>/pending/<node>-<time>-<random>.csr. Nothing is signed.
   * FETCH:  a device asks for its issued certificate; the server returns
     <pki>/<node>_{classical,pq}.crt.der if `ca_tool sign` has produced it.
+
+--dial HOST:PORT: do not listen; connect OUT to a device that is listening (`server_store --enroll-listen
+  PORT`) and serve each connection exactly as a listener would. Use this when the device has a public address
+  and this CA host does not (NAT / campus network): the CA side always opens the TCP connection, as the
+  gateway does for data. It keeps dialing (every --dial-interval seconds when refused) until stopped, so
+  start it, then start the device's enrollment.
 
 What it deliberately does NOT do
   * It never touches the CA secret key and never signs. The operator approves each
@@ -204,6 +211,42 @@ class Handler(socketserver.StreamRequestHandler):
             return self.reply(OK, struct.pack("<I", len(der)) + der)
 
 
+class DialHandler(Handler):
+    timeout = 20          # the device may sleep between its polls before it sends the next request
+
+
+class _Shim:
+    """What Handler expects of its server object."""
+    def __init__(self, state):
+        self.state = state
+
+
+def dial_loop(state, target, interval):
+    host, _, port = target.rpartition(":")
+    if not host or not port.isdigit():
+        sys.exit("--dial needs HOST:PORT")
+    shim = _Shim(state)
+    print("dialing %s — the device must be waiting (server_store --enroll-listen %s)" % (target, port), flush=True)
+    announced = False
+    while True:
+        try:
+            sock = socket.create_connection((host, int(port)), timeout=5)
+        except OSError:
+            if announced:
+                print("device not reachable; retrying", flush=True)
+                announced = False
+            time.sleep(interval)
+            continue
+        announced = True
+        try:
+            DialHandler(sock, (host, int(port)), shim)   # reads the request, answers, closes
+        except Exception as e:                           # never let one bad connection stop the loop
+            print("connection error: %s" % e, flush=True)
+        finally:
+            sock.close()
+        time.sleep(0.5)
+
+
 class Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
@@ -214,6 +257,9 @@ def main():
     ap.add_argument("--pki-dir", default=os.environ.get("PQ_PKI_DIR", "pki"))
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=9100)
+    ap.add_argument("--dial", metavar="HOST:PORT",
+                    help="connect out to a listening device instead of accepting connections")
+    ap.add_argument("--dial-interval", type=float, default=2.0, help="seconds between attempts while --dial is refused")
     ap.add_argument("--max-pending", type=int, default=64, help="queued requests, all nodes")
     ap.add_argument("--max-per-node", type=int, default=3, help="queued requests per node name")
     ap.add_argument("--rate-per-minute", type=int, default=6, help="SUBMITs per source address")
@@ -230,6 +276,12 @@ def main():
     state = State(args)
     if state.to_sign is not None:
         threading.Thread(target=state.sign_worker, daemon=True).start()
+    if args.dial:
+        try:
+            dial_loop(state, args.dial, args.dial_interval)
+        except KeyboardInterrupt:
+            print("bye")
+        return 0
     srv = Server((args.host, args.port), Handler)
     srv.state = state
     print("enrollment service on %s:%d — queue: %s" % (args.host, srv.server_address[1], state.pending), flush=True)
