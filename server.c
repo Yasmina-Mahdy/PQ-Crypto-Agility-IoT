@@ -822,10 +822,12 @@ static const char *g_script;
 static int script_getch(void) { return (g_script && *g_script) ? (unsigned char)*g_script++ : -1; }
 static int stdin_getch(void)  { return getchar(); }
 
-/* hostport: "HOST" or "HOST:PORT" (NULL = rely on $PQ_ENROLL_HOST / $PQ_ENROLL_PORT).
+/* hostport: "HOST" or "HOST:PORT" of the enrollment service to dial (NULL = rely on
+ * $PQ_ENROLL_HOST / $PQ_ENROLL_PORT). listen_port > 0 instead makes THIS side the listener: the
+ * enrollment service dials in (enroll_server.py --dial), so only the server needs a public address.
  * interactive: run the full console on stdin; otherwise just `enroll`.
  * Returns 0 when both certificates are installed afterwards, 1 otherwise. */
-static int run_enrollment(const char *hostport, int interactive)
+static int run_enrollment(const char *hostport, int listen_port, int interactive)
 {
     if (hostport && *hostport) {
         char host[128];
@@ -839,6 +841,12 @@ static int run_enrollment(const char *hostport, int interactive)
     }
     g_script = interactive ? NULL : "enroll\nquit\n";
     client_io_t io = { interactive ? stdin_getch : script_getch, 0, posix_net_exchange, host_wait_ms };
+    if (listen_port > 0) {
+        if (enroll_listen(listen_port) != 0) return 1;
+        io.net_exchange = posix_net_exchange_inbound;
+        printf("waiting for the CA side to connect on port %d  (run: enroll_server.py --dial <this-host>:%d)\n",
+               listen_port, listen_port);
+    }
     trust_set_trace(stdout);
     trust_set_dump(0);
     client_console_run(&io);
@@ -853,6 +861,8 @@ static int run_enrollment(const char *hostport, int interactive)
  * Options (anywhere on the line):
  *   --enroll <host>[:<port>]   get this server's certificate from the enrollment service
  *                              (self-provisioning build only: make server_store), then exit
+ *   --enroll-listen <port>     enroll the other way round: wait here while the enrollment service dials
+ *                              in (enroll_server.py --dial). Use when only this server has a public address.
  *   --provision                the same commands as the client console (info, keygen, csr, enroll, ...)
  *   --reconnect   after a session ends or fails, accept (or dial) again instead of exiting
  *   --console     send each line typed on stdin to the gateway as an encrypted record
@@ -866,7 +876,8 @@ int main(int argc, char *argv[]) {
     char        dial_host[64] = "";
     int         dial_port = 0;
     const char *enroll_addr = NULL;
-    int         enroll_mode = 0;      /* 1 = --enroll, 2 = --provision */
+    int         enroll_listen_port = 0;
+    int         enroll_mode = 0;      /* 1 = --enroll / --enroll-listen, 2 = --provision */
 
     setvbuf(stdout, NULL, _IOLBF, 0);   /* logs stay live when redirected to a file / pipe */
 
@@ -882,8 +893,9 @@ int main(int argc, char *argv[]) {
             dial_host[colon - hp] = '\0';
             dial_port = atoi(colon + 1);
         }
-        else if (!strcmp(argv[i], "--enroll") && i + 1 < argc) { enroll_mode = 1; enroll_addr = argv[++i]; }
-        else if (!strcmp(argv[i], "--provision")) enroll_mode = 2;
+        else if (!strcmp(argv[i], "--enroll") && i + 1 < argc) { if (!enroll_mode) enroll_mode = 1; enroll_addr = argv[++i]; }
+        else if (!strcmp(argv[i], "--enroll-listen") && i + 1 < argc) { if (!enroll_mode) enroll_mode = 1; enroll_listen_port = atoi(argv[++i]); }
+        else if (!strcmp(argv[i], "--provision")) enroll_mode = 2;   /* wins over --enroll* */
         else if (!strcmp(argv[i], "--reconnect")) reconnect = 1;
         else if (!strcmp(argv[i], "--console"))   g_console = 1;
         else                                      port = atoi(argv[i]);
@@ -892,7 +904,7 @@ int main(int argc, char *argv[]) {
 
     if (enroll_mode) {
 #ifdef TRUST_NODE_CERT_STORE
-        return run_enrollment(enroll_addr, enroll_mode == 2);
+        return run_enrollment(enroll_addr, enroll_listen_port, enroll_mode == 2);
 #else
         fprintf(stderr, "This server has its certificate compiled in, so it cannot enroll itself.\n"
                         "Build the self-provisioning one:  make server_store\n");
