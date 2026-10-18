@@ -46,3 +46,4 @@ esp32/build-secure*/
 # Secure Boot signing keys live outside the repo (~/.pq-iot/); never commit one by accident
 *.pem
 secure_boot_*
+/server_store
