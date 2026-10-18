@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <errno.h>
 #include <unistd.h>
+#include <sys/socket.h>
 
 #include "session-management/protocol.h"
 
@@ -130,6 +131,22 @@ static inline int net_recv_frame(int fd, msg_type_t *type_out,
     }
     *payload_len_out = plen;
     return 0;
+}
+
+/*
+ * net_peek_type -- block until a frame starts and report its type WITHOUT
+ * consuming anything, so the caller can decide who reads it (a handshake step
+ * with recv_expect, or the data path).
+ * @return 0 on success, -1 on error / EOF
+ */
+static inline int net_peek_type(int fd, msg_type_t *type_out) {
+    uint8_t b;
+    for (;;) {
+        ssize_t r = recv(fd, &b, 1, MSG_PEEK);
+        if (r == 1) { *type_out = (msg_type_t)b; return 0; }
+        if (r < 0 && errno == EINTR) continue;
+        return -1;
+    }
 }
 
 /* Convenience: send a fixed-size struct */

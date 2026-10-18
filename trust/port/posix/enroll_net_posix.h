@@ -116,7 +116,7 @@ static inline int enroll_listen(int port)
     return 0;
 }
 
-#define ENROLL_ACCEPT_WAIT_MS 30000
+#define ENROLL_ACCEPT_WAIT_MS 120000   /* time to start the CA side after the device */
 
 static inline int posix_net_exchange_inbound(const uint8_t *req, size_t req_len,
                                       uint8_t *resp, size_t resp_cap, size_t *resp_len)

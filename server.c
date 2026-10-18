@@ -564,10 +564,29 @@ static int send_encrypted_payload(srv_ctx_t *s, const char *plaintext_str, size_
     return 0;
 }
 
+/* Verify + decrypt one MSG_ENCRYPTED_PAYLOAD frame payload and log it. Sends nothing back:
+ * callers that reply (the data loop's ACK) do so themselves. A replayed / out-of-order /
+ * forged record is fatal for the session. */
+static int deliver_payload(srv_ctx_t *s, const uint8_t *frame, size_t len) {
+    uint8_t  plaintext[DC_MAX_PLAINTEXT + 1];
+    size_t   pt_len;
+    uint64_t seq;
+    int rc = dc_open(&s->sess, frame, len, plaintext, sizeof(plaintext), &pt_len, &seq);
+    if (rc == DC_ERR_REPLAY)    { log_err("record seq != expected (replay / reorder) — closing"); return -1; }
+    if (rc == DC_ERR_MALFORMED) { log_err("malformed encrypted record — closing");               return -1; }
+    if (rc < 0)                 { log_err("aead_decrypt failed");                                return -1; }
+    s->rx_seq = s->sess.seq_num_dec;
+
+    printf("  [SRV] ←  Received encrypted payload (seq=%llu): \"%s\"\n",
+           (unsigned long long)seq, plaintext);
+    return 0;
+}
+
 /*
  * Read ONE frame (the caller has already seen the socket become readable).
  * Returns 0 after delivering a data record, 1 if it was a MSG_REKEY_REQUEST
- * (copied into req_buf for handle_rekey_request), -1 on error / closed peer.
+ * (copied into req_buf for handle_rekey_request), 2 if it was a MSG_HELLO_REQUEST
+ * (the caller then renegotiates), -1 on error / closed peer.
  * A replayed / out-of-order / forged record is fatal for the session.
  */
 static int recv_encrypted_payload(srv_ctx_t *s,
@@ -590,23 +609,17 @@ static int recv_encrypted_payload(srv_ctx_t *s,
         return 1;
     }
 
+    if (type == MSG_HELLO_REQUEST) {
+        log_info("← HelloRequest received from the Gateway");
+        return 2;
+    }
+
     if (type != MSG_ENCRYPTED_PAYLOAD) {
         fprintf(stderr, "  [SRV] Unexpected msg 0x%02X in data phase\n", (unsigned)type);
         return -1;
     }
 
-    uint8_t  plaintext[DC_MAX_PLAINTEXT + 1];
-    size_t   pt_len;
-    uint64_t seq;
-    int rc = dc_open(&s->sess, buf, len, plaintext, sizeof(plaintext), &pt_len, &seq);
-    if (rc == DC_ERR_REPLAY)    { log_err("record seq != expected (replay / reorder) — closing"); return -1; }
-    if (rc == DC_ERR_MALFORMED) { log_err("malformed encrypted record — closing");               return -1; }
-    if (rc < 0)                 { log_err("aead_decrypt failed");                                return -1; }
-    s->rx_seq = s->sess.seq_num_dec;
-
-    printf("  [SRV] ←  Received encrypted payload (seq=%llu): \"%s\"\n",
-           (unsigned long long)seq, plaintext);
-    return 0;
+    return deliver_payload(s, buf, len);
 }
 
 /* ── Rekey sub-flow (opt 7.*) ─────────────────────────────────────────── */
@@ -644,12 +657,50 @@ static int handle_rekey_request(srv_ctx_t *s, const uint8_t *req_buf, size_t req
     return 0;
 }
 
+/*
+ * Wait for the Gateway's MSG_REKEY_ACK after we sent a REKEY_REQUEST. The link is full duplex,
+ * so data records the Gateway sent before it saw our request can still be in flight; they are
+ * sealed under the old keys (still active), so deliver them — WITHOUT replying: nothing may be
+ * sent to the Gateway until the rekey is done.
+ *
+ * Returns 0 with *ack set; 1 if the Gateway's own REKEY_REQUEST crossed ours (the Gateway wins:
+ * its request is copied to req_buf and we answer it instead); 2 if the Gateway sent a
+ * HelloRequest (its renegotiation supersedes our rekey); -1 on error.
+ */
+static int recv_rekey_ack(srv_ctx_t *s, msg_rekey_ack_t *ack,
+                          uint8_t *req_buf, size_t req_cap, size_t *req_len)
+{
+    for (;;) {
+        uint8_t    buf[DC_MAX_RECORD];
+        msg_type_t type;
+        size_t     len;
+        if (net_recv_frame(s->conn_fd, &type, buf, sizeof(buf), &len) < 0) return -1;
+        if (type == MSG_ENCRYPTED_PAYLOAD) {
+            if (deliver_payload(s, buf, len) < 0) return -1;
+            continue;
+        }
+        if (type == MSG_REKEY_ACK && len == sizeof(*ack)) {
+            memcpy(ack, buf, sizeof(*ack));
+            return 0;
+        }
+        if (type == MSG_REKEY_REQUEST) {
+            size_t n = len < req_cap ? len : req_cap;
+            memcpy(req_buf, buf, n);
+            *req_len = len;
+            return 1;
+        }
+        if (type == MSG_HELLO_REQUEST) return 2;
+        fprintf(stderr, "  [SRV] Expected REKEY_ACK, got 0x%02X (%zu B)\n", (unsigned)type, len);
+        return -1;
+    }
+}
+
 static int request_rekey(srv_ctx_t *s,
                           wire_kem_mode_t new_kem, wire_sig_mode_t new_sig,
                           uint8_t reason)
 {
-    printf("\n  ┌─  REKEY FLOW (risk escalation) ──────────────────────┐\n");
-    log_info("Escalating modes due to risk trigger...");
+    printf("\n  ┌─  REKEY FLOW (requested by the Server) ────────────────┐\n");
+    log_info("Requesting a rekey from this side...");
 
     if ((new_kem == KEM_PQ || new_sig == SIG_PQ) && !stub_supports_pq()) {
         log_err("Rekey request skipped: PQ modes not supported in stub build");
@@ -666,7 +717,18 @@ static int request_rekey(srv_ctx_t *s,
            req.new_sig_mode == SIG_PQ ? "PQ" : "Classical");
 
     msg_rekey_ack_t ack;
-    if (recv_expect(s, MSG_REKEY_ACK, &ack, sizeof(ack), NULL) < 0) return -1;
+    uint8_t crossed[sizeof(msg_rekey_request_t)] = {0};
+    size_t  crossed_len = 0;
+    int ar = recv_rekey_ack(s, &ack, crossed, sizeof(crossed), &crossed_len);
+    if (ar < 0) return -1;
+    if (ar == 1) {      /* both of us asked at once: the Gateway's request wins */
+        log_info("The Gateway asked for a rekey at the same moment — yielding to it");
+        return handle_rekey_request(s, crossed, crossed_len);
+    }
+    if (ar == 2) {      /* the Gateway wants a full renegotiation instead */
+        log_info("The Gateway sent a HelloRequest — dropping our rekey for the renegotiation");
+        return 2;
+    }
     if (ack.accepted != 0x01) { log_err("Gateway rejected rekey"); return -1; }
     log_info("Rekey acknowledged by gateway");
 
@@ -688,6 +750,24 @@ static int request_rekey(srv_ctx_t *s,
     if (NET_SEND(s->conn_fd, MSG_REKEY_DONE, &done) < 0) return -1;
     log_info("New session keys active ✓");
     printf("  └──────────────────────────────────────────────────────┘\n");
+    return 0;
+}
+
+static int run_handshake(srv_ctx_t *s);   /* defined below; renegotiation reruns it */
+
+/*
+ * Renegotiation: the Gateway poked us with MSG_HELLO_REQUEST (the TLS HelloRequest
+ * pattern). We do what we do at connect — send a fresh GatewayHello — and the whole
+ * handshake runs again over the live connection. We sent no application data after
+ * seeing the poke; anything sent before it reached the Gateway ahead of the hello,
+ * under the old keys, which stay active until step 3 replaces them.
+ */
+static int renegotiate(srv_ctx_t *s) {
+    printf("\n  ┌─ RENEGOTIATION (Gateway asked for a new handshake) ─┐\n");
+    s->transcript_initialized = 0;              /* fresh transcript: this is a new handshake */
+    if (run_handshake(s) < 0) return -1;
+    log_info("Renegotiation complete — new session keys active ✓");
+    printf("  └────────────────────────────────────────────────────┘\n");
     return 0;
 }
 
@@ -724,6 +804,8 @@ static int data_loop(srv_ctx_t *s) {
             int rc = recv_encrypted_payload(s, req_buf, sizeof(req_buf), &req_len);
             if (rc == 1) {
                 if (handle_rekey_request(s, req_buf, req_len) < 0) return -1;
+            } else if (rc == 2) {
+                if (renegotiate(s) < 0) return -1;
             } else if (rc < 0) {
                 return -1;
             } else {
@@ -741,7 +823,16 @@ static int data_loop(srv_ctx_t *s) {
                 console_open = 0;           /* EOF: stop watching stdin */
             } else {
                 while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r')) n--;
-                if (n > 0 && send_encrypted_payload(s, line, (size_t)n) < 0) return -1;
+                if (n >= 6 && memcmp(line, "/rekey", 6) == 0 && (n == 6 || line[6] == ' ')) {
+                    /* reserved console command: /rekey [pq|classical] — omitted = refresh the keys in the current mode */
+                    wire_kem_mode_t k = s->kem_mode;
+                    wire_sig_mode_t g = s->sig_mode;
+                    if (n >= 9 && memcmp(line + 7, "pq", 2) == 0)             { k = KEM_PQ;        g = SIG_PQ; }
+                    else if (n >= 16 && memcmp(line + 7, "classical", 9) == 0) { k = KEM_CLASSICAL; g = SIG_CLASSICAL; }
+                    int rr = request_rekey(s, k, g, 0x02);
+                    if (rr == 2) { if (renegotiate(s) < 0) return -1; }
+                    else if (rr < 0) return -1;
+                } else if (n > 0 && send_encrypted_payload(s, line, (size_t)n) < 0) return -1;
             }
         }
     }
@@ -865,7 +956,8 @@ static int run_enrollment(const char *hostport, int listen_port, int interactive
  *                              in (enroll_server.py --dial). Use when only this server has a public address.
  *   --provision                the same commands as the client console (info, keygen, csr, enroll, ...)
  *   --reconnect   after a session ends or fails, accept (or dial) again instead of exiting
- *   --console     send each line typed on stdin to the gateway as an encrypted record
+ *   --console     send each line typed on stdin to the gateway as an encrypted record;
+ *                 "/rekey [pq|classical]" instead starts the short rekey from this side
  * Which side opens the TCP connection does not change the handshake: the Server
  * still sends GatewayHello first and generates the KEM key pair.
  */
@@ -906,6 +998,7 @@ int main(int argc, char *argv[]) {
 #ifdef TRUST_NODE_CERT_STORE
         return run_enrollment(enroll_addr, enroll_listen_port, enroll_mode == 2);
 #else
+        (void)enroll_addr; (void)enroll_listen_port;
         fprintf(stderr, "This server has its certificate compiled in, so it cannot enroll itself.\n"
                         "Build the self-provisioning one:  make server_store\n");
         return 2;
