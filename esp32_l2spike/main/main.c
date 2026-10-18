@@ -1,7 +1,8 @@
 /*
- * ESP32 layer-2 spike: join the Kria's AP, then exchange EtherType 0x88B5 frames with the
- * gateway through the portable reliable stream (session-management/l2_stream.c). No IP/TCP is
- * used for this traffic. Every 2 s it writes a line into the stream and prints what comes back.
+ * ESP32 device: join the Kria's AP, then run the gateway's secure handshake (certificates,
+ * X25519 key exchange, mutual proof of key possession, Finished MACs) and exchange AES-256-GCM
+ * records with it, all inside EtherType 0x88B5 frames carried by the portable reliable stream
+ * (session-management/l2_stream.c). No IP and no TCP are used for this traffic.
  *
  * RX: esp_wifi_internal_reg_rxcb() is replaced by a filter that takes 0x88B5 frames and hands
  * everything else to the normal netif (what ESP-IDF's L2 TAP does for Ethernet, but L2 TAP has
@@ -24,6 +25,7 @@
 #include "nvs_flash.h"
 
 #include "l2_stream.h"
+#include "session-management/device_session.h"
 
 #define WIFI_SSID "KriaAP"
 #define WIFI_PASS "kria1234"
@@ -95,10 +97,102 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     }
 }
 
+
+/* ── one thread drives everything: the stream is serviced whenever the session code waits ── */
+
+static void pump_once(int wait_ms)
+{
+    rxitem_t it;
+    TickType_t w = pdMS_TO_TICKS(wait_ms);
+    while (xQueueReceive(s_rxq, &it, w) == pdTRUE) {
+        w = 0;
+        if (!s_peer_set) {
+            memcpy(s_peer, it.src, 6);
+            s_peer_set = 1;
+            ESP_LOGI(TAG, "gateway %02x:%02x:%02x:%02x:%02x:%02x locked", s_peer[0], s_peer[1],
+                     s_peer[2], s_peer[3], s_peer[4], s_peer[5]);
+        } else if (memcmp(it.src, s_peer, 6) != 0) {
+            continue;
+        }
+        s_rx_frames++;
+        l2s_input(&s_stream, it.data, it.len);
+    }
+    l2s_tick(&s_stream);
+}
+
+static int io_write(void *io, const uint8_t *buf, size_t len)
+{
+    (void)io;
+    uint32_t t0 = now_ms(NULL);
+    while (len) {
+        size_t n = l2s_write(&s_stream, buf, len);
+        buf += n; len -= n;
+        pump_once(n ? 0 : 10);
+        if (s_stream.dead || now_ms(NULL) - t0 > 20000) return -1;
+    }
+    return 0;
+}
+
+static int io_read(void *io, uint8_t *buf, size_t len)
+{
+    (void)io;
+    uint32_t t0 = now_ms(NULL);
+    while (len) {
+        size_t n = l2s_read(&s_stream, buf, len);
+        buf += n; len -= n;
+        if (!len) break;
+        pump_once(10);
+        if (s_stream.dead || now_ms(NULL) - t0 > 20000) return -1;
+    }
+    return 0;
+}
+
+static void io_log(void *io, const char *msg) { (void)io; ESP_LOGI(TAG, "%s", msg); }
+
 static void stream_reset(void)
 {
     l2s_init(&s_stream, l2_raw_send, now_ms, NULL, (uint16_t)esp_random());
     s_peer_set = 0;
+    while (xQueueReceive(s_rxq, &(rxitem_t){0}, 0) == pdTRUE) {}
+}
+
+static void run_session(void)
+{
+    stream_reset();
+    ESP_LOGI(TAG, "starting the handshake with the gateway ...");
+    dev_io_t io = { .write = io_write, .read = io_read, .log = io_log, .io = NULL };
+    dev_session_t *d = dev_new(&io);
+    if (!d) { ESP_LOGE(TAG, "out of memory"); return; }
+
+    int rc = dev_handshake(d);
+    if (rc) {
+        ESP_LOGE(TAG, "handshake failed: %s (%d)", dev_strerror(rc), rc);
+        dev_free(d);
+        return;
+    }
+
+    unsigned n = 0;
+    uint32_t last = 0;
+    for (;;) {
+        pump_once(20);
+        if (s_stream.dead || !s_assoc) { ESP_LOGW(TAG, "link lost"); break; }
+        if (s_stream.rx_len > 0) {                              /* something from the gateway */
+            uint8_t pt[256];
+            int got = dev_recv(d, pt, sizeof(pt) - 1);
+            if (got < 0) { ESP_LOGW(TAG, "bad record from the gateway - ending the session"); break; }
+            pt[got] = 0;
+            ESP_LOGI(TAG, "gateway says: %s", (char *)pt);
+        }
+        uint32_t t = now_ms(NULL);
+        if (t - last >= 3000) {
+            char msg[64];
+            int k = snprintf(msg, sizeof(msg), "hello from the ESP32 #%u", n++);
+            if (dev_send(d, (uint8_t *)msg, (size_t)k) != 0) { ESP_LOGW(TAG, "send failed"); break; }
+            ESP_LOGI(TAG, "sent encrypted record: %s", msg);
+            last = t;
+        }
+    }
+    dev_free(d);
 }
 
 void app_main(void)
@@ -126,45 +220,10 @@ void app_main(void)
     ESP_LOGI(TAG, "STA MAC %02x:%02x:%02x:%02x:%02x:%02x, joining '%s'", s_my_mac[0], s_my_mac[1],
              s_my_mac[2], s_my_mac[3], s_my_mac[4], s_my_mac[5], WIFI_SSID);
 
-    stream_reset();
-    unsigned n = 0;
-    uint32_t last_ping = 0, last_stat = 0;
     for (;;) {
-        rxitem_t it;
-        while (xQueueReceive(s_rxq, &it, pdMS_TO_TICKS(20)) == pdTRUE) {
-            if (!s_peer_set) {
-                memcpy(s_peer, it.src, 6);
-                s_peer_set = 1;
-                ESP_LOGI(TAG, "peer %02x:%02x:%02x:%02x:%02x:%02x locked", s_peer[0], s_peer[1],
-                         s_peer[2], s_peer[3], s_peer[4], s_peer[5]);
-            } else if (memcmp(it.src, s_peer, 6) != 0) {
-                continue;
-            }
-            s_rx_frames++;
-            l2s_input(&s_stream, it.data, it.len);
-        }
-
-        uint32_t t = now_ms(NULL);
-        if (s_assoc && t - last_ping >= 2000 && l2s_tx_space(&s_stream) > 64) {
-            char line[48];
-            int k = snprintf(line, sizeof(line), "ping %u\n", n++);
-            l2s_write(&s_stream, (uint8_t *)line, (size_t)k);
-            last_ping = t;
-        }
-        l2s_tick(&s_stream);
-
-        uint8_t buf[128];
-        size_t got = l2s_read(&s_stream, buf, sizeof(buf) - 1);
-        if (got) { buf[got] = 0; printf("RX from gateway: %s", (char *)buf); fflush(stdout); }
-
-        if (s_stream.dead || l2s_take_reset(&s_stream)) {
-            ESP_LOGW(TAG, "stream %s - restarting", s_stream.dead ? "dead (no ACKs)" : "reset by peer");
-            stream_reset();
-        }
-        if (t - last_stat >= 5000) {
-            ESP_LOGI(TAG, "assoc=%d  frames rx=%u tx=%u txfail=%u  peer=%s", s_assoc, s_rx_frames,
-                     s_tx_frames, s_tx_fail, s_peer_set ? "yes" : "no");
-            last_stat = t;
-        }
+        while (!s_assoc) vTaskDelay(pdMS_TO_TICKS(200));
+        run_session();
+        ESP_LOGI(TAG, "frames rx=%u tx=%u txfail=%u; retrying in 3 s", s_rx_frames, s_tx_frames, s_tx_fail);
+        vTaskDelay(pdMS_TO_TICKS(3000));
     }
 }

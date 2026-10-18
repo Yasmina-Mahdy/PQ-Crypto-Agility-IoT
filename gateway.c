@@ -113,6 +113,7 @@
 static volatile int g_fast_mode  = 0;
 static volatile int g_large_mode = 0;
 static int          g_console    = 0;   /* --console: send stdin lines as records */
+static const char  *g_peer_cn    = TRUST_CN_SERVER;   /* CN the peer's cert must carry; --l2 peers are devices (TRUST_CN_CLIENT) */
 
 static void handle_sigusr1(int sig)    { (void)sig; g_fast_mode  = 1; }
 static void handle_sigusr2(int sig)    { (void)sig; g_fast_mode  = 0; }
@@ -528,7 +529,7 @@ static int step10_recv_verify_server_cert(gw_ctx_t *g) {
     log_transcript(g, "after Server certificate");
 
     log_step(11, "Verify Server certificate against baked-in CA public key  [Internal]");
-    if (trust_verify_peer_cert(g->sig_mode, msg.cert_der, msg.cert_len, TRUST_CN_SERVER,
+    if (trust_verify_peer_cert(g->sig_mode, msg.cert_der, msg.cert_len, g_peer_cn,
                                g->peer_pk, sizeof(g->peer_pk), &g->peer_pk_len) < 0) {
         log_err("Server certificate REJECTED");
         return -1;
@@ -1239,7 +1240,7 @@ int main(int argc, char *argv[]) {
     int npos = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--listen") && i + 1 < argc) listen_port = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--l2") && i + 1 < argc) l2_spec = argv[++i];
+        else if (!strcmp(argv[i], "--l2") && i + 1 < argc) { l2_spec = argv[++i]; g_peer_cn = TRUST_CN_CLIENT; }
         else if (!strcmp(argv[i], "--reconnect"))          reconnect = 1;
         else if (!strcmp(argv[i], "--console"))            g_console = 1;
         else if (npos < 8)                                 pos[npos++] = argv[i];
