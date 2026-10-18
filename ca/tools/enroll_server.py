@@ -153,7 +153,6 @@ class Handler(socketserver.StreamRequestHandler):
         if not st.slots.acquire(blocking=False):
             print("%s dropped: too many connections" % ip, flush=True)
             return
-        print("%s connected" % ip, flush=True)
         try:
             self.serve(st, ip)
         except EOFError:
@@ -208,6 +207,7 @@ class Handler(socketserver.StreamRequestHandler):
                 return self.reply(NOT_READY)
             if not der or len(der) > CERT_MAX:
                 return self.reply(NOT_READY)
+            print("%s fetched the %s certificate for '%s'" % (ip, MODE_TAG[mode], node.decode()), flush=True)
             return self.reply(OK, struct.pack("<I", len(der)) + der)
 
 
@@ -227,17 +227,21 @@ def dial_loop(state, target, interval):
         sys.exit("--dial needs HOST:PORT")
     shim = _Shim(state)
     print("dialing %s — the device must be waiting (server_store --enroll-listen %s)" % (target, port), flush=True)
-    announced = False
+    last_err, tries = None, 0
     while True:
         try:
             sock = socket.create_connection((host, int(port)), timeout=5)
-        except OSError:
-            if announced:
-                print("device not reachable; retrying", flush=True)
-                announced = False
+        except OSError as e:
+            tries += 1
+            msg = str(e)
+            if msg != last_err or tries % 15 == 0:      # say why, without flooding the terminal
+                print("cannot reach %s: %s — retrying every %gs" % (target, msg, interval), flush=True)
+                last_err = msg
             time.sleep(interval)
             continue
-        announced = True
+        if last_err is not None:
+            print("connected to %s" % target, flush=True)
+        last_err, tries = None, 0
         try:
             DialHandler(sock, (host, int(port)), shim)   # reads the request, answers, closes
         except Exception as e:                           # never let one bad connection stop the loop
