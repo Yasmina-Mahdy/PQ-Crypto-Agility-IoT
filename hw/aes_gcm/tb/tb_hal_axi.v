@@ -12,6 +12,7 @@
 //                      immediately after each CTRL write (no extra delay)
 //   +MODE=2  hal-dec : exact hal_aes_gcm_hw_decrypt() sequence (feeds CT)
 //   +MODE=3  hal-enc with NONCE written before CTRL_INIT (isolates that bug)
+//   +MODE=4  hal-dec with NONCE written before CTRL_INIT
 //   +LAT=n   idle cycles between AXI transactions (CPU/interconnect model)
 //   +RLAT    randomise gap in [0,LAT] per transaction (uses +SEED)
 //   +SEED=n  random seed (always printed)
@@ -129,7 +130,7 @@ module tb_hal_axi;
     begin
         key = v[735:480]; iv = v[479:384]; pt = v[383:256];
         ect = v[255:128]; etag = v[127:0];
-        din = (mode == 2) ? ect : pt;
+        din = (mode == 2 || mode == 4) ? ect : pt;
         clr_mon; tot_polls = 0;
 
         if (mode == 0) begin
@@ -146,14 +147,14 @@ module tb_hal_axi;
         end else begin
             // ---- hw_init_session()
             for (i = 0; i < 8; i = i + 1) axi_wr(KEY0 + 4*i, key[255-32*i -: 32]);
-            if (mode == 3) begin
+            if (mode == 3 || mode == 4) begin
                 for (i = 0; i < 3; i = i + 1) axi_wr(NON0 + 4*i, iv[95-32*i -: 32]);
                 axi_wr(NON0 + 12, 32'h1);
             end
             axi_wr(CTRL, C_INIT);
             poll(S_READY, np); tot_polls = tot_polls + np;
             axi_wr(CTRL, 0);
-            if (mode != 3) begin
+            if (mode != 3 && mode != 4) begin
                 for (i = 0; i < 3; i = i + 1) axi_wr(NON0 + 4*i, iv[95-32*i -: 32]);
                 axi_wr(NON0 + 12, 32'h1);
             end
@@ -172,7 +173,7 @@ module tb_hal_axi;
 
         // ---- scoring, per 32-bit word (word0 = bits 127:96 = bytes 0-3)
         for (i = 0; i < 4; i = i + 1) begin
-            ctm[3-i]  = (dout[127-32*i -: 32] == ((mode == 2) ? pt[127-32*i -: 32] : ect[127-32*i -: 32]));
+            ctm[3-i]  = (dout[127-32*i -: 32] == ((mode == 2 || mode == 4) ? pt[127-32*i -: 32] : ect[127-32*i -: 32]));
             tgm[3-i]  = (tag [127-32*i -: 32] == etag[127-32*i -: 32]);
             ctst[3-i] = (dout[127-32*i -: 32] == prev_ct[127-32*i -: 32]);
             tgst[3-i] = (tag [127-32*i -: 32] == prev_tag[127-32*i -: 32]);
@@ -196,7 +197,7 @@ module tb_hal_axi;
             tot_polls, dut.gcm_inst.core.gcm_ctrl_reg);
         if (!quiet && (ctm != 4'hf || tgm != 4'hf)) begin
             $display("     got CT %h TAG %h", dout, tag);
-            $display("     exp CT %h TAG %h", (mode == 2) ? pt : ect, etag);
+            $display("     exp CT %h TAG %h", (mode == 2 || mode == 4) ? pt : ect, etag);
             if (j0_seen && !jok) $display("     J0 used %h expected %h", j0_used, {iv, 32'h1});
         end
         prev_ct = dout; prev_tag = tag;
