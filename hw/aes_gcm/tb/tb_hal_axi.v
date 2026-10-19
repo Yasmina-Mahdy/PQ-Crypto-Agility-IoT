@@ -43,7 +43,7 @@ module tb_hal_axi;
     // ---------------------------------------------------------------- map
     localparam KEY0 = 7'h00, BLK0 = 7'h20, NON0 = 7'h30, CTRL = 7'h40,
                STAT = 7'h44, TAG0 = 7'h48;
-    localparam C_INIT = 32'h1, C_NEXT = 32'h2, C_DONE = 32'h4;
+    localparam C_INIT = 32'h1, C_NEXT = 32'h2, C_DONE = 32'h4, C_DEC = 32'h8;
     localparam S_READY = 32'h1, S_VALID = 32'h2, S_TAGRDY = 32'h4;
     localparam POLL_MAX = 20000;
 
@@ -151,7 +151,7 @@ module tb_hal_axi;
                 for (i = 0; i < 3; i = i + 1) axi_wr(NON0 + 4*i, iv[95-32*i -: 32]);
                 axi_wr(NON0 + 12, 32'h1);
             end
-            axi_wr(CTRL, C_INIT);
+            axi_wr(CTRL, (mode == 2 || mode == 4) ? (C_INIT | C_DEC) : C_INIT);
             poll(S_READY, np); tot_polls = tot_polls + np;
             axi_wr(CTRL, 0);
             if (mode != 3 && mode != 4) begin

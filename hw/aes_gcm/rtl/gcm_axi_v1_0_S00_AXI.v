@@ -719,6 +719,7 @@
 
 	reg [5:0] gcm_state;
 	reg [2:0] wv_cnt;   // skip counter inside GCM_WAIT_VALID (pipeline warm-up)
+	reg       mode_dec; // CTRL[3] sampled at INIT: 1 = decrypt, 0 = encrypt
 
 	always @(posedge S_AXI_ACLK) begin
 		if (~S_AXI_ARESETN) begin
@@ -731,6 +732,7 @@
 			ciphertext_latch <= 128'h0;
 			tag_latch        <= 128'h0;
 			wv_cnt           <= 3'h0;
+			mode_dec         <= 1'b0;
 		end else begin
 			// Default: no transaction
 			gcm_cs <= 1'b0;
@@ -745,7 +747,7 @@
 					gcm_address    <= 8'h09;
 					gcm_status_reg <= gcm_read_data;
 
-					if (init_pulse)      gcm_state <= GCM_CFG;
+					if (init_pulse) begin gcm_state <= GCM_CFG; mode_dec <= slv_reg16[3]; end
 					else if (next_pulse) gcm_state <= GCM_BLOCK0;
 					else if (done_pulse) gcm_state <= GCM_DONE;
 				end
@@ -757,7 +759,8 @@
 					// 0x03 = bit[0]=encdec=1(encrypt) + bit[1]=keylen=1(AES-256)
 					// Always hardcode - encdec is irrelevant (decipher path removed),
 					// keylen MUST be 1 or key_mem only runs 10 rounds (AES-128).
-					gcm_write_data <= 32'h03;
+					// bit[0] encdec: 1 = encrypt, 0 = decrypt (selects GHASH input in gcm_core)
+					gcm_write_data <= {30'h0, 1'b1, ~mode_dec};
 					gcm_state <= GCM_KEY0;
 				end
 				GCM_KEY0: begin

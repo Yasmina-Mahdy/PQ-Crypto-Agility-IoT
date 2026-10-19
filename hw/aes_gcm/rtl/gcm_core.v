@@ -427,7 +427,9 @@ module gcm_core(
           if (aes_result_ready)
             begin
               block_sel    = 1;
-              ghash_x      = block_out;   // now the real block_in ^ AES(key,ctr)
+              // GHASH always runs over the ciphertext: block_out when
+              // encrypting (enc_dec=1), block_in when decrypting (enc_dec=0).
+              ghash_x      = enc_dec ? block_out : block_in;
               ghash_next   = 1;
               ctr_next     = 1;
               gcm_ctrl_new = CTRL_WAIT_GH;
