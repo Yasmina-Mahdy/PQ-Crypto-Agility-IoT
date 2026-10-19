@@ -419,8 +419,6 @@ module aes_key_mem(
             ready_we         = 1'b1;
             key_mem_ctrl_new = CTRL_IDLE;
             key_mem_ctrl_we  = 1'b1;
-            $display("RK14 = %h (expect derived from your key)", key_mem[14]);
-            $display("RK14[127:96] = %h", key_mem[14][127:96]);
           end
 
         default:
