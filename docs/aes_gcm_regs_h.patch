@@ -1,0 +1,33 @@
+--- a/hal/aes_gcm_regs.h	2026-10-19 21:04:12.825905300 +0300
++++ b/hal/aes_gcm_regs.h	2026-10-19 21:04:12.968517600 +0300
+@@ -80,6 +80,10 @@
+ #define AES_REG_CTRL            (AES_GCM_BASE + 0x40)
+ #define AES_CTRL_INIT           (1u << 0)   /* start key schedule + H computation */
+ #define AES_CTRL_NEXT           (1u << 1)   /* encrypt current BLOCK registers */
++#define AES_CTRL_DECRYPT        (1u << 3)   /* with INIT: 1 = decrypt, 0 = encrypt (not a command alone) */
++/* INIT latches KEY0-7, NONCE0-3 and DECRYPT: write them BEFORE CTRL_INIT.
++ * Commands are queued by the RTL until it can accept them; write CTRL = 0
++ * after each command so the next one is a new rising edge. */
+ #define AES_CTRL_DONE           (1u << 2)   /* finalize — compute authentication tag */
+ 
+ /* ----------------------------------------------------------------
+@@ -87,12 +91,16 @@
+  * Maps to gcm.v STATUS (internal address 0x09)
+  * ---------------------------------------------------------------- */
+ #define AES_REG_STATUS          (AES_GCM_BASE + 0x44)
+-#define AES_STATUS_READY        (1u << 0)   /* core is idle and ready */
+-#define AES_STATUS_VALID        (1u << 1)   /* ciphertext block is ready to read */
++#define AES_STATUS_READY        (1u << 0)   /* idle (== !BUSY) */
++#define AES_STATUS_VALID        (1u << 1)   /* BLOCK0-3 = result of last NEXT; cleared by NEXT/INIT */
++#define AES_STATUS_TAG_READY    (1u << 2)   /* TAG0-3 = tag of last DONE; cleared by DONE/INIT */
++#define AES_STATUS_TAG_OK       (1u << 3)   /* reserved, reads 0 (HAL compares tags) */
++#define AES_STATUS_BUSY         (1u << 4)   /* command pending/in progress; after INIT wait for 0 */
++#define AES_STATUS_ERR          (1u << 5)   /* NEXT/DONE without INIT / no core response; cleared by INIT */
+ 
+ /* ----------------------------------------------------------------
+  * TAG registers — 128-bit GCM authentication tag, 4 x 32-bit words
+- * Valid only after asserting CTRL_DONE and polling STATUS_READY
++ * Valid only after asserting CTRL_DONE and polling STATUS_TAG_READY
+  * TAG0 = most significant 32 bits
+  * Maps to gcm.v TAG0–TAG3 (internal addresses 0x40–0x43)
+  * ---------------------------------------------------------------- */
