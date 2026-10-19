@@ -134,6 +134,9 @@
 	wire	 slv_reg_rden;
 	wire	 slv_reg_wren;
 	reg [31:0]   gcm_status_reg;
+	// Output latches (declared before use in the read mux - XSim rejects use-before-declaration)
+	reg [127:0] ciphertext_latch;
+	reg [127:0] tag_latch;
 	reg [C_S_AXI_DATA_WIDTH-1:0]	 reg_data_out;
 	integer	 byte_index;
 	reg	 aw_en;
@@ -664,9 +667,6 @@
 	wire next_pulse = slv_reg16[1] & ~ctrl_prev[1];
 	wire done_pulse = slv_reg16[2] & ~ctrl_prev[2];
 
-	// Output latches
-	reg [127:0] ciphertext_latch;
-	reg [127:0] tag_latch;
 
 	//----------------------------------------------------------------
 	// GCM sequencing FSM
