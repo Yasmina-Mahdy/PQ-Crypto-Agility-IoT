@@ -74,5 +74,5 @@ wsl -d Ubuntu -- bash scripts/cosim.sh 0 1 0       # real HAL vs RTL: lat seed r
 1. **Board run.** Rebuild the bitstream from `hw/aes_gcm/rtl` (copy into the IP repo, re-package/refresh `gcm_axi_v1_0`, regenerate), deploy the HAL from this branch, then run `hal_test` and HW-encrypt / SW-decrypt (libsodium) on random vectors. Not done here.
 2. **`aes_gcm_regs.h`**: apply `docs/aes_gcm_regs_h.patch` once both owners agree; then the `#ifndef` block in `aes_gcm_hw.c` can go.
 3. **Coverage** (line/branch/FSM): deferred as requested. The testbench already prints wrapper/core state-visit histograms (`HIST` lines).
-4. **Not supported by the RTL, routed to SW**: AAD, multi-block and partial-block messages, empty PT, non-96-bit IV. Supporting them needs a variable length block and AAD/data streaming in `gcm_core` (design proposal pending).
+4. **Now in HW** (31c85e7): AAD, multi-block, partial blocks, empty PT; verified on 880 CAVP/Wycheproof/random vectors. Still not supported: non-96-bit IV, tags shorter than 128 bits. DMA/stream path: `docs/aes_gcm_dma_design.md`.
 5. **Hypothesis, not verified**: the actual PS-to-PL AXI latency on the KR260 relative to the ~13-cycle threshold. It no longer matters with fixes 2-4, but it would explain any earlier "sometimes works" observations.
