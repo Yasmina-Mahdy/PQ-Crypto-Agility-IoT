@@ -133,7 +133,14 @@
 	reg [C_S_AXI_DATA_WIDTH-1:0]	slv_reg25;   // TAG_IN3 (LSW)
 	wire	 slv_reg_rden;
 	wire	 slv_reg_wren;
-	reg [31:0]   gcm_status_reg;
+	// STATUS (AXI 0x44), generated here so it is never stale:
+	//  [0] READY     = !BUSY
+	//  [1] VALID     = BLOCK0-3 hold the result of the last NEXT (cleared by NEXT/INIT)
+	//  [2] TAG_READY = TAG0-3 hold the tag of the last DONE (cleared by DONE/INIT)
+	//  [3] TAG_OK    = 0 (tag compare is done by the HAL)
+	//  [4] BUSY      = a command is pending or being processed
+	//  [5] ERR       = NEXT/DONE with no open session, or core did not respond (cleared by INIT)
+	wire [31:0]  gcm_status_word;
 	// Output latches (declared before use in the read mux - XSim rejects use-before-declaration)
 	reg [127:0] ciphertext_latch;
 	reg [127:0] tag_latch;
@@ -604,7 +611,7 @@
 	      
 	      		// STATUS - live from gcm.v
 		if (axi_araddr[ADDR_LSB+OPT_MEM_ADDR_BITS:ADDR_LSB] == 5'h11)
-			reg_data_out <= gcm_status_reg;
+			reg_data_out <= gcm_status_word;
 			
 		// BLOCK0-3 - latched ciphertext
 		if (axi_araddr[ADDR_LSB+OPT_MEM_ADDR_BITS:ADDR_LSB] == 5'h08) reg_data_out <= ciphertext_latch[127:96];
@@ -656,6 +663,9 @@
 	reg  [7:0]   gcm_address;
 	reg  [31:0]  gcm_write_data;
 	wire [31:0]  gcm_read_data;
+	wire [5:0]   gcm_core_status;
+	wire         core_busy       = gcm_core_status[4];
+	wire         core_in_session = gcm_core_status[5];
 
 
 	// CTRL edge detection - detect rising edge on each CTRL bit
@@ -716,10 +726,21 @@
     localparam GCM_TAGIN1 = 6'd34;
     localparam GCM_TAGIN2 = 6'd35;
     localparam GCM_TAGIN3 = 6'd36;
+    // Wait for gcm_core to finish key schedule + H after INIT.
+    localparam GCM_WAIT_INIT = 6'd37;
 
 	reg [5:0] gcm_state;
 	reg [2:0] wv_cnt;   // skip counter inside GCM_WAIT_VALID (pipeline warm-up)
 	reg       mode_dec; // CTRL[3] sampled at INIT: 1 = decrypt, 0 = encrypt
+	// CTRL rising edges are latched until the FSM and core can accept them;
+	// previously a pulse arriving while either was busy was silently lost.
+	reg       pend_init, pend_next, pend_done, pend_dec;
+	reg       valid_flag, tag_flag, err_flag, seen_busy;
+	wire      gcm_busy = pend_init | pend_next | pend_done | init_pulse | next_pulse |
+	                     done_pulse | (gcm_state != GCM_IDLE) | core_busy;
+	assign gcm_status_word = {26'h0, err_flag, gcm_busy, 1'b0,
+	                          tag_flag & ~done_pulse & ~init_pulse,
+	                          valid_flag & ~next_pulse & ~init_pulse, ~gcm_busy};
 
 	always @(posedge S_AXI_ACLK) begin
 		if (~S_AXI_ARESETN) begin
@@ -728,15 +749,25 @@
 			gcm_we           <= 1'b0;
 			gcm_address      <= 8'h00;
 			gcm_write_data   <= 32'h0;
-			gcm_status_reg   <= 32'h0;
 			ciphertext_latch <= 128'h0;
 			tag_latch        <= 128'h0;
 			wv_cnt           <= 3'h0;
 			mode_dec         <= 1'b0;
+			pend_init <= 1'b0; pend_next <= 1'b0; pend_done <= 1'b0; pend_dec <= 1'b0;
+			valid_flag <= 1'b0; tag_flag <= 1'b0; err_flag <= 1'b0; seen_busy <= 1'b0;
 		end else begin
 			// Default: no transaction
 			gcm_cs <= 1'b0;
 			gcm_we <= 1'b0;
+
+			// Latch CTRL edges. Assignments inside the case below (dispatch) win.
+			if (init_pulse) begin
+				pend_init <= 1'b1; pend_dec <= slv_reg16[3];
+				pend_next <= 1'b0; pend_done <= 1'b0;   // INIT supersedes queued ops
+				valid_flag <= 1'b0; tag_flag <= 1'b0; err_flag <= 1'b0;
+			end
+			if (next_pulse) begin pend_next <= 1'b1; valid_flag <= 1'b0; end
+			if (done_pulse) begin pend_done <= 1'b1; tag_flag   <= 1'b0; end
 
 			case (gcm_state)
 
@@ -745,11 +776,22 @@
 					gcm_cs         <= 1'b1;
 					gcm_we         <= 1'b0;
 					gcm_address    <= 8'h09;
-					gcm_status_reg <= gcm_read_data;
 
-					if (init_pulse) begin gcm_state <= GCM_CFG; mode_dec <= slv_reg16[3]; end
-					else if (next_pulse) gcm_state <= GCM_BLOCK0;
-					else if (done_pulse) gcm_state <= GCM_DONE;
+					// Dispatch one pending command once the core can accept it.
+					if (!core_busy) begin
+						if (pend_init) begin
+							pend_init <= 1'b0; mode_dec <= pend_dec;
+							gcm_state <= GCM_CFG;
+						end else if (pend_next) begin
+							pend_next <= 1'b0;
+							if (core_in_session) gcm_state <= GCM_BLOCK0;
+							else                 err_flag  <= 1'b1;
+						end else if (pend_done) begin
+							pend_done <= 1'b0;
+							if (core_in_session) gcm_state <= GCM_DONE;
+							else                 err_flag  <= 1'b1;
+						end
+					end
 				end
 
 				GCM_CFG: begin
@@ -880,7 +922,9 @@
 					gcm_cs <= 1'b1; gcm_we <= 1'b1;
 					gcm_address    <= 8'h08;
 					gcm_write_data <= 32'h01;
-					gcm_state <= GCM_IDLE;
+					gcm_state <= GCM_WAIT_INIT;
+					wv_cnt    <= 3'h0;
+					seen_busy <= 1'b0;
 				end
 
 				GCM_BLOCK0: begin
@@ -917,22 +961,20 @@
 					gcm_write_data <= 32'h02;
 					gcm_state <= GCM_WAIT_VALID;
 					wv_cnt    <= 3'h0;   // reset skip counter
+					seen_busy <= 1'b0;
 				end
 
 				GCM_WAIT_VALID: begin
-					// Poll gcm.v STATUS (0x09) and wait for STATUS_VALID_BIT (bit 1).
-					// ALSO update gcm_status_reg every cycle here so the CPU's AXI
-					// STATUS reads see live data during block processing - not the
-					// stale STATUS_VALID=1 frozen from the previous GCM_IDLE poll.
+					// Wait for gcm_core to accept NEXT (busy) and finish the block.
 					gcm_cs         <= 1'b1;
 					gcm_we         <= 1'b0;
 					gcm_address    <= 8'h09;
-					gcm_status_reg <= gcm_read_data;   // live STATUS for HAL polling
-					if (wv_cnt < 3'd4) begin
-						wv_cnt <= wv_cnt + 1'b1;
-					end else if (gcm_read_data[1]) begin
-						gcm_state <= GCM_RD_B0;
-					end
+					// Done when the core has been busy and returned to WAIT_AES:
+					// ciphertext_reg then holds block_in ^ E(K, ctr).
+					if (core_busy) seen_busy <= 1'b1;
+					else if (seen_busy) gcm_state <= GCM_RD_B0;
+					else if (wv_cnt == 3'd7) begin err_flag <= 1'b1; gcm_state <= GCM_IDLE; end
+					else wv_cnt <= wv_cnt + 1'b1;
 				end
 
 				GCM_RD_B0: begin
@@ -964,6 +1006,7 @@
 				
 				GCM_RD_B4: begin
                 ciphertext_latch[31:0] <= gcm_read_data;
+                valid_flag <= 1'b1;
                 gcm_cs <= 1'b0; gcm_we <= 1'b0;
                 gcm_state <= GCM_IDLE;
                 end
@@ -978,20 +1021,20 @@
 					gcm_write_data <= 32'h04;
 					gcm_state <= GCM_WAIT_TAG_DONE;
 					wv_cnt    <= 3'h0;   // reset skip counter for tag wait
+					seen_busy <= 1'b0;
 				end
 
 				GCM_WAIT_TAG_DONE: begin
-					// Poll gcm.v STATUS[2] = tag_ready. Also update gcm_status_reg
-					// so HAL sees live STATUS during tag computation.
+					// Wait for gcm_core to accept DONE (busy) and finish the tag.
 					gcm_cs         <= 1'b1;
 					gcm_we         <= 1'b0;
 					gcm_address    <= 8'h09;
-					gcm_status_reg <= gcm_read_data;   // live STATUS for HAL polling
-					if (wv_cnt < 3'd4) begin
-						wv_cnt <= wv_cnt + 1'b1;
-					end else if (gcm_read_data[2]) begin
-						gcm_state <= GCM_RD_T0;
-					end
+					// Done when the core has been busy and returned to IDLE:
+					// tag_final_reg is valid, gcm.v tag_reg follows one cycle later.
+					if (core_busy) seen_busy <= 1'b1;
+					else if (seen_busy) gcm_state <= GCM_RD_T0;
+					else if (wv_cnt == 3'd7) begin err_flag <= 1'b1; gcm_state <= GCM_IDLE; end
+					else wv_cnt <= wv_cnt + 1'b1;
 				end
 
 				GCM_RD_T0: begin
@@ -1023,9 +1066,17 @@
 				
 				GCM_RD_T4: begin
                 tag_latch[31:0] <= gcm_read_data;
+                tag_flag <= 1'b1;
                 gcm_cs <= 1'b0; gcm_we <= 1'b0;
                 gcm_state <= GCM_IDLE;
                 end
+
+				GCM_WAIT_INIT: begin
+					if (core_busy) seen_busy <= 1'b1;
+					else if (seen_busy) gcm_state <= GCM_IDLE;
+					else if (wv_cnt == 3'd7) begin err_flag <= 1'b1; gcm_state <= GCM_IDLE; end
+					else wv_cnt <= wv_cnt + 1'b1;
+				end
 
 				default: gcm_state <= GCM_IDLE;
 
@@ -1043,7 +1094,8 @@
 		.we         (gcm_we),
 		.address    (gcm_address),
 		.write_data (gcm_write_data),
-		.read_data  (gcm_read_data)
+		.read_data  (gcm_read_data),
+		.core_status(gcm_core_status)
 	);
 	// User logic ends
 

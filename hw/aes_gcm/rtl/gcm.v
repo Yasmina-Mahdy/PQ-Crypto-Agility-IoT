@@ -45,7 +45,10 @@ module gcm(
            input wire           we,
            input wire  [7 : 0]  address,
            input wire  [31 : 0] write_data,
-           output wire [31 : 0] read_data
+           output wire [31 : 0] read_data,
+           // live status for the bus wrapper (no register read latency):
+           // {in_session, busy, tag_correct, tag_ready, valid, ready}
+           output wire [5 : 0]  core_status
           );
 
   //----------------------------------------------------------------
@@ -150,6 +153,8 @@ module gcm(
   wire           core_valid;
   wire           core_tag_correct;
   wire           core_tag_ready;
+  wire           core_busy;
+  wire           core_in_session;
 
   wire [127 : 0] core_block_in;
   wire [127 : 0] core_block_out;
@@ -169,6 +174,8 @@ module gcm(
   // Concurrent connectivity for ports etc.
   //----------------------------------------------------------------
   assign read_data = tmp_read_data;
+  assign core_status = {core_in_session, core_busy, core_tag_correct,
+                        core_tag_ready, valid_reg, ready_reg};
 
   assign core_block_in = {block_reg[0], block_reg[1], block_reg[2], block_reg[3]};
   assign core_key    = {key_reg[0], key_reg[1], key_reg[2], key_reg[3],
@@ -197,6 +204,8 @@ module gcm(
                 .valid(core_valid),
                 .tag_correct(core_tag_correct),
                 .tag_ready(core_tag_ready),
+                .busy(core_busy),
+                .in_session(core_in_session),
 
                 .key(core_key),
                 .nonce(core_nonce),

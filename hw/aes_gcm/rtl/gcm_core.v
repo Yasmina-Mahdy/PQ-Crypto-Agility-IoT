@@ -52,6 +52,8 @@ module gcm_core(
                 output wire           valid,
                 output wire           tag_correct,
                 output wire           tag_ready,
+                output wire           busy,        // processing INIT/NEXT/DONE
+                output wire           in_session,  // INIT done, accepts NEXT/DONE
 
                 input wire [255 : 0]  key,
                 input wire [127 : 0]  nonce,
@@ -152,6 +154,10 @@ module gcm_core(
   assign tag_correct = 1'b0;
   assign tag_ready   = tag_ready_reg;
   assign tag_out     = tag_final_reg;
+  // Commands are only accepted in CTRL_IDLE (INIT) and CTRL_WAIT_AES
+  // (INIT/NEXT/DONE). Any other state is busy; a command arriving then is lost.
+  assign busy        = !((gcm_ctrl_reg == CTRL_IDLE) || (gcm_ctrl_reg == CTRL_WAIT_AES));
+  assign in_session  = (gcm_ctrl_reg == CTRL_WAIT_AES);
 
   // Standard GCM counter scheme:
   //   J0 = IV||0x00000001  - loaded into ctr_reg via nonce, saved to j0_reg, used as tag mask
@@ -403,7 +409,18 @@ module gcm_core(
     
       CTRL_WAIT_AES:                      // idle, waiting for host's NEXT/DONE
         begin
-          if (next)
+          // INIT here restarts: a session abandoned without DONE must not
+          // lock out the next key/IV (previously INIT was ignored here and the
+          // core kept the old key schedule until a DONE arrived).
+          if (init)
+            begin
+              aes_init     = 1;
+              ctr_init     = 1;
+              ghash_init   = 1;
+              gcm_ctrl_new = CTRL_INIT;
+              gcm_ctrl_we  = 1;
+            end
+          else if (next)
             begin
               block_sel    = 1;
               aes_next     = 1;           // actually run AES on ctr_reg now
