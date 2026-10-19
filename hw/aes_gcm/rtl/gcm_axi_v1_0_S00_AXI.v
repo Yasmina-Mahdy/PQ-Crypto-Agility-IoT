@@ -18,8 +18,8 @@
 		// Byte lane i (tdata[8i+7:8i]) carries byte i of the buffer in memory,
 		// as an AXI DMA MM2S/S2MM channel produces/consumes it.
 		// In : AAD (padded to 16 B) then message (padded to 16 B).
-		// Out: message output blocks (tkeep marks valid bytes of the last one),
-		//      then one tag beat with tlast.
+		// Out: message output blocks (last one zero-padded), then one tag beat
+		//      with tlast. tkeep is always all ones.
 		input  wire [127:0] s_axis_tdata,
 		input  wire         s_axis_tvalid,
 		output wire         s_axis_tready,
@@ -796,12 +796,13 @@
 	endfunction
 
 	wire        stream_more = (rem_aad != 32'h0) || (rem_msg != 32'h0);
-	wire [16:0] keep_n      = (17'd1 << beat_n) - 17'd1;
 	assign s_axis_tready = (gcm_state == GCM_S_FETCH) && stream_more;
 	assign m_axis_tvalid = (gcm_state == GCM_S_PUSH) || (gcm_state == GCM_S_PUSH_TAG);
 	assign m_axis_tlast  = (gcm_state == GCM_S_PUSH_TAG);
 	assign m_axis_tdata  = bswap128((gcm_state == GCM_S_PUSH_TAG) ? tag_latch : ciphertext_latch);
-	assign m_axis_tkeep  = (gcm_state == GCM_S_PUSH_TAG) ? 16'hFFFF : keep_n[15:0];
+	// Full tkeep on every beat: AXI DMA S2MM accepts a partial tkeep only on the
+	// tlast beat. Bytes beyond MSG_LEN in the last block are zero (core mask).
+	assign m_axis_tkeep  = 16'hFFFF;
 	wire      gcm_busy = pend_init | pend_next | pend_done | pend_stream | init_pulse |
 	                     next_pulse | done_pulse | stream_pulse | (gcm_state != GCM_IDLE) | core_busy;
 	assign gcm_status_word = {26'h0, err_flag, gcm_busy, 1'b0,

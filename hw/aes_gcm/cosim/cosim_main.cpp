@@ -145,7 +145,7 @@ static std::string word_diff(const char *name, const uint8_t *got, const uint8_t
 // ---------------------------------------------------------------- stream mode
 // Models what a DMA engine does: AXI-Lite setup, then AXIS beats in (AAD
 // then message, each padded to 16 B, lane i = byte i) and out (result
-// blocks with tkeep, then the tag beat with tlast).
+// blocks, zero-padded, full tkeep, then the tag beat with tlast).
 static const uint32_t R_KEY0 = 0x00, R_NONCE0 = 0x30, R_NONCE3 = 0x3C, R_CTRL = 0x40,
                       R_STATUS = 0x44, R_AADLEN = 0x6C, R_MSGLEN = 0x70;
 static int g_in_gap_pct, g_out_stall_pct;   // random s_axis gaps / m_axis backpressure
@@ -211,7 +211,11 @@ static bool stream_gcm(const uint8_t *key, const uint8_t *iv, bool dec,
                 g_stream_cycles += cycles - c0;
                 return bi == beats.size();
             }
-            for (int i = 0; i < 16; i++) if (keep & (1u << i)) out.push_back(lanes[i]);
+            if (keep != 0xFFFF) return false;          // AXI DMA S2MM needs full tkeep
+            for (int i = 0; i < 16; i++) {            // padding beyond MSG_LEN must be zero
+                if (out.size() < msg.size()) out.push_back(lanes[i]);
+                else if (lanes[i] != 0) return false;
+            }
         }
     }
     return false;
