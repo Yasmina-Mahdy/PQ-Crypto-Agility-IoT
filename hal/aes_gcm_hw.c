@@ -12,8 +12,9 @@
  *
  * Output format matches libsodium: ct_out = ciphertext || 16-byte tag
  *
- * HW limits (current RTL): exactly one 16-byte block, no AAD. Other
- * requests return CRYPTO_ERR_UNSUPPORTED (hal.c then uses the SW backend).
+ * Full GCM in HW: any AAD length, any message length (AES-256, 96-bit IV,
+ * 128-bit tag). Messages are fed as 16-byte blocks over AXI-Lite; the last
+ * AAD block and the last data block may be partial.
  *
  * Verified in RTL co-simulation: hw/aes_gcm/cosim (build with
  * -DAES_GCM_HW_SIM, register accesses go to the simulated AXI bus).
@@ -38,10 +39,16 @@
 #ifndef AES_STATUS_ERR
 #define AES_STATUS_ERR          (1u << 5)   /* NEXT/DONE without INIT */
 #endif
+#ifndef AES_REG_BLKCFG
+#define AES_REG_BLKCFG          (AES_GCM_BASE + 0x68)  /* next block: [3:0] bytes (0=16), [8] AAD */
+#define AES_BLKCFG_AAD          (1u << 8)
+#endif
 
 #define POLL_TIMEOUT 1000000
 #define BLOCK_BYTES  16
 #define TAG_BYTES    16
+/* GCM limit for a 96-bit IV: 2^32 - 2 counter blocks */
+#define GCM_MAX_MSG_BYTES ((((uint64_t)1 << 32) - 2) * BLOCK_BYTES)
 
 /* ----------------------------------------------------------------
  * Register access
@@ -122,11 +129,35 @@ static void build_iv(const uint8_t *iv_seed, uint64_t seq_num, uint8_t iv[12]) {
         iv[4 + i] ^= ((seq_num >> (i * 8)) & 0xFF);
 }
 
-/* One GCM operation on one 16-byte block. in = PT (encrypt) or CT
- * (decrypt); out = the other one; tag = tag computed over the CT. */
-static int hw_gcm_one_block(const uint8_t key[32], const uint8_t iv[12], int decrypt,
-                            const uint8_t in[BLOCK_BYTES], uint8_t out[BLOCK_BYTES],
-                            uint8_t tag[TAG_BYTES]) {
+/* Feed len bytes as consecutive blocks. AAD blocks (aad != 0) only update
+ * GHASH; data blocks return their output in out (may alias in). Only the
+ * last block may be partial: the RTL zero-pads it for GHASH and masks it. */
+static int feed_blocks(hw_dev_t *dev, int aad, const uint8_t *in, size_t len, uint8_t *out) {
+    for (size_t off = 0; off < len; off += BLOCK_BYTES) {
+        size_t n = (len - off < BLOCK_BYTES) ? (len - off) : BLOCK_BYTES;
+        uint8_t blk[BLOCK_BYTES] = {0};
+        memcpy(blk, in + off, n);
+
+        write_words(dev, AES_REG_BLOCK0, blk, 4);
+        /* BLKCFG: valid bytes (16 -> 0) and AAD flag, sampled with NEXT */
+        wr(dev, AES_REG_BLKCFG, (uint32_t)(n & 0xF) | (aad ? AES_BLKCFG_AAD : 0));
+        command(dev, AES_CTRL_NEXT);
+        int ret = wait_status(dev, AES_STATUS_VALID, 1);
+        if (ret != CRYPTO_OK) return ret;
+
+        if (!aad) {
+            read_words(dev, AES_REG_BLOCK0, blk, 4);
+            memcpy(out + off, blk, n);
+        }
+    }
+    return CRYPTO_OK;
+}
+
+/* One complete GCM operation. in = PT (encrypt) or CT (decrypt), out = the
+ * other one (len bytes, may alias in); tag = tag computed over AAD and CT. */
+static int hw_gcm(const uint8_t key[32], const uint8_t iv[12], int decrypt,
+                  const uint8_t *aad, size_t aad_len,
+                  const uint8_t *in, size_t len, uint8_t *out, uint8_t tag[TAG_BYTES]) {
     hw_dev_t dev;
     int ret = hw_open(&dev);
     if (ret != CRYPTO_OK) return ret;
@@ -139,13 +170,10 @@ static int hw_gcm_one_block(const uint8_t key[32], const uint8_t iv[12], int dec
     command(&dev, AES_CTRL_INIT | (decrypt ? AES_CTRL_DECRYPT : 0));
     ret = wait_status(&dev, AES_STATUS_BUSY, 0);           /* key schedule + H */
 
+    /* GCM order: all AAD blocks, then all data blocks, then the tag */
+    if (ret == CRYPTO_OK) ret = feed_blocks(&dev, 1, aad, aad_len, NULL);
+    if (ret == CRYPTO_OK) ret = feed_blocks(&dev, 0, in, len, out);
     if (ret == CRYPTO_OK) {
-        write_words(&dev, AES_REG_BLOCK0, in, 4);
-        command(&dev, AES_CTRL_NEXT);
-        ret = wait_status(&dev, AES_STATUS_VALID, 1);
-    }
-    if (ret == CRYPTO_OK) {
-        read_words(&dev, AES_REG_BLOCK0, out, 4);
         command(&dev, AES_CTRL_DONE);
         ret = wait_status(&dev, AES_STATUS_TAG_READY, 1);
     }
@@ -160,13 +188,13 @@ int hal_aes_gcm_hw_encrypt(session_ctx_t *ctx,
                              const uint8_t *pt,  size_t pt_len,
                              const uint8_t *ad,  size_t ad_len,
                              uint8_t *ct_out,   size_t *ct_len_out) {
-    (void)ad;
-    if (pt_len != BLOCK_BYTES || ad_len != 0) return CRYPTO_ERR_UNSUPPORTED;
+    if (pt_len > GCM_MAX_MSG_BYTES || (ad_len && !ad) || (pt_len && !pt))
+        return CRYPTO_ERR_INVALID;
 
     uint8_t iv[12];
     build_iv(ctx->iv_seed_enc, ctx->seq_num_enc, iv);
 
-    int ret = hw_gcm_one_block(ctx->aes_key_enc, iv, 0, pt, ct_out, ct_out + pt_len);
+    int ret = hw_gcm(ctx->aes_key_enc, iv, 0, ad, ad_len, pt, pt_len, ct_out, ct_out + pt_len);
     if (ret != CRYPTO_OK) return ret;
 
     *ct_len_out = pt_len + TAG_BYTES;  /* matches libsodium output format */
@@ -178,27 +206,29 @@ int hal_aes_gcm_hw_decrypt(session_ctx_t *ctx,
                              const uint8_t *ct,  size_t ct_len,
                              const uint8_t *ad,  size_t ad_len,
                              uint8_t *pt_out,   size_t *pt_len_out) {
-    (void)ad;
     if (ct_len < TAG_BYTES) return CRYPTO_ERR_INVALID;
-    if (ct_len != BLOCK_BYTES + TAG_BYTES || ad_len != 0) return CRYPTO_ERR_UNSUPPORTED;
+    size_t pt_len = ct_len - TAG_BYTES;
+    if (pt_len > GCM_MAX_MSG_BYTES || (ad_len && !ad)) return CRYPTO_ERR_INVALID;
 
-    const uint8_t *expected_tag = ct + BLOCK_BYTES;  /* last 16 bytes of input */
-    uint8_t iv[12], pt[BLOCK_BYTES], computed_tag[TAG_BYTES];
+    uint8_t expected_tag[TAG_BYTES], computed_tag[TAG_BYTES], iv[12];
+    memcpy(expected_tag, ct + pt_len, TAG_BYTES);   /* before pt_out may overwrite ct */
     build_iv(ctx->iv_seed_dec, ctx->seq_num_dec, iv);
 
-    int ret = hw_gcm_one_block(ctx->aes_key_dec, iv, 1, ct, pt, computed_tag);
-    if (ret != CRYPTO_OK) return ret;
+    int ret = hw_gcm(ctx->aes_key_dec, iv, 1, ad, ad_len, ct, pt_len, pt_out, computed_tag);
+    if (ret != CRYPTO_OK) {
+        memset(pt_out, 0, pt_len);
+        return ret;
+    }
 
     /* Constant-time tag comparison — must not short-circuit */
     uint8_t diff = 0;
     for (int i = 0; i < TAG_BYTES; i++) diff |= computed_tag[i] ^ expected_tag[i];
     if (diff != 0) {
-        memset(pt, 0, sizeof pt);      /* never release unauthenticated plaintext */
+        memset(pt_out, 0, pt_len);     /* never release unauthenticated plaintext */
         return CRYPTO_ERR_AUTH;
     }
 
-    memcpy(pt_out, pt, BLOCK_BYTES);
-    *pt_len_out = BLOCK_BYTES;
+    *pt_len_out = pt_len;
     ctx->seq_num_dec++;
     return CRYPTO_OK;
 }

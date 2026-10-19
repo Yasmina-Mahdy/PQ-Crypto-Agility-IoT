@@ -131,6 +131,9 @@
 	reg [C_S_AXI_DATA_WIDTH-1:0]	slv_reg23;
 	reg [C_S_AXI_DATA_WIDTH-1:0]	slv_reg24;
 	reg [C_S_AXI_DATA_WIDTH-1:0]	slv_reg25;   // TAG_IN3 (LSW)
+	// BLKCFG (AXI 0x68): attributes of the block sent by the next NEXT.
+	//   [4:0] valid bytes 1..16 (0 = 16), [8] 1 = AAD block. Reset 0 = full data block.
+	reg [C_S_AXI_DATA_WIDTH-1:0]	slv_reg26;
 	wire	 slv_reg_rden;
 	wire	 slv_reg_wren;
 	// STATUS (AXI 0x44), generated here so it is never stale:
@@ -280,6 +283,7 @@
 	      slv_reg23 <= 0;
 	      slv_reg24 <= 0;
 	      slv_reg25 <= 0;
+	      slv_reg26 <= 0;
 	    end 
 	  else begin
 	    if (slv_reg_wren)
@@ -453,6 +457,10 @@
 	            for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
 	              if ( S_AXI_WSTRB[byte_index] == 1 )
 	                slv_reg25[(byte_index*8) +: 8] <= S_AXI_WDATA[(byte_index*8) +: 8];
+	          5'h1A:  // BLKCFG   AXI 0x68
+	            for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
+	              if ( S_AXI_WSTRB[byte_index] == 1 )
+	                slv_reg26[(byte_index*8) +: 8] <= S_AXI_WDATA[(byte_index*8) +: 8];
 	          default : begin
 	                      slv_reg0 <= slv_reg0;
 	                      slv_reg1 <= slv_reg1;
@@ -606,6 +614,7 @@
 	        5'h13   : reg_data_out <= slv_reg19;
 	        5'h14   : reg_data_out <= slv_reg20;
 	        5'h15   : reg_data_out <= slv_reg21;
+	        5'h1A   : reg_data_out <= slv_reg26;
 	        default : reg_data_out <= 0;
 	      endcase
 	      
@@ -728,6 +737,8 @@
     localparam GCM_TAGIN3 = 6'd36;
     // Wait for gcm_core to finish key schedule + H after INIT.
     localparam GCM_WAIT_INIT = 6'd37;
+    // Write BLKCFG (valid bytes, AAD flag) to gcm.v before NEXT.
+    localparam GCM_BLKCFG    = 6'd38;
 
 	reg [5:0] gcm_state;
 	reg [2:0] wv_cnt;   // skip counter inside GCM_WAIT_VALID (pipeline warm-up)
@@ -952,7 +963,7 @@
 					gcm_cs <= 1'b1; gcm_we <= 1'b1;
 					gcm_address    <= 8'h23;
 					gcm_write_data <= slv_reg11;
-					gcm_state <= GCM_NEXT;
+					gcm_state <= GCM_BLKCFG;
 				end
 
 				GCM_NEXT: begin
@@ -1070,6 +1081,13 @@
                 gcm_cs <= 1'b0; gcm_we <= 1'b0;
                 gcm_state <= GCM_IDLE;
                 end
+
+				GCM_BLKCFG: begin
+					gcm_cs <= 1'b1; gcm_we <= 1'b1;
+					gcm_address    <= 8'h0b;
+					gcm_write_data <= {23'h0, slv_reg26[8], 3'h0, slv_reg26[4:0]};
+					gcm_state <= GCM_NEXT;
+				end
 
 				GCM_WAIT_INIT: begin
 					if (core_busy) seen_busy <= 1'b1;

@@ -69,6 +69,8 @@ module gcm(
   localparam STATUS_CORRECT_ICV  = 2;
 
   localparam ADDR_CONFIG         = 8'h0a;
+  // Per-block attributes for the next NEXT: [4:0] valid bytes, [8] AAD
+  localparam ADDR_BLKCFG         = 8'h0b;
   localparam CONFIG_ENCDEC_BIT   = 0;
   localparam CONFIG_KEYLEN_BIT   = 1;
   localparam CONFIG_TAGLEN_START = 4;
@@ -123,6 +125,9 @@ module gcm(
   reg [1 : 0]  block_address;
 
   reg          keylen_reg;
+  reg [4 : 0]  blen_reg;
+  reg          aad_reg;
+  reg          blkcfg_we;
   reg          keylen_new;
   reg          keylen_we;
 
@@ -197,6 +202,8 @@ module gcm(
                 .done(done_reg),
 
                 .enc_dec(encdec_reg),
+                .aad(aad_reg),
+                .blen(blen_reg),
                 .keylen(keylen_reg),
                 .taglen(taglen_reg),
 
@@ -246,6 +253,8 @@ module gcm(
           encdec_reg <= 0;
           keylen_reg <= 0;
           taglen_reg <= 2'h0;
+          blen_reg   <= 5'd16;
+          aad_reg    <= 1'b0;
           valid_reg  <= 0;
           ready_reg  <= 0;
         end
@@ -256,6 +265,12 @@ module gcm(
           init_reg  <= init_new;
           next_reg  <= next_new;
           done_reg  <= done_new;
+
+          if (blkcfg_we)
+            begin
+              blen_reg <= write_data[4 : 0];
+              aad_reg  <= write_data[8];
+            end
 
           if (config_we)
             begin
@@ -315,6 +330,7 @@ module gcm(
       next_new       = 0;
       done_new       = 0;
       config_we      = 0;
+      blkcfg_we      = 0;
       key_we         = 0;
       block_we       = 0;
       nonce_we       = 0;
@@ -345,6 +361,9 @@ module gcm(
 
               if (address == ADDR_CONFIG)
                 config_we = 1;
+
+              if (address == ADDR_BLKCFG)
+                blkcfg_we = 1;
 
               if ((address >= ADDR_KEY0) && (address <= ADDR_KEY7))
                 key_we = 1;

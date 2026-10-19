@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <cstdint>
+#include <algorithm>
 #include <fstream>
 #include <random>
 #include <string>
@@ -69,12 +70,67 @@ extern "C" uint32_t aes_gcm_sim_read(uint32_t off) {
 
 struct Vec { uint8_t key[32], iv[12], pt[16], ct[16], tag[16]; };
 
+static std::vector<uint8_t> unhex(const std::string &h) {
+    std::vector<uint8_t> b;
+    if (h == "-") return b;
+    for (size_t i = 0; i + 1 < h.size(); i += 2) b.push_back((uint8_t)std::stoul(h.substr(i, 2), nullptr, 16));
+    return b;
+}
+
+static int n_pass, n_fail;
+static void check(bool ok, int idx, const char *what, const char *detail = "");
+
+// SOURCE KEY IV AAD PT CT TAG EXPECT, one per line (import_kat.py)
+static void run_var(const char *path) {
+    std::ifstream f(path);
+    int idx = 0, nvalid = 0, ninvalid = 0;
+    size_t max_aad = 0, max_pt = 0;
+    for (std::string line; std::getline(f, line); idx++) {
+        char src[128], k[80], iv[40], aad[4096], pt[4096], ct[4096], tag[40], exp[16];
+        if (sscanf(line.c_str(), "%127s %79s %39s %4095s %4095s %4095s %39s %15s",
+                   src, k, iv, aad, pt, ct, tag, exp) != 8) { idx--; continue; }
+        auto K = unhex(k), IV = unhex(iv), A = unhex(aad), P = unhex(pt), C = unhex(ct), T = unhex(tag);
+        bool valid = !strcmp(exp, "valid");
+        max_aad = std::max(max_aad, A.size()); max_pt = std::max(max_pt, C.size());
+        session_ctx_t ctx; memset(&ctx, 0, sizeof ctx);
+        ctx.backend = BACKEND_HW;
+        memcpy(ctx.aes_key_enc, K.data(), 32); memcpy(ctx.iv_seed_enc, IV.data(), 12);
+        memcpy(ctx.aes_key_dec, K.data(), 32); memcpy(ctx.iv_seed_dec, IV.data(), 12);
+        const uint8_t *ad = A.empty() ? nullptr : A.data();
+
+        std::vector<uint8_t> in(C); in.insert(in.end(), T.begin(), T.end());
+        std::vector<uint8_t> out(C.size() + 16, 0x5A);
+        size_t olen = 0;
+        char what[200];
+        if (valid) {
+            nvalid++;
+            std::vector<uint8_t> enc(P.size() + 16);
+            int r = hal_aes_gcm_hw_encrypt(&ctx, P.empty() ? nullptr : P.data(), P.size(), ad, A.size(), enc.data(), &olen);
+            bool ct_ok = r == CRYPTO_OK && olen == P.size() + 16 && !memcmp(enc.data(), C.data(), C.size());
+            bool tag_ok = r == CRYPTO_OK && !memcmp(enc.data() + P.size(), T.data(), 16);
+            snprintf(what, sizeof what, "%s encrypt (AAD %zu B, PT %zu B)%s%s", src, A.size(), P.size(),
+                     ct_ok ? "" : " CT", tag_ok ? "" : " TAG");
+            check(ct_ok && tag_ok, idx, what);
+            r = hal_aes_gcm_hw_decrypt(&ctx, in.data(), in.size(), ad, A.size(), out.data(), &olen);
+            snprintf(what, sizeof what, "%s decrypt ret=%d", src, r);
+            check(r == CRYPTO_OK && olen == P.size() && !memcmp(out.data(), P.data(), P.size()), idx, what);
+        } else {
+            ninvalid++;
+            int r = hal_aes_gcm_hw_decrypt(&ctx, in.data(), in.size(), ad, A.size(), out.data(), &olen);
+            bool wiped = true; for (size_t i = 0; i < C.size(); i++) wiped &= (out[i] == 0);
+            snprintf(what, sizeof what, "%s invalid tag must be rejected ret=%d wiped=%d", src, r, wiped);
+            check(r == CRYPTO_ERR_AUTH && wiped && ctx.seq_num_dec == 0, idx, what);
+        }
+    }
+    printf("  var vectors: %d (%d valid, %d invalid), max AAD %zu B, max msg %zu B\n",
+           nvalid + ninvalid, nvalid, ninvalid, max_aad, max_pt);
+}
+
 static void hex2bin(const std::string &h, size_t pos, uint8_t *out, size_t n) {
     for (size_t i = 0; i < n; i++) out[i] = (uint8_t)std::stoul(h.substr(pos + 2 * i, 2), nullptr, 16);
 }
 
-static int n_pass, n_fail;
-static void check(bool ok, int idx, const char *what, const char *detail = "") {
+static void check(bool ok, int idx, const char *what, const char *detail) {
     if (ok) n_pass++; else { n_fail++; printf("  FAIL v%02d %s %s\n", idx, what, detail); }
 }
 
@@ -94,9 +150,11 @@ int main(int argc, char **argv) {
     g_rand = argc > 4 ? atoi(argv[4]) : 0;
     rng.seed(seed);
 
+    std::string vpath(argv[1]);
+    bool var_mode = vpath.size() > 4 && vpath.substr(vpath.size() - 4) == ".txt";
     std::vector<Vec> vecs;
     std::ifstream f(argv[1]);
-    for (std::string line; std::getline(f, line);) {
+    for (std::string line; !var_mode && std::getline(f, line);) {
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
         if (line.size() != 184) continue;
         Vec v;
@@ -113,7 +171,8 @@ int main(int argc, char **argv) {
     dut->S_AXI_ARESETN = 1;
     for (int i = 0; i < 5; i++) tick();
 
-    for (size_t i = 0; i < vecs.size(); i++) {
+    if (var_mode) run_var(argv[1]);
+    for (size_t i = 0; i < vecs.size() && !var_mode; i++) {
         const Vec &v = vecs[i];
         int idx = (int)i;
         session_ctx_t ctx; memset(&ctx, 0, sizeof ctx);
@@ -137,13 +196,13 @@ int main(int argc, char **argv) {
               word_diff("PT", pt, v.pt).c_str());
         check(ctx.seq_num_dec == 1, idx, "decrypt seq_num_dec++");
 
-        // 3. tampered tag must be rejected, output untouched, seq unchanged
+        // 3. tampered tag must be rejected, output wiped, seq unchanged
         ctx.seq_num_dec = 0;
         in[16 + (i % 16)] ^= (uint8_t)(1u << (i % 8));
         memset(pt, 0xA5, 16);
         r = hal_aes_gcm_hw_decrypt(&ctx, in, 32, nullptr, 0, pt, &plen);
-        bool untouched = true; for (int k = 0; k < 16; k++) untouched &= (pt[k] == 0xA5);
-        check(r == CRYPTO_ERR_AUTH && untouched && ctx.seq_num_dec == 0, idx, "tampered tag rejected");
+        bool wiped = true; for (int k = 0; k < 16; k++) wiped &= (pt[k] == 0);
+        check(r == CRYPTO_ERR_AUTH && wiped && ctx.seq_num_dec == 0, idx, "tampered tag rejected");
 
         // 4. round trip with a non-zero sequence number (IV = seed ^ seq)
         ctx.seq_num_enc = ctx.seq_num_dec = 0x0102030405060708ull + i;
@@ -152,15 +211,12 @@ int main(int argc, char **argv) {
         check(r == CRYPTO_OK && r2 == CRYPTO_OK && !memcmp(pt, v.pt, 16), idx, "round trip seq!=0");
     }
 
-    // 5. requests the RTL cannot do are refused, not silently wrong
+    // 5. malformed requests
     {
         session_ctx_t ctx; memset(&ctx, 0, sizeof ctx);
         uint8_t buf[64] = {0}, o[64]; size_t l;
-        check(hal_aes_gcm_hw_encrypt(&ctx, buf, 32, nullptr, 0, o, &l) == CRYPTO_ERR_UNSUPPORTED, -1, "32-byte PT -> UNSUPPORTED");
-        check(hal_aes_gcm_hw_encrypt(&ctx, buf, 5, nullptr, 0, o, &l) == CRYPTO_ERR_UNSUPPORTED, -1, "5-byte PT -> UNSUPPORTED");
-        check(hal_aes_gcm_hw_encrypt(&ctx, buf, 16, buf, 1, o, &l) == CRYPTO_ERR_UNSUPPORTED, -1, "AAD -> UNSUPPORTED");
-        check(hal_aes_gcm_hw_decrypt(&ctx, buf, 48, nullptr, 0, o, &l) == CRYPTO_ERR_UNSUPPORTED, -1, "48-byte CT -> UNSUPPORTED");
         check(hal_aes_gcm_hw_decrypt(&ctx, buf, 8, nullptr, 0, o, &l) == CRYPTO_ERR_INVALID, -1, "8-byte CT -> INVALID");
+        check(hal_aes_gcm_hw_encrypt(&ctx, buf, 16, nullptr, 4, o, &l) == CRYPTO_ERR_INVALID, -1, "AAD NULL, len 4 -> INVALID");
     }
 
     printf("COSIM RESULT lat=%d rand=%d seed=%u : %d checks pass, %d fail (%llu cycles)\n",

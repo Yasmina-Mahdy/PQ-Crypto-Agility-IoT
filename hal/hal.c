@@ -13,7 +13,7 @@ int hal_aes_gcm_encrypt(session_ctx_t *ctx,
     if (ctx->backend == BACKEND_HW) {
         int ret = hal_aes_gcm_hw_encrypt(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out);
         if (ret != CRYPTO_ERR_UNSUPPORTED) return ret;
-        /* HW handles one 16-byte block without AAD only - use SW for the rest */
+        /* CRYPTO_ERR_UNSUPPORTED: request the HW cannot serve - use SW */
     }
     return hal_aes_gcm_sw_encrypt(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out);
 }

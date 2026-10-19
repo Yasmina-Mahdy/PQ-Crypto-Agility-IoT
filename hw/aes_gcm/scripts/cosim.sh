@@ -20,4 +20,4 @@ if [ ! -x "$BIN" ] || [ -n "$(find "$RTL" "$HERE/cosim" "$REPO/hal" -newer "$BIN
     "$RTL"/gcm_axi_v1_0_S00_AXI.v "$HERE/cosim/cosim_main.cpp" "$OBJ/hal_hw_sim.o" \
     > "$HERE/build/cosim_build.out" 2>&1 || { tail -30 "$HERE/build/cosim_build.out"; exit 1; }
 fi
-"$BIN" "$HERE/build/vectors_enc.hex" "${1:-0}" "${2:-1}" "${3:-0}" | grep -v '^RK14'
+"$BIN" "${VEC:-$HERE/build/vectors_enc.hex}" "${1:-0}" "${2:-1}" "${3:-0}"

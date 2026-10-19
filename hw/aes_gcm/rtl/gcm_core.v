@@ -45,6 +45,12 @@ module gcm_core(
                 input wire            done,
 
                 input wire            enc_dec,
+                // Per-block attributes, sampled with next:
+                //   aad  = 1: AAD block (GHASH only, no output)
+                //   blen = valid bytes 1..16 (0 or >16 = 16). Only the last AAD
+                //          block and the last data block may be partial.
+                input wire            aad,
+                input wire [4 : 0]    blen,
                 input wire            keylen,
                 input wire [1 : 0]    taglen,
 
@@ -146,7 +152,17 @@ module gcm_core(
   wire [127:0] keystream;
   assign keystream  = aes_result;
   wire [127:0] ciphertext;
-  assign ciphertext = block_in ^ keystream;
+  // Bytes beyond blen are zero, both on the output and into GHASH
+  // (GCM pads the last partial block with zeros).
+  wire [4 : 0]   blen_eff  = ((blen == 5'd0) || (blen > 5'd16)) ? 5'd16 : blen;
+  wire [127 : 0] blen_mask = {128{1'b1}} << {(5'd16 - blen_eff), 3'b000};
+  wire [63 : 0]  blen_bits = {56'h0, blen_eff, 3'b000};
+
+  // Bit counts for the final GHASH length block len(A) || len(C).
+  reg [63 : 0]   aad_bits_reg;
+  reg [63 : 0]   ct_bits_reg;
+
+  assign ciphertext = (block_in ^ keystream) & blen_mask;
   assign block_out  = ciphertext;
 
   assign ready       = aes_ready;
@@ -156,7 +172,10 @@ module gcm_core(
   assign tag_out     = tag_final_reg;
   // Commands are only accepted in CTRL_IDLE (INIT) and CTRL_WAIT_AES
   // (INIT/NEXT/DONE). Any other state is busy; a command arriving then is lost.
-  assign busy        = !((gcm_ctrl_reg == CTRL_IDLE) || (gcm_ctrl_reg == CTRL_WAIT_AES));
+  // ghash_init_reg: the registered GHASH init (loads H) is still one cycle
+  // behind CTRL_GHASH_INIT; a NEXT in that cycle would hash with a stale H.
+  assign busy        = !((gcm_ctrl_reg == CTRL_IDLE) || (gcm_ctrl_reg == CTRL_WAIT_AES))
+                       || ghash_init_reg;
   assign in_session  = (gcm_ctrl_reg == CTRL_WAIT_AES);
 
   // Standard GCM counter scheme:
@@ -220,6 +239,8 @@ module gcm_core(
       if (!reset_n)
         begin
           ctr_reg         <= 128'h0;
+          aad_bits_reg    <= 64'h0;
+          ct_bits_reg     <= 64'h0;
           j0_reg          <= 128'h0;
           tag_final_reg   <= 128'h0;
           ek_j0_reg       <= 128'h0;
@@ -244,6 +265,19 @@ module gcm_core(
 
           if (ctr_init)
             j0_reg <= nonce;
+
+          if (ctr_init)
+            begin
+              aad_bits_reg <= 64'h0;
+              ct_bits_reg  <= 64'h0;
+            end
+          else if ((gcm_ctrl_reg == CTRL_WAIT_AES) && next)
+            begin
+              if (aad)
+                aad_bits_reg <= aad_bits_reg + blen_bits;
+              else
+                ct_bits_reg  <= ct_bits_reg + blen_bits;
+            end
 
           if (gcm_ctrl_we)
             gcm_ctrl_reg <= gcm_ctrl_new;
@@ -420,6 +454,14 @@ module gcm_core(
               gcm_ctrl_new = CTRL_INIT;
               gcm_ctrl_we  = 1;
             end
+          else if (next && aad)
+            begin
+              // AAD block: GHASH(block_in) only; no AES, counter unchanged.
+              ghash_x      = block_in & blen_mask;
+              ghash_next   = 1;
+              gcm_ctrl_new = CTRL_WAIT_GH;
+              gcm_ctrl_we  = 1;
+            end
           else if (next)
             begin
               block_sel    = 1;
@@ -446,7 +488,7 @@ module gcm_core(
               block_sel    = 1;
               // GHASH always runs over the ciphertext: block_out when
               // encrypting (enc_dec=1), block_in when decrypting (enc_dec=0).
-              ghash_x      = enc_dec ? block_out : block_in;
+              ghash_x      = enc_dec ? block_out : (block_in & blen_mask);
               ghash_next   = 1;
               ctr_next     = 1;
               gcm_ctrl_new = CTRL_WAIT_GH;
@@ -484,7 +526,7 @@ module gcm_core(
           block_sel_j0 = 1;
           if (aes_result_ready)
             begin
-              ghash_x      = {64'h0, 64'h80};  // len block: AAD=0 bits, CT=128 bits
+              ghash_x      = {aad_bits_reg, ct_bits_reg};  // len(A) || len(C) in bits
               ghash_next   = 1;
               gcm_ctrl_new = CTRL_WAIT_LEN_GH;
               gcm_ctrl_we  = 1;
