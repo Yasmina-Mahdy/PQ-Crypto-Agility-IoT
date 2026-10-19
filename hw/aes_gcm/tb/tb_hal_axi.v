@@ -42,7 +42,10 @@ module tb_hal_axi;
         .S_AXI_WDATA(wdata), .S_AXI_WSTRB(wstrb), .S_AXI_WVALID(wvalid), .S_AXI_WREADY(wready),
         .S_AXI_BRESP(bresp), .S_AXI_BVALID(bvalid), .S_AXI_BREADY(bready),
         .S_AXI_ARADDR(araddr), .S_AXI_ARPROT(3'b0), .S_AXI_ARVALID(arvalid), .S_AXI_ARREADY(arready),
-        .S_AXI_RDATA(rdata), .S_AXI_RRESP(rresp), .S_AXI_RVALID(rvalid), .S_AXI_RREADY(rready));
+        .S_AXI_RDATA(rdata), .S_AXI_RRESP(rresp), .S_AXI_RVALID(rvalid), .S_AXI_RREADY(rready),
+        // stream mode not used here: inputs tied off
+        .s_axis_tdata(128'h0), .s_axis_tvalid(1'b0), .s_axis_tready(), .s_axis_tlast(1'b0),
+        .m_axis_tdata(), .m_axis_tkeep(), .m_axis_tvalid(), .m_axis_tready(1'b0), .m_axis_tlast());
 
     // ---------------------------------------------------------------- map
     localparam KEY0 = 7'h00, BLK0 = 7'h20, NON0 = 7'h30, CTRL = 7'h40,

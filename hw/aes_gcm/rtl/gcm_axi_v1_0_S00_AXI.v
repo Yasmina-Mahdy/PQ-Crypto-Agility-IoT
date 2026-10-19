@@ -14,7 +14,21 @@
 	)
 	(
 		// Users to add ports here
-
+		// AXI4-Stream data path for stream mode (CTRL[4]); clocked by S_AXI_ACLK.
+		// Byte lane i (tdata[8i+7:8i]) carries byte i of the buffer in memory,
+		// as an AXI DMA MM2S/S2MM channel produces/consumes it.
+		// In : AAD (padded to 16 B) then message (padded to 16 B).
+		// Out: message output blocks (tkeep marks valid bytes of the last one),
+		//      then one tag beat with tlast.
+		input  wire [127:0] s_axis_tdata,
+		input  wire         s_axis_tvalid,
+		output wire         s_axis_tready,
+		input  wire         s_axis_tlast,
+		output wire [127:0] m_axis_tdata,
+		output wire [15:0]  m_axis_tkeep,
+		output wire         m_axis_tvalid,
+		input  wire         m_axis_tready,
+		output wire         m_axis_tlast,
 		// User ports ends
 		// Do not modify the ports beyond this line
 
@@ -134,6 +148,9 @@
 	// BLKCFG (AXI 0x68): attributes of the block sent by the next NEXT.
 	//   [4:0] valid bytes 1..16 (0 = 16), [8] 1 = AAD block. Reset 0 = full data block.
 	reg [C_S_AXI_DATA_WIDTH-1:0]	slv_reg26;
+	// Stream mode lengths in bytes (AXI 0x6C AAD_LEN, 0x70 MSG_LEN)
+	reg [C_S_AXI_DATA_WIDTH-1:0]	slv_reg27;
+	reg [C_S_AXI_DATA_WIDTH-1:0]	slv_reg28;
 	wire	 slv_reg_rden;
 	wire	 slv_reg_wren;
 	// STATUS (AXI 0x44), generated here so it is never stale:
@@ -284,6 +301,8 @@
 	      slv_reg24 <= 0;
 	      slv_reg25 <= 0;
 	      slv_reg26 <= 0;
+	      slv_reg27 <= 0;
+	      slv_reg28 <= 0;
 	    end 
 	  else begin
 	    if (slv_reg_wren)
@@ -461,6 +480,14 @@
 	            for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
 	              if ( S_AXI_WSTRB[byte_index] == 1 )
 	                slv_reg26[(byte_index*8) +: 8] <= S_AXI_WDATA[(byte_index*8) +: 8];
+	          5'h1B:  // AAD_LEN  AXI 0x6C
+	            for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
+	              if ( S_AXI_WSTRB[byte_index] == 1 )
+	                slv_reg27[(byte_index*8) +: 8] <= S_AXI_WDATA[(byte_index*8) +: 8];
+	          5'h1C:  // MSG_LEN  AXI 0x70
+	            for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
+	              if ( S_AXI_WSTRB[byte_index] == 1 )
+	                slv_reg28[(byte_index*8) +: 8] <= S_AXI_WDATA[(byte_index*8) +: 8];
 	          default : begin
 	                      slv_reg0 <= slv_reg0;
 	                      slv_reg1 <= slv_reg1;
@@ -615,6 +642,8 @@
 	        5'h14   : reg_data_out <= slv_reg20;
 	        5'h15   : reg_data_out <= slv_reg21;
 	        5'h1A   : reg_data_out <= slv_reg26;
+	        5'h1B   : reg_data_out <= slv_reg27;
+	        5'h1C   : reg_data_out <= slv_reg28;
 	        default : reg_data_out <= 0;
 	      endcase
 	      
@@ -678,13 +707,14 @@
 
 
 	// CTRL edge detection - detect rising edge on each CTRL bit
-	reg [2:0] ctrl_prev;
+	reg [4:0] ctrl_prev;
 	always @(posedge S_AXI_ACLK)
-		ctrl_prev <= slv_reg16[2:0];
+		ctrl_prev <= slv_reg16[4:0];
 
 	wire init_pulse = slv_reg16[0] & ~ctrl_prev[0];
 	wire next_pulse = slv_reg16[1] & ~ctrl_prev[1];
 	wire done_pulse = slv_reg16[2] & ~ctrl_prev[2];
+	wire stream_pulse = slv_reg16[4] & ~ctrl_prev[4];   // CTRL[4] STREAM
 
 
 	//----------------------------------------------------------------
@@ -739,6 +769,10 @@
     localparam GCM_WAIT_INIT = 6'd37;
     // Write BLKCFG (valid bytes, AAD flag) to gcm.v before NEXT.
     localparam GCM_BLKCFG    = 6'd38;
+    // Stream mode: fetch a beat from s_axis, push a result / the tag to m_axis.
+    localparam GCM_S_FETCH    = 6'd39;
+    localparam GCM_S_PUSH     = 6'd40;
+    localparam GCM_S_PUSH_TAG = 6'd41;
 
 	reg [5:0] gcm_state;
 	reg [2:0] wv_cnt;   // skip counter inside GCM_WAIT_VALID (pipeline warm-up)
@@ -747,8 +781,29 @@
 	// previously a pulse arriving while either was busy was silently lost.
 	reg       pend_init, pend_next, pend_done, pend_dec;
 	reg       valid_flag, tag_flag, err_flag, seen_busy;
-	wire      gcm_busy = pend_init | pend_next | pend_done | init_pulse | next_pulse |
-	                     done_pulse | (gcm_state != GCM_IDLE) | core_busy;
+	// Stream mode state
+	reg        pend_stream, stream_mode, cur_aad;
+	reg [31:0] rem_aad, rem_msg;   // bytes still to fetch
+	reg [127:0] beat_reg;         // current input block, core byte order
+	reg [4:0]  beat_n;            // valid bytes in beat_reg (1..16)
+
+	// AXIS lane order (byte 0 in tdata[7:0]) <-> core order (byte 0 in [127:120])
+	function [127:0] bswap128(input [127:0] x);
+		integer i;
+		begin
+			for (i = 0; i < 16; i = i + 1) bswap128[8*i +: 8] = x[8*(15-i) +: 8];
+		end
+	endfunction
+
+	wire        stream_more = (rem_aad != 32'h0) || (rem_msg != 32'h0);
+	wire [16:0] keep_n      = (17'd1 << beat_n) - 17'd1;
+	assign s_axis_tready = (gcm_state == GCM_S_FETCH) && stream_more;
+	assign m_axis_tvalid = (gcm_state == GCM_S_PUSH) || (gcm_state == GCM_S_PUSH_TAG);
+	assign m_axis_tlast  = (gcm_state == GCM_S_PUSH_TAG);
+	assign m_axis_tdata  = bswap128((gcm_state == GCM_S_PUSH_TAG) ? tag_latch : ciphertext_latch);
+	assign m_axis_tkeep  = (gcm_state == GCM_S_PUSH_TAG) ? 16'hFFFF : keep_n[15:0];
+	wire      gcm_busy = pend_init | pend_next | pend_done | pend_stream | init_pulse |
+	                     next_pulse | done_pulse | stream_pulse | (gcm_state != GCM_IDLE) | core_busy;
 	assign gcm_status_word = {26'h0, err_flag, gcm_busy, 1'b0,
 	                          tag_flag & ~done_pulse & ~init_pulse,
 	                          valid_flag & ~next_pulse & ~init_pulse, ~gcm_busy};
@@ -766,6 +821,8 @@
 			mode_dec         <= 1'b0;
 			pend_init <= 1'b0; pend_next <= 1'b0; pend_done <= 1'b0; pend_dec <= 1'b0;
 			valid_flag <= 1'b0; tag_flag <= 1'b0; err_flag <= 1'b0; seen_busy <= 1'b0;
+			pend_stream <= 1'b0; stream_mode <= 1'b0; cur_aad <= 1'b0;
+			rem_aad <= 32'h0; rem_msg <= 32'h0; beat_reg <= 128'h0; beat_n <= 5'd16;
 		end else begin
 			// Default: no transaction
 			gcm_cs <= 1'b0;
@@ -774,11 +831,12 @@
 			// Latch CTRL edges. Assignments inside the case below (dispatch) win.
 			if (init_pulse) begin
 				pend_init <= 1'b1; pend_dec <= slv_reg16[3];
-				pend_next <= 1'b0; pend_done <= 1'b0;   // INIT supersedes queued ops
+				pend_next <= 1'b0; pend_done <= 1'b0; pend_stream <= 1'b0;  // INIT supersedes queued ops
 				valid_flag <= 1'b0; tag_flag <= 1'b0; err_flag <= 1'b0;
 			end
 			if (next_pulse) begin pend_next <= 1'b1; valid_flag <= 1'b0; end
 			if (done_pulse) begin pend_done <= 1'b1; tag_flag   <= 1'b0; end
+			if (stream_pulse) begin pend_stream <= 1'b1; valid_flag <= 1'b0; tag_flag <= 1'b0; end
 
 			case (gcm_state)
 
@@ -801,6 +859,15 @@
 							pend_done <= 1'b0;
 							if (core_in_session) gcm_state <= GCM_DONE;
 							else                 err_flag  <= 1'b1;
+						end else if (pend_stream) begin
+							pend_stream <= 1'b0;
+							if (core_in_session) begin
+								stream_mode <= 1'b1;
+								rem_aad     <= slv_reg27;
+								rem_msg     <= slv_reg28;
+								gcm_state   <= GCM_S_FETCH;
+							end else
+								err_flag <= 1'b1;
 						end
 					end
 				end
@@ -941,28 +1008,28 @@
 				GCM_BLOCK0: begin
 					gcm_cs <= 1'b1; gcm_we <= 1'b1;
 					gcm_address    <= 8'h20;
-					gcm_write_data <= slv_reg8;
+					gcm_write_data <= stream_mode ? beat_reg[127:96] : slv_reg8;
 					gcm_state <= GCM_BLOCK1;
 				end
 
 				GCM_BLOCK1: begin
 					gcm_cs <= 1'b1; gcm_we <= 1'b1;
 					gcm_address    <= 8'h21;
-					gcm_write_data <= slv_reg9;
+					gcm_write_data <= stream_mode ? beat_reg[95:64]  : slv_reg9;
 					gcm_state <= GCM_BLOCK2;
 				end
 
 				GCM_BLOCK2: begin
 					gcm_cs <= 1'b1; gcm_we <= 1'b1;
 					gcm_address    <= 8'h22;
-					gcm_write_data <= slv_reg10;
+					gcm_write_data <= stream_mode ? beat_reg[63:32]  : slv_reg10;
 					gcm_state <= GCM_BLOCK3;
 				end
 
 				GCM_BLOCK3: begin
 					gcm_cs <= 1'b1; gcm_we <= 1'b1;
 					gcm_address    <= 8'h23;
-					gcm_write_data <= slv_reg11;
+					gcm_write_data <= stream_mode ? beat_reg[31:0]   : slv_reg11;
 					gcm_state <= GCM_BLKCFG;
 				end
 
@@ -983,7 +1050,7 @@
 					// Done when the core has been busy and returned to WAIT_AES:
 					// ciphertext_reg then holds block_in ^ E(K, ctr).
 					if (core_busy) seen_busy <= 1'b1;
-					else if (seen_busy) gcm_state <= GCM_RD_B0;
+					else if (seen_busy) gcm_state <= (stream_mode && cur_aad) ? GCM_S_FETCH : GCM_RD_B0;
 					else if (wv_cnt == 3'd7) begin err_flag <= 1'b1; gcm_state <= GCM_IDLE; end
 					else wv_cnt <= wv_cnt + 1'b1;
 				end
@@ -1017,9 +1084,9 @@
 				
 				GCM_RD_B4: begin
                 ciphertext_latch[31:0] <= gcm_read_data;
-                valid_flag <= 1'b1;
                 gcm_cs <= 1'b0; gcm_we <= 1'b0;
-                gcm_state <= GCM_IDLE;
+                if (stream_mode) gcm_state <= GCM_S_PUSH;
+                else begin valid_flag <= 1'b1; gcm_state <= GCM_IDLE; end
                 end
 
 				GCM_DONE: begin
@@ -1079,13 +1146,14 @@
                 tag_latch[31:0] <= gcm_read_data;
                 tag_flag <= 1'b1;
                 gcm_cs <= 1'b0; gcm_we <= 1'b0;
-                gcm_state <= GCM_IDLE;
+                gcm_state <= stream_mode ? GCM_S_PUSH_TAG : GCM_IDLE;
                 end
 
 				GCM_BLKCFG: begin
 					gcm_cs <= 1'b1; gcm_we <= 1'b1;
 					gcm_address    <= 8'h0b;
-					gcm_write_data <= {23'h0, slv_reg26[8], 3'h0, slv_reg26[4:0]};
+					gcm_write_data <= stream_mode ? {23'h0, cur_aad, 3'h0, beat_n}
+					                            : {23'h0, slv_reg26[8], 3'h0, slv_reg26[4:0]};
 					gcm_state <= GCM_NEXT;
 				end
 
@@ -1094,6 +1162,36 @@
 					else if (seen_busy) gcm_state <= GCM_IDLE;
 					else if (wv_cnt == 3'd7) begin err_flag <= 1'b1; gcm_state <= GCM_IDLE; end
 					else wv_cnt <= wv_cnt + 1'b1;
+				end
+
+				// ---- stream mode
+				GCM_S_FETCH: begin
+					if (!stream_more)
+						gcm_state <= GCM_DONE;                 // all blocks in: compute tag
+					else if (s_axis_tvalid) begin              // s_axis_tready = 1 here
+						beat_reg <= bswap128(s_axis_tdata);
+						if (rem_aad != 32'h0) begin
+							cur_aad <= 1'b1;
+							beat_n  <= (rem_aad >= 32'd16) ? 5'd16 : rem_aad[4:0];
+							rem_aad <= (rem_aad >= 32'd16) ? rem_aad - 32'd16 : 32'h0;
+						end else begin
+							cur_aad <= 1'b0;
+							beat_n  <= (rem_msg >= 32'd16) ? 5'd16 : rem_msg[4:0];
+							rem_msg <= (rem_msg >= 32'd16) ? rem_msg - 32'd16 : 32'h0;
+						end
+						gcm_state <= GCM_BLOCK0;
+					end
+				end
+
+				GCM_S_PUSH: begin                              // m_axis_tvalid = 1 here
+					if (m_axis_tready) gcm_state <= GCM_S_FETCH;
+				end
+
+				GCM_S_PUSH_TAG: begin                          // m_axis_tvalid, tlast = 1
+					if (m_axis_tready) begin
+						stream_mode <= 1'b0;
+						gcm_state   <= GCM_IDLE;
+					end
 				end
 
 				default: gcm_state <= GCM_IDLE;

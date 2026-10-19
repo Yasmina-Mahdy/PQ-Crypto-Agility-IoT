@@ -15,7 +15,16 @@
 	)
 	(
 		// Users to add ports here
-
+		// AXI4-Stream data path (stream mode), clocked by s00_axi_aclk
+		input  wire [127:0] s_axis_tdata,
+		input  wire         s_axis_tvalid,
+		output wire         s_axis_tready,
+		input  wire         s_axis_tlast,
+		output wire [127:0] m_axis_tdata,
+		output wire [15:0]  m_axis_tkeep,
+		output wire         m_axis_tvalid,
+		input  wire         m_axis_tready,
+		output wire         m_axis_tlast,
 		// User ports ends
 		// Do not modify the ports beyond this line
 
@@ -48,6 +57,15 @@
 		.C_S_AXI_DATA_WIDTH(C_S00_AXI_DATA_WIDTH),
 		.C_S_AXI_ADDR_WIDTH(C_S00_AXI_ADDR_WIDTH)
 	) gcm_axi_v1_0_S00_AXI_inst (
+		.s_axis_tdata(s_axis_tdata),
+		.s_axis_tvalid(s_axis_tvalid),
+		.s_axis_tready(s_axis_tready),
+		.s_axis_tlast(s_axis_tlast),
+		.m_axis_tdata(m_axis_tdata),
+		.m_axis_tkeep(m_axis_tkeep),
+		.m_axis_tvalid(m_axis_tvalid),
+		.m_axis_tready(m_axis_tready),
+		.m_axis_tlast(m_axis_tlast),
 		.S_AXI_ACLK(s00_axi_aclk),
 		.S_AXI_ARESETN(s00_axi_aresetn),
 		.S_AXI_AWADDR(s00_axi_awaddr),

@@ -86,8 +86,8 @@ static void run_var(const char *path) {
     int idx = 0, nvalid = 0, ninvalid = 0;
     size_t max_aad = 0, max_pt = 0;
     for (std::string line; std::getline(f, line); idx++) {
-        char src[128], k[80], iv[40], aad[4096], pt[4096], ct[4096], tag[40], exp[16];
-        if (sscanf(line.c_str(), "%127s %79s %39s %4095s %4095s %4095s %39s %15s",
+        char src[128], k[80], iv[40], aad[4096], pt[16384], ct[16384], tag[40], exp[16];
+        if (sscanf(line.c_str(), "%127s %79s %39s %4095s %16383s %16383s %39s %15s",
                    src, k, iv, aad, pt, ct, tag, exp) != 8) { idx--; continue; }
         auto K = unhex(k), IV = unhex(iv), A = unhex(aad), P = unhex(pt), C = unhex(ct), T = unhex(tag);
         bool valid = !strcmp(exp, "valid");
@@ -142,6 +142,106 @@ static std::string word_diff(const char *name, const uint8_t *got, const uint8_t
     return s.empty() ? "" : std::string(name) + " words " + s + " wrong";
 }
 
+// ---------------------------------------------------------------- stream mode
+// Models what a DMA engine does: AXI-Lite setup, then AXIS beats in (AAD
+// then message, each padded to 16 B, lane i = byte i) and out (result
+// blocks with tkeep, then the tag beat with tlast).
+static const uint32_t R_KEY0 = 0x00, R_NONCE0 = 0x30, R_NONCE3 = 0x3C, R_CTRL = 0x40,
+                      R_STATUS = 0x44, R_AADLEN = 0x6C, R_MSGLEN = 0x70;
+static int g_in_gap_pct, g_out_stall_pct;   // random s_axis gaps / m_axis backpressure
+static uint64_t g_stream_cycles;
+
+static void put_be_words(uint32_t reg0, const uint8_t *b, int n) {
+    for (int i = 0; i < n; i++, b += 4)
+        aes_gcm_sim_write(reg0 + 4 * i, ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) |
+                                        ((uint32_t)b[2] << 8) | b[3]);
+}
+
+static bool stream_gcm(const uint8_t *key, const uint8_t *iv, bool dec,
+                       const std::vector<uint8_t> &aad, const std::vector<uint8_t> &msg,
+                       std::vector<uint8_t> &out, uint8_t tag[16]) {
+    put_be_words(R_KEY0, key, 8);
+    put_be_words(R_NONCE0, iv, 3);
+    aes_gcm_sim_write(R_NONCE3, 1);
+    aes_gcm_sim_write(R_AADLEN, (uint32_t)aad.size());
+    aes_gcm_sim_write(R_MSGLEN, (uint32_t)msg.size());
+    aes_gcm_sim_write(R_CTRL, 1u | (dec ? 8u : 0u));     // INIT [| DECRYPT]
+    aes_gcm_sim_write(R_CTRL, 0);
+    for (int t = 0; aes_gcm_sim_read(R_STATUS) & 0x10; t++) if (t > 100000) return false;
+    aes_gcm_sim_write(R_CTRL, 1u << 4);                  // STREAM
+    aes_gcm_sim_write(R_CTRL, 0);
+
+    // input beats
+    std::vector<std::vector<uint8_t>> beats;
+    for (const auto *v : {&aad, &msg})
+        for (size_t o = 0; o < v->size(); o += 16) {
+            std::vector<uint8_t> b(16, 0);
+            memcpy(b.data(), v->data() + o, std::min<size_t>(16, v->size() - o));
+            beats.push_back(b);
+        }
+    size_t bi = 0;
+    out.clear();
+    uint64_t c0 = cycles;
+    for (uint64_t guard = 0; guard < 2000000; guard++) {
+        bool give = bi < beats.size() && (int)(rng() % 100) >= g_in_gap_pct;
+        dut->s_axis_tvalid = give;
+        if (give) {
+            for (int w = 0; w < 4; w++) {
+                uint32_t x = 0;
+                for (int k = 0; k < 4; k++) x |= (uint32_t)beats[bi][4 * w + k] << (8 * k);
+                dut->s_axis_tdata[w] = x;
+            }
+            dut->s_axis_tlast = (bi + 1 == beats.size());
+        }
+        dut->m_axis_tready = (int)(rng() % 100) >= g_out_stall_pct;
+        dut->eval();
+        bool in_hs = dut->s_axis_tvalid && dut->s_axis_tready;
+        bool out_hs = dut->m_axis_tvalid && dut->m_axis_tready;
+        uint8_t lanes[16];
+        if (out_hs)
+            for (int i = 0; i < 16; i++) lanes[i] = (uint8_t)(dut->m_axis_tdata[i / 4] >> (8 * (i % 4)));
+        bool last = out_hs && dut->m_axis_tlast;
+        uint32_t keep = dut->m_axis_tkeep;
+        tick();
+        if (in_hs) bi++;
+        if (out_hs) {
+            if (last) {
+                memcpy(tag, lanes, 16);
+                dut->s_axis_tvalid = 0; dut->m_axis_tready = 0; dut->eval();
+                g_stream_cycles += cycles - c0;
+                return bi == beats.size();
+            }
+            for (int i = 0; i < 16; i++) if (keep & (1u << i)) out.push_back(lanes[i]);
+        }
+    }
+    return false;
+}
+
+static void run_stream(const char *path) {
+    std::ifstream f(path);
+    int idx = 0, n = 0;
+    for (std::string line; std::getline(f, line); idx++) {
+        char src[128], k[80], iv[40], aad[4096], pt[16384], ct[16384], tag[40], exp[16];
+        if (sscanf(line.c_str(), "%127s %79s %39s %4095s %16383s %16383s %39s %15s",
+                   src, k, iv, aad, pt, ct, tag, exp) != 8) { idx--; continue; }
+        auto K = unhex(k), IV = unhex(iv), A = unhex(aad), P = unhex(pt), C = unhex(ct), T = unhex(tag);
+        bool valid = !strcmp(exp, "valid");
+        std::vector<uint8_t> out; uint8_t t[16]; char what[200];
+        n++;
+        if (valid) {
+            bool ok = stream_gcm(K.data(), IV.data(), false, A, P, out, t);
+            snprintf(what, sizeof what, "%s stream encrypt%s%s", src,
+                     out == C ? "" : " CT", memcmp(t, T.data(), 16) ? " TAG" : "");
+            check(ok && out == C && !memcmp(t, T.data(), 16), idx, what);
+        }
+        bool ok = stream_gcm(K.data(), IV.data(), true, A, C, out, t);
+        bool tag_match = !memcmp(t, T.data(), 16);
+        snprintf(what, sizeof what, "%s stream decrypt (%s)", src, exp);
+        check(ok && (valid ? (out == P && tag_match) : !tag_match), idx, what);
+    }
+    printf("  stream vectors: %d, in-gap %d%%, out-stall %d%%\n", n, g_in_gap_pct, g_out_stall_pct);
+}
+
 int main(int argc, char **argv) {
     Verilated::commandArgs(argc, argv);
     if (argc < 2) { fprintf(stderr, "usage: %s vectors.hex [lat] [seed] [rand]\n", argv[0]); return 2; }
@@ -171,7 +271,12 @@ int main(int argc, char **argv) {
     dut->S_AXI_ARESETN = 1;
     for (int i = 0; i < 5; i++) tick();
 
-    if (var_mode) run_var(argv[1]);
+    if (var_mode) {
+        run_var(argv[1]);
+        g_in_gap_pct = g_rand ? 30 : 0; g_out_stall_pct = g_rand ? 30 : 0;
+        run_stream(argv[1]);
+        printf("  stream cycles total: %llu\n", (unsigned long long)g_stream_cycles);
+    }
     for (size_t i = 0; i < vecs.size() && !var_mode; i++) {
         const Vec &v = vecs[i];
         int idx = (int)i;
