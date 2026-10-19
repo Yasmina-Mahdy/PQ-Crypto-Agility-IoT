@@ -24,6 +24,7 @@
 
 extern "C" {
 #include "hal.h"
+#include "aes_gcm_dma.h"
 }
 
 static Vgcm_axi_v1_0_S00_AXI *dut;
@@ -31,15 +32,103 @@ static uint64_t cycles;
 static int g_lat, g_rand;
 static std::mt19937 rng;
 
+// AXI DMA 7.1 simple-mode model (register behaviour as checked against the
+// real IP in tb_dma.v): MM2S reads SA..SA+LENGTH into s_axis, S2MM writes
+// m_axis into DA until tlast. Buffer = fake physical memory above 4 GB.
+static const uint64_t SIM_PHYS = 0x0000000800000000ull;
+static std::vector<uint8_t> g_mem(1 << 16);
+struct DmaCh { uint32_t cr, sr = 1, lo, hi, len; bool active; uint64_t addr; uint32_t left; };
+static DmaCh mm2s, s2mm;
+static bool g_dma_on;
+static int g_dma_stall_pct;
+
+static void dma_pre() {
+    bool give = mm2s.active && (int)(rng() % 100) >= g_dma_stall_pct;
+    dut->s_axis_tvalid = give;
+    if (give) {
+        size_t o = (size_t)(mm2s.addr - SIM_PHYS);
+        for (int w = 0; w < 4; w++) {
+            uint32_t x = 0;
+            for (int k = 0; k < 4; k++) x |= (uint32_t)g_mem[o + 4 * w + k] << (8 * k);
+            dut->s_axis_tdata[w] = x;
+        }
+        dut->s_axis_tlast = mm2s.left <= 16;
+    }
+    dut->m_axis_tready = s2mm.active && (int)(rng() % 100) >= g_dma_stall_pct;
+}
+
+static void dma_post(bool in_hs, bool out_hs, const uint8_t *lanes, bool last) {
+    if (in_hs) {
+        mm2s.addr += 16; mm2s.left = mm2s.left > 16 ? mm2s.left - 16 : 0;
+        if (!mm2s.left) { mm2s.active = false; mm2s.sr |= (1u << 12) | (1u << 1); }
+    }
+    if (out_hs) {
+        size_t o = (size_t)(s2mm.addr - SIM_PHYS);
+        uint32_t n = s2mm.left < 16 ? s2mm.left : 16;
+        memcpy(&g_mem[o], lanes, n);
+        s2mm.addr += 16; s2mm.left -= n;
+        if (last) { s2mm.active = false; s2mm.sr |= (1u << 12) | (1u << 1); }
+        else if (!s2mm.left) { s2mm.active = false; s2mm.sr |= (1u << 4); }  // DMAIntErr: no tlast
+    }
+}
+
 static void tick() {
+    if (g_dma_on) dma_pre();
     dut->S_AXI_ACLK = 0; dut->eval();
+    bool in_hs = false, out_hs = false, last = false; uint8_t lanes[16];
+    if (g_dma_on) {
+        in_hs  = dut->s_axis_tvalid && dut->s_axis_tready;
+        out_hs = dut->m_axis_tvalid && dut->m_axis_tready;
+        last   = dut->m_axis_tlast;
+        for (int i = 0; i < 16; i++) lanes[i] = (uint8_t)(dut->m_axis_tdata[i / 4] >> (8 * (i % 4)));
+    }
     dut->S_AXI_ACLK = 1; dut->eval();
     cycles++;
+    if (g_dma_on) dma_post(in_hs, out_hs, lanes, last);
 }
+
+extern "C" int aes_gcm_sim_dma_buffer(uint8_t **virt, uint64_t *phys, size_t *size) {
+    *virt = g_mem.data(); *phys = SIM_PHYS; *size = g_mem.size(); return 0;
+}
+extern "C" void aes_gcm_sim_dma_write(uint32_t off, uint32_t v);
+extern "C" uint32_t aes_gcm_sim_dma_read(uint32_t off);
 
 static void gap() {
     int g = g_rand ? (int)(rng() % (unsigned)(g_lat + 1)) : g_lat;
     for (int i = 0; i < g; i++) tick();
+}
+
+static void dma_reg_access() { gap(); for (int i = 0; i < 3; i++) tick(); }
+
+extern "C" void aes_gcm_sim_dma_write(uint32_t off, uint32_t v) {
+    dma_reg_access();
+    DmaCh &c = off >= 0x30 ? s2mm : mm2s;
+    switch (off >= 0x30 ? off - 0x30 : off) {
+    case 0x00:
+        if (v & 4u) { mm2s = DmaCh(); s2mm = DmaCh(); break; }   // soft reset
+        c.cr = v; if (v & 1u) c.sr &= ~1u; else c.sr |= 1u; break;
+    case 0x04: c.sr &= ~(v & (7u << 12)); break;                  // W1C IRQ bits
+    case 0x18: c.lo = v; break;                                    // SA / DA
+    case 0x1C: c.hi = v; break;                                    // *_MSB
+    case 0x28:                                                     // LENGTH: start
+        c.len = v;
+        if ((c.cr & 1u) && v) {
+            c.addr = ((uint64_t)c.hi << 32) | c.lo; c.left = v; c.active = true; c.sr &= ~2u;
+            if (c.addr < SIM_PHYS || c.addr + v > SIM_PHYS + g_mem.size()) { c.active = false; c.sr |= (1u << 6); }
+        }
+        break;
+    }
+}
+
+extern "C" uint32_t aes_gcm_sim_dma_read(uint32_t off) {
+    dma_reg_access();
+    DmaCh &c = off >= 0x30 ? s2mm : mm2s;
+    switch (off >= 0x30 ? off - 0x30 : off) {
+    case 0x00: return c.cr;
+    case 0x04: return c.sr;
+    case 0x28: return c.len;
+    }
+    return 0;
 }
 
 // A handshake completes on the edge where VALID and READY are both high
@@ -246,6 +335,54 @@ static void run_stream(const char *path) {
     printf("  stream vectors: %d, in-gap %d%%, out-stall %d%%\n", n, g_in_gap_pct, g_out_stall_pct);
 }
 
+// Real hal/aes_gcm_dma.c on all variable-length vectors.
+static void run_dma_hal(const char *path) {
+    std::ifstream f(path);
+    int idx = 0, n = 0;
+    g_dma_on = true;
+    for (std::string line; std::getline(f, line); idx++) {
+        char src[128], k[80], iv[40], aad[4096], pt[16384], ct[16384], tag[40], exp[16];
+        if (sscanf(line.c_str(), "%127s %79s %39s %4095s %16383s %16383s %39s %15s",
+                   src, k, iv, aad, pt, ct, tag, exp) != 8) { idx--; continue; }
+        auto K = unhex(k), IV = unhex(iv), A = unhex(aad), P = unhex(pt), C = unhex(ct), T = unhex(tag);
+        bool valid = !strcmp(exp, "valid");
+        session_ctx_t ctx; memset(&ctx, 0, sizeof ctx);
+        memcpy(ctx.aes_key_enc, K.data(), 32); memcpy(ctx.iv_seed_enc, IV.data(), 12);
+        memcpy(ctx.aes_key_dec, K.data(), 32); memcpy(ctx.iv_seed_dec, IV.data(), 12);
+        const uint8_t *ad = A.empty() ? nullptr : A.data();
+        std::vector<uint8_t> in(C); in.insert(in.end(), T.begin(), T.end());
+        std::vector<uint8_t> out(C.size() + 16, 0x5A);
+        size_t olen = 0; char what[200];
+        n++;
+        if (valid) {
+            std::vector<uint8_t> enc(P.size() + 16);
+            int r = hal_aes_gcm_dma_encrypt(&ctx, P.empty() ? nullptr : P.data(), P.size(), ad, A.size(), enc.data(), &olen);
+            bool ok = r == CRYPTO_OK && olen == P.size() + 16 && !memcmp(enc.data(), C.data(), C.size()) &&
+                      !memcmp(enc.data() + P.size(), T.data(), 16) && ctx.seq_num_enc == 1;
+            snprintf(what, sizeof what, "%s DMA-HAL encrypt ret=%d", src, r);
+            check(ok, idx, what);
+            r = hal_aes_gcm_dma_decrypt(&ctx, in.data(), in.size(), ad, A.size(), out.data(), &olen);
+            snprintf(what, sizeof what, "%s DMA-HAL decrypt ret=%d", src, r);
+            check(r == CRYPTO_OK && olen == P.size() && !memcmp(out.data(), P.data(), P.size()) && ctx.seq_num_dec == 1, idx, what);
+        } else {
+            int r = hal_aes_gcm_dma_decrypt(&ctx, in.data(), in.size(), ad, A.size(), out.data(), &olen);
+            bool untouched = true; for (auto b : out) untouched &= (b == 0x5A);
+            snprintf(what, sizeof what, "%s DMA-HAL invalid tag ret=%d untouched=%d", src, r, untouched);
+            check(r == CRYPTO_ERR_AUTH && untouched && ctx.seq_num_dec == 0, idx, what);
+        }
+    }
+    // larger than the DMA buffer -> UNSUPPORTED, buffer untouched beyond its end
+    {
+        session_ctx_t ctx; memset(&ctx, 0, sizeof ctx);
+        std::vector<uint8_t> big(g_mem.size(), 1), o(big.size() + 16); size_t l;
+        check(hal_aes_gcm_dma_encrypt(&ctx, big.data(), big.size(), nullptr, 0, o.data(), &l) == CRYPTO_ERR_UNSUPPORTED,
+              -1, "DMA-HAL request > buffer -> UNSUPPORTED");
+    }
+    g_dma_on = false;
+    dut->s_axis_tvalid = 0; dut->m_axis_tready = 0; dut->eval();
+    printf("  DMA-HAL vectors: %d, DMA stall %d%%\n", n, g_dma_stall_pct);
+}
+
 int main(int argc, char **argv) {
     Verilated::commandArgs(argc, argv);
     if (argc < 2) { fprintf(stderr, "usage: %s vectors.hex [lat] [seed] [rand]\n", argv[0]); return 2; }
@@ -279,6 +416,10 @@ int main(int argc, char **argv) {
         run_var(argv[1]);
         g_in_gap_pct = g_rand ? 30 : 0; g_out_stall_pct = g_rand ? 30 : 0;
         run_stream(argv[1]);
+        g_dma_stall_pct = g_rand ? 30 : 0;
+        uint64_t c0 = cycles;
+        run_dma_hal(argv[1]);
+        printf("  DMA-HAL cycles total: %llu\n", (unsigned long long)(cycles - c0));
         printf("  stream cycles total: %llu\n", (unsigned long long)g_stream_cycles);
     }
     for (size_t i = 0; i < vecs.size() && !var_mode; i++) {
