@@ -1,17 +1,33 @@
---- a/hal/aes_gcm_regs.h	2026-10-19 21:04:12.825905300 +0300
-+++ b/hal/aes_gcm_regs.h	2026-10-19 21:04:12.968517600 +0300
-@@ -80,6 +80,10 @@
- #define AES_REG_CTRL            (AES_GCM_BASE + 0x40)
+--- a/hal/aes_gcm_regs.h	2026-10-20 02:09:19.249325000 +0300
++++ b/hal/aes_gcm_regs.h	2026-10-20 02:09:19.435721100 +0300
+@@ -11,7 +11,14 @@
+  * The AXI wrapper translates these offsets into the gcm.v internal
+  * register bus (cs/we/address/write_data).
+  *
+- * Base address: placeholder — update from Vivado Address Editor.
++ * Base address: 0xA0000000 (Vivado Address Editor, gcm_bd).
++ *
++ * Supported in HW: AES-256, 96-bit IV, 128-bit tag, any AAD/message length.
++ * Two data paths:
++ *   AXI-Lite: per 16-byte block BLOCK0-3 + BLKCFG + CTRL_NEXT (hal/aes_gcm_hw.c)
++ *   Stream  : AAD_LEN/MSG_LEN + CTRL_STREAM, data via AXI DMA (hal/aes_gcm_dma.c)
++ * Session: KEY0-7, NONCE0-3 first; CTRL = INIT [| DECRYPT]; CTRL = 0;
++ *          wait STATUS.BUSY == 0. Abort on STATUS.ERR.
+  * All registers are 32-bit wide.
+  * Byte ordering: HAL byte-swaps (htobe32/be32toh), RTL passes through.
+  * See docs/byte_order_decision.md.
+@@ -81,18 +88,27 @@
  #define AES_CTRL_INIT           (1u << 0)   /* start key schedule + H computation */
  #define AES_CTRL_NEXT           (1u << 1)   /* encrypt current BLOCK registers */
-+#define AES_CTRL_DECRYPT        (1u << 3)   /* with INIT: 1 = decrypt, 0 = encrypt (not a command alone) */
-+/* INIT latches KEY0-7, NONCE0-3 and DECRYPT: write them BEFORE CTRL_INIT.
-+ * Commands are queued by the RTL until it can accept them; write CTRL = 0
-+ * after each command so the next one is a new rising edge. */
  #define AES_CTRL_DONE           (1u << 2)   /* finalize — compute authentication tag */
++#define AES_CTRL_DECRYPT        (1u << 3)   /* with INIT: 1 = decrypt (not a command alone) */
++#define AES_CTRL_STREAM         (1u << 4)   /* process AAD_LEN + MSG_LEN bytes from AXI-Stream */
++/* INIT latches KEY0-7, NONCE0-3 and DECRYPT: write them BEFORE CTRL_INIT.
++ * Commands act on rising edges and are queued until the core can take
++ * them; write CTRL = 0 after each command. */
  
  /* ----------------------------------------------------------------
-@@ -87,12 +91,16 @@
+  * STATUS register — read only
   * Maps to gcm.v STATUS (internal address 0x09)
   * ---------------------------------------------------------------- */
  #define AES_REG_STATUS          (AES_GCM_BASE + 0x44)
@@ -19,10 +35,10 @@
 -#define AES_STATUS_VALID        (1u << 1)   /* ciphertext block is ready to read */
 +#define AES_STATUS_READY        (1u << 0)   /* idle (== !BUSY) */
 +#define AES_STATUS_VALID        (1u << 1)   /* BLOCK0-3 = result of last NEXT; cleared by NEXT/INIT */
-+#define AES_STATUS_TAG_READY    (1u << 2)   /* TAG0-3 = tag of last DONE; cleared by DONE/INIT */
++#define AES_STATUS_TAG_READY    (1u << 2)   /* TAG0-3 = tag of last DONE/STREAM; cleared by DONE/INIT */
 +#define AES_STATUS_TAG_OK       (1u << 3)   /* reserved, reads 0 (HAL compares tags) */
 +#define AES_STATUS_BUSY         (1u << 4)   /* command pending/in progress; after INIT wait for 0 */
-+#define AES_STATUS_ERR          (1u << 5)   /* NEXT/DONE without INIT / no core response; cleared by INIT */
++#define AES_STATUS_ERR          (1u << 5)   /* NEXT/DONE/STREAM without INIT, or no core response */
  
  /* ----------------------------------------------------------------
   * TAG registers — 128-bit GCM authentication tag, 4 x 32-bit words
@@ -31,3 +47,37 @@
   * TAG0 = most significant 32 bits
   * Maps to gcm.v TAG0–TAG3 (internal addresses 0x40–0x43)
   * ---------------------------------------------------------------- */
+@@ -101,6 +117,25 @@
+ #define AES_REG_TAG2            (AES_GCM_BASE + 0x50)
+ #define AES_REG_TAG3            (AES_GCM_BASE + 0x54)
+ 
++/* 0x58-0x64: TAG_IN0-3, reserved (tag comparison is done in the HAL) */
++
++/* ----------------------------------------------------------------
++ * BLKCFG — attributes of the block sent by the next CTRL_NEXT (AXI-Lite path)
++ *   [3:0] valid bytes 1..15, 0 = 16 (only the last block may be partial)
++ *   [8]   1 = AAD block (GHASH only, no output); all AAD blocks first
++ * Reset 0 = full 16-byte data block.
++ * ---------------------------------------------------------------- */
++#define AES_REG_BLKCFG          (AES_GCM_BASE + 0x68)
++#define AES_BLKCFG_AAD          (1u << 8)
++
++/* ----------------------------------------------------------------
++ * Stream mode lengths in bytes (CTRL_STREAM)
++ *   in : AAD padded to 16 B, then message padded to 16 B
++ *   out: result blocks (zero padded), then the 16-byte tag (tlast)
++ * ---------------------------------------------------------------- */
++#define AES_REG_AAD_LEN         (AES_GCM_BASE + 0x6C)
++#define AES_REG_MSG_LEN         (AES_GCM_BASE + 0x70)
++
+ /* ----------------------------------------------------------------
+  * Register index constants (AXI offset / 4)
+  * Used to index into slv_reg array in the AXI wrapper Verilog
+@@ -115,6 +150,6 @@
+ /* ----------------------------------------------------------------
+  * Total number of 32-bit registers in the AXI wrapper
+  * ---------------------------------------------------------------- */
+-#define AES_GCM_NUM_REGS        22
++#define AES_GCM_NUM_REGS        29   /* 0x00-0x70 */
+ 
+ #endif /* AES_GCM_REGS_H */
