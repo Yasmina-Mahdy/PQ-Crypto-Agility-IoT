@@ -2,9 +2,9 @@
 set(SODIUM_A ${CMAKE_SOURCE_DIR}/extern/libsodium/src/libsodium/.libs/libsodium.a)
 set(SODIUM_INC ${CMAKE_SOURCE_DIR}/extern/libsodium/src/libsodium/include)
 
-foreach(test_name aead)
+foreach(test_name aead hal_equiv)
     add_executable(test_${test_name} test_${test_name}.c)
-    target_link_libraries(test_${test_name} PRIVATE crypto_api ${SODIUM_A})
+    target_link_libraries(test_${test_name} PRIVATE crypto_api hal ${SODIUM_A})
     target_include_directories(test_${test_name} PRIVATE ${SODIUM_INC})
     add_test(NAME test_${test_name} COMMAND test_${test_name})
 endforeach()
