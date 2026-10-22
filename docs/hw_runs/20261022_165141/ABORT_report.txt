@@ -1,0 +1,47 @@
+# ABORT at 6.4 (DMA smoke test) — Part B stopped, nothing retried
+command : sudo timeout 120 /tmp/hw_check_build/hal_hw_test 5 1 --no-lite   (N=5, seed=1, DMA backend only)
+result  : killed by SIGBUS, core dumped (shell exit 135); no stdout was produced (stdout was a pipe, buffered)
+fpga0   : operating   loaded bin sha256 569f3123b9bb80acab4c4b0b9fc437403ddafa2255c10aa6088a69c1b2eef75d
+udmabuf0: phys 0x0000000043a00000 size 1048576 dma_coherent 0 sync_mode 1
+uptime  :  16:52:52 up  4:01,  1 user,  load average: 0.32, 0.36, 0.17
+core    : none kept (ulimit -c = 0, apport pattern)
+
+---- sudo dmesg | tail -30
+[   25.174249] audit: type=1400 audit(1785251094.948:7): apparmor="STATUS" operation="profile_load" profile="unconfined" name="busybox" pid=747 comm="apparmor_parser"
+[   25.174260] audit: type=1400 audit(1785251094.949:8): apparmor="STATUS" operation="profile_load" profile="unconfined" name="buildah" pid=746 comm="apparmor_parser"
+[   25.175154] audit: type=1400 audit(1785251094.950:9): apparmor="STATUS" operation="profile_load" profile="unconfined" name="balena-etcher" pid=744 comm="apparmor_parser"
+[   25.183732] audit: type=1400 audit(1785251094.959:10): apparmor="STATUS" operation="profile_load" profile="unconfined" name="cam" pid=748 comm="apparmor_parser"
+[   25.183765] audit: type=1400 audit(1785251094.959:11): apparmor="STATUS" operation="profile_load" profile="unconfined" name="ch-checkns" pid=749 comm="apparmor_parser"
+[   38.176282] kauditd_printk_skb: 113 callbacks suppressed
+[   38.176300] audit: type=1400 audit(1792335376.309:125): apparmor="STATUS" operation="profile_replace" info="same as current profile, skipping" profile="unconfined" name="rsyslogd" pid=1003 comm="apparmor_parser"
+[   39.341411] OF: overlay: WARNING: memory leak will occur if overlay removed, property: /fpga-region/firmware-name
+[   39.351791] OF: overlay: WARNING: memory leak will occur if overlay removed, property: /fpga-region/resets
+[   43.201270] NET: Registered PF_QIPCRTR protocol family
+[   46.331156] loop7: detected capacity change from 0 to 8
+[   47.321039] audit: type=1400 audit(1792335385.454:126): apparmor="STATUS" operation="profile_replace" info="same as current profile, skipping" profile="unconfined" name="/usr/lib/snapd/snap-confine" pid=1363 comm="apparmor_parser"
+[   48.863639] macb ff0c0000.ethernet eth0: PHY [ff0c0000.ethernet-ffffffff:08] driver [TI DP83867] (irq=POLL)
+[   48.863671] macb ff0c0000.ethernet eth0: configuring for phy/rgmii-id link mode
+[   48.864325] macb ff0c0000.ethernet: gem-ptp-timer ptp clock registered.
+[   48.883315] macb ff0b0000.ethernet eth1: PHY [ff0c0000.ethernet-ffffffff:04] driver [TI DP83867] (irq=POLL)
+[   48.883349] macb ff0b0000.ethernet eth1: configuring for phy/sgmii link mode
+[   48.884041] macb ff0b0000.ethernet: gem-ptp-timer ptp clock registered.
+[   52.980242] macb ff0b0000.ethernet eth1: unable to generate target frequency: 125000000 Hz
+[   52.980289] macb ff0b0000.ethernet eth1: Link is Up - 1Gbps/Full - flow control tx
+[11056.021783] fpga_manager fpga0: writing gcm_stage1_bootgen.bin to Xilinx ZynqMP FPGA Manager
+[14386.940548] u_dma_buf: loading out-of-tree module taints kernel.
+[14386.940610] u_dma_buf: module verification failed: signature and/or required key missing - tainting kernel
+[14386.945438] u-dma-buf udmabuf0: driver version = 5.6.0
+[14386.945462] u-dma-buf udmabuf0: major number   = 506
+[14386.945470] u-dma-buf udmabuf0: minor number   = 0
+[14386.945478] u-dma-buf udmabuf0: phys address   = 0x0000000043a00000
+[14386.945487] u-dma-buf udmabuf0: buffer size    = 1048576
+[14386.945495] u-dma-buf u-dma-buf.0: driver installed.
+[14396.060463] fpga_manager fpga0: writing gcm_stage2_bootgen.bin to Xilinx ZynqMP FPGA Manager
+
+---- dmesg lines mentioning abort/SError/Bad mode/Unhandled/sigbus:
+[    0.023787] pid_max: default: 32768 minimum: 301
+[    0.252310] iommu: Default domain type: Translated
+[    0.259802] NetLabel:  unlabeled traffic allowed by default
+[    1.071161] PCI: CLS 0 bytes, default 64
+[   15.588541] systemd[1]: systemd 255.4-1ubuntu8.17 running in system mode (+PAM +AUDIT +SELINUX +APPARMOR +IMA +SMACK +SECCOMP +GCRYPT -GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 -IDN +IPTC +KMOD +LIBCRYPTSETUP +LIBFDISK +PCRE2 -PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD -BPF_FRAMEWORK -XKBCOMMON +UTMP +SYSVINIT default-hierarchy=unified)
+[   18.204985] systemd[1]: Queued start job for default target graphical.target.
