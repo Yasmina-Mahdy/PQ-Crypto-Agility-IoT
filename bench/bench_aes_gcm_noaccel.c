@@ -14,8 +14,18 @@
  *   OPENSSL_armcap=0 ./bench_noaccel     extensions masked off in OpenSSL
  * If both runs give similar latency, the mask did not take effect.
  *
+ * Two modes, to separate per-call setup cost from AES cost:
+ *   (default) / --mode=percall   EVP_CIPHER_CTX_new + EVP_aes_256_gcm() + init +
+ *                                free on every call (same shape as the one-shot
+ *                                libsodium call)
+ *   --mode=fetch                 EVP_CIPHER_fetch() once, one EVP_CIPHER_CTX
+ *                                reused for all calls; each call only re-keys
+ *                                (EVP_EncryptInit_ex2 with key + IV), encrypts
+ *                                and reads the tag
+ * Each run also prints a least-squares fit  latency = fixed + slope * bytes.
+ *
  * Compile (from bench/):
- *   gcc -O2 -o bench_noaccel bench_aes_gcm_noaccel.c -lcrypto -lm
+ *   gcc -O2 -o bench_noaccel bench_aes_gcm_noaccel.c -lcrypto -lm   (OpenSSL >= 3.0)
  *
  * METHODOLOGY (identical to bench_aes_gcm_sw.c):
  *   - N_WARMUP calls before timing
@@ -82,6 +92,10 @@ static void build_iv(const uint8_t *iv_seed, uint64_t seq_num, uint8_t iv[12]) {
         iv[4 + i] ^= ((seq_num >> (i * 8)) & 0xFF);
 }
 
+static int mode_fetch = 0;
+static EVP_CIPHER     *fetched_cipher;
+static EVP_CIPHER_CTX *reused_ctx;
+
 /* ct_out = ciphertext || 16-byte tag, *ct_len_out = pt_len + 16 */
 static int aes_gcm_encrypt(session_t *ctx, const uint8_t *pt, size_t pt_len,
                            uint8_t *ct_out, size_t *ct_len_out) {
@@ -89,14 +103,21 @@ static int aes_gcm_encrypt(session_t *ctx, const uint8_t *pt, size_t pt_len,
     int len = 0, ok = 0;
     build_iv(ctx->iv_seed_enc, ctx->seq_num_enc, iv);
 
-    EVP_CIPHER_CTX *c = EVP_CIPHER_CTX_new();
-    if (!c) return -1;
-    if (EVP_EncryptInit_ex(c, EVP_aes_256_gcm(), NULL, ctx->aes_key_enc, iv) &&
-        EVP_EncryptUpdate(c, ct_out, &len, pt, (int)pt_len) &&
-        EVP_EncryptFinal_ex(c, ct_out + len, &len) &&
-        EVP_CIPHER_CTX_ctrl(c, EVP_CTRL_GCM_GET_TAG, 16, ct_out + pt_len))
-        ok = 1;
-    EVP_CIPHER_CTX_free(c);
+    if (mode_fetch) {
+        EVP_CIPHER_CTX *c = reused_ctx;
+        ok = EVP_EncryptInit_ex2(c, fetched_cipher, ctx->aes_key_enc, iv, NULL) &&
+             EVP_EncryptUpdate(c, ct_out, &len, pt, (int)pt_len) &&
+             EVP_EncryptFinal_ex(c, ct_out + len, &len) &&
+             EVP_CIPHER_CTX_ctrl(c, EVP_CTRL_GCM_GET_TAG, 16, ct_out + pt_len);
+    } else {
+        EVP_CIPHER_CTX *c = EVP_CIPHER_CTX_new();
+        if (!c) return -1;
+        ok = EVP_EncryptInit_ex(c, EVP_aes_256_gcm(), NULL, ctx->aes_key_enc, iv) &&
+             EVP_EncryptUpdate(c, ct_out, &len, pt, (int)pt_len) &&
+             EVP_EncryptFinal_ex(c, ct_out + len, &len) &&
+             EVP_CIPHER_CTX_ctrl(c, EVP_CTRL_GCM_GET_TAG, 16, ct_out + pt_len);
+        EVP_CIPHER_CTX_free(c);
+    }
     if (!ok) return -1;
 
     *ct_len_out = pt_len + 16;
@@ -144,12 +165,25 @@ static double bench_payload(size_t payload_size) {
 /* ----------------------------------------------------------------
  * Main
  * ---------------------------------------------------------------- */
-int main(void) {
+int main(int argc, char **argv) {
     const char *armcap = getenv("OPENSSL_armcap");
+
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--mode=fetch"))        mode_fetch = 1;
+        else if (!strcmp(argv[i], "--mode=percall")) mode_fetch = 0;
+        else { fprintf(stderr, "usage: %s [--mode=percall|--mode=fetch]\n", argv[0]); return 2; }
+    }
+    if (mode_fetch) {
+        fetched_cipher = EVP_CIPHER_fetch(NULL, "AES-256-GCM", NULL);
+        reused_ctx = EVP_CIPHER_CTX_new();
+        if (!fetched_cipher || !reused_ctx) { fprintf(stderr, "EVP_CIPHER_fetch failed\n"); return 1; }
+    }
 
     printf("=== AES-256-GCM No-Acceleration Benchmark ===\n");
     printf("Platform:  AMD Kria KR260, ARM Cortex-A53\n");
     printf("Backend:   OpenSSL EVP (%s)\n", OpenSSL_version(OPENSSL_VERSION));
+    printf("Mode:      %s\n", mode_fetch ? "fetch-once, ctx reused (--mode=fetch)"
+                                         : "per-call ctx + cipher lookup (--mode=percall)");
     printf("Env:       OPENSSL_armcap=%s\n", armcap ? armcap : "(unset)");
     printf("Calls:     %d timed + %d warmup per payload size\n\n",
            N_CALLS, N_WARMUP);
@@ -180,6 +214,18 @@ int main(void) {
     printf("Lowest latency:   %.1f ns at %zu bytes\n",
            latencies[0], payload_sizes[0]);
 
+    /* least-squares fit: latency_ns = fixed + slope * bytes */
+    double sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for (size_t s = 0; s < N_SIZES; s++) {
+        double x = (double)payload_sizes[s];
+        sx += x; sy += latencies[s]; sxx += x * x; sxy += x * latencies[s];
+    }
+    double n = (double)N_SIZES;
+    double slope = (n * sxy - sx * sy) / (n * sxx - sx * sx);
+    double fixed = (sy - slope * sx) / n;
+    printf("Fit:              latency = %.1f ns fixed per call + %.3f ns/byte (%.1f MB/s asymptotic)\n",
+           fixed, slope, 1e3 / slope);
+
     printf("\n=== CSV ===\n");
     printf("payload_bytes,latency_ns,throughput_MBps\n");
     for (size_t s = 0; s < N_SIZES; s++) {
@@ -187,5 +233,6 @@ int main(void) {
                payload_sizes[s], latencies[s], throughputs[s]);
     }
 
+    if (mode_fetch) { EVP_CIPHER_CTX_free(reused_ctx); EVP_CIPHER_free(fetched_cipher); }
     return 0;
 }
