@@ -96,6 +96,8 @@ static uint32_t dma_rd(dma_dev_t *d, uint32_t off) { (void)d; return aes_gcm_sim
 #include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <pthread.h>
+#include <stdatomic.h>
 
 static int read_sysfs_u64(const char *attr, uint64_t *out) {
     char path[128], txt[64];
@@ -109,8 +111,19 @@ static int read_sysfs_u64(const char *attr, uint64_t *out) {
     return 0;
 }
 
-static int dev_open(dma_dev_t *d) {
-    memset(d, 0, sizeof *d);
+/* Everything is set up once, on first use, and kept for the life of the
+ * process: the two register windows, the DMA buffer mapping, phys_addr/size
+ * (read from sysfs once) and the /dev/<udmabuf> descriptor. Initialisation
+ * is lazy and thread-safe; a failed attempt is not cached, so the next call
+ * retries. If u-dma-buf is reloaded while a process runs, restart it. */
+static dma_dev_t       g_dev;
+static int             g_dev_ready;        /* guarded by g_dev_lock, published via g_dev_ready_a */
+static _Atomic int     g_dev_ready_a;
+static int             g_buf_fd = -1;
+static pthread_mutex_t g_dev_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static int dev_init_locked(void) {
+    memset(&g_dev, 0, sizeof g_dev);
     uint64_t phys, size;
     if (read_sysfs_u64("phys_addr", &phys) || read_sysfs_u64("size", &size)) return CRYPTO_ERR_BACKEND;
 
@@ -125,22 +138,34 @@ static int dev_open(dma_dev_t *d) {
     int bfd = open(path, O_RDWR | O_SYNC);            /* O_SYNC: uncached mapping */
     void *b = (bfd < 0) ? MAP_FAILED
             : mmap(NULL, (size_t)size, PROT_READ | PROT_WRITE, MAP_SHARED, bfd, 0);
-    if (bfd >= 0) close(bfd);
 
     if (g == MAP_FAILED || m == MAP_FAILED || b == MAP_FAILED) {
         if (g != MAP_FAILED) munmap(g, 0x1000);
         if (m != MAP_FAILED) munmap(m, 0x1000);
         if (b != MAP_FAILED) munmap(b, (size_t)size);
+        if (bfd >= 0) close(bfd);
         return CRYPTO_ERR_BACKEND;
     }
-    d->gcm = g; d->dma = m; d->buf = b; d->buf_phys = phys; d->buf_size = (size_t)size;
+    g_buf_fd = bfd;                                   /* kept open */
+    g_dev.gcm = g; g_dev.dma = m; g_dev.buf = b; g_dev.buf_phys = phys; g_dev.buf_size = (size_t)size;
     return CRYPTO_OK;
 }
-static void dev_close(dma_dev_t *d) {
-    munmap((void *)d->gcm, 0x1000);
-    munmap((void *)d->dma, 0x1000);
-    munmap(d->buf, d->buf_size);
+
+static int dev_open(dma_dev_t *d) {
+    if (!atomic_load_explicit(&g_dev_ready_a, memory_order_acquire)) {
+        pthread_mutex_lock(&g_dev_lock);
+        if (!g_dev_ready) {
+            int ret = dev_init_locked();
+            if (ret != CRYPTO_OK) { pthread_mutex_unlock(&g_dev_lock); return ret; }
+            g_dev_ready = 1;
+            atomic_store_explicit(&g_dev_ready_a, 1, memory_order_release);
+        }
+        pthread_mutex_unlock(&g_dev_lock);
+    }
+    *d = g_dev;
+    return CRYPTO_OK;
 }
+static void dev_close(dma_dev_t *d) { (void)d; }      /* mappings are kept */
 static void     gcm_wr(dma_dev_t *d, unsigned long r, uint32_t v) { d->gcm[(r - AES_GCM_BASE) / 4] = v; }
 static uint32_t gcm_rd(dma_dev_t *d, unsigned long r) { return d->gcm[(r - AES_GCM_BASE) / 4]; }
 static void     dma_wr(dma_dev_t *d, uint32_t off, uint32_t v) { d->dma[off / 4] = v; }
