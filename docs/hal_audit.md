@@ -1,0 +1,63 @@
+# HAL audit (hal/*.c) — 2026-10-22
+
+Scope: `hal/hal.c`, `aes_gcm_sw.c`, `aes_gcm_hw.c`, `aes_gcm_dma.c` at the state after commit `446117a`
+(line numbers refer to that state). Method: reading, the PC test suite, and the board runs in
+`docs/hw_runs/`. Findings marked *unverified* have not been confirmed on hardware.
+
+Fixed in this pass (one clear bug): **F1** below. Everything else needs a decision.
+
+## Findings
+
+| # | Sev | Where | Finding | Status |
+|---|---|---|---|---|
+| F1 | Medium | `aes_gcm_dma.c` decrypt, ~L305-325 | After a part-way failure (timeout / DMA or core error) the output area of the DMA buffer could keep unauthenticated plaintext until the next operation; the wipe only ran after a completed transfer. | **Fixed** (`2b6df50`) |
+| F2 | **High** (*unverified cause*) | `aes_gcm_dma.c:224-226, 281-282, 313, 317-318, 324` | `memset`/`memcpy` on the u-dma-buf mapping opened with `O_SYNC`. With u-dma-buf `sync_mode` = 1 (board default, `dma_coherent` = 0) that mapping is uncached Device memory on arm64, where glibc's `memset` (DC ZVA, unaligned overlapping stores) and `memcpy` (overlapping unaligned loads/stores for sizes that are not a multiple of 8/16) raise an alignment fault = **SIGBUS**. This matches the observed crash of `hal_hw_test 5 1 --no-lite` (SIGBUS, no output). The alternative cause is a bus error when touching the AXI DMA registers at `0xA0010000` (DMA in reset / no response). A `gdb -batch -ex run -ex bt -ex 'x/i $pc'` on the identical command distinguishes them (PC in `memcpy`/`memset` vs in `dma_wr`/`dma_rd`). | **Open — design decision** (volatile aligned word copy helper; or `sync-mode`=2 write-combine; or map cached + explicit sysfs `sync_for_device/for_cpu`) |
+| F3 | Medium | `aes_gcm_sw.c:32,45` `aes_gcm_hw.c:221,227` `aes_gcm_dma.c:~270,284` | `seq_num_*` is read for the IV and incremented afterwards without atomicity. Two threads using the **same** `session_ctx_t` can build the same IV for two different plaintexts = AES-GCM nonce reuse (key recovery risk). The new mutex in `hal.c` protects the accelerator, not the session. | **Open** — needs a per-session lock or documented single-thread-per-session contract |
+| F4 | Low | `aes_gcm_sw.c:45,67` `aes_gcm_hw.c:227,258` `aes_gcm_dma.c:284,315` | `seq_num` (uint64) wraps silently at 2^64: the IV would repeat for the same key. Unreachable in practice (2^64 packets) but there is no check; with `iv_seed` XOR seq the IVs are unique for 0 ≤ seq < 2^64. | Open (add a `seq == UINT64_MAX` refuse check, trivial; ask first because it adds an error code) |
+| F5 | Low | `aes_gcm_hw.c:137-146` | `wait_status` spins up to 1,000,000 register reads (~0.2 s) with no sleep and maps timeout and `STATUS.ERR` to the same `CRYPTO_ERR_BACKEND`; the AXI-Lite path has no recovery step after a timeout (the DMA path resets the DMA). The next `INIT` is expected to restart the core. | Open / informational |
+| F6 | Low | `aes_gcm_dma.c:196-203,205-208` | `dma_wait` polls up to 10,000,000 reads (~2 s); `dma_recover` waits at most 1000 reads for the reset bit and ignores a timeout; the GCM core is not reset on failure. | Open / informational |
+| F7 | Low | `aes_gcm_hw.c:217,235-237`, `aes_gcm_dma.c:~296`, `aes_gcm_sw.c` | No NULL checks for `ct_out`/`pt_out`/length out-pointers (encrypt checks `pt`/`ad` only; decrypt does not check `pt_out` for `pt_len>0`). `memset(pt_out, 0, 0)` with a NULL `pt_out` (`aes_gcm_hw.c:245,253`) is formally undefined. The libsodium path had the same contract. | Open (hardening) |
+| F8 | Low | `aes_gcm_hw.c:217,237` vs `hal.c` | The AXI-Lite backend returns `CRYPTO_ERR_INVALID` for a too-long message, not `CRYPTO_ERR_UNSUPPORTED`, so `hal.c`'s "unsupported → SW" fallback never triggers for it. Only reachable above 64 GiB. | Informational |
+| F9 | Low | `hal.c` | `hal.c` only dispatches the AXI-Lite HW backend; `hal_aes_gcm_dma_*` is called only from `hal_hw_test`. The AXI-Lite and DMA backends share one register file and are not mutually excluded when called directly. | Informational (decide how DMA is selected before wiring it in) |
+| F10 | Low | `crypto_api.c` `aead_encrypt` | Behaviour change from the rewire: a failing SW encrypt now returns the HAL's `CRYPTO_ERR_GENERAL`; the old code returned `CRYPTO_ERR_AUTH` (a wrong code for an encrypt). No test or caller depends on it. | Informational |
+| F11 | Info | `crypto_api.c:21` | `build_nonce()` is unused (was already unused before the rewire; `-Wunused-function` under the Makefile flags). | Not touched |
+
+## Specific checks requested
+
+**IV/nonce reuse per key.** `iv = iv_seed[0..3] ‖ (iv_seed[4..11] XOR seq_num_LE)`; `seq_num_*` is incremented only after a
+successful operation, so a failed call (timeout, bad tag, UNSUPPORTED) reuses the same seq for the next attempt but never
+emits a different ciphertext under the same (key, IV) unless the caller changes the plaintext between a failed and a
+retried encrypt, in which case the failed attempt's output was discarded. HW → SW fallback in `hal.c` happens before any
+increment, so no double use. Enc and dec use different fields (`*_enc` vs `*_dec`); the HAL does not check that
+`aes_key_enc != aes_key_dec` or that the two `iv_seed`s differ (session management derives them from different KDF labels). Remaining
+risks: F3 (concurrent use of one ctx), F4 (wrap), and copying a `session_ctx_t` by value (two copies advance independently → IV reuse).
+
+**Constant-time tag comparison.** Yes in all three backends: `aes_gcm_hw.c:251` and `aes_gcm_dma.c:309` accumulate `diff |= a[i] ^ b[i]`
+over all 16 bytes with no early exit; the SW backend relies on libsodium's constant-time check.
+
+**Plaintext wipe on a bad tag.** AXI-Lite: `aes_gcm_hw.c:245,253` wipe `pt_out` on error and on mismatch (plaintext is written to
+`pt_out` block by block before the tag is known, then wiped; a concurrent reader of that buffer could observe it). DMA: plaintext is
+copied to `pt_out` only after the tag matches (`aes_gcm_dma.c:313`); on mismatch the input and output areas of the DMA buffer are
+wiped (`:317-318`); after F1 also on a part-way failure (`:324`). The accelerator's key registers keep the last key until the next `INIT`
+(no clear command in the register map).
+
+**Who can open `/dev/mem` and `/dev/udmabuf0`** (board `kria`): `/dev/mem` is `crw-r----- root:kmem` (group has read only, the HAL
+opens `O_RDWR`) and the kernel additionally requires `CAP_SYS_RAWIO`; `/dev/udmabuf0` is `crw------- root:root`. So only root
+(or a process with those capabilities and DAC override) can use the HW or DMA backend; `ubuntu` is in `sudo` but not in `kmem`. The in-tree
+`/dev/udmabuf` (`root:kvm`, `rw`) is a different device and is not used. Consequences: any root process can drive the accelerator or read the DMA
+buffer (plaintext of the last operation until wiped); a gateway using the HW path must run privileged, or get narrower access via
+a udev rule / dedicated UIO device (design decision).
+
+**Leftovers of `reload_bitstream()`.** None: no `system()`, `fpga_manager`, `/lib/firmware`, `bootgen`, `usleep` or inline barrier remains in `hal/`.
+
+**Partial blocks / enc-dec fields / register ordering.** Partial last AAD/data blocks: `feed_blocks` (`aes_gcm_hw.c:161-178`) passes `n & 0xF`
+(0 = 16) in BLKCFG; verified on hardware (808/808 incl. edge lengths) and in co-simulation. `*_enc` fields used for encrypt, `*_dec` for decrypt in all
+three backends. Register accesses go through a `volatile` pointer to a Device-mapped page, so they are neither reordered by the compiler
+nor by the CPU; no barrier is used or needed on the tested path.
+
+## Concurrency of the cached mappings (change A2)
+`aes_gcm_hw.c:83-107` and `aes_gcm_dma.c:119-165`: double-checked initialisation under a mutex with a release store / acquire load of the
+publication flag; the data published (`g_regs` / `g_dev`) is written before the release store and never modified afterwards, so readers
+after the acquire load need no lock. A failed first attempt is not cached (retried next call). Mappings are never unmapped (process
+lifetime); a forked child shares them; if u-dma-buf is reloaded the process must restart. ThreadSanitizer is clean on the part that can run
+on a PC (`hal.c` locking in `test_hal_fallback`); the `/dev/mem` initialisation itself can only run on the board.
