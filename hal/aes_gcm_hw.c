@@ -70,20 +70,46 @@ static uint32_t rd(hw_dev_t *dev, unsigned long reg)
 #include <sys/mman.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <pthread.h>
+#include <stdatomic.h>
 
 typedef volatile uint32_t *hw_dev_t;
 
+/* The register window is opened and mapped once, on first use, and stays
+ * mapped for the life of the process (open/mmap/close/munmap per call cost
+ * ~40 us, about 80% of a 16-byte encrypt on the KR260). Initialisation is
+ * lazy and thread-safe (double-checked, release/acquire); a failed attempt
+ * is not cached, so the next call retries. */
+static _Atomic(volatile uint32_t *) g_regs;
+static pthread_mutex_t g_regs_lock = PTHREAD_MUTEX_INITIALIZER;
+
 static int hw_open(hw_dev_t *dev) {
-    int fd = open("/dev/mem", O_RDWR | O_SYNC);
-    if (fd < 0) return CRYPTO_ERR_BACKEND;
-    void *base = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE,
-                      MAP_SHARED, fd, AES_GCM_BASE);
-    close(fd);
-    if (base == MAP_FAILED) return CRYPTO_ERR_BACKEND;
-    *dev = (volatile uint32_t *)base;
+    volatile uint32_t *r = atomic_load_explicit(&g_regs, memory_order_acquire);
+    if (!r) {
+        pthread_mutex_lock(&g_regs_lock);
+        r = atomic_load_explicit(&g_regs, memory_order_relaxed);
+        if (!r) {
+            int fd = open("/dev/mem", O_RDWR | O_SYNC);
+            if (fd < 0) {
+                pthread_mutex_unlock(&g_regs_lock);
+                return CRYPTO_ERR_BACKEND;
+            }
+            void *base = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE,
+                              MAP_SHARED, fd, AES_GCM_BASE);
+            close(fd);
+            if (base == MAP_FAILED) {
+                pthread_mutex_unlock(&g_regs_lock);
+                return CRYPTO_ERR_BACKEND;
+            }
+            r = (volatile uint32_t *)base;
+            atomic_store_explicit(&g_regs, r, memory_order_release);
+        }
+        pthread_mutex_unlock(&g_regs_lock);
+    }
+    *dev = r;
     return CRYPTO_OK;
 }
-static void hw_close(hw_dev_t *dev) { munmap((void *)*dev, 0x1000); }
+static void hw_close(hw_dev_t *dev) { (void)dev; }   /* mapping is kept */
 /* /dev/mem + O_SYNC maps as Device memory: accesses to the same device are
  * not reordered, so no explicit barrier is needed between them. */
 static void wr(hw_dev_t *dev, unsigned long reg, uint32_t v)

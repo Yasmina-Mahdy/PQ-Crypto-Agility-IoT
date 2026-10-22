@@ -14,6 +14,9 @@ target_include_directories(hal
     PRIVATE ${CMAKE_SOURCE_DIR}/extern/libsodium/src/libsodium/include
 )
 
+find_package(Threads REQUIRED)
+
 target_link_libraries(hal
     PUBLIC ${CMAKE_SOURCE_DIR}/extern/libsodium/src/libsodium/.libs/libsodium.a
+           Threads::Threads
 )
