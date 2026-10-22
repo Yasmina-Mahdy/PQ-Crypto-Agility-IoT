@@ -263,6 +263,7 @@ The copies in `GCM_SIMULATION/` and in the Vivado project's packaged IP (`gcm_si
 | `vivado/bd_stage2_add_dma.tcl` | Adds AXI DMA 7.1 (settings as in simulation), SmartConnect, HP0 port (128 bit), interconnect master, connections, DMA at `0xA0010000`/64K, validates |
 | `vivado/build_bitstream.tcl` | Synth + impl + `.bit` + `.bin` + `.xsa`, WNS/WHS check, optional copy to `OUT_DIR` |
 | `vivado/bringup_build.tcl` | Batch driver: open project, set IP repository path, stage 1 [+ stage 2], build |
+| `vivado/create_project_from_scratch.tcl` | **Fallback only**: brand-new project + block design (KR260 board preset PS, interconnect, reset, accelerator at `0xA0000000`, same block names as the original), HDL wrapper generated and set as top, optional stage 2, build. For when the existing `gcm_sim` project is lost or broken |
 | `build/` (git-ignored) | Generated: vectors, logs, `dma/` (Vivado IP project + XSim export), `kat/` downloads, `synth/` |
 
 WSL build directories (outside the repo): `~/vl/obj_gcm` (testbench), `~/vl/obj_cosim` (co-simulation), `~/vl/obj_cosim_neg` (negative-control build).
@@ -651,6 +652,19 @@ Each entry gives what was done, why, the files, alternatives rejected, the test,
 - **Expected critical warnings**: `Coretcl 2-1280` (IP upgrade added ports/interfaces) and `BD 41-759` (`s_axis_tvalid` tied to 0, stage 1 only).
 - The original project in `GCM_SIMULATION` was **not** modified.
 
+### B3.16 "Do we need to start a new project?" No (fallback scripted anyway)
+
+- **The claim the user was given**: because the AXI wrapper changed, you must create a new IP, a new block design, package, create "a new file" and generate the bitstream from that.
+- **Answer**: not needed.
+  - The AXI wrapper was not removed: `gcm_axi_v1_0.v` / `gcm_axi_v1_0_S00_AXI.v` are still the IP's top, with the same AXI-Lite address and offsets; only ports were added.
+  - The normal flow is re-package, then upgrade the instance in the existing block design, then rebuild.
+  - "The new file" is the HDL wrapper. It already exists in the project (`gcm_bd_wrapper`) and is regenerated automatically.
+  - The in-place route was built for both stages (B3.15).
+- **Fallback**: `vivado/create_project_from_scratch.tcl` (`docs/BOARD_BRINGUP.md` Appendix A), verified 2026-10-22:
+  - stage 1: WNS +4.088 / WHS +0.011 ns, 5899 LUT, 6801 FF;
+  - stage 2: WNS +3.787 / WHS +0.009 ns, 10984 LUT, 15665 FF, 5 BRAM.
+  - It takes PS settings from the KR260 board preset, uses only HPM0, and does not reuse the original project's PS configuration. Prefer the existing project.
+
 ### B3.13 Documentation (1038993, 27ebdd8, and this file)
 
 The investigation report, DMA design, session record and this handoff. Also `scripts/synth_ooc.tcl` + `synth.sh` moved into the repo from a temporary location.
@@ -699,6 +713,7 @@ bash scripts/fetch_kat.sh                               # build/vectors_var.txt 
 | T5 | Real AXI DMA IP | once: `bash scripts/sim_dma.sh ip`; then `bash scripts/sim_dma.sh run "QUIET SEED=3" 25` and `... "QUIET SEED=5" 0` | `RESULT tb_dma: 358 pass, 0 fail, 0 DMA errors, memory model errors 0` | real IP + accelerator + memory, 205 vectors (153 encrypt + 205 decrypt), buffers above 4 GB, backpressure. Takes many minutes: run in the background |
 | T6 | Synthesis estimate | `bash scripts/synth.sh` | `OOC_RESULT WNS_ns=6.911`, 5107 LUT, 5913 FF, 0 BRAM, 0 DSP, 0 latch/multi-driven warnings (verified 2026-10-22 on the current HEAD) | timing at 10 ns, area |
 | T8 | Vivado bring-up builds | `docs/BOARD_BRINGUP.md` Part 1 (scripts in `hw/aes_gcm/vivado/`) | stage 1 `WNS_ns=3.994 WHS_ns=0.014`, stage 2 `WNS_ns=3.791 WHS_ns=0.011`, `BUILD_TIMING_MET` | real block design builds with the new IP, then with the AXI DMA |
+| T9 | Fallback new-project builds | `vivado/create_project_from_scratch.tcl` (BOARD_BRINGUP Appendix A) | stage 1 `WNS_ns=4.088 WHS_ns=0.011`, stage 2 `WNS_ns=3.787 WHS_ns=0.009`, `BUILD_TIMING_MET` | the from-scratch route works too |
 | T7 | Board build checks (WSL) | `cd hal && gcc -std=c11 -D_DEFAULT_SOURCE -Wall -Wextra -Werror -c aes_gcm_hw.c aes_gcm_dma.c hal.c` and the `hal_hw_test` link with `-lcrypto` | no warnings | compiles for the board |
 
 Checks inside T5 (a vector passes only if all hold):
@@ -949,6 +964,10 @@ It is not compatible with the new STATUS semantics as a regression (it never pol
 
 Any RTL file that sets `` `default_nettype none `` must restore `` `default_nettype wire `` at its end. Otherwise, global block-design synthesis breaks for IP compiled after it (B3.14). Keep this in mind for new files, e.g. a Keccak core.
 
+### B9.11 Windows 260-character path limit
+
+A Vivado project under a long path fails synthesis with `ERROR: [Common 17-680] Path length exceeds 260-Byte maximum allowed by Windows` (per-IP run folders nest deeply; seen when building the fallback project in a long temporary folder). Keep project paths short (e.g. `C:\work\...`).
+
 ### B9.9 `gcm.v` overwrites `ciphertext_reg`/`tag_reg` while the AES result is valid
 
 During the tag computation, `gcm.v`'s BLOCK read would return PT XOR E(K,J0). Harmless because the wrapper latches results at the right time, and the CPU reads the wrapper's latches, never `gcm.v` directly.
@@ -991,7 +1010,9 @@ During the tag computation, `gcm.v`'s BLOCK read would return PT XOR E(K,J0). Ha
 | 27ebdd8 | 2026-10-20 | docs: full session record (changes, decisions, evidence, speed-up plan, next steps) |
 | d04a949 | 2026-10-22 | docs: AES_GCM_HANDOFF.md (complete handoff); synthesis scripts in repo |
 | 5181737 | 2026-10-22 | rtl: restore `default_nettype wire at the end of files that set none |
-| (next) | 2026-10-22 | vivado: verified bring-up scripts; docs/BOARD_BRINGUP.md; handoff update |
+| 56c7350 | 2026-10-22 | vivado: verified bring-up scripts; docs/BOARD_BRINGUP.md; handoff update |
+| 3ed6975 | 2026-10-22 | docs(BOARD_BRINGUP): repository is private - how to authenticate |
+| (next) | 2026-10-22 | fallback from-scratch project script; BOARD_BRINGUP start-here, backup/restore, appendices |
 
 ## Appendix 2. Command quick reference
 
