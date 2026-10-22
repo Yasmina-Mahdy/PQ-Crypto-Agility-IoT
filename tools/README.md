@@ -8,7 +8,7 @@ built by CMake.
 |---|---|
 | `test_standalone.c` | Direct register test, no HAL/libsodium: NIST SP 800-38D AES-256-GCM TC14 (zero key, zero IV, one zero block). Checks CT and tag separately, so it tells byte-order/counter problems from GHASH problems. Build: `gcc -O0 -g -o test_standalone test_standalone.c`. |
 | `diag_nonzero.c` | Same flow as `test_standalone` with a non-zero key and IV (the key/IV `hal_hw_test` used originally), meant to be run three times in a row with no reset to expose state carried over between operations. Build: `gcc -O0 -g -o diag_nonzero diag_nonzero.c`. |
-| `run_hw_checks.sh` | Run after the bitstream is loaded: `test_standalone` x3, then `hal_hw_test` in a loop. Writes `docs/hw_check_<timestamp>.txt`. See the header of the script. |
+| `run_hw_checks.sh` | Run after the bitstream is loaded: `test_standalone` x3, then `hal_hw_test` in a loop. Writes `docs/hw_check_<timestamp>.txt`. Stage 1 (AXI-Lite): `--no-dma` is the default, set `HW_TEST_ARGS=""` to include the DMA backend (stage 2 + u-dma-buf). Run as root, see the script header. |
 
 Both C files were copied unchanged from the board (`~/test_standalone.c`,
 `~/diag_nonzero.c`) and hard-code the register indices and `AES_GCM_BASE`
