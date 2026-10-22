@@ -7,5 +7,6 @@
 | 20261022_164814 | 1 | **cached mapping** (commits f2aacee, 707abb3) | stage-1 rerun after "map once": all pass; `fit_axi_lite_cached_vs_percall.txt` compares both |
 | 20261022_165141 | **2** | cached | stage-2 bitstream + u-dma-buf (v5.6.0, c7b41f9f). 6.1-6.3 pass (AXI-Lite 808/808, seeds 1,2). **6.4 DMA smoke test: SIGBUS, Part B stopped** — see `ABORT_report.txt` |
 | 20261022_171333 | **2**, sync_mode 2 | cached | D1-D3: gdb of the SIGBUS, sync_mode fix, DMA tests, benchmark, error paths, 113-run soak — **all pass** |
+| 20261022_173843 | **2**, sync_mode 2 | cached | E1/E2: `dma_phases.txt` — where the DMA encrypt time goes (wait for IOC is 89-92%) |
 
 `MANIFEST.txt`: bitstream hashes (the .bit/.bin files themselves are not in git).

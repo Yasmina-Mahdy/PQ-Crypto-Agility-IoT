@@ -1,0 +1,26 @@
+# E1 DMA phase timing 2026-10-22T17:38:45Z, git 0f4ea12, sync_mode=2
+# gcc -O2 -Wall -o bench_dma_phases bench/bench_dma_phases.c -Ihal -Iextern/libsodium/src/libsodium/include -lpthread ; sudo ./bench_dma_phases
+=== DMA encrypt phase timing (median of 30 runs, us), no AAD ===
+buffer 1048576 B at phys 0x43a00000
+
+phase                      |      1024 B  share |      4096 B  share |     65536 B  share
+(1) copy in + zero pad     |        0.39     0% |        1.32     0% |       21.31     0%
+(2) arm DMA + config       |        2.54     3% |        2.54     1% |        2.54     0%
+(3) wait for IOC           |       71.63    89% |      275.13    91% |     4345.68    92%
+(4) copy out + tag         |        5.60     7% |       21.51     7% |      340.06     7%
+(5) clear buffer           |        0.18     0% |        0.53     0% |        7.93     0%
+total (median per run)     |       80.34  100% |      301.06  100% |     4718.81  100%
+
+E2: hardware throughput implied by phase (3) alone (bytes / wait time, MM2S+S2MM complete):
+    1024 B: wait     71.63 us ->     14.3 MB/s   (69.9 ns/B); whole op     12.7 MB/s (78.5 ns/B)
+    4096 B: wait    275.13 us ->     14.9 MB/s   (67.2 ns/B); whole op     13.6 MB/s (73.5 ns/B)
+   65536 B: wait   4345.68 us ->     15.1 MB/s   (66.3 ns/B); whole op     13.9 MB/s (72.0 ns/B)
+
+64 KiB: wait 4346 us (92%), CPU-side copy/clear/config 372 us (8%)
+exit=0
+
+VERDICT: the wait for completion (phase 3, S2MM + MM2S IOC) is the dominant part: 89% at 1 KiB, 91% at 4 KiB, 92% at 64 KiB
+(4346 of 4719 us). The CPU copies and the clearing through the write-combine mapping are small: copy-in 0.4-21 us,
+clear 0.2-8 us, config ~2.5 us fixed, copy-out 5.6-340 us (7%, reads from the WC mapping are the slowest CPU part).
+Phase (3) alone implies 14.3, 14.9, 15.1 MB/s (66-70 ns/B, about 1.06-1.12 us per 16-byte block), so the ~72 ns/B is
+the hardware/stream path (accelerator + DMA), not software overhead.
