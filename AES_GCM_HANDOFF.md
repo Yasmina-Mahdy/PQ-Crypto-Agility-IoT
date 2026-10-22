@@ -2,7 +2,9 @@
 
 This is the single document to read before continuing the AES-GCM accelerator work. It assumes **no prior knowledge** of the project, the files, the tools or what was done before. Everything stated here was observed in the files, in simulation logs or in tool output; anything not verified is labelled **hypothesis** or **not verified**.
 
-Last updated: 2026-10-22. Branch `investigate/aes-gcm` (local, not pushed).
+Last updated: 2026-10-22. Branch `investigate/aes-gcm`, pushed to GitHub on 2026-10-22 (https://github.com/Yasmina-Mahdy/PQ-Crypto-Agility-IoT/tree/investigate/aes-gcm).
+
+**Step-by-step board bring-up instructions (Vivado → board test): `docs/BOARD_BRINGUP.md`.**
 
 Other documents with overlapping detail (this one supersedes them where they disagree):
 
@@ -69,7 +71,7 @@ Other documents with overlapping detail (this one supersedes them where they dis
   - HDL regression 13 pass, 0 fail, 2 expected fail in two simulators;
   - out-of-context synthesis meets 100 MHz with ~6.9 ns slack (5107 LUT, 4.4 % of the K26).
 
-**What to do next (in order, details in B7).**
+**What to do next (in order; exact step-by-step in `docs/BOARD_BRINGUP.md`, summary in B7).**
 1. Bitstream 1: the existing block design with only the new IP. Then run `sudo ./hal_hw_test 200 1 --no-dma` on the board.
 2. Bitstream 2: add the AXI DMA, HP0 port and u-dma-buf. Then run `sudo ./hal_hw_test 200 1`.
 3. Measure the software baseline (`openssl speed -evp aes-256-gcm`).
@@ -165,7 +167,7 @@ All work was done on one Windows 11 PC (user `admin`).
   - Other remote branches: `Crypto-APIs`, `Risk-Assessment`, `Session-Management`, `Signature`, `aes-golden-model` (has `golden/`), `deploy`, `feat/*`, `fix/signature`, `integration/risk-negotiation`, `kem-kdf`, `refactor/wolfssl`, `risk/redesign-risk-arch`.
 - `origin/hal` vs `origin/main`: merge base `ce87205`; `origin/hal` is 3 commits ahead and 19 behind `origin/main`.
 - **The RTL was not in any git repository** before this work (it lived only in `GCM_SIMULATION`, which is not a repo). It is now committed under `hw/aes_gcm/rtl/` on the work branch.
-- Work branch: `investigate/aes-gcm`, created from `origin/hal` with `git worktree add -b investigate/aes-gcm ../PQ-aes-hal origin/hal`. The worktree shares the `.git` of the main clone. **Nothing was pushed.** List the work with `git log --stat origin/hal..investigate/aes-gcm`.
+- Work branch: `investigate/aes-gcm`, created from `origin/hal` with `git worktree add -b investigate/aes-gcm ../PQ-aes-hal origin/hal`. The worktree shares the `.git` of the main clone. **Pushed** to GitHub as the new branch `investigate/aes-gcm` on 2026-10-22, at the user's request so the board tester can work from GitHub only; no other branch was touched, no merge, no PR. List the work with `git log --stat origin/hal..investigate/aes-gcm`.
 - Line endings: the main clone checks out some files with CRLF (Git autocrlf). Shell scripts under `hw/aes_gcm` are forced to LF by `hw/aes_gcm/.gitattributes` (`*.sh text eol=lf`). `hw/aes_gcm/.gitignore` ignores `build/`.
 
 ## A5. Repository layout (whole repo, as on the work branch)
@@ -215,11 +217,11 @@ gcm_axi_v1_0                 (IP top, Vivado template; passes ports through)
 | `gcm_axi_v1_0_S00_AXI.v` | AXI-Lite register file (`slv_reg0..28`), read mux, CTRL edge detection, command queue, STATUS generation, the sequencing FSM that drives the `gcm` register bus, and stream mode | yes (most changes) |
 | `gcm.v` | Internal register bus (A8.3); holds key/nonce/block/tag registers and feeds `gcm_core`. Rewrites `ciphertext_reg` and `tag_reg` whenever the AES result is valid | yes (BLKCFG register, `core_status` port) |
 | `gcm_core.v` | GCM control FSM (A7.2); counter `ctr_reg`, `j0_reg`, H latch, `ek_j0_reg`, `tag_final_reg`, AAD/CT bit counters, block masking, GHASH input select (encrypt/decrypt), `busy` / `in_session` outputs. **File is not valid UTF-8** (legacy-encoded comment characters): edit byte-preservingly (e.g. Python with `encoding='latin-1'`), never re-encode | yes |
-| `gcm_ghash.v` | GHASH: `init` loads H and clears Y (`y_reg` is also cleared directly on `init`); `next` multiplies 8 bits per cycle for 16 cycles. Its round counter is never explicitly reset and relies on wrapping from 15 to 0 | no |
-| `aes_core.v` | AES control FSM (IDLE/INIT/NEXT); `ready`, `result_valid`; shares the S-box between key memory and encipher | no |
-| `aes_encipher_block.v` | AES rounds with a 32-bit S-box path (~5 cycles/round) | no |
-| `aes_key_mem.v` | AES-128/256 key expansion into `key_mem[0..14]`; asynchronous reset (the rest of the design uses synchronous reset) | yes (removed 2 debug `$display` lines) |
-| `aes_sbox.v` | 4 parallel S-box lookups (32 bits) | no |
+| `gcm_ghash.v` | GHASH: `init` loads H and clears Y (`y_reg` is also cleared directly on `init`); `next` multiplies 8 bits per cycle for 16 cycles. Its round counter is never explicitly reset and relies on wrapping from 15 to 0 | yes: `` `default_nettype wire `` restored at the end (see B3.14) |
+| `aes_core.v` | AES control FSM (IDLE/INIT/NEXT); `ready`, `result_valid`; shares the S-box between key memory and encipher | yes: `` `default_nettype wire `` restored at the end (see B3.14) |
+| `aes_encipher_block.v` | AES rounds with a 32-bit S-box path (~5 cycles/round) | yes: `` `default_nettype wire `` restored at the end (see B3.14) |
+| `aes_key_mem.v` | AES-128/256 key expansion into `key_mem[0..14]`; asynchronous reset (the rest of the design uses synchronous reset) | yes (removed 2 debug `$display` lines; `` `default_nettype wire `` restored at the end (see B3.14)) |
+| `aes_sbox.v` | 4 parallel S-box lookups (32 bits) | yes: `` `default_nettype wire `` restored at the end (see B3.14) |
 
 The copies in `GCM_SIMULATION/` and in the Vivado project's packaged IP (`gcm_sim/.../ipshared/44f2/`) are the **old** RTL. They were byte-identical to each other and to the baseline commit d77df4f, so that is what the current bitstream was built from.
 
@@ -256,6 +258,11 @@ The copies in `GCM_SIMULATION/` and in the Vivado project's packaged IP (`gcm_si
 | `scripts/mk_axi_dma_ip.tcl` | Vivado batch: creates the AXI DMA IP with the exact settings intended for the board (A8.6) and exports its XSim model |
 | `scripts/sim_dma.sh` | `ip`: runs `mk_axi_dma_ip.tcl` into `build/dma`; `run "PLUSARGS" [MEM_STALL]`: compiles the IP (once), the RTL and `tb_dma.v`, runs XSim, writes `build/dma_run.log`. `RTL_DIR=` overrides the RTL |
 | `scripts/synth_ooc.tcl`, `scripts/synth.sh` | Out-of-context synthesis + timing of the accelerator (`gcm_axi_v1_0_S00_AXI`) for xck26 at 10 ns; reports into `build/synth/` |
+| `vivado/repackage_ip.tcl` | Re-packages the `gcm_axi_v1_0` IP in its IP repository folder (the folder with `component.xml`): merges files and ports, makes `s_axis`/`m_axis` AXI4-Stream interfaces, `ASSOCIATED_BUSIF = s00_axi:s_axis:m_axis`, bumps the revision. Creates a throwaway host project if none is open |
+| `vivado/bd_stage1_upgrade.tcl` | In the open `gcm_sim` project: upgrades the IP instance in `gcm_bd`, checks the new interfaces and the unchanged address `0xA0000000`, validates |
+| `vivado/bd_stage2_add_dma.tcl` | Adds AXI DMA 7.1 (settings as in simulation), SmartConnect, HP0 port (128 bit), interconnect master, connections, DMA at `0xA0010000`/64K, validates |
+| `vivado/build_bitstream.tcl` | Synth + impl + `.bit` + `.bin` + `.xsa`, WNS/WHS check, optional copy to `OUT_DIR` |
+| `vivado/bringup_build.tcl` | Batch driver: open project, set IP repository path, stage 1 [+ stage 2], build |
 | `build/` (git-ignored) | Generated: vectors, logs, `dma/` (Vivado IP project + XSim export), `kat/` downloads, `synth/` |
 
 WSL build directories (outside the repo): `~/vl/obj_gcm` (testbench), `~/vl/obj_cosim` (co-simulation), `~/vl/obj_cosim_neg` (negative-control build).
@@ -628,6 +635,22 @@ Each entry gives what was done, why, the files, alternatives rejected, the test,
   - an attempted edit was blocked by the session's permission policy as a change to a shared resource, and that block was respected.
 - **Checks**: the patch applies to the current header (`git apply --check`), and all HAL files compile with it applied and without it.
 
+### B3.14 `` `default_nettype `` leak fix (5181737)
+
+- **What**: appended `` `default_nettype wire `` to `aes_core.v`, `aes_encipher_block.v`, `aes_key_mem.v`, `aes_sbox.v` and `gcm_ghash.v`. All five set `` `default_nettype none `` (Secworks style) and never reset it.
+- **Why**: found by actually building the stage-2 block design (with SmartConnect) on a copy of the Vivado project. The project synthesises the block design globally, so the directive leaked into files compiled afterwards, and the SmartConnect's generated netlist failed: `[Synth 8-6735] net type must be explicitly specified for 'M00_AXI_arready' when default_nettype is none` (`gcm_bd_axi_smc_dma_0/bd_0/synth/bd_24dd.v`). Stage 1 (no SmartConnect) built fine, so the problem only appears once the DMA is added.
+- The same leak explains the old comment in `gcm_core.v`, "Declarations added only to fix 'not declared' errors".
+- **Alternatives rejected**: changing the project to out-of-context-per-IP synthesis (a project setting the tester would have to change; it does not fix the files).
+- **Test**: stage-2 build passes after the fix; XSim/Verilator regressions and co-simulation unchanged (no logic change).
+
+### B3.15 Vivado bring-up scripts, verified builds (this commit)
+
+- **What**: `hw/aes_gcm/vivado/*.tcl` (A6.3) and `docs/BOARD_BRINGUP.md`.
+- **Why**: the user asked for exact low-level instructions. Writing the Vivado steps as scripts and running them proves them.
+- **Verified** on a copy of the project (2026-10-22): re-package OK; stage 1 built with WNS +3.994 ns / WHS +0.014 ns (7293 LUT, 8522 FF, 0 BRAM); stage 2 built with WNS +3.791 ns / WHS +0.011 ns (12117 LUT, 16912 FF, 5 BRAM).
+- **Expected critical warnings**: `Coretcl 2-1280` (IP upgrade added ports/interfaces) and `BD 41-759` (`s_axis_tvalid` tied to 0, stage 1 only).
+- The original project in `GCM_SIMULATION` was **not** modified.
+
 ### B3.13 Documentation (1038993, 27ebdd8, and this file)
 
 The investigation report, DMA design, session record and this handoff. Also `scripts/synth_ooc.tcl` + `synth.sh` moved into the repo from a temporary location.
@@ -675,6 +698,7 @@ bash scripts/fetch_kat.sh                               # build/vectors_var.txt 
 | T4 | Co-sim, all suites | `VEC=$PWD/build/vectors_var.txt bash scripts/cosim.sh 0 1 0` and `... 3 77 1` | `4629 checks pass, 0 fail` | 880 vectors via the AXI-Lite HAL, the stream model (30 % gaps/backpressure with rand=1) and the real `aes_gcm_dma.c` on the DMA model (30 % stalls with rand=1); oversize → UNSUPPORTED |
 | T5 | Real AXI DMA IP | once: `bash scripts/sim_dma.sh ip`; then `bash scripts/sim_dma.sh run "QUIET SEED=3" 25` and `... "QUIET SEED=5" 0` | `RESULT tb_dma: 358 pass, 0 fail, 0 DMA errors, memory model errors 0` | real IP + accelerator + memory, 205 vectors (153 encrypt + 205 decrypt), buffers above 4 GB, backpressure. Takes many minutes: run in the background |
 | T6 | Synthesis estimate | `bash scripts/synth.sh` | `OOC_RESULT WNS_ns=6.911`, 5107 LUT, 5913 FF, 0 BRAM, 0 DSP, 0 latch/multi-driven warnings (verified 2026-10-22 on the current HEAD) | timing at 10 ns, area |
+| T8 | Vivado bring-up builds | `docs/BOARD_BRINGUP.md` Part 1 (scripts in `hw/aes_gcm/vivado/`) | stage 1 `WNS_ns=3.994 WHS_ns=0.014`, stage 2 `WNS_ns=3.791 WHS_ns=0.011`, `BUILD_TIMING_MET` | real block design builds with the new IP, then with the AXI DMA |
 | T7 | Board build checks (WSL) | `cd hal && gcc -std=c11 -D_DEFAULT_SOURCE -Wall -Wextra -Werror -c aes_gcm_hw.c aes_gcm_dma.c hal.c` and the `hal_hw_test` link with `-lcrypto` | no warnings | compiles for the board |
 
 Checks inside T5 (a vector passes only if all hold):
@@ -721,6 +745,8 @@ The CAVP set contains PT ∈ {0, 104, 128, 256, 408} bits × AAD ∈ {0, 128, 16
 - Messages longer than 4 KiB in simulation (the DMA HAL buffer model is 64 KiB; the board test goes up to 64 KiB).
 
 ## B7. Test plan going forward (in order)
+
+The exact step-by-step version, with expected messages and verified scripts, is **`docs/BOARD_BRINGUP.md`**. It is written for a tester who has only the GitHub branch and the exported bitstream files. This section is the summary.
 
 ### Stage 0: simulation sanity after any RTL or HAL change (on the PC)
 
@@ -919,6 +945,10 @@ It is not compatible with the new STATUS semantics as a regression (it never pol
 
 `gcm_ghash.v`'s round counter relies on wrap-around and is never reset on `next`. Safe because the wrapper only dispatches when the core is idle; revisit if GHASH changes (speed-up step B).
 
+### B9.10 `` `default_nettype none `` in RTL files
+
+Any RTL file that sets `` `default_nettype none `` must restore `` `default_nettype wire `` at its end. Otherwise, global block-design synthesis breaks for IP compiled after it (B3.14). Keep this in mind for new files, e.g. a Keccak core.
+
 ### B9.9 `gcm.v` overwrites `ciphertext_reg`/`tag_reg` while the AES result is valid
 
 During the tag computation, `gcm.v`'s BLOCK read would return PT XOR E(K,J0). Harmless because the wrapper latches results at the right time, and the CPU reads the wrapper's latches, never `gcm.v` directly.
@@ -959,7 +989,9 @@ During the tag computation, `gcm.v`'s BLOCK read would return PT XOR E(K,J0). Ha
 | 10b33f6 | 2026-10-20 | hw/tb: system test with the real Xilinx AXI DMA 7.1 IP |
 | 0b6de4d | 2026-10-20 | hal: board test hal_hw_test.c (UNRUN); complete aes_gcm_regs.h patch |
 | 27ebdd8 | 2026-10-20 | docs: full session record (changes, decisions, evidence, speed-up plan, next steps) |
-| (next) | 2026-10-22 | scripts: synth_ooc.tcl + synth.sh in repo; this handoff |
+| d04a949 | 2026-10-22 | docs: AES_GCM_HANDOFF.md (complete handoff); synthesis scripts in repo |
+| 5181737 | 2026-10-22 | rtl: restore `default_nettype wire at the end of files that set none |
+| (next) | 2026-10-22 | vivado: verified bring-up scripts; docs/BOARD_BRINGUP.md; handoff update |
 
 ## Appendix 2. Command quick reference
 
@@ -1006,5 +1038,6 @@ openssl speed -evp aes-256-gcm
 | Real AXI DMA | 358/358 at 25 % and 0 % stall | tb_dma |
 | Negative control | 204/311 fail | cosim vs 3426d53 |
 | Synthesis | baseline WNS +7.549 ns, 4567 LUT, 5491 FF; full GCM +6.911 ns, 4762 / 5645; stream mode (80dd3a1) +6.911 ns, 5081 / 5907; **current HEAD** (after d010c83) +6.911 ns, 5107 LUT / 5913 FF; 0 BRAM, 0 DSP | OOC, xck26, 10 ns (`scripts/synth.sh`) |
+| Full block-design builds (implemented) | stage 1 WNS +3.994 / WHS +0.014 ns, 7293 LUT, 8522 FF, 0 BRAM; stage 2 WNS +3.791 / WHS +0.011 ns, 12117 LUT, 16912 FF, 5 BRAM | `hw/aes_gcm/vivado/bringup_build.tcl` on a project copy |
 | Vectors | 880 kept (375 + 184 + 191 + 39 + 27 + 64) | import_kat.py |
 | libsodium submodule | 1.0.23 (df8802b0), has `armcrypto` AES-GCM | extern/libsodium/configure.ac |
