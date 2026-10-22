@@ -1,0 +1,297 @@
+/*
+ * hal/aes_gcm_dma.c
+ * DMA backend: accelerator stream mode fed by a Xilinx AXI DMA 7.1 in simple
+ * mode (no scatter-gather). Control (key, IV, lengths, INIT, STREAM) goes over
+ * the accelerator's AXI-Lite registers, data through one contiguous buffer:
+ *
+ *   in  (offset 0)       : AAD | zero pad to 16 | message | zero pad to 16
+ *   out (offset out_off) : result blocks (zero padded) | 16-byte tag
+ *
+ * Sequence (verified against the real AXI DMA IP in tb_dma.v):
+ *   1. S2MM: DMACR.RS = 1, DA = out, LENGTH = ceil16(msg) + 16  (arm)
+ *   2. GCM : KEY, NONCE, AAD_LEN, MSG_LEN, CTRL = INIT[|DECRYPT], 0,
+ *            wait BUSY == 0, CTRL = STREAM, 0
+ *   3. MM2S: DMACR.RS = 1, SA = in, LENGTH = in length (skipped if 0)
+ *   4. wait S2MM DMASR.IOC (and MM2S), check error bits, clear IOC
+ *
+ * Built with -DAES_GCM_HW_SIM for co-simulation (hw/aes_gcm/cosim): register
+ * accesses and the buffer are provided by the harness.
+ */
+
+#include <string.h>
+#include "hal.h"
+#include "aes_gcm_regs.h"
+#include "aes_gcm_dma.h"
+
+/* accelerator registers not (yet) in aes_gcm_regs.h - see docs/aes_gcm_regs_h.patch */
+#ifndef AES_CTRL_DECRYPT
+#define AES_CTRL_DECRYPT   (1u << 3)
+#endif
+#ifndef AES_CTRL_STREAM
+#define AES_CTRL_STREAM    (1u << 4)
+#endif
+#ifndef AES_STATUS_BUSY
+#define AES_STATUS_BUSY    (1u << 4)
+#endif
+#ifndef AES_STATUS_ERR
+#define AES_STATUS_ERR     (1u << 5)
+#endif
+#ifndef AES_REG_AAD_LEN
+#define AES_REG_AAD_LEN    (AES_GCM_BASE + 0x6C)
+#define AES_REG_MSG_LEN    (AES_GCM_BASE + 0x70)
+#endif
+
+/* AXI DMA 7.1 simple-mode registers (PG021) */
+#define DMA_MM2S_DMACR   0x00
+#define DMA_MM2S_DMASR   0x04
+#define DMA_MM2S_SA      0x18
+#define DMA_MM2S_SA_MSB  0x1C
+#define DMA_MM2S_LENGTH  0x28
+#define DMA_S2MM_DMACR   0x30
+#define DMA_S2MM_DMASR   0x34
+#define DMA_S2MM_DA      0x48
+#define DMA_S2MM_DA_MSB  0x4C
+#define DMA_S2MM_LENGTH  0x58
+#define DMACR_RS         (1u << 0)
+#define DMACR_RESET      (1u << 2)
+#define DMASR_IDLE       (1u << 1)
+#define DMASR_ERR_MASK   (7u << 4)    /* DMAIntErr, DMASlvErr, DMADecErr */
+#define DMASR_IOC        (1u << 12)
+#define DMA_MAX_LENGTH   ((1u << 26) - 1)   /* c_sg_length_width = 26 */
+
+#define POLL_TIMEOUT 10000000
+#define TAG_BYTES    16
+#define PAD16(n)     (((n) + 15) & ~(size_t)15)
+
+/* ----------------------------------------------------------------
+ * Platform: registers + DMA buffer
+ * ---------------------------------------------------------------- */
+typedef struct {
+    volatile uint32_t *gcm, *dma;     /* unused in simulation */
+    uint8_t  *buf;                    /* CPU view of the DMA buffer */
+    uint64_t  buf_phys;               /* bus address of the DMA buffer */
+    size_t    buf_size;
+} dma_dev_t;
+
+#ifdef AES_GCM_HW_SIM
+uint32_t aes_gcm_sim_read(uint32_t offset);
+void     aes_gcm_sim_write(uint32_t offset, uint32_t value);
+uint32_t aes_gcm_sim_dma_read(uint32_t offset);
+void     aes_gcm_sim_dma_write(uint32_t offset, uint32_t value);
+int      aes_gcm_sim_dma_buffer(uint8_t **virt, uint64_t *phys, size_t *size);
+
+static int dev_open(dma_dev_t *d) {
+    memset(d, 0, sizeof *d);
+    return aes_gcm_sim_dma_buffer(&d->buf, &d->buf_phys, &d->buf_size) ? CRYPTO_ERR_BACKEND : CRYPTO_OK;
+}
+static void dev_close(dma_dev_t *d) { (void)d; }
+static void     gcm_wr(dma_dev_t *d, unsigned long r, uint32_t v) { (void)d; aes_gcm_sim_write((uint32_t)(r - AES_GCM_BASE), v); }
+static uint32_t gcm_rd(dma_dev_t *d, unsigned long r) { (void)d; return aes_gcm_sim_read((uint32_t)(r - AES_GCM_BASE)); }
+static void     dma_wr(dma_dev_t *d, uint32_t off, uint32_t v) { (void)d; aes_gcm_sim_dma_write(off, v); }
+static uint32_t dma_rd(dma_dev_t *d, uint32_t off) { (void)d; return aes_gcm_sim_dma_read(off); }
+
+#else
+#include <sys/mman.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+static int read_sysfs_u64(const char *attr, uint64_t *out) {
+    char path[128], txt[64];
+    snprintf(path, sizeof path, "/sys/class/u-dma-buf/%s/%s", AES_GCM_UDMABUF, attr);
+    FILE *f = fopen(path, "r");
+    if (!f) return -1;
+    int ok = fgets(txt, sizeof txt, f) != NULL;
+    fclose(f);
+    if (!ok) return -1;
+    *out = strtoull(txt, NULL, 0);
+    return 0;
+}
+
+static int dev_open(dma_dev_t *d) {
+    memset(d, 0, sizeof *d);
+    uint64_t phys, size;
+    if (read_sysfs_u64("phys_addr", &phys) || read_sysfs_u64("size", &size)) return CRYPTO_ERR_BACKEND;
+
+    int fd = open("/dev/mem", O_RDWR | O_SYNC);
+    if (fd < 0) return CRYPTO_ERR_BACKEND;
+    void *g = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE, MAP_SHARED, fd, AES_GCM_BASE);
+    void *m = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE, MAP_SHARED, fd, AES_GCM_DMA_BASE);
+    close(fd);
+
+    char path[64];
+    snprintf(path, sizeof path, "/dev/%s", AES_GCM_UDMABUF);
+    int bfd = open(path, O_RDWR | O_SYNC);            /* O_SYNC: uncached mapping */
+    void *b = (bfd < 0) ? MAP_FAILED
+            : mmap(NULL, (size_t)size, PROT_READ | PROT_WRITE, MAP_SHARED, bfd, 0);
+    if (bfd >= 0) close(bfd);
+
+    if (g == MAP_FAILED || m == MAP_FAILED || b == MAP_FAILED) {
+        if (g != MAP_FAILED) munmap(g, 0x1000);
+        if (m != MAP_FAILED) munmap(m, 0x1000);
+        if (b != MAP_FAILED) munmap(b, (size_t)size);
+        return CRYPTO_ERR_BACKEND;
+    }
+    d->gcm = g; d->dma = m; d->buf = b; d->buf_phys = phys; d->buf_size = (size_t)size;
+    return CRYPTO_OK;
+}
+static void dev_close(dma_dev_t *d) {
+    munmap((void *)d->gcm, 0x1000);
+    munmap((void *)d->dma, 0x1000);
+    munmap(d->buf, d->buf_size);
+}
+static void     gcm_wr(dma_dev_t *d, unsigned long r, uint32_t v) { d->gcm[(r - AES_GCM_BASE) / 4] = v; }
+static uint32_t gcm_rd(dma_dev_t *d, unsigned long r) { return d->gcm[(r - AES_GCM_BASE) / 4]; }
+static void     dma_wr(dma_dev_t *d, uint32_t off, uint32_t v) { d->dma[off / 4] = v; }
+static uint32_t dma_rd(dma_dev_t *d, uint32_t off) { return d->dma[off / 4]; }
+#endif
+
+/* ----------------------------------------------------------------
+ * Helpers
+ * ---------------------------------------------------------------- */
+static void gcm_words(dma_dev_t *d, unsigned long reg0, const uint8_t *b, int n) {
+    for (int i = 0; i < n; i++, b += 4)
+        gcm_wr(d, reg0 + 4u * i, ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) |
+                                 ((uint32_t)b[2] << 8)  |  (uint32_t)b[3]);
+}
+
+static void gcm_cmd(dma_dev_t *d, uint32_t cmd) {
+    gcm_wr(d, AES_REG_CTRL, cmd);
+    gcm_wr(d, AES_REG_CTRL, 0);
+}
+
+static void build_iv(const uint8_t *iv_seed, uint64_t seq_num, uint8_t iv[12]) {
+    memcpy(iv, iv_seed, 12);
+    for (int i = 0; i < 8; i++)
+        iv[4 + i] ^= ((seq_num >> (i * 8)) & 0xFF);
+}
+
+/* Wait for IOC on a channel; returns CRYPTO_OK or CRYPTO_ERR_BACKEND. */
+static int dma_wait(dma_dev_t *d, uint32_t sr) {
+    for (long t = 0; t < POLL_TIMEOUT; t++) {
+        uint32_t s = dma_rd(d, sr);
+        if (s & DMASR_ERR_MASK) return CRYPTO_ERR_BACKEND;
+        if (s & DMASR_IOC) { dma_wr(d, sr, DMASR_IOC); return CRYPTO_OK; }   /* W1C */
+    }
+    return CRYPTO_ERR_BACKEND;
+}
+
+static void dma_recover(dma_dev_t *d) {
+    dma_wr(d, DMA_MM2S_DMACR, DMACR_RESET);   /* soft reset resets both channels */
+    for (int t = 0; t < 1000 && (dma_rd(d, DMA_MM2S_DMACR) & DMACR_RESET); t++) { }
+}
+
+/* One GCM operation through the DMA. in/len: PT (encrypt) or CT (decrypt).
+ * On success out_blocks points into the DMA buffer: len result bytes,
+ * then (at PAD16(len)) the 16-byte tag. */
+static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], int decrypt,
+                   const uint8_t *aad, size_t aad_len, const uint8_t *in, size_t len,
+                   const uint8_t **out_blocks) {
+    size_t in_len  = PAD16(aad_len) + PAD16(len);
+    size_t out_off = (in_len + 63) & ~(size_t)63;          /* cache-line aligned */
+    size_t out_len = PAD16(len) + TAG_BYTES;
+    if (in_len > DMA_MAX_LENGTH || out_len > DMA_MAX_LENGTH || out_off + out_len > d->buf_size ||
+        aad_len > 0xFFFFFFFFu || len > 0xFFFFFFFFu)
+        return CRYPTO_ERR_UNSUPPORTED;
+
+    /* input buffer: AAD | pad | data | pad */
+    memset(d->buf, 0, in_len);
+    if (aad_len) memcpy(d->buf, aad, aad_len);
+    if (len)     memcpy(d->buf + PAD16(aad_len), in, len);
+    uint64_t in_pa = d->buf_phys, out_pa = d->buf_phys + out_off;
+
+    /* 1. arm S2MM first so no output beat waits on an unarmed channel */
+    dma_wr(d, DMA_S2MM_DMACR, DMACR_RS);
+    dma_wr(d, DMA_S2MM_DA, (uint32_t)out_pa);
+    dma_wr(d, DMA_S2MM_DA_MSB, (uint32_t)(out_pa >> 32));
+    dma_wr(d, DMA_S2MM_LENGTH, (uint32_t)out_len);
+
+    /* 2. accelerator: session + lengths, then STREAM */
+    gcm_words(d, AES_REG_KEY0, key, 8);
+    gcm_words(d, AES_REG_NONCE0, iv, 3);
+    gcm_wr(d, AES_REG_NONCE3, 0x00000001);
+    gcm_wr(d, AES_REG_AAD_LEN, (uint32_t)aad_len);
+    gcm_wr(d, AES_REG_MSG_LEN, (uint32_t)len);
+    gcm_cmd(d, AES_CTRL_INIT | (decrypt ? AES_CTRL_DECRYPT : 0));
+    for (long t = 0; gcm_rd(d, AES_REG_STATUS) & AES_STATUS_BUSY; t++)
+        if (t > POLL_TIMEOUT) goto fail;
+    gcm_cmd(d, AES_CTRL_STREAM);
+
+    /* 3. MM2S starts the data flow (nothing to send for empty AAD and message) */
+    if (in_len) {
+        dma_wr(d, DMA_MM2S_DMACR, DMACR_RS);
+        dma_wr(d, DMA_MM2S_SA, (uint32_t)in_pa);
+        dma_wr(d, DMA_MM2S_SA_MSB, (uint32_t)(in_pa >> 32));
+        dma_wr(d, DMA_MM2S_LENGTH, (uint32_t)in_len);
+    }
+
+    /* 4. completion */
+    if (dma_wait(d, DMA_S2MM_DMASR) != CRYPTO_OK) goto fail;
+    if (in_len && dma_wait(d, DMA_MM2S_DMASR) != CRYPTO_OK) goto fail;
+    if (gcm_rd(d, AES_REG_STATUS) & AES_STATUS_ERR) goto fail;
+
+    *out_blocks = d->buf + out_off;
+    return CRYPTO_OK;
+
+fail:
+    dma_recover(d);
+    return CRYPTO_ERR_BACKEND;
+}
+
+int hal_aes_gcm_dma_encrypt(session_ctx_t *ctx,
+                            const uint8_t *pt,  size_t pt_len,
+                            const uint8_t *ad,  size_t ad_len,
+                            uint8_t *ct_out,   size_t *ct_len_out) {
+    if ((ad_len && !ad) || (pt_len && !pt)) return CRYPTO_ERR_INVALID;
+    dma_dev_t d;
+    int ret = dev_open(&d);
+    if (ret != CRYPTO_OK) return ret;
+
+    uint8_t iv[12];
+    build_iv(ctx->iv_seed_enc, ctx->seq_num_enc, iv);
+    const uint8_t *res;
+    ret = dma_gcm(&d, ctx->aes_key_enc, iv, 0, ad, ad_len, pt, pt_len, &res);
+    if (ret == CRYPTO_OK) {
+        memcpy(ct_out, res, pt_len);
+        memcpy(ct_out + pt_len, res + PAD16(pt_len), TAG_BYTES);
+        *ct_len_out = pt_len + TAG_BYTES;
+        ctx->seq_num_enc++;
+    }
+    if (ret != CRYPTO_ERR_UNSUPPORTED)                  /* buffer was used (size checked) */
+        memset(d.buf, 0, PAD16(ad_len) + PAD16(pt_len)); /* don't leave plaintext in it */
+    dev_close(&d);
+    return ret;
+}
+
+int hal_aes_gcm_dma_decrypt(session_ctx_t *ctx,
+                            const uint8_t *ct,  size_t ct_len,
+                            const uint8_t *ad,  size_t ad_len,
+                            uint8_t *pt_out,   size_t *pt_len_out) {
+    if (ct_len < TAG_BYTES || (ad_len && !ad)) return CRYPTO_ERR_INVALID;
+    size_t pt_len = ct_len - TAG_BYTES;
+    dma_dev_t d;
+    int ret = dev_open(&d);
+    if (ret != CRYPTO_OK) return ret;
+
+    uint8_t iv[12];
+    build_iv(ctx->iv_seed_dec, ctx->seq_num_dec, iv);
+    const uint8_t *res;
+    ret = dma_gcm(&d, ctx->aes_key_dec, iv, 1, ad, ad_len, ct, pt_len, &res);
+    if (ret == CRYPTO_OK) {
+        /* Constant-time tag comparison; plaintext leaves the DMA buffer only on a match */
+        uint8_t diff = 0;
+        for (int i = 0; i < TAG_BYTES; i++) diff |= res[PAD16(pt_len) + i] ^ ct[pt_len + i];
+        if (diff) {
+            ret = CRYPTO_ERR_AUTH;
+        } else {
+            memcpy(pt_out, res, pt_len);
+            *pt_len_out = pt_len;
+            ctx->seq_num_dec++;
+        }
+        memset(d.buf, 0, PAD16(ad_len) + PAD16(pt_len));   /* don't leave data in the buffer */
+        memset((uint8_t *)res, 0, PAD16(pt_len) + TAG_BYTES);
+    }
+    dev_close(&d);
+    return ret;
+}
