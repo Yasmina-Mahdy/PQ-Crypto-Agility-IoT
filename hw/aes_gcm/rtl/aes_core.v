@@ -286,3 +286,7 @@ endmodule // aes_core
 //======================================================================
 // EOF aes_core.v
 //======================================================================
+
+// Restore the default so `default_nettype none above does not leak into files
+// compiled after this one (e.g. generated SmartConnect netlists in a global BD synthesis).
+`default_nettype wire
