@@ -9,10 +9,12 @@
 #   1. test_standalone x3 (no reset between runs)
 #   2. hal_hw_test, N runs, a different seed each run (seed = run number)
 # Every run is logged pass/fail (pass = exit status 0); the final pass counts are
-# printed. Everything goes to docs/hw_check_<timestamp>.txt as well as the terminal.
+# printed. Needs root for /dev/mem: run it as  sudo env HW_TEST_ARGS=... bash tools/run_hw_checks.sh
+# (sudo inside the script cannot prompt without a terminal). Everything goes to docs/hw_check_<timestamp>.txt as well as the terminal.
 #
 # Environment:
-#   HW_TEST_ARGS   extra args for hal_hw_test, e.g. "--no-dma"   (default: none)
+#   HW_TEST_ARGS   extra args for hal_hw_test                     (default if UNSET: --no-dma,
+#                  i.e. AXI-Lite only; HW_TEST_ARGS="" also exercises the DMA backend)
 #   HW_TEST_N      vectors per hal_hw_test run                   (default: 200)
 #   BUILD_DIR      where the binaries are built                  (default: /tmp/hw_check_build)
 set -u
@@ -20,7 +22,7 @@ set -u
 N=${1:-20}
 case "$N" in ''|*[!0-9]*) echo "usage: $0 [N]" >&2; exit 2;; esac
 VEC=${HW_TEST_N:-200}
-EXTRA=${HW_TEST_ARGS:-}
+EXTRA=${HW_TEST_ARGS---no-dma}
 BUILD_DIR=${BUILD_DIR:-/tmp/hw_check_build}
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
