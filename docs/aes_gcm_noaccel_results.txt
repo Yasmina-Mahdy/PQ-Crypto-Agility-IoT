@@ -1,0 +1,107 @@
+# AES-256-GCM no-acceleration baseline — 2026-10-22T14:13:25Z on kria, aarch64
+# git: bea5a41 (feat/hal-rewire); OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)
+# CPU governor:  @  kHz; load before: 0.21 0.08 0.04
+# top CPU consumers before runs:
+#   %CPU COMMAND
+#    150 ps
+#   40.1 systemd
+#    5.5 sshd
+
+$ gcc -O2 -o bench_noaccel bench_aes_gcm_noaccel.c -lcrypto -lm
+$ gcc -O2 -o bench_sw bench_aes_gcm_sw.c ../hal/hal.c ../hal/aes_gcm_sw.c ../hal/aes_gcm_hw.c -I../hal -I../session-management -I/home/ubuntu/PQ-Crypto-Agility-IoT/extern/libsodium/src/libsodium/include /home/ubuntu/PQ-Crypto-Agility-IoT/extern/libsodium/src/libsodium/.libs/libsodium.a -lm
+
+===== RUN 1 (control): ./bench_noaccel
+=== AES-256-GCM No-Acceleration Benchmark ===
+Platform:  AMD Kria KR260, ARM Cortex-A53
+Backend:   OpenSSL EVP (OpenSSL 3.0.13 30 Jan 2024)
+Env:       OPENSSL_armcap=(unset)
+Calls:     1000 timed + 100 warmup per payload size
+
+Payload (bytes)     Latency (ns)  Throughput (MB/s)
+---------------     ------------  -----------------
+64                        7764.1             8.2
+128                       7996.5            16.0
+256                       8219.8            31.1
+512                       8844.9            57.9
+1024                      9828.5           104.2
+4096                     15368.3           266.5
+
+=== Summary ===
+Best throughput:  266.5 MB/s at 4096 bytes
+Lowest latency:   7764.1 ns at 64 bytes
+
+=== CSV ===
+payload_bytes,latency_ns,throughput_MBps
+64,7764.1,8.2
+128,7996.5,16.0
+256,8219.8,31.1
+512,8844.9,57.9
+1024,9828.5,104.2
+4096,15368.3,266.5
+
+===== RUN 2: OPENSSL_armcap=0 ./bench_noaccel
+=== AES-256-GCM No-Acceleration Benchmark ===
+Platform:  AMD Kria KR260, ARM Cortex-A53
+Backend:   OpenSSL EVP (OpenSSL 3.0.13 30 Jan 2024)
+Env:       OPENSSL_armcap=0
+Calls:     1000 timed + 100 warmup per payload size
+
+Payload (bytes)     Latency (ns)  Throughput (MB/s)
+---------------     ------------  -----------------
+64                       10925.8             5.9
+128                      13429.0             9.5
+256                      18376.9            13.9
+512                      28235.3            18.1
+1024                     47913.5            21.4
+4096                    165987.6            24.7
+
+=== Summary ===
+Best throughput:  24.7 MB/s at 4096 bytes
+Lowest latency:   10925.8 ns at 64 bytes
+
+=== CSV ===
+payload_bytes,latency_ns,throughput_MBps
+64,10925.8,5.9
+128,13429.0,9.5
+256,18376.9,13.9
+512,28235.3,18.1
+1024,47913.5,21.4
+4096,165987.6,24.7
+
+===== RUN 3: ./bench_sw   (libsodium via HAL SW path)
+=== AES-256-GCM Software Benchmark ===
+Platform:  AMD Kria KR260, ARM Cortex-A53
+Backend:   libsodium (BACKEND_SW)
+Calls:     1000 timed + 100 warmup per payload size
+
+Payload (bytes)     Latency (ns)  Throughput (MB/s)
+---------------     ------------  -----------------
+64                         845.6            75.7
+128                       1015.8           126.0
+256                       1392.3           183.9
+512                       1879.9           272.4
+1024                      2971.8           344.6
+4096                      9601.1           426.6
+
+=== Summary ===
+Best throughput:  426.6 MB/s at 4096 bytes
+Lowest latency:   845.6 ns at 64 bytes
+
+=== CSV (copy into docs/aes_gcm_hw_results.md) ===
+payload_bytes,latency_ns,throughput_MBps
+64,845.6,75.7
+128,1015.8,126.0
+256,1392.3,183.9
+512,1879.9,272.4
+1024,2971.8,344.6
+4096,9601.1,426.6
+
+===== NOTES
+- OPENSSL_armcap=0 took effect: at 4096 B latency rises from 15368 ns to 165988 ns
+  (266.5 -> 24.7 MB/s), so the ARMv8 crypto extensions are really off in run 2.
+- The default OpenSSL run (control) has a ~7.7 us floor even at 64 B, versus ~0.85 us
+  for libsodium. This is per-call EVP overhead (context alloc + EVP_EncryptInit_ex
+  cipher lookup/key setup in OpenSSL 3.0), not AES time: the slope from 64 B to
+  4096 B is ~1.9 ns/B for OpenSSL vs ~2.2 ns/B for libsodium. Compare the two
+  accelerated columns at 4096 B, not at 64 B.
+- All three runs: same session, back to back, board idle (load 0.21 before).
