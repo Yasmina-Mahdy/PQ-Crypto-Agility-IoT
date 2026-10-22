@@ -28,6 +28,9 @@ int hal_aes_gcm_sw_encrypt(session_ctx_t *ctx,
                              const uint8_t *pt,  size_t pt_len,
                              const uint8_t *ad,  size_t ad_len,
                              uint8_t *ct_out,   size_t *ct_len_out) {
+    /* The IV is built from seq_num: never wrap it. The last value (UINT64_MAX) is never used,
+     * so the counter cannot return to 0 and repeat an IV under the same key. The session must be re-keyed. */
+    if (ctx->seq_num_enc == UINT64_MAX) return CRYPTO_ERR_INVALID;
     uint8_t iv[12];
     build_iv(ctx->iv_seed_enc, ctx->seq_num_enc, iv);
 

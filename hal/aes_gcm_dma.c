@@ -284,6 +284,9 @@ int hal_aes_gcm_dma_encrypt(session_ctx_t *ctx,
                             const uint8_t *ad,  size_t ad_len,
                             uint8_t *ct_out,   size_t *ct_len_out) {
     if ((ad_len && !ad) || (pt_len && !pt)) return CRYPTO_ERR_INVALID;
+    /* The IV is built from seq_num: never wrap it. The last value (UINT64_MAX) is never used,
+     * so the counter cannot return to 0 and repeat an IV under the same key. The session must be re-keyed. */
+    if (ctx->seq_num_enc == UINT64_MAX) return CRYPTO_ERR_INVALID;
     dma_dev_t d;
     int ret = dev_open(&d);
     if (ret != CRYPTO_OK) return ret;
