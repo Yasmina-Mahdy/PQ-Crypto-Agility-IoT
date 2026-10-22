@@ -55,3 +55,9 @@ bench/bench_aes_gcm_*
 bench/check_libsodium_aes
 bench/bench_sw
 bench/bench_noaccel
+
+# golden model build outputs
+golden/aes_test
+golden/gcm_test
+golden/aes_vector_dump
+golden/verify_vs_libsodium
