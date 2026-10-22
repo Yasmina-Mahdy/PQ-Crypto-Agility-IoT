@@ -1,7 +1,8 @@
 #!/bin/bash
 # run_hw_checks.sh — hardware regression run for the AES-GCM accelerator.
 #
-# Use only AFTER the bitstream is loaded. Opens /dev/mem (needs sudo).
+# Use only AFTER the bitstream is loaded. Opens /dev/mem, so it needs root: when started as a
+# normal user it re-runs itself once under sudo (keeping HW_TEST_ARGS, HW_TEST_N, BUILD_DIR).
 #
 #   tools/run_hw_checks.sh [N]          N = number of hal_hw_test runs (default 20)
 #
@@ -9,8 +10,7 @@
 #   1. test_standalone x3 (no reset between runs)
 #   2. hal_hw_test, N runs, a different seed each run (seed = run number)
 # Every run is logged pass/fail (pass = exit status 0); the final pass counts are
-# printed. Needs root for /dev/mem: run it as  sudo env HW_TEST_ARGS=... bash tools/run_hw_checks.sh
-# (sudo inside the script cannot prompt without a terminal). Everything goes to docs/hw_check_<timestamp>.txt as well as the terminal.
+# printed. Everything goes to docs/hw_check_<timestamp>.txt as well as the terminal.
 #
 # Environment:
 #   HW_TEST_ARGS   extra args for hal_hw_test                     (default if UNSET: --no-dma,
@@ -18,6 +18,17 @@
 #   HW_TEST_N      vectors per hal_hw_test run                   (default: 200)
 #   BUILD_DIR      where the binaries are built                  (default: /tmp/hw_check_build)
 set -u
+
+# Root check: /dev/mem needs root, and sudo inside $(...) cannot prompt without a
+# terminal. Re-run the whole script once under sudo, passing the settings through
+# (an unset variable stays unset, so the --no-dma default below still applies).
+if [ "$(id -u)" -ne 0 ]; then
+    envs=()
+    for v in HW_TEST_ARGS HW_TEST_N BUILD_DIR; do
+        if [ -n "${!v+x}" ]; then envs+=("$v=${!v}"); fi
+    done
+    exec sudo env ${envs[@]+"${envs[@]}"} bash "$0" "$@"
+fi
 
 N=${1:-20}
 case "$N" in ''|*[!0-9]*) echo "usage: $0 [N]" >&2; exit 2;; esac
