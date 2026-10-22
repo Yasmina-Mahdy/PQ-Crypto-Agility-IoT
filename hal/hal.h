@@ -60,3 +60,17 @@ int hal_aes_gcm_hw_decrypt(session_ctx_t *ctx,
                              const uint8_t *ct,  size_t ct_len,
                              const uint8_t *ad,  size_t ad_len,
                              uint8_t *pt_out,   size_t *pt_len_out);
+
+/* ================================================================
+ * Test hook (unit tests only).
+ * hal.c serialises the hardware backend with a mutex: when it is already in use
+ * the call falls back to the SW backend instead of waiting. This hook lets a test
+ * substitute the function that stands in for the HW backend (e.g. the SW backend,
+ * so nothing opens /dev/mem). Pass NULL, NULL to restore the real HW backend.
+ * Not thread-safe: call it before any concurrent use.
+ * ================================================================ */
+typedef int (*hal_hw_encrypt_fn)(session_ctx_t *ctx, const uint8_t *pt, size_t pt_len,
+                                 const uint8_t *ad, size_t ad_len, uint8_t *ct_out, size_t *ct_len_out);
+typedef int (*hal_hw_decrypt_fn)(session_ctx_t *ctx, const uint8_t *ct, size_t ct_len,
+                                 const uint8_t *ad, size_t ad_len, uint8_t *pt_out, size_t *pt_len_out);
+void hal_set_hw_backend_for_test(hal_hw_encrypt_fn enc, hal_hw_decrypt_fn dec);
