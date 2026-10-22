@@ -1,0 +1,28 @@
+# D4a verification on the board 17:29:25
+sync_mode now: 2
+$ echo 1 > .../sync_mode   (put the unsafe mode back on purpose)
+sync_mode: 1
+$ hal_hw_test 3 1 --no-lite   (expect a clean refusal, no crash)
+aes_gcm_dma: /sys/class/u-dma-buf/udmabuf0/sync_mode is 1, it must be 2 (write-combine): run  echo 2 > /sys/class/u-dma-buf/udmabuf0/sync_mode  (see docs/stage2_bringup_plan.md)
+hal_hw_test: N=3 seed=1 (replay: hal_hw_test 3 1)
+libsodium: not probed (build with -DHAVE_SODIUM -lsodium)
+[DMA] NIST TC13/TC14
+  FAIL [DMA] encrypt (AAD 0 B, msg 0 B) ret=-4 CT first bad word -2, TAG first bad word -2
+  FAIL [DMA] decrypt (AAD 0 B, msg 0 B) ret=-4 PT first bad word -2
+  FAIL [DMA] tampered tag rejected (AAD 0 B, msg 0 B) ret=-4 leaked=0
+  FAIL [DMA] round trip seq!=0 (AAD 0 B, msg 0 B) ret=-4/-4
+  FAIL [DMA] encrypt (AAD 0 B, msg 16 B) ret=-4 CT first bad word -2, TAG first bad word -2
+  FAIL [DMA] decrypt (AAD 0 B, msg 16 B) ret=-4 PT first bad word -2
+  FAIL [DMA] tampered tag rejected (AAD 0 B, msg 16 B) ret=-4 leaked=0
+  FAIL [DMA] round trip seq!=0 (AAD 0 B, msg 16 B) ret=-4/-4
+exit=1  (139/135 would mean a crash)
+$ echo 2 > .../sync_mode   (restore)
+sync_mode: 2
+$ hal_hw_test 5 1 --no-lite
+  OpenSSL (software)       65536 B :    512.08 MB/s     128.0 us/op
+  HW DMA                   65536 B :     13.88 MB/s    4722.8 us/op
+RESULT [DMA]: 28 pass, 0 fail
+exit=0
+$ hal_hw_test 200 1   (both backends)
+RESULT [AXI-Lite]: 808 pass, 0 fail
+RESULT [DMA]: 808 pass, 0 fail
