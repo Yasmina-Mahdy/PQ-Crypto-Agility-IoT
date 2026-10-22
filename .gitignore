@@ -61,3 +61,4 @@ golden/aes_test
 golden/gcm_test
 golden/aes_vector_dump
 golden/verify_vs_libsodium
+bench/bench_hw_backends
