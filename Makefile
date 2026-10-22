@@ -37,11 +37,19 @@ SERVER_INCLUDES = \
 LIBDIRS = -L$(SODIUM_LIB) -L$(OQS_LIB)
 
 # ── Shared source groups ──────────────────────────────────────────────────────
+# AES-256-GCM in crypto_api.c goes through the HAL (SW libsodium / HW backends)
+HAL_SRCS = \
+    hal/hal.c \
+    hal/aes_gcm_sw.c \
+    hal/aes_gcm_hw.c \
+    hal/aes_gcm_dma.c
+
 CRYPTO_SRCS = \
     Crypto/src/crypto_api.c \
     Crypto/src/kdf.c \
     Crypto/src/kem.c \
-    Crypto/src/utils.c
+    Crypto/src/utils.c \
+    $(HAL_SRCS)
 
 # ── Build-time trust (see trust/include/trust_anchor.h) ────────────────────
 # Every node compiles in the CA public key and its OWN CA-issued cert. Both live
@@ -194,13 +202,13 @@ realtest: test_realnet.c $(CRYPTO_SRCS) ca/src/ca_openssl.c $(RISK_SRCS) $(LIBOQ
 # to prove ca_openssl.c and ca_wolfssl.c are drop-in interchangeable behind
 # the same header, and that certs either one issues verify under the other
 # (Ed25519 and ML-DSA-65 both). See ca/tests/test_ca.c's usage comment.
-test_ca_openssl: ca/tests/test_ca.c ca/src/ca_openssl.c Crypto/src/crypto_api.c $(LIBOQS_MARKER) $(SODIUM_MARKER)
+test_ca_openssl: ca/tests/test_ca.c ca/src/ca_openssl.c Crypto/src/crypto_api.c $(HAL_SRCS) $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	$(CC) $(CFLAGS) -I. -I./ca/include -I./Crypto/include -I./session-management \
 	    -I$(SODIUM_INC) -I$(OQS_INC) \
 	    -o $@ $(filter %.c,$^) -L$(SODIUM_LIB) -L$(OQS_LIB) \
 	    -Wl,-Bstatic -lsodium -loqs -Wl,-Bdynamic -lcrypto -lpthread -lm
 
-test_ca_wolfssl: ca/tests/test_ca.c ca/src/ca_wolfssl.c Crypto/src/crypto_api.c $(WOLFSSL_MARKER) $(LIBOQS_MARKER) $(SODIUM_MARKER)
+test_ca_wolfssl: ca/tests/test_ca.c ca/src/ca_wolfssl.c Crypto/src/crypto_api.c $(HAL_SRCS) $(WOLFSSL_MARKER) $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	$(CC) $(CFLAGS) -I. -I./ca/include -I./Crypto/include -I./session-management \
 	    -I$(WOLFSSL_INC) -I$(SODIUM_INC) -I$(OQS_INC) \
 	    -o $@ $(filter %.c,$^) -L$(SODIUM_LIB) -L$(OQS_LIB) \
