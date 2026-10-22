@@ -124,8 +124,23 @@ static pthread_mutex_t g_dev_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static int dev_init_locked(void) {
     memset(&g_dev, 0, sizeof g_dev);
-    uint64_t phys, size;
+    uint64_t phys, size, smode;
     if (read_sysfs_u64("phys_addr", &phys) || read_sysfs_u64("size", &size)) return CRYPTO_ERR_BACKEND;
+
+    /* The buffer is mapped with O_SYNC and accessed with memset/memcpy. That only works in
+     * u-dma-buf sync_mode 2 (write-combine = Normal non-cacheable memory, verified on the KR260).
+     * Mode 1 maps it as Device memory, where glibc's memset (DC ZVA) and unaligned memcpy fault
+     * with SIGBUS; mode 0 keeps the CPU cache on and this backend does no cache maintenance;
+     * mode 3 is untested. Refuse to run in any other mode, before touching any device. */
+    if (read_sysfs_u64("sync_mode", &smode) || smode != 2) {
+        static _Atomic int warned;
+        if (!atomic_exchange(&warned, 1))
+            fprintf(stderr, "aes_gcm_dma: /sys/class/u-dma-buf/%s/sync_mode is %s, it must be 2 (write-combine): "
+                            "run  echo 2 > /sys/class/u-dma-buf/%s/sync_mode  (see docs/stage2_bringup_plan.md)\n",
+                    AES_GCM_UDMABUF, read_sysfs_u64("sync_mode", &smode) ? "unreadable" : (smode == 0 ? "0" : smode == 1 ? "1" : smode == 3 ? "3" : "unsupported"),
+                    AES_GCM_UDMABUF);
+        return CRYPTO_ERR_BACKEND;
+    }
 
     int fd = open("/dev/mem", O_RDWR | O_SYNC);
     if (fd < 0) return CRYPTO_ERR_BACKEND;
