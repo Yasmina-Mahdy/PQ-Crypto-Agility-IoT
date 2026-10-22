@@ -46,3 +46,9 @@ esp32/build-secure*/
 # Secure Boot signing keys live outside the repo (~/.pq-iot/); never commit one by accident
 *.pem
 secure_boot_*
+
+# prebuilt HAL test/bench binaries (rebuild on the target board)
+hal/hal_test
+hal/hal_hw_test
+bench/bench_aes_gcm_*
+!bench/bench_aes_gcm_*.c
