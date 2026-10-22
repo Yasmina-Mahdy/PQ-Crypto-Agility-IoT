@@ -105,6 +105,20 @@ sudo dmesg | tail -15                            # expect "tainted"/"module veri
 - Rollback: `sudo rmmod u_dma_buf` (fails while open; close users first), or reboot.
 - Why before the bitstream: pure software, validates the buffer address before any PL change.
 
+### Step 3b — Set u-dma-buf `sync_mode` to 2 (REQUIRED, volatile)
+
+Found on 2026-10-22: with the default `sync_mode` = 1 the buffer mapped with `O_SYNC` is uncached Device memory and the
+first DMA call dies with **SIGBUS** in glibc's `memset` (`dc zva`) (`docs/hw_runs/20261022_171333/gdb_sigbus.txt`).
+```
+cat /sys/class/u-dma-buf/udmabuf0/sync_mode          # 1 after insmod
+echo 2 | sudo tee /sys/class/u-dma-buf/udmabuf0/sync_mode      # write-combine
+cat /sys/class/u-dma-buf/udmabuf0/sync_mode          # must print 2
+```
+- Changes: one sysfs attribute of the loaded module; volatile (back to 1 after `rmmod`/`insmod`/reboot), so repeat after every load.
+- The HAL now refuses to use the DMA backend (`CRYPTO_ERR_BACKEND` plus one message on stderr) unless this reads 2, so a missing
+  step shows up as a clear error instead of a crash.
+- Rollback: `echo 1 | sudo tee .../sync_mode`.
+
 ### Step 4 — Optional read-only check of HP0 width ⚠ (ask first)
 
 `docs/BOARD_BRINGUP.md` §3.6 says HP0 is `AFIFM2` at `0xFD380000` (`RDCTRL` +0x00, `WRCTRL` +0x14, bits[1:0] = 0 means
