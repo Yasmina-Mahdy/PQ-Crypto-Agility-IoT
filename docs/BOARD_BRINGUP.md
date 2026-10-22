@@ -42,7 +42,10 @@ No submodules are needed (`extern/` is not used by anything below).
 
 Without git, download https://github.com/Yasmina-Mahdy/PQ-Crypto-Agility-IoT/archive/refs/heads/investigate/aes-gcm.zip and unzip it.
 
-If the repository is private, cloning needs a GitHub login (personal access token as the password, or SSH key), or download the zip from a logged-in browser.
+**The repository is private** (checked 2026-10-22: anonymous access returns 404). You need a GitHub account with access to it:
+- reading this page: be logged in to github.com in the browser;
+- `git clone` on the board: when asked for a password, use a **personal access token** (github.com > Settings > Developer settings > Personal access tokens; read access to this repository is enough), or set up an SSH key and clone `git@github.com:Yasmina-Mahdy/PQ-Crypto-Agility-IoT.git`;
+- the zip download works from a logged-in browser; copy the zip to the board.
 
 In the rest of this document, **`<repo>`** means the folder you cloned or unzipped.
 
