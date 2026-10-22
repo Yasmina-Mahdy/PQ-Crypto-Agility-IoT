@@ -1,0 +1,195 @@
+# Stage 2 (DMA) bring-up plan — KR260
+
+Status: **PLAN ONLY, not executed.** Written 2026-10-22 after read-only recon of the board
+(`ubuntu@192.168.0.145`, Ubuntu 24.04.2, kernel `6.8.0-1035-xilinx`). Stage 1 is loaded and
+passes (`docs/hw_runs/20261022_155550/`). Nothing below has been run; each step needs approval.
+
+## 1. What the recon found (facts the plan depends on)
+
+| Item | Finding | Consequence |
+|---|---|---|
+| `/dev/udmabuf` | `crw-rw---- root kvm 10,260`, from `CONFIG_UDMABUF=y` (in-tree `drivers/dma-buf/udmabuf.c`, misc device, memfd/ioctl API). `/sys/class/u-dma-buf` and `/sys/class/udmabuf` do **not** exist. | It is **not** the driver the HAL needs. The HAL wants `/dev/udmabuf0` and `/sys/class/u-dma-buf/udmabuf0/{phys_addr,size}` (ikwzm u-dma-buf). Not installed. |
+| u-dma-buf module | `modinfo u-dma-buf` / `udmabuf`: not found; nothing in `/lib/modules/.../updates`; `dkms status` empty. | Must be built from source (GitHub is reachable from the board: `ikwzm/udmabuf` HEAD `c7b41f9f1992…`). |
+| Build tools | `gcc`, `make`, `dkms` present; `/lib/modules/6.8.0-1035-xilinx/build` exists (headers for the **running** kernel, also 1029). | A local build is possible without installing packages. |
+| Module signing | `CONFIG_MODULE_SIG=y`, **no** `MODULE_SIG_FORCE`; lockdown = `[none]`. | An unsigned out-of-tree module loads (kernel gets "tainted"). Does not apply if lockdown/secure boot were enabled. |
+| Contiguous memory | cmdline `cma=800M`; `CmaTotal 819200 kB`, `CmaFree 814552 kB`; CMA at `0x43600000`. | 1 MiB buffer needs no cmdline change. CMA lies below 2 GiB (inside `HP0_DDR_LOW` 0x0–0x7FFFFFFF, which is what the stage-2 DMA can reach). |
+| IOMMU | `CONFIG_ARM_SMMU_V3=y` only (ZynqMP has an MMU-500 = SMMU v2, not enabled); no SMMU probe messages. | PL DMA uses physical addresses directly, no IOMMU mapping needed. Assumption to confirm in the check below. |
+| `/dev/mem` | `CONFIG_DEVMEM=y`, `CONFIG_STRICT_DEVMEM=y`. | MMIO at `0xA0000000`/`0xA0010000` is allowed (works today). RAM is not mappable through `/dev/mem`, so the buffer must come from u-dma-buf (as the HAL does). |
+| Device tree / overlays | Image uses Kria `xmutil` + `dfx-mgr` (active). One overlay applied: `/sys/kernel/config/device-tree/overlays/k26-starter-kits_image_1` (`applied`). `/proc/device-tree/fpga-region/firmware-name = k26-starter-kits.bit.bin`. No `axi_dma`/`gcm`/`udmabuf` node in `/proc/device-tree`; `/proc/iomem` has no `a000xxxx` entries. Stage 1 was loaded straight through `fpga_manager` (not through an overlay). | Loading stage 2 the same way adds **no** DT node, so no kernel driver (`xilinx_dma`, `CONFIG_XILINX_DMA=y`) can bind to the AXI DMA. Do not apply any overlay generated from the stage-2 `.xsa`. |
+| Boot | `/boot/firmware` (vfat, `/dev/sda1`): `image.fit`, `boot.scr.uimg`, plus `.bak` copies of both; no `config.txt`. cmdline: `root=LABEL=writable … clk_ignore_unused uio_pdrv_genirq.of_id=generic-uio … cma=800M`. | The plan changes **nothing** in `/boot`. |
+| UIO | `uio0-3` are `axi-pmon` perf monitors (`ffa00000`, `fd0b0000`, …), not our IP. | Unrelated. |
+| Stage-2 design (from the `.xsa`) | `gcm_axi_v1_0_0` @ `0xA0000000`, `axi_dma_0` @ `0xA0010000` (both through `M_AXI_HPM1_FPD`, same as stage 1), DMA masters on `S_AXI_HP0_FPD` (`PSU__USE__S_AXI_GP2=1`, 128-bit), address width 64, no SG, 26-bit length. HP0 maps `DDR_LOW 0x0–0x7FFFFFFF`, `QSPI`, `DDR_HIGH 0x800000000+`. | Buffer physical address must be < `0x80000000` (or ≥ `0x800000000`). CMA at `0x43600000` qualifies. |
+| HAL sources | `sha256` of `hal_hw_test.c`, `aes_gcm_hw.c`, `aes_gcm_dma.c`, `aes_gcm_dma.h` equal the table in `docs/BOARD_BRINGUP.md` §3.1. | The hashed sources are the ones that doc was written against. |
+
+Not verifiable from here: the HP0 (AFIFM2) data-width setting made by boot firmware (see step 5), and
+that the PL-to-PS isolation for HP0 is released by the PMU on load. Both show up as a hang or timeout
+at the first DMA call, not as a boot problem.
+
+## 2. Principles
+
+- Nothing is written to `/boot`, the kernel command line, device tree, QSPI, `/lib/modules` or any
+  boot-time module list. Every change is either a file in `$HOME`, one new file in `/lib/firmware`,
+  or **volatile** (loaded module, loaded PL image).
+- A reboot / power cycle returns the board to its stock state (stage 1 is also volatile).
+- No overlay is applied. No `depmod`, no `modules-load.d`, no `dkms install`.
+- Stop at the first unexpected output. Do not edit code to make a check pass.
+- `sync` before any step marked ⚠ (a hang needs a power cycle; filesystem is ext4 on `/dev/sda2`).
+
+## 3. Steps
+
+Commands are for the board unless marked PC. `$B=~/stage2` is a work directory.
+
+### Step 0 — Record the known-good state (read-only + copies in `$HOME`)
+
+```
+mkdir -p ~/stage2/backup && cd ~/stage2/backup
+uname -a            > uname.txt
+cat /proc/cmdline   > cmdline.txt
+lsmod               > lsmod.txt
+cat /sys/class/fpga_manager/fpga0/state > fpga_state.txt
+sudo xmutil listapps > xmutil_listapps.txt
+ls -la /lib/firmware | grep -i -E "gcm|aes" > lib_firmware_gcm.txt
+ls -R /sys/kernel/config/device-tree/overlays > overlays.txt
+sha256sum ~/gcm_stage1_bootgen.bin /lib/firmware/gcm_stage1_bootgen.bin > stage1_bin.sha256
+git -C ~/PQ-Crypto-Agility-IoT rev-parse HEAD > repo_head.txt
+sudo cp -a /boot/firmware/boot.scr.uimg /boot/firmware/image.fit . 2>/dev/null   # 80 MB, belt and braces
+sudo dmesg > dmesg_before.txt
+```
+- Changes: files in `~/stage2/backup`. Nothing on the system.
+- Rollback: `rm -rf ~/stage2`.
+
+### Step 1 — Stage-2 file onto the board and bootgen (files in `$HOME` only)
+
+PC:
+```
+sha256sum ~/bitstreams/gcm_stage2_dma.bit      # must be e10854f555645f779ddf5f0df131bad47ad718e20cd0ffa5c61e959618faa30a
+scp ~/bitstreams/gcm_stage2_dma.bit ubuntu@192.168.0.145:~/
+```
+Board:
+```
+sha256sum ~/gcm_stage2_dma.bit                 # same hash
+printf 'all:\n{\n    [destination_device=pl] gcm_stage2_dma.bit\n}\n' > ~/bit2bin_stage2.bif
+bootgen -image bit2bin_stage2.bif -arch zynqmp -o gcm_stage2_bootgen.bin -w on
+sha256sum gcm_stage2_bootgen.bin
+```
+- Changes: three new files in `~`. **Do not** copy to `/lib/firmware` yet.
+- Rollback: delete those files.
+
+### Step 2 — Build u-dma-buf in `$HOME` (no system change)
+
+```
+cd ~/stage2 && git clone https://github.com/ikwzm/udmabuf.git && cd udmabuf
+git log --oneline -1                      # pin and record; checkout a tagged release if one matches kernel 6.8
+make ARCH=arm64 KERNEL_SRC=/lib/modules/$(uname -r)/build     # no "make install"
+modinfo ./u-dma-buf.ko | grep -E "vermagic|name|parm"           # vermagic must say 6.8.0-1035-xilinx
+```
+- Changes: files under `~/stage2/udmabuf`. A failing build changes nothing else.
+- Check: `vermagic` equals `uname -r`; `udmabuf0` module parameter listed. Read the project README at the pinned
+  commit for the exact parameter spelling before step 3 (the HAL doc uses `udmabuf0=<bytes>`).
+- Rollback: `rm -rf ~/stage2/udmabuf`.
+
+### Step 3 — Load u-dma-buf ⚠ (volatile kernel change)
+
+```
+sync
+sudo insmod ~/stage2/udmabuf/u-dma-buf.ko udmabuf0=1048576
+ls -l /dev/udmabuf0
+cat /sys/class/u-dma-buf/udmabuf0/phys_addr      # expect 0x43xxxxxx..0x7xxxxxxx, MUST be < 0x80000000
+cat /sys/class/u-dma-buf/udmabuf0/size           # 1048576
+sudo dmesg | tail -15                            # expect "tainted"/"module verification failed", no oops
+```
+- Changes: one module resident in RAM (kernel marked tainted), 1 MiB taken from CMA, `/dev/udmabuf0` and
+  `/sys/class/u-dma-buf/udmabuf0/*` appear. The in-tree `/dev/udmabuf` is untouched. **Not persistent.**
+- Could go wrong: module oops or hang (then power cycle; nothing was written to disk); `ENOMEM` (CMA is
+  800 MB, unlikely); `phys_addr` outside the DMA-reachable ranges (then stop: the DMA would read the wrong memory).
+- Rollback: `sudo rmmod u_dma_buf` (fails while open; close users first), or reboot.
+- Why before the bitstream: pure software, validates the buffer address before any PL change.
+
+### Step 4 — Optional read-only check of HP0 width ⚠ (ask first)
+
+`docs/BOARD_BRINGUP.md` §3.6 says HP0 is `AFIFM2` at `0xFD380000` (`RDCTRL` +0x00, `WRCTRL` +0x14, bits[1:0] = 0 means
+128 bit) and tells to verify the addresses in UG1087 first. If the PC copy of UG1087 confirms the addresses:
+```
+sync
+sudo busybox devmem 0xFD380000 32 ; sudo busybox devmem 0xFD380014 32     # tools may need to be installed -> separate approval
+```
+- Changes: none (reads). Risk: a wrong address can raise an SError and hang the board (power cycle, no storage damage).
+- Skip if you prefer: a width mismatch shows up as a DMA hang/corruption in step 7 and is recoverable.
+
+### Step 5 — Load the stage-2 bitstream ⚠ (volatile PL change, one new file in `/lib/firmware`)
+
+Same method as stage 1:
+```
+sync
+echo 0 | sudo tee /sys/class/fpga_manager/fpga0/flags
+sudo cp ~/gcm_stage2_bootgen.bin /lib/firmware/
+echo gcm_stage2_bootgen.bin | sudo tee /sys/class/fpga_manager/fpga0/firmware
+cat /sys/class/fpga_manager/fpga0/state          # must be: operating
+sudo dmesg | tail -20
+ls /proc/device-tree | grep -i -E "dma|gcm"      # must print nothing (no DT node, no driver)
+```
+- Changes: PL reconfigured (volatile), one added file in `/lib/firmware` (nothing deleted there; stage 1's file stays).
+  PL clock 100 MHz as in stage 1.
+- Could go wrong: HP0 not released / wrong width / clocks -> first DMA access hangs or times out (the HAL
+  polls then resets the DMA; a bus hang needs a power cycle). `/dev/mem` access to a PL not configured can
+  SError: do not access registers if `state` is not `operating`.
+- Rollback: reload stage 1 (the file is still in `/lib/firmware`):
+  `echo gcm_stage1_bootgen.bin | sudo tee /sys/class/fpga_manager/fpga0/firmware`, or reboot (PL image is not persistent).
+
+### Step 6 — Checks after loading, in this order (stop on the first failure)
+
+Binaries: `/tmp/hw_check_build/` (rebuild with the lines in `tools/run_hw_checks.sh` if missing). All with sudo,
+output tee'd to `docs/hw_runs/<timestamp>/` as for stage 1.
+
+1. `test_standalone` — NIST TC14 on the AXI-Lite path. Expect the same PASS as stage 1.
+2. `diag_nonzero` ×3 without reload — outputs identical, `CT badb2c7ee2937730444ceb3ba6db45e8`,
+   `TAG 17b288b21f2656fb5ac09115a1eb8936`.
+3. `hal_hw_test 200 1 --no-dma` and `hal_hw_test 200 2 --no-dma` — AXI-Lite regression on the new bitstream; must
+   still be `808 pass, 0 fail`. If this regresses the stage-2 bitstream is the cause.
+4. DMA smoke test, DMA only, small: `hal_hw_test 5 1 --no-lite`. A hang or `-4` here is cheap to diagnose
+   (table in `docs/BOARD_BRINGUP.md` §3.8).
+5. Full: `hal_hw_test 200 1`, then `hal_hw_test 500 7` (both backends; pass = `0 fail` for AXI-Lite and DMA).
+6. `HW_TEST_ARGS="" tools/run_hw_checks.sh` (default 20 runs, DMA on).
+7. Benchmark: the throughput table printed by `hal_hw_test` (DMA vs AXI-Lite vs OpenSSL). Compare with libsodium
+   (427 MB/s at 4096 B on this board) from `docs/aes_gcm_noaccel_results.txt`. See §4 about what the DMA numbers contain.
+
+Abort rules: anything other than the expected output, a kernel message with `Oops`/`SError`/`Call trace`, a command
+that does not return within 60 s -> stop, collect `sudo dmesg | tail -30`, the seed, and the failing output; do
+not retry blindly; roll back (reload stage 1, `rmmod`).
+
+## 4. Known limits that affect the numbers (not blockers)
+
+- `aes_gcm_hw.c` and `aes_gcm_dma.c` open `/dev/mem` and `mmap`/`munmap` on **every call** (the DMA path also reads two
+  sysfs files, opens `/dev/udmabuf0` and maps three regions per call). On stage 1 the fixed cost per AXI-Lite call
+  (about 48.5 µs) is mostly this software overhead, not bus traffic. The DMA benchmark will carry the same overhead
+  (larger), so small-message DMA numbers will look poor for reasons unrelated to the hardware. A persistent mapping
+  (open once) is a HAL code change and is **not** part of this plan; ask before doing it.
+- The HAL has no locking; do not run two processes using the accelerator at once.
+- Buffer is 1 MiB: messages above about 512 KiB return `CRYPTO_ERR_UNSUPPORTED` (-5) by design.
+
+## 5. What could make the board unbootable, and why this plan avoids it
+
+| Risk | In this plan? | Recovery if it happened |
+|---|---|---|
+| Edit of `/boot/firmware` (`boot.scr.uimg`, `image.fit`) or the kernel command line | **No** (copied only, in step 0) | `.bak` copies of both already exist in `/boot/firmware`; Kria image recovery (QSPI recovery image) or re-flash the SD/eMMC image |
+| Persistent module install (`make install`, `depmod`, `modules-load.d`, dkms) with a bad module | **No** (`insmod` from `$HOME`, gone after reboot) | boot to the previous kernel entry / remove the file from another machine |
+| Device tree overlay change or an `axi_dma` node binding `xilinx_dma` | **No** (no overlay applied; verify with the `/proc/device-tree` check) | `sudo rmdir /sys/kernel/config/device-tree/overlays/<new>` or reboot |
+| Deleting files in `/lib/firmware` | **No** (one file added) | n/a |
+| Hang from a bad PL image or HP0 setting | Possible, volatile | power cycle; board returns to stock |
+| Filesystem damage from a forced power cycle | Possible | run `sync` before steps 3, 4, 5; ext4 journal |
+
+## 6. Rollback summary
+
+| After step | To undo |
+|---|---|
+| 0, 1, 2 | `rm -rf ~/stage2 ~/gcm_stage2_* ~/bit2bin_stage2.bif` |
+| 3 | `sudo rmmod u_dma_buf` (or reboot) |
+| 5 | reload stage 1: `echo gcm_stage1_bootgen.bin \| sudo tee /sys/class/fpga_manager/fpga0/firmware` (or reboot); optionally `sudo rm /lib/firmware/gcm_stage2_bootgen.bin` (only that file) |
+| any hang | power cycle |
+
+## 7. Decisions needed before executing
+
+1. Build and `insmod` the out-of-tree `ikwzm/udmabuf` module (pin the commit/tag; unsigned, taints the kernel; not persistent).
+2. Whether to do the optional AFI read (step 4) and, if so, install a `devmem` tool (`busybox` / `devmem2`).
+3. Whether to change the HAL to open and map once (separate commit) before the DMA benchmark.
+4. Buffer size (1 MiB proposed) and whether the module should be made persistent later (separate plan).
