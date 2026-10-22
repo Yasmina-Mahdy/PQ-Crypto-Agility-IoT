@@ -297,6 +297,17 @@ int verify(session_ctx_t *ctx,
  * ───────────────────────────────────────── */
 
 /*
+ * THREAD SAFETY (one thread per session)
+ * A session_ctx_t must be used by ONE thread at a time. aead_encrypt reads seq_num_enc to build the IV and
+ * increments it afterwards; aead_decrypt does the same with seq_num_dec. Two threads calling aead_encrypt
+ * on the same context can read the same seq_num_enc and encrypt two different messages under the same
+ * (key, IV) - a catastrophic AES-GCM nonce reuse. Different sessions may be used from different threads
+ * concurrently. The hardware backend is serialised inside the HAL (a busy accelerator is served by the SW
+ * backend), which protects the accelerator, not the session. session_ctx_t has no lock field by design;
+ * if a session is shared between threads the caller must serialise it. See docs/hal_audit.md (F3).
+ */
+
+/*
  * aead_encrypt — encrypt and authenticate a packet
  *
  * Constructs per-packet IV as iv_seed XOR seq_num.
