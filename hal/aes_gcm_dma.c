@@ -316,6 +316,12 @@ int hal_aes_gcm_dma_decrypt(session_ctx_t *ctx,
         }
         memset(d.buf, 0, PAD16(ad_len) + PAD16(pt_len));   /* don't leave data in the buffer */
         memset((uint8_t *)res, 0, PAD16(pt_len) + TAG_BYTES);
+    } else if (ret != CRYPTO_ERR_UNSUPPORTED) {
+        /* The transfer failed part-way (timeout / DMA or core error): the output area can
+         * hold unauthenticated plaintext, so wipe everything the operation used. */
+        size_t in_len  = PAD16(ad_len) + PAD16(pt_len);
+        size_t out_off = (in_len + 63) & ~(size_t)63;
+        memset(d.buf, 0, out_off + PAD16(pt_len) + TAG_BYTES);
     }
     dev_close(&d);
     return ret;
