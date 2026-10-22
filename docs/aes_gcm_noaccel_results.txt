@@ -105,3 +105,185 @@ payload_bytes,latency_ns,throughput_MBps
   4096 B is ~1.9 ns/B for OpenSSL vs ~2.2 ns/B for libsodium. Compare the two
   accelerated columns at 4096 B, not at 64 B.
 - All three runs: same session, back to back, board idle (load 0.21 before).
+
+##########################################################################
+# ROUND 2: per-call setup vs fetch-once — 2026-10-22T14:25:01Z, git 55d3ffc
+# load before: 0.19 0.08 0.03; top:  200 ps;21.7 systemd;
+##########################################################################
+$ gcc -O2 -o bench_noaccel bench_aes_gcm_noaccel.c -lcrypto -lm
+
+===== $ ./bench_noaccel --mode=percall
+=== AES-256-GCM No-Acceleration Benchmark ===
+Platform:  AMD Kria KR260, ARM Cortex-A53
+Backend:   OpenSSL EVP (OpenSSL 3.0.13 30 Jan 2024)
+Mode:      per-call ctx + cipher lookup (--mode=percall)
+Env:       OPENSSL_armcap=(unset)
+Calls:     1000 timed + 100 warmup per payload size
+
+Payload (bytes)     Latency (ns)  Throughput (MB/s)
+---------------     ------------  -----------------
+64                        7823.8             8.2
+128                       7945.7            16.1
+256                       8298.2            30.9
+512                       8858.4            57.8
+1024                      9820.1           104.3
+4096                     15495.0           264.3
+
+=== Summary ===
+Best throughput:  264.3 MB/s at 4096 bytes
+Lowest latency:   7823.8 ns at 64 bytes
+Fit:              latency = 7793.5 ns fixed per call + 1.888 ns/byte (529.6 MB/s asymptotic)
+
+=== CSV ===
+payload_bytes,latency_ns,throughput_MBps
+64,7823.8,8.2
+128,7945.7,16.1
+256,8298.2,30.9
+512,8858.4,57.8
+1024,9820.1,104.3
+4096,15495.0,264.3
+
+===== $ OPENSSL_armcap=0 ./bench_noaccel --mode=percall
+=== AES-256-GCM No-Acceleration Benchmark ===
+Platform:  AMD Kria KR260, ARM Cortex-A53
+Backend:   OpenSSL EVP (OpenSSL 3.0.13 30 Jan 2024)
+Mode:      per-call ctx + cipher lookup (--mode=percall)
+Env:       OPENSSL_armcap=0
+Calls:     1000 timed + 100 warmup per payload size
+
+Payload (bytes)     Latency (ns)  Throughput (MB/s)
+---------------     ------------  -----------------
+64                       11087.7             5.8
+128                      13487.2             9.5
+256                      18430.8            13.9
+512                      28246.6            18.1
+1024                     48058.4            21.3
+4096                    165659.9            24.7
+
+=== Summary ===
+Best throughput:  24.7 MB/s at 4096 bytes
+Lowest latency:   11087.7 ns at 64 bytes
+Fit:              latency = 8641.6 ns fixed per call + 38.342 ns/byte (26.1 MB/s asymptotic)
+
+=== CSV ===
+payload_bytes,latency_ns,throughput_MBps
+64,11087.7,5.8
+128,13487.2,9.5
+256,18430.8,13.9
+512,28246.6,18.1
+1024,48058.4,21.3
+4096,165659.9,24.7
+
+===== $ ./bench_noaccel --mode=fetch
+=== AES-256-GCM No-Acceleration Benchmark ===
+Platform:  AMD Kria KR260, ARM Cortex-A53
+Backend:   OpenSSL EVP (OpenSSL 3.0.13 30 Jan 2024)
+Mode:      fetch-once, ctx reused (--mode=fetch)
+Env:       OPENSSL_armcap=(unset)
+Calls:     1000 timed + 100 warmup per payload size
+
+Payload (bytes)     Latency (ns)  Throughput (MB/s)
+---------------     ------------  -----------------
+64                        4137.6            15.5
+128                       4301.6            29.8
+256                       4550.5            56.3
+512                       5124.1            99.9
+1024                      6068.8           168.7
+4096                     11620.8           352.5
+
+=== Summary ===
+Best throughput:  352.5 MB/s at 4096 bytes
+Lowest latency:   4137.6 ns at 64 bytes
+Fit:              latency = 4099.9 ns fixed per call + 1.843 ns/byte (542.7 MB/s asymptotic)
+
+=== CSV ===
+payload_bytes,latency_ns,throughput_MBps
+64,4137.6,15.5
+128,4301.6,29.8
+256,4550.5,56.3
+512,5124.1,99.9
+1024,6068.8,168.7
+4096,11620.8,352.5
+
+===== $ OPENSSL_armcap=0 ./bench_noaccel --mode=fetch
+=== AES-256-GCM No-Acceleration Benchmark ===
+Platform:  AMD Kria KR260, ARM Cortex-A53
+Backend:   OpenSSL EVP (OpenSSL 3.0.13 30 Jan 2024)
+Mode:      fetch-once, ctx reused (--mode=fetch)
+Env:       OPENSSL_armcap=0
+Calls:     1000 timed + 100 warmup per payload size
+
+Payload (bytes)     Latency (ns)  Throughput (MB/s)
+---------------     ------------  -----------------
+64                        7395.6             8.7
+128                       9825.3            13.0
+256                      14759.2            17.3
+512                      24670.9            20.8
+1024                     44273.8            23.1
+4096                    161789.2            25.3
+
+=== Summary ===
+Best throughput:  25.3 MB/s at 4096 bytes
+Lowest latency:   7395.6 ns at 64 bytes
+Fit:              latency = 4987.2 ns fixed per call + 38.288 ns/byte (26.1 MB/s asymptotic)
+
+=== CSV ===
+payload_bytes,latency_ns,throughput_MBps
+64,7395.6,8.7
+128,9825.3,13.0
+256,14759.2,17.3
+512,24670.9,20.8
+1024,44273.8,23.1
+4096,161789.2,25.3
+
+===== $ ./bench_sw
+=== AES-256-GCM Software Benchmark ===
+Platform:  AMD Kria KR260, ARM Cortex-A53
+Backend:   libsodium (BACKEND_SW)
+Calls:     1000 timed + 100 warmup per payload size
+
+Payload (bytes)     Latency (ns)  Throughput (MB/s)
+---------------     ------------  -----------------
+64                         847.8            75.5
+128                       1026.3           124.7
+256                       1345.6           190.2
+512                       1782.1           287.3
+1024                      2980.2           343.6
+4096                      9592.0           427.0
+
+=== Summary ===
+Best throughput:  427.0 MB/s at 4096 bytes
+Lowest latency:   847.8 ns at 64 bytes
+
+=== CSV (copy into docs/aes_gcm_hw_results.md) ===
+payload_bytes,latency_ns,throughput_MBps
+64,847.8,75.5
+128,1026.3,124.7
+256,1345.6,190.2
+512,1782.1,287.3
+1024,2980.2,343.6
+4096,9592.0,427.0
+
+===== ROUND 2 SUMMARY: fixed per-call cost and per-byte slope (least-squares over the 6 payload sizes)
+
+| run                                   | fixed per call | slope        | asymptotic |
+|---------------------------------------|----------------|--------------|------------|
+| OpenSSL per-call, default (HW AES)    | 7794 ns        | 1.888 ns/B   | 530 MB/s   |
+| OpenSSL fetch-once, default (HW AES)  | 4100 ns        | 1.843 ns/B   | 543 MB/s   |
+| OpenSSL per-call, OPENSSL_armcap=0    | 8642 ns        | 38.342 ns/B  | 26 MB/s    |
+| OpenSSL fetch-once, OPENSSL_armcap=0  | 4987 ns        | 38.288 ns/B  | 26 MB/s    |
+| libsodium via HAL SW (reference)      | ~700 ns (*)    | ~2.2 ns/B    | ~450 MB/s  |
+
+(*) from the 64 B and 4096 B points of the bench_sw run above; no least-squares fit.
+
+- Slope (AES cost): identical between the two modes in each column (1.89 vs 1.84,
+  38.3 vs 38.3 ns/B). Setup mode changes only the fixed cost, which is what the
+  split was meant to show. Hardware AES is ~20x faster per byte than portable code.
+- Fixed cost: fetch-once removes ~3.7 us (cipher lookup + context alloc/free).
+  ~4.1 us per call remains: EVP_EncryptInit_ex2 with a new key and IV every call
+  (OpenSSL 3.0.13 provider path, key schedule, GHASH setup, parameter handling).
+  libsodium does the same re-key in well under 1 us, so this is OpenSSL 3.0
+  overhead, not AES. A key-fixed variant (set the key once, change only the IV)
+  would separate the key-schedule share; not measured.
+- Consequence for comparisons: use the slopes for AES speed. Do not read the
+  OpenSSL 64 B latency as hardware AES cost.
