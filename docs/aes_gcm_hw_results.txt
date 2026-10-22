@@ -1,0 +1,39 @@
+# AES-256-GCM hardware results on KR260 — PARTIAL (DMA not measured)
+
+Status: Part B of the stage-2 bring-up stopped at the DMA smoke test (SIGBUS, see
+docs/hw_runs/20261022_165141/ABORT_report.txt). The table below has SW (OpenSSL) and HW AXI-Lite with the
+cached mapping only; the HW DMA column is NOT MEASURED. hal_hw_test prints 16, 1024 and 65536 B;
+64/256/4096 B were not measured.
+
+Bitstream: stage 2 (gcm_stage2_bootgen.bin sha256 569f3123b9bb80acab4c4b0b9fc437403ddafa2255c10aa6088a69c1b2eef75d,
+from gcm_stage2_dma.bit sha256 e10854f555645f779ddf5f0df131bad47ad718e20cd0ffa5c61e959618faa30a).
+Stage 1 for comparison: run 20261022_164814.
+HAL: commits f2aacee (AXI-Lite mapped once) and 707abb3 (DMA set up once).
+
+Commands (sudo, board kria, /tmp/hw_check_build/hal_hw_test built from hal/ at 707abb3):
+  hal_hw_test 200 1 --no-dma     (seed 1)    docs/hw_runs/20261022_165141/63_hal_hw_test_nodma_seed1.txt
+  hal_hw_test 200 2 --no-dma     (seed 2)    docs/hw_runs/20261022_165141/63_hal_hw_test_nodma_seed2.txt
+  stage 1 (same binary):  docs/hw_runs/20261022_164814/5c_hal_hw_test_seed{1,2}.txt
+
+run              size     SW OpenSSL us (MB/s) HW AXI-Lite us (MB/s)               HW DMA
+stage 2, seed 1  16 B              7.5 (   2.1)           7.3 (  2.20)         not measured
+stage 2, seed 1  1024 B            9.9 ( 103.6)         175.4 (  5.84)         not measured
+stage 2, seed 1  65536 B         130.2 ( 503.4)       10943.2 (  5.99)         not measured
+stage 2, seed 2  16 B              7.5 (   2.1)           7.3 (  2.20)         not measured
+stage 2, seed 2  1024 B            9.8 ( 104.0)         175.3 (  5.84)         not measured
+stage 2, seed 2  65536 B         129.9 ( 504.6)       10947.4 (  5.99)         not measured
+stage 1, seed 1  16 B              7.5 (   2.1)           7.3 (  2.20)         not measured
+stage 1, seed 1  1024 B            9.9 ( 103.7)         175.6 (  5.83)         not measured
+stage 1, seed 1  65536 B         129.0 ( 508.1)       10988.7 (  5.96)         not measured
+stage 1, seed 2  16 B              7.5 (   2.1)           7.3 (  2.20)         not measured
+stage 1, seed 2  1024 B            9.8 ( 104.1)         175.8 (  5.82)         not measured
+stage 1, seed 2  65536 B         129.7 ( 505.2)       10960.9 (  5.98)         not measured
+
+AXI-Lite two-point fit (16 B and 65536 B; fixed = t16 - 16*slope):
+  stage 2, seed 1  fixed 4.63 us, slope 166.9 ns/B (2.67 us per 16-B block)
+  stage 2, seed 2  fixed 4.63 us, slope 167.0 ns/B (2.67 us per 16-B block)
+  stage 1, seed 1  fixed 4.62 us, slope 167.6 ns/B (2.68 us per 16-B block)
+  stage 1, seed 2  fixed 4.63 us, slope 167.2 ns/B (2.67 us per 16-B block)
+  per-call mmap, stage 1 (run 20261022_155550): fixed 48.5 us, slope 167.4 ns/B
+
+DMA fit: not available.
