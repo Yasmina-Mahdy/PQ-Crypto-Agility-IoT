@@ -5,6 +5,7 @@
 #include <string.h>
 #include "crypto_api.h"
 #include "session-management/session_ctx.h"
+#include "hal/hal.h"
 
 static int ensure_sodium_init(void) {
     static int initialized = 0;
@@ -185,6 +186,15 @@ int verify(session_ctx_t *ctx,
  
 }
 
+/*
+ * AEAD goes through the HAL: hal_aes_gcm_encrypt/decrypt route to the SW
+ * (libsodium) or HW backend according to ctx->backend (BACKEND_SW by default).
+ * IV construction is unchanged and lives in the HAL backends:
+ *   iv[0..3]  = iv_seed[0..3]
+ *   iv[4..11] = iv_seed[4..11] XOR seq_num (little-endian)
+ * Encrypt uses the _enc fields of the context, decrypt the _dec fields;
+ * seq_num_enc/seq_num_dec advance on success only.
+ */
 int aead_encrypt(session_ctx_t *ctx,
                  uint8_t *plaintext,
                  size_t plaintext_len,
@@ -192,26 +202,10 @@ int aead_encrypt(session_ctx_t *ctx,
                  size_t *ciphertext_len_out,
                  uint8_t *ad,
                  size_t ad_len)
-
 {
-     int error_check;
-     uint8_t iv[12];
-     unsigned long long ct_len_ull = 0;
-     memcpy(iv, ctx->iv_seed_enc, 12);
-     for(int i =0; i<8; i++ )
-         iv[4 + i] ^= (ctx->seq_num_enc >> (i * 8)) & 0xFF;
-     error_check = crypto_aead_aes256gcm_encrypt(ciphertext_out,  &ct_len_ull, plaintext, plaintext_len, ad, ad_len, NULL,iv, ctx->aes_key_enc);
-
-    if(error_check == 0){
-        *ciphertext_len_out = (size_t)ct_len_ull;
-        ctx->seq_num_enc++;
-        return CRYPTO_OK;
-    }
-
-    else
-        return CRYPTO_ERR_AUTH;
-
-}                 
+    return hal_aes_gcm_encrypt(ctx, plaintext, plaintext_len, ad, ad_len,
+                               ciphertext_out, ciphertext_len_out);
+}
 
 int aead_decrypt(session_ctx_t *ctx,
                  uint8_t *ciphertext,
@@ -220,25 +214,7 @@ int aead_decrypt(session_ctx_t *ctx,
                  size_t *plaintext_len_out,
                  uint8_t *ad,
                  size_t ad_len)
-
 {
-    int error_check;
-    uint8_t iv[12];
-    unsigned long long pt_len_ull = 0;
-
-    memcpy(iv, ctx->iv_seed_dec, 12);
-    for(int i =0; i<8; i++ )
-        iv[4 + i] ^= (ctx->seq_num_dec >> (i * 8)) & 0xFF;
-
-    error_check = crypto_aead_aes256gcm_decrypt(plaintext_out, &pt_len_ull, NULL, ciphertext, ciphertext_len, ad, ad_len, iv, ctx->aes_key_dec);
-
-    if(error_check == 0)
-    {
-        *plaintext_len_out = (size_t)pt_len_ull;
-        ctx->seq_num_dec++;
-        return CRYPTO_OK;
-    }
-    else
-        return CRYPTO_ERR_AUTH;
-
+    return hal_aes_gcm_decrypt(ctx, ciphertext, ciphertext_len, ad, ad_len,
+                               plaintext_out, plaintext_len_out);
 }
