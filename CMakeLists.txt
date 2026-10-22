@@ -5,5 +5,6 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 enable_testing()
 
 add_subdirectory(Crypto)
+add_subdirectory(tests)
 add_subdirectory(ca)
 add_subdirectory(risk_engine)
