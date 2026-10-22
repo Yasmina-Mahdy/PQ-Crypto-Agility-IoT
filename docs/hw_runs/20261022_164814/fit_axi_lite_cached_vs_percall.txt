@@ -1,0 +1,6 @@
+AXI-Lite two-point fit: slope from 16 B and 65536 B, fixed = t(16) - 16*slope (same method as before)
+run                                   t16 us  t1024 us  t65536 us  fixed us slope ns/B
+per-call mmap (20261022_155550) s1      51.2     220.8    11018.3     48.52      167.4
+per-call mmap (20261022_155550) s2      51.3     221.0    11028.5     48.62      167.5
+cached mapping (20261022_164814) s1       7.3     175.6    10988.7      4.62      167.6
+cached mapping (20261022_164814) s2       7.3     175.8    10960.9      4.63      167.2

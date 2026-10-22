@@ -1,0 +1,2 @@
+16 B encrypt, 2000 calls: 50.58 us/call
+syscalls per call (no register access): open 12.69  mmap 13.46  close 1.41  munmap 13.11  sum 40.66 us
