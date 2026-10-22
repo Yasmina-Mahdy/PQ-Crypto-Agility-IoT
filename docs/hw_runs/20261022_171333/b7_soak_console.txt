@@ -1,0 +1,170 @@
+# hw_check 20261022_171831 on kria (aarch64), git a9d28dd feat/hal-rewire
+# hal_hw_test runs: 113, vectors per run: 2000, extra args: ''
+
+== test_standalone x3 ==
+test_standalone run 1: PASS
+    === Standalone AES-256-GCM Register Test (NIST TC14) ===
+    
+    INIT done (key schedule complete)
+    NEXT done (ciphertext ready)
+    DONE done (tag ready)
+    
+    === Results ===
+    CT  got : cea7403d4d606b6e074ec5d3baf39d18
+    CT  want: cea7403d4d606b6e074ec5d3baf39d18
+    TAG got : d0d1c8a799996bf0265b98b5d48ab919
+    TAG want: d0d1c8a799996bf0265b98b5d48ab919
+    
+    PASS: CT and TAG both match NIST TC14
+    RTL is correct. Byte order is correct. Ready for HAL test.
+test_standalone run 2: PASS
+    === Standalone AES-256-GCM Register Test (NIST TC14) ===
+    
+    INIT done (key schedule complete)
+    NEXT done (ciphertext ready)
+    DONE done (tag ready)
+    
+    === Results ===
+    CT  got : cea7403d4d606b6e074ec5d3baf39d18
+    CT  want: cea7403d4d606b6e074ec5d3baf39d18
+    TAG got : d0d1c8a799996bf0265b98b5d48ab919
+    TAG want: d0d1c8a799996bf0265b98b5d48ab919
+    
+    PASS: CT and TAG both match NIST TC14
+    RTL is correct. Byte order is correct. Ready for HAL test.
+test_standalone run 3: PASS
+    === Standalone AES-256-GCM Register Test (NIST TC14) ===
+    
+    INIT done (key schedule complete)
+    NEXT done (ciphertext ready)
+    DONE done (tag ready)
+    
+    === Results ===
+    CT  got : cea7403d4d606b6e074ec5d3baf39d18
+    CT  want: cea7403d4d606b6e074ec5d3baf39d18
+    TAG got : d0d1c8a799996bf0265b98b5d48ab919
+    TAG want: d0d1c8a799996bf0265b98b5d48ab919
+    
+    PASS: CT and TAG both match NIST TC14
+    RTL is correct. Byte order is correct. Ready for HAL test.
+
+== hal_hw_test x113 ==
+hal_hw_test run 1 (seed 1): PASS
+hal_hw_test run 2 (seed 2): PASS
+hal_hw_test run 3 (seed 3): PASS
+hal_hw_test run 4 (seed 4): PASS
+hal_hw_test run 5 (seed 5): PASS
+hal_hw_test run 6 (seed 6): PASS
+hal_hw_test run 7 (seed 7): PASS
+hal_hw_test run 8 (seed 8): PASS
+hal_hw_test run 9 (seed 9): PASS
+hal_hw_test run 10 (seed 10): PASS
+hal_hw_test run 11 (seed 11): PASS
+hal_hw_test run 12 (seed 12): PASS
+hal_hw_test run 13 (seed 13): PASS
+hal_hw_test run 14 (seed 14): PASS
+hal_hw_test run 15 (seed 15): PASS
+hal_hw_test run 16 (seed 16): PASS
+hal_hw_test run 17 (seed 17): PASS
+hal_hw_test run 18 (seed 18): PASS
+hal_hw_test run 19 (seed 19): PASS
+hal_hw_test run 20 (seed 20): PASS
+hal_hw_test run 21 (seed 21): PASS
+hal_hw_test run 22 (seed 22): PASS
+hal_hw_test run 23 (seed 23): PASS
+hal_hw_test run 24 (seed 24): PASS
+hal_hw_test run 25 (seed 25): PASS
+hal_hw_test run 26 (seed 26): PASS
+hal_hw_test run 27 (seed 27): PASS
+hal_hw_test run 28 (seed 28): PASS
+hal_hw_test run 29 (seed 29): PASS
+hal_hw_test run 30 (seed 30): PASS
+hal_hw_test run 31 (seed 31): PASS
+hal_hw_test run 32 (seed 32): PASS
+hal_hw_test run 33 (seed 33): PASS
+hal_hw_test run 34 (seed 34): PASS
+hal_hw_test run 35 (seed 35): PASS
+hal_hw_test run 36 (seed 36): PASS
+hal_hw_test run 37 (seed 37): PASS
+hal_hw_test run 38 (seed 38): PASS
+hal_hw_test run 39 (seed 39): PASS
+hal_hw_test run 40 (seed 40): PASS
+hal_hw_test run 41 (seed 41): PASS
+hal_hw_test run 42 (seed 42): PASS
+hal_hw_test run 43 (seed 43): PASS
+hal_hw_test run 44 (seed 44): PASS
+hal_hw_test run 45 (seed 45): PASS
+hal_hw_test run 46 (seed 46): PASS
+hal_hw_test run 47 (seed 47): PASS
+hal_hw_test run 48 (seed 48): PASS
+hal_hw_test run 49 (seed 49): PASS
+hal_hw_test run 50 (seed 50): PASS
+hal_hw_test run 51 (seed 51): PASS
+hal_hw_test run 52 (seed 52): PASS
+hal_hw_test run 53 (seed 53): PASS
+hal_hw_test run 54 (seed 54): PASS
+hal_hw_test run 55 (seed 55): PASS
+hal_hw_test run 56 (seed 56): PASS
+hal_hw_test run 57 (seed 57): PASS
+hal_hw_test run 58 (seed 58): PASS
+hal_hw_test run 59 (seed 59): PASS
+hal_hw_test run 60 (seed 60): PASS
+hal_hw_test run 61 (seed 61): PASS
+hal_hw_test run 62 (seed 62): PASS
+hal_hw_test run 63 (seed 63): PASS
+hal_hw_test run 64 (seed 64): PASS
+hal_hw_test run 65 (seed 65): PASS
+hal_hw_test run 66 (seed 66): PASS
+hal_hw_test run 67 (seed 67): PASS
+hal_hw_test run 68 (seed 68): PASS
+hal_hw_test run 69 (seed 69): PASS
+hal_hw_test run 70 (seed 70): PASS
+hal_hw_test run 71 (seed 71): PASS
+hal_hw_test run 72 (seed 72): PASS
+hal_hw_test run 73 (seed 73): PASS
+hal_hw_test run 74 (seed 74): PASS
+hal_hw_test run 75 (seed 75): PASS
+hal_hw_test run 76 (seed 76): PASS
+hal_hw_test run 77 (seed 77): PASS
+hal_hw_test run 78 (seed 78): PASS
+hal_hw_test run 79 (seed 79): PASS
+hal_hw_test run 80 (seed 80): PASS
+hal_hw_test run 81 (seed 81): PASS
+hal_hw_test run 82 (seed 82): PASS
+hal_hw_test run 83 (seed 83): PASS
+hal_hw_test run 84 (seed 84): PASS
+hal_hw_test run 85 (seed 85): PASS
+hal_hw_test run 86 (seed 86): PASS
+hal_hw_test run 87 (seed 87): PASS
+hal_hw_test run 88 (seed 88): PASS
+hal_hw_test run 89 (seed 89): PASS
+hal_hw_test run 90 (seed 90): PASS
+hal_hw_test run 91 (seed 91): PASS
+hal_hw_test run 92 (seed 92): PASS
+hal_hw_test run 93 (seed 93): PASS
+hal_hw_test run 94 (seed 94): PASS
+hal_hw_test run 95 (seed 95): PASS
+hal_hw_test run 96 (seed 96): PASS
+hal_hw_test run 97 (seed 97): PASS
+hal_hw_test run 98 (seed 98): PASS
+hal_hw_test run 99 (seed 99): PASS
+hal_hw_test run 100 (seed 100): PASS
+hal_hw_test run 101 (seed 101): PASS
+hal_hw_test run 102 (seed 102): PASS
+hal_hw_test run 103 (seed 103): PASS
+hal_hw_test run 104 (seed 104): PASS
+hal_hw_test run 105 (seed 105): PASS
+hal_hw_test run 106 (seed 106): PASS
+hal_hw_test run 107 (seed 107): PASS
+hal_hw_test run 108 (seed 108): PASS
+hal_hw_test run 109 (seed 109): PASS
+hal_hw_test run 110 (seed 110): PASS
+hal_hw_test run 111 (seed 111): PASS
+hal_hw_test run 112 (seed 112): PASS
+hal_hw_test run 113 (seed 113): PASS
+
+== summary ==
+test_standalone: 3 / 3 passed
+hal_hw_test:     113 / 113 passed
+log: /home/ubuntu/PQ-Crypto-Agility-IoT/docs/hw_check_20261022_171831.txt
+script exit=0  elapsed 499 s

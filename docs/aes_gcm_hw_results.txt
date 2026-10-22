@@ -1,39 +1,64 @@
-# AES-256-GCM hardware results on KR260 — PARTIAL (DMA not measured)
+# AES-256-GCM hardware results on KR260 (stage-2 bitstream, u-dma-buf v5.6.0 c7b41f9f, sync_mode=2)
 
-Status: Part B of the stage-2 bring-up stopped at the DMA smoke test (SIGBUS, see
-docs/hw_runs/20261022_165141/ABORT_report.txt). The table below has SW (OpenSSL) and HW AXI-Lite with the
-cached mapping only; the HW DMA column is NOT MEASURED. hal_hw_test prints 16, 1024 and 65536 B;
-64/256/4096 B were not measured.
+Supersedes the partial version from run 20261022_165141. Logs: docs/hw_runs/20261022_171333/.
+Board kria, kernel 6.8.0-1035-xilinx, stage 2 loaded (gcm_stage2_bootgen.bin sha256 569f3123b9bb80acab4c4b0b9fc437403ddafa2255c10aa6088a69c1b2eef75d).
+HAL at 707abb3 (+ later commits that do not touch the backends' register sequences); both backends map once.
 
-Bitstream: stage 2 (gcm_stage2_bootgen.bin sha256 569f3123b9bb80acab4c4b0b9fc437403ddafa2255c10aa6088a69c1b2eef75d,
-from gcm_stage2_dma.bit sha256 e10854f555645f779ddf5f0df131bad47ad718e20cd0ffa5c61e959618faa30a).
-Stage 1 for comparison: run 20261022_164814.
-HAL: commits f2aacee (AXI-Lite mapped once) and 707abb3 (DMA set up once).
+## Why the DMA smoke test crashed earlier, and the fix
+gdb (gdb_sigbus.txt): SIGBUS in __memset_zva64 (instruction 'dc zva'), fault address 0xfffff7880080 inside the
+/dev/udmabuf0 mapping (0xfffff7880000-0xfffff7980000), called from dma_gcm -> hal_aes_gcm_dma_encrypt.
+u-dma-buf sync_mode was 1 (uncached = Device memory on arm64: DC ZVA / unaligned stores fault).
+Fix on the board, volatile: echo 2 > /sys/class/u-dma-buf/udmabuf0/sync_mode (write-combine). No code change.
+Before: sync_mode=1. After: sync_mode=2 (dma_coherent=0, quirk_mmap_mode=2 unchanged).
 
-Commands (sudo, board kria, /tmp/hw_check_build/hal_hw_test built from hal/ at 707abb3):
-  hal_hw_test 200 1 --no-dma     (seed 1)    docs/hw_runs/20261022_165141/63_hal_hw_test_nodma_seed1.txt
-  hal_hw_test 200 2 --no-dma     (seed 2)    docs/hw_runs/20261022_165141/63_hal_hw_test_nodma_seed2.txt
-  stage 1 (same binary):  docs/hw_runs/20261022_164814/5c_hal_hw_test_seed{1,2}.txt
+## Correctness
+hal_hw_test 5 1 --no-lite: 28 pass, 0 fail. hal_hw_test 200 1 and 200 2 (both backends): 808 pass / 0 fail per backend each.
+tools/run_hw_checks.sh with HW_TEST_ARGS="" (DMA on), 20 runs: test_standalone 3/3, hal_hw_test 20/20.
+Soak (B7), HW_TEST_ARGS="" HW_TEST_N=2000, 113 runs, 499 s: test_standalone: 3 / 3 passed | hal_hw_test:     113 / 113 passed; 0 FAIL lines, no hang, no new kernel messages after the bitstream load.
 
-run              size     SW OpenSSL us (MB/s) HW AXI-Lite us (MB/s)               HW DMA
-stage 2, seed 1  16 B              7.5 (   2.1)           7.3 (  2.20)         not measured
-stage 2, seed 1  1024 B            9.9 ( 103.6)         175.4 (  5.84)         not measured
-stage 2, seed 1  65536 B         130.2 ( 503.4)       10943.2 (  5.99)         not measured
-stage 2, seed 2  16 B              7.5 (   2.1)           7.3 (  2.20)         not measured
-stage 2, seed 2  1024 B            9.8 ( 104.0)         175.3 (  5.84)         not measured
-stage 2, seed 2  65536 B         129.9 ( 504.6)       10947.4 (  5.99)         not measured
-stage 1, seed 1  16 B              7.5 (   2.1)           7.3 (  2.20)         not measured
-stage 1, seed 1  1024 B            9.9 ( 103.7)         175.6 (  5.83)         not measured
-stage 1, seed 1  65536 B         129.0 ( 508.1)       10988.7 (  5.96)         not measured
-stage 1, seed 2  16 B              7.5 (   2.1)           7.3 (  2.20)         not measured
-stage 1, seed 2  1024 B            9.8 ( 104.1)         175.8 (  5.82)         not measured
-stage 1, seed 2  65536 B         129.7 ( 505.2)       10960.9 (  5.98)         not measured
+## Benchmark (B4): bench/bench_hw_backends, run twice, no AAD, fixed key
+Command: sudo /tmp/bench_hw_backends   (built: gcc -O2 -Wall -o bench_hw_backends bench/bench_hw_backends.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c -Ihal -Iextern/libsodium/src/libsodium/include extern/libsodium/src/libsodium/.libs/libsodium.a -lcrypto -lpthread -lm)
+Every backend's first output was compared with libsodium before timing. Data is deterministic (no random seed). Run 1:
 
-AXI-Lite two-point fit (16 B and 65536 B; fixed = t16 - 16*slope):
-  stage 2, seed 1  fixed 4.63 us, slope 166.9 ns/B (2.67 us per 16-B block)
-  stage 2, seed 2  fixed 4.63 us, slope 167.0 ns/B (2.67 us per 16-B block)
-  stage 1, seed 1  fixed 4.62 us, slope 167.6 ns/B (2.68 us per 16-B block)
-  stage 1, seed 2  fixed 4.63 us, slope 167.2 ns/B (2.67 us per 16-B block)
-  per-call mmap, stage 1 (run 20261022_155550): fixed 48.5 us, slope 167.4 ns/B
+bytes    | SW OpenSSL               | SW libsodium             | HW AXI-Lite              | HW DMA                  
+16       |      7.57 us     2.11 MB/s |      0.69 us    23.34 MB/s |      7.30 us     2.19 MB/s |      7.90 us     2.03 MB/s
+64       |      7.82 us     8.18 MB/s |      0.82 us    77.87 MB/s |     15.33 us     4.18 MB/s |     11.23 us     5.70 MB/s
+256      |      8.25 us    31.04 MB/s |      1.27 us   202.01 MB/s |     47.32 us     5.41 MB/s |     25.09 us    10.20 MB/s
+1024     |      9.86 us   103.84 MB/s |      2.89 us   354.65 MB/s |    175.40 us     5.84 MB/s |     80.14 us    12.78 MB/s
+4096     |     15.39 us   266.10 MB/s |      9.40 us   435.91 MB/s |    688.17 us     5.95 MB/s |    301.14 us    13.60 MB/s
+65536    |    125.72 us   521.27 MB/s |    145.06 us   451.79 MB/s |  10942.78 us     5.99 MB/s |   4720.97 us    13.88 MB/s
 
-DMA fit: not available.
+Least-squares fit  latency = fixed + slope*bytes  (6 sizes) and two-point fit (16 B, 65536 B):
+  SW OpenSSL    LSQ: fixed     7.81 us, slope     1.80 ns/B (  555.7 MB/s)   2-point: fixed     7.54 us, slope     1.80 ns/B
+  SW libsodium  LSQ: fixed     0.61 us, slope     2.20 ns/B (  453.7 MB/s)   2-point: fixed     0.65 us, slope     2.20 ns/B
+  HW AXI-Lite   LSQ: fixed     4.58 us, slope   166.90 ns/B (    6.0 MB/s)   2-point: fixed     4.63 us, slope   166.90 ns/B
+  HW DMA        LSQ: fixed     6.61 us, slope    71.94 ns/B (   13.9 MB/s)   2-point: fixed     6.75 us, slope    71.93 ns/B
+
+DMA vs AXI-Lite (lower latency wins):
+      16 B: AXI-Lite      7.30 us, DMA      7.90 us -> AXI-Lite faster (1.08x)
+      64 B: AXI-Lite     15.33 us, DMA     11.23 us -> DMA faster (1.36x)
+     256 B: AXI-Lite     47.32 us, DMA     25.09 us -> DMA faster (1.89x)
+    1024 B: AXI-Lite    175.40 us, DMA     80.14 us -> DMA faster (2.19x)
+    4096 B: AXI-Lite    688.17 us, DMA    301.14 us -> DMA faster (2.29x)
+   65536 B: AXI-Lite  10942.78 us, DMA   4720.97 us -> DMA faster (2.32x)
+exit=0
+
+Run 2 (repeat, same session): all latencies within 0.5% of run 1, see docs/hw_runs/20261022_171333/b4_bench_hw_backends_run2.txt.
+
+## openssl speed -evp aes-256-gcm (B6), same board, idle (reuses the cipher context, so no per-call setup)
+type             16 bytes     64 bytes    256 bytes   1024 bytes   8192 bytes  16384 bytes
+AES-256-GCM      55352.50k   162933.38k   321383.17k   469430.61k   553061.03k   559671.98k
+(1000s of bytes/s). Note: 16 B at 55.4 MB/s here vs 2.1 MB/s in the table above, because 'openssl speed' does not set up a context per call.
+
+## DMA vs AXI-Lite (B6): crossover
+DMA is slower at 16 B (7.90 us vs 7.30 us, AXI-Lite 1.08x faster) and faster from 64 B up: 1.36x at 64 B,
+1.89x at 256 B, 2.19x at 1 KiB, 2.29x at 4 KiB, 2.32x at 64 KiB. So the crossover is between 16 B and 64 B.
+Both are far below software above 64 B: libsodium 78 MB/s at 64 B, 435 MB/s at 4 KiB, 452 MB/s at 64 KiB,
+against DMA 5.7, 13.6, 13.9 MB/s. DMA throughput is limited to about 13.9 MB/s (slope 71.9 ns/B).
+
+## Error paths (B8): tools/hw_error_paths, all as expected (docs/hw_runs/20261022_171333/b8_hw_error_paths.txt)
+Tampered tag / ciphertext bit / wrong AAD -> CRYPTO_ERR_AUTH (-3) on both backends, seq_num_dec unchanged, no plaintext released
+(AXI-Lite wipes pt_out to zero; DMA leaves pt_out untouched), shorter than a tag -> CRYPTO_ERR_INVALID (-2), and the next valid
+decrypt succeeds. DMA: 2 MiB message, one byte over the buffer (524273 B) and a 2 MiB AAD -> CRYPTO_ERR_UNSUPPORTED (-5) with seq_num_enc
+unchanged, 524272 B (largest that fits) succeeds and matches libsodium, and the next 16 B encrypt succeeds each time. AXI-Lite pt_len=2^40 ->
+CRYPTO_ERR_INVALID (-2), next operation OK.
