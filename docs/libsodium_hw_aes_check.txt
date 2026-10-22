@@ -1,0 +1,20 @@
+# libsodium hardware AES check — 2026-10-22T14:13:06Z on kria, aarch64
+# git: bea5a41 (feat/hal-rewire)
+
+$ grep -m1 Features /proc/cpuinfo
+Features	: fp asimd evtstrm aes pmull sha1 sha2 crc32 cpuid
+
+$ gcc -O2 -o check_libsodium_aes check_libsodium_aes.c -I/home/ubuntu/PQ-Crypto-Agility-IoT/extern/libsodium/src/libsodium/include /home/ubuntu/PQ-Crypto-Agility-IoT/extern/libsodium/src/libsodium/.libs/libsodium.a
+
+$ ./check_libsodium_aes
+libsodium version:                     1.0.23
+crypto_aead_aes256gcm_is_available():  1
+sodium_runtime_has_armcrypto():        1
+exit status: 0
+
+$ objdump -d /home/ubuntu/PQ-Crypto-Agility-IoT/extern/libsodium/src/libsodium/.libs/libsodium.a | grep -c -w -E 'aese|aesd|aesmc|aesimc'
+3303
+  aese: 1659
+  aesd: 30
+  aesmc: 1559
+  aesimc: 55
