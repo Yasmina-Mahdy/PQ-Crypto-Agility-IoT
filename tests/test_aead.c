@@ -144,7 +144,7 @@ static void ref_iv(const uint8_t seed[12], uint64_t seq, uint8_t iv[12]) {
 
 static void test_kat_iv(void) {
     printf("\n[4] Known-answer IV scheme vs libsodium called directly\n");
-    static const uint64_t seqs[] = {0, 1, 255, 256, 0x0123456789ABCDEFull, 0xFFFFFFFFFFFFFFFFull};
+    static const uint64_t seqs[] = {0, 1, 255, 256, 0x0123456789ABCDEFull, 0xFFFFFFFFFFFFFFFEull};   /* UINT64_MAX-1: UINT64_MAX itself is refused, see test_seq_exhaustion */
     uint8_t pt[37], ad[5] = {1, 2, 3, 4, 5};
     for (int i = 0; i < 37; i++) pt[i] = (uint8_t)(0x5A ^ i);
 
