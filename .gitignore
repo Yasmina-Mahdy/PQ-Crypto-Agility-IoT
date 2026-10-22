@@ -52,3 +52,4 @@ hal/hal_test
 hal/hal_hw_test
 bench/bench_aes_gcm_*
 !bench/bench_aes_gcm_*.c
+bench/check_libsodium_aes
