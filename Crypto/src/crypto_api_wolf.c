@@ -121,15 +121,23 @@ static const uint8_t KDF_SALT[] = "PQ-Agility-Gateway-v1";
 static const char LABEL_GW_TO_PEER[] = "gateway-to-peer";
 static const char LABEL_PEER_TO_GW[] = "peer-to-gateway";
 
+/* Info = label || nonce_gw || nonce_peer || pk_gateway || pk_peer, as Crypto/src/kdf.c.
+ * pk_gateway = the gateway's kem_ct, pk_peer = the decapsulating side's KEM pk. This device is
+ * X25519 only, so both are bounded by X25519_PK_SIZE (kdf.c allows up to KYBER768_PK_SIZE). */
+#define KDF_INFO_MAX_LEN (32 + 2 * NONCE_SIZE + 2 * X25519_PK_SIZE)
+
 static int derive_one(const uint8_t prk[32], const char *label, const uint8_t *nonce_gw,
-                      const uint8_t *nonce_peer, uint8_t *key_out, uint8_t *iv_out)
+                      const uint8_t *nonce_peer, const uint8_t *pk_gateway, size_t pk_gateway_len,
+                      const uint8_t *pk_peer, size_t pk_peer_len, uint8_t *key_out, uint8_t *iv_out)
 {
-    uint8_t info[32 + 2 * NONCE_SIZE], out[KDF_OUTPUT_LEN];
-    size_t ll = strlen(label);
-    memcpy(info, label, ll);
-    memcpy(info + ll, nonce_gw, NONCE_SIZE);
-    memcpy(info + ll + NONCE_SIZE, nonce_peer, NONCE_SIZE);
-    if (wc_HKDF_Expand(WC_SHA256, prk, 32, info, (word32)(ll + 2 * NONCE_SIZE), out, KDF_OUTPUT_LEN) != 0) {
+    uint8_t info[KDF_INFO_MAX_LEN], out[KDF_OUTPUT_LEN];
+    size_t ll = strlen(label), off = 0;
+    memcpy(info, label, ll);                       off += ll;
+    memcpy(info + off, nonce_gw, NONCE_SIZE);      off += NONCE_SIZE;
+    memcpy(info + off, nonce_peer, NONCE_SIZE);    off += NONCE_SIZE;
+    memcpy(info + off, pk_gateway, pk_gateway_len); off += pk_gateway_len;
+    memcpy(info + off, pk_peer, pk_peer_len);      off += pk_peer_len;
+    if (wc_HKDF_Expand(WC_SHA256, prk, 32, info, (word32)off, out, KDF_OUTPUT_LEN) != 0) {
         wipe(out, sizeof(out));
         return CRYPTO_ERR_GENERAL;
     }
@@ -140,9 +148,13 @@ static int derive_one(const uint8_t prk[32], const char *label, const uint8_t *n
 }
 
 int kdf_derive(session_ctx_t *ctx, uint8_t *shared_secret, size_t secret_len,
-               uint8_t *nonce_gw, uint8_t *nonce_peer, party_t party)
+               uint8_t *nonce_gw, uint8_t *nonce_peer,
+               const uint8_t *pk_gateway, size_t pk_gateway_len,
+               const uint8_t *pk_peer, size_t pk_peer_len, party_t party)
 {
-    if (!ctx || !shared_secret || !secret_len || !nonce_gw || !nonce_peer) return CRYPTO_ERR_INVALID;
+    if (!ctx || !shared_secret || !secret_len || !nonce_gw || !nonce_peer
+        || !pk_gateway || pk_gateway_len == 0 || pk_gateway_len > X25519_PK_SIZE
+        || !pk_peer || pk_peer_len == 0 || pk_peer_len > X25519_PK_SIZE) return CRYPTO_ERR_INVALID;
     const char *enc_label, *dec_label;
     if (party == PARTY_GATEWAY)   { enc_label = LABEL_GW_TO_PEER; dec_label = LABEL_PEER_TO_GW; }
     else if (party == PARTY_PEER) { enc_label = LABEL_PEER_TO_GW; dec_label = LABEL_GW_TO_PEER; }
@@ -151,9 +163,9 @@ int kdf_derive(session_ctx_t *ctx, uint8_t *shared_secret, size_t secret_len,
     uint8_t prk[32];
     if (wc_HKDF_Extract(WC_SHA256, KDF_SALT, sizeof(KDF_SALT) - 1, shared_secret, (word32)secret_len, prk) != 0)
         return CRYPTO_ERR_GENERAL;
-    int rc = derive_one(prk, enc_label, nonce_gw, nonce_peer, ctx->aes_key_enc, ctx->iv_seed_enc);
+    int rc = derive_one(prk, enc_label, nonce_gw, nonce_peer, pk_gateway, pk_gateway_len, pk_peer, pk_peer_len, ctx->aes_key_enc, ctx->iv_seed_enc);
     if (rc == CRYPTO_OK)
-        rc = derive_one(prk, dec_label, nonce_gw, nonce_peer, ctx->aes_key_dec, ctx->iv_seed_dec);
+        rc = derive_one(prk, dec_label, nonce_gw, nonce_peer, pk_gateway, pk_gateway_len, pk_peer, pk_peer_len, ctx->aes_key_dec, ctx->iv_seed_dec);
     wipe(prk, sizeof(prk));
     if (rc != CRYPTO_OK) return rc;
     ctx->seq_num_enc = 0;
