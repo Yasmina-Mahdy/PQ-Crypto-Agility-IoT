@@ -307,6 +307,10 @@ int verify(session_ctx_t *ctx,
  * if a session is shared between threads the caller must serialise it. See docs/hal_audit.md (F3).
  */
 
+/* Largest plaintext one AEAD call accepts: (2^32 - 2) AES-GCM blocks of 16 bytes (the limit for a 96-bit IV, and
+ * libsodium's own maximum, above which libsodium aborts the process). Larger requests return CRYPTO_ERR_INVALID. */
+#define AEAD_MAX_PLAINTEXT_BYTES ((((uint64_t)1 << 32) - 2) * 16)
+
 /*
  * aead_encrypt — encrypt and authenticate a packet
  *
