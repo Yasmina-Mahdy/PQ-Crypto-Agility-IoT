@@ -1,0 +1,5 @@
+=== Diagnostic: non-zero key/IV ===
+CT : badb2c7ee2937730444ceb3ba6db45e8
+TAG: 17b288b21f2656fb5ac09115a1eb8936
+(Run again without reset to see if output changes)
+
