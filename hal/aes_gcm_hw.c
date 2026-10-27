@@ -226,7 +226,12 @@ int hal_aes_gcm_hw_encrypt(session_ctx_t *ctx,
     build_iv(ctx->iv_seed_enc, ctx->seq_num_enc, iv);
 
     int ret = hw_gcm(ctx->aes_key_enc, iv, 0, ad, ad_len, pt, pt_len, ct_out, ct_out + pt_len);
-    if (ret != CRYPTO_OK) return ret;
+    if (ret != CRYPTO_OK) {
+        /* timeout / core error: blocks written so far are partial output, never leave them.
+         * seq_num_enc and *ct_len_out are untouched, so the caller can retry with the same IV. */
+        memset(ct_out, 0, pt_len + TAG_BYTES);
+        return ret;
+    }
 
     *ct_len_out = pt_len + TAG_BYTES;  /* matches libsodium output format */
     ctx->seq_num_enc++;

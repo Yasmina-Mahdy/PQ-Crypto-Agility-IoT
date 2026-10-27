@@ -86,6 +86,31 @@ int main(void) {
          * (sodium_misuse) above 2^36-32 bytes - see docs/hal_audit.md F8 */
     }
 
+    printf("\n[F5] AXI-Lite timeout / core error: clean return, no partial output, state untouched\n");
+    {
+        enum { N = 40 };
+        uint8_t in[N + 16], out[N + 16], ref[N + 16]; size_t len = 99;
+        memset(in, 0x5A, sizeof in);
+        for (int mode = 0; mode < 2; mode++) {
+            const char *what = mode ? "STATUS.ERR" : "STATUS never VALID (timeout)";
+            sim_status = mode ? (1u << 5) : 0;
+            char lab[96];
+            make_ctx(&c); memset(out, 0xEE, sizeof out); sim_status_reads = 0;
+            int r = hal_aes_gcm_hw_encrypt(&c, in, N, NULL, 0, out, &len);
+            snprintf(lab, sizeof lab, "encrypt, %s -> CRYPTO_ERR_BACKEND", what);
+            CHECK(lab, r == CRYPTO_ERR_BACKEND);
+            memset(ref, 0, sizeof ref);
+            snprintf(lab, sizeof lab, "encrypt, %s: output wiped, seq and length untouched", what);
+            CHECK(lab, memcmp(out, ref, N + 16) == 0 && c.seq_num_enc == 0 && len == 99);
+            make_ctx(&c); memset(out, 0xEE, sizeof out);
+            r = hal_aes_gcm_hw_decrypt(&c, in, N + 16, NULL, 0, out, &len);
+            snprintf(lab, sizeof lab, "decrypt, %s -> CRYPTO_ERR_BACKEND, plaintext wiped", what);
+            CHECK(lab, r == CRYPTO_ERR_BACKEND && memcmp(out, ref, N) == 0 && c.seq_num_dec == 0 && len == 99);
+        }
+        sim_status = 0;
+        CHECK("the timeout polls are bounded (about 1M reads per wait)", sim_status_reads < 5000000UL);
+    }
+
     printf("\nResults: %d / %d passed\n", tests_passed, tests_run);
     return tests_passed == tests_run ? 0 : 1;
 }
