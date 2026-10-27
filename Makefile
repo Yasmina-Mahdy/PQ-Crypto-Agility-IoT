@@ -130,7 +130,7 @@ WOLFSSL_SRC_CACHE := $(HOME)/.cache/pq-crypto-agility-iot/wolfssl-src
 # ── Targets ───────────────────────────────────────────────────────────────────
 .PHONY: all server server_store gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim clean \
         deps deps-liboqs deps-libsodium deps-oqsprovider deps-wolfssl clean-deps \
-        run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
+        run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-pq-interop test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
         live-demo live-demo-list
 
 # `client` is not in `all`: it needs wolfSSL (`make deps-wolfssl`), which the
@@ -390,6 +390,19 @@ test-kdf-kat: $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	    $(addprefix $(abspath $(WOLFSSL_SRC_CACHE))/wolfcrypt/src/,$(addsuffix .c,$(shell grep -E '^[a-z0-9_]+$$' wolfcrypt_min/sources.txt))) \
 	    -lm -lpthread
 	./build/test_kdf_kat_wolf
+
+# ML-KEM-768 and ML-DSA-65 interoperability, liboqs <-> wolfCrypt (tests only; the device build config is
+# not touched). Uses the full wolfSSL install (extern/wolfssl/install), which has its own RNG.
+PQI_CFLAGS = $(CFLAGS) -I$(OQS_INC) -I$(WOLFSSL_INC)
+PQI_LIBS   = -L$(OQS_LIB) -L$(WOLFSSL_LIB) -Wl,-Bstatic -loqs -lwolfssl -Wl,-Bdynamic -lcrypto -lpthread -lm
+test-pq-interop: $(LIBOQS_MARKER) $(WOLFSSL_MARKER) tests/pq_interop/pq_interop_info.c tests/pq_interop/pq_interop_kem.c tests/pq_interop/pq_interop_dsa.c
+	@mkdir -p build
+	$(CC) $(PQI_CFLAGS) -o build/pq_interop_info tests/pq_interop/pq_interop_info.c $(PQI_LIBS)
+	$(CC) $(PQI_CFLAGS) -o build/pq_interop_kem  tests/pq_interop/pq_interop_kem.c  $(PQI_LIBS)
+	$(CC) $(PQI_CFLAGS) -o build/pq_interop_dsa  tests/pq_interop/pq_interop_dsa.c  $(PQI_LIBS)
+	./build/pq_interop_info
+	./build/pq_interop_kem
+	./build/pq_interop_dsa
 
 # Full Gateway <-> Server handshake and data over the layer-2 transport (no root needed).
 test-l2-e2e: ca_tool
