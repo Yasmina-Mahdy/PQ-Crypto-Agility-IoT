@@ -1,0 +1,4 @@
+# Build profile "PQ KEM + SIG": X25519 + ML-KEM-768 and Ed25519 + ML-DSA-65 offered (a full PQ session).
+#   idf.py -B build_pqboth -DSDKCONFIG=sdkconfig_pqboth -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.profile.pq_kem_sig" build
+CONFIG_DEVICE_PQ_KEM=y
+CONFIG_DEVICE_PQ_SIG=y

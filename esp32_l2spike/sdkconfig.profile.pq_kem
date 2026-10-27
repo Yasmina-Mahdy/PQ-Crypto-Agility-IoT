@@ -1,0 +1,5 @@
+# Build profile "PQ KEM": X25519 + ML-KEM-768 offered; signatures stay Ed25519.
+#   idf.py -B build_pqkem -DSDKCONFIG=sdkconfig_pqkem -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.profile.pq_kem" build
+# Note: a gateway that recommends PQ also requires PQ signatures (one risk decision), so this profile only
+# gets a PQ key exchange when the gateway proposes classical signatures.
+CONFIG_DEVICE_PQ_KEM=y
