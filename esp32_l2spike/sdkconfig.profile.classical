@@ -1,0 +1,4 @@
+# Build profile "classical": X25519 + Ed25519 only (the default; same as no profile file).
+#   idf.py -B build_cls -DSDKCONFIG=sdkconfig_cls -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.profile.classical" build
+# CONFIG_DEVICE_PQ_KEM is not set
+# CONFIG_DEVICE_PQ_SIG is not set

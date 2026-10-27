@@ -26,6 +26,7 @@
 
 #include "l2_stream.h"
 #include "session-management/device_session.h"
+#include "pq_bench.h"            /* no-ops unless CONFIG_PQ_BENCH */
 
 #define WIFI_SSID "KriaAP"
 #define WIFI_PASS "kria1234"
@@ -164,7 +165,10 @@ static void run_session(void)
     dev_session_t *d = dev_new(&io);
     if (!d) { ESP_LOGE(TAG, "out of memory"); return; }
 
+    pq_bench_hs_begin();
     int rc = dev_handshake(d);
+    pq_bench_hs_end(rc);
+    pq_bench_report();
     if (rc) {
         ESP_LOGE(TAG, "handshake failed: %s (%d)", dev_strerror(rc), rc);
         dev_free(d);
@@ -202,6 +206,7 @@ void app_main(void)
         nvs_flash_erase();
         nvs_flash_init();
     }
+    pq_bench_crypto();                  /* CONFIG_PQ_BENCH only: on-device crypto timings before Wi-Fi comes up */
     s_rxq = xQueueCreate(16, sizeof(rxitem_t));
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
