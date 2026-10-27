@@ -71,6 +71,21 @@ int main(void) {
         }
     }
 
+    printf("\n[F8] request too large for a backend -> CRYPTO_ERR_UNSUPPORTED (the code hal.c falls back on)\n");
+    {
+        /* (2^32-2) GCM blocks is the 96-bit-IV limit; the pointers are never dereferenced */
+        static uint8_t dummy[1];
+        size_t big = (((size_t)1 << 32) - 2) * 16 + 1;
+        make_ctx(&c);
+        CHECK("axi encrypt: oversize -> UNSUPPORTED", hal_aes_gcm_hw_encrypt(&c, dummy, big, NULL, 0, dummy, &ol) == CRYPTO_ERR_UNSUPPORTED);
+        CHECK("axi decrypt: oversize -> UNSUPPORTED", hal_aes_gcm_hw_decrypt(&c, dummy, big + 16, NULL, 0, dummy, &ol) == CRYPTO_ERR_UNSUPPORTED);
+        CHECK("dma encrypt: oversize -> UNSUPPORTED", hal_aes_gcm_dma_encrypt(&c, dummy, big, NULL, 0, dummy, &ol) == CRYPTO_ERR_UNSUPPORTED);
+        CHECK("dma decrypt: oversize -> UNSUPPORTED", hal_aes_gcm_dma_decrypt(&c, dummy, big + 16, NULL, 0, dummy, &ol) == CRYPTO_ERR_UNSUPPORTED);
+        CHECK("seq_num untouched", c.seq_num_enc == 0 && c.seq_num_dec == 0);
+        /* not tested through hal.c: the SW fallback for such a length is libsodium's, which aborts
+         * (sodium_misuse) above 2^36-32 bytes - see docs/hal_audit.md F8 */
+    }
+
     printf("\nResults: %d / %d passed\n", tests_passed, tests_run);
     return tests_passed == tests_run ? 0 : 1;
 }
