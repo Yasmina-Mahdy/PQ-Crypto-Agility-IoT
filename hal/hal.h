@@ -74,3 +74,14 @@ typedef int (*hal_hw_encrypt_fn)(session_ctx_t *ctx, const uint8_t *pt, size_t p
 typedef int (*hal_hw_decrypt_fn)(session_ctx_t *ctx, const uint8_t *ct, size_t ct_len,
                                  const uint8_t *ad, size_t ad_len, uint8_t *pt_out, size_t *pt_len_out);
 void hal_set_hw_backend_for_test(hal_hw_encrypt_fn enc, hal_hw_decrypt_fn dec);
+
+/* Full test hook: stand-ins for BOTH hardware paths (AXI-Lite and DMA) and for the
+ * DMA initialisation probe (return CRYPTO_OK = available, anything else = DMA is
+ * unavailable and the call falls back to AXI-Lite). A NULL argument restores that
+ * part to the real backend. Also re-reads AES_GCM_DMA_MIN_BYTES and clears the
+ * cached DMA probe result. hal_set_hw_backend_for_test() above replaces the
+ * AXI-Lite path only and marks DMA unavailable. */
+typedef int (*hal_dma_init_fn)(void);
+void hal_set_hw_backends_for_test(hal_hw_encrypt_fn axi_enc, hal_hw_decrypt_fn axi_dec,
+                                  hal_hw_encrypt_fn dma_enc, hal_hw_decrypt_fn dma_dec,
+                                  hal_dma_init_fn dma_init);
