@@ -141,6 +141,9 @@ typedef struct {
     /* KEM ciphertext produced during encapsulation */
     uint8_t         kem_ct[STUB_CT_SIZE];
 
+    /* Server's KEM public key as received (bound into the KDF) */
+    uint8_t         peer_kem_pk[STUB_PK_SIZE];
+
     /* Session creation timestamp (UTC epoch seconds) */
     time_t          session_created;
 
@@ -450,6 +453,7 @@ static int step6_recv_key_exchange(gw_ctx_t *g) {
     if (recv_expect(g, MSG_KEY_EXCHANGE, &msg, sizeof(msg), NULL) < 0) return -1;
     hex_dump("Server PK received", msg.public_key, STUB_PK_SIZE);
 
+    memcpy(g->peer_kem_pk, msg.public_key, STUB_PK_SIZE);
     if (kem_encapsulate(&g->sess, msg.public_key, g->kem_ct, g->shared_secret) != CRYPTO_OK) {
         log_err("kem_encapsulate failed");
         return -1;
@@ -479,8 +483,12 @@ static int step7_send_key_exchange(gw_ctx_t *g) {
 
 static int step9_derive_keys(gw_ctx_t *g) {
     log_step(9, "Derive session keys via HKDF  [Internal]");
+    int pq = (g->sess.kem_mode == KEM_PQ);
     if (kdf_derive(&g->sess, g->shared_secret, STUB_SHARED_SIZE,
-                   g->nonce_gw, g->nonce_peer, PARTY_GATEWAY) != CRYPTO_OK) {
+                   g->nonce_gw, g->nonce_peer,
+                   g->kem_ct,      pq ? KYBER768_CT_SIZE : X25519_CT_SIZE,
+                   g->peer_kem_pk, pq ? KYBER768_PK_SIZE : X25519_PK_SIZE,
+                   PARTY_GATEWAY) != CRYPTO_OK) {
         log_err("kdf_derive failed");
         return -1;
     }

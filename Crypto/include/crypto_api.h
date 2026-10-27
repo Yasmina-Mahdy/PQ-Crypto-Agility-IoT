@@ -176,12 +176,29 @@ int kem_decapsulate(session_ctx_t *ctx,
  * @param secret_len        length of shared secret in bytes
  * @param nonce_gw          the gateway's handshake nonce (NONCE_SIZE bytes) [regardless of which side this is]
  * @param nonce_peer        the peer's handshake nonce (NONCE_SIZE bytes)
+ * @param pk_gateway        the gateway's KEM contribution as sent on the wire = kem_ct
+ *                            (X25519: ephemeral pk, X25519_CT_SIZE = 32 B;
+ *                             ML-KEM-768: ciphertext, KYBER768_CT_SIZE = 1088 B)
+ * @param pk_gateway_len    length of pk_gateway
+ * @param pk_peer           the server's KEM public key
+ *                            (X25519_PK_SIZE = 32 B or KYBER768_PK_SIZE = 1184 B)
+ * @param pk_peer_len       length of pk_peer
  * @param party              PARTY_GATEWAY or PARTY_PEER [regardless of which side this is]
- * @return                  CRYPTO_OK on success, negative error code on failure
+ * ORDER RULE: HKDF info = label || nonce_gw || nonce_peer || pk_gateway || pk_peer.
+ * The order is FIXED, gateway first, on BOTH sides. Never pass local-then-peer:
+ * if the two sides disagree, keys differ and every packet fails with
+ * CRYPTO_ERR_AUTH, which looks exactly like tampering. The gateway passes its own
+ * kem_ct and the server pk it received; the server passes the kem_ct it received
+ * and its own pk. Lengths follow kem_mode (X25519 vs ML-KEM-768 sizes).
+ *
+ * @return                  CRYPTO_OK on success, CRYPTO_ERR_INVALID on NULL pk or a pk
+ *                          length of 0 or > KYBER768_PK_SIZE, other negative codes on failure
  */
 int kdf_derive(session_ctx_t *ctx,
                uint8_t *shared_secret, size_t secret_len,
                uint8_t *nonce_gw, uint8_t *nonce_peer,
+               const uint8_t *pk_gateway, size_t pk_gateway_len,
+               const uint8_t *pk_peer, size_t pk_peer_len,
                party_t party);
 
 /*
