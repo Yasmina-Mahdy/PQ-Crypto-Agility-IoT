@@ -279,6 +279,13 @@ fail:
     return CRYPTO_ERR_BACKEND;
 }
 
+int hal_aes_gcm_dma_init(void) {
+    dma_dev_t d;
+    int ret = dev_open(&d);
+    if (ret == CRYPTO_OK) dev_close(&d);
+    return ret;
+}
+
 int hal_aes_gcm_dma_encrypt(session_ctx_t *ctx,
                             const uint8_t *pt,  size_t pt_len,
                             const uint8_t *ad,  size_t ad_len,
