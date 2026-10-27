@@ -44,6 +44,33 @@ int main(void) {
           hal_aes_gcm_dma_encrypt(&c, pt, sizeof pt, NULL, 0, ct, &ol) == CRYPTO_ERR_BACKEND && c.seq_num_enc == 0);
     sim_dma_stuck = 0;
 
+    printf("\n[F7] NULL output pointers -> CRYPTO_ERR_INVALID in every backend\n");
+    {
+        typedef int (*enc_fn)(session_ctx_t *, const uint8_t *, size_t, const uint8_t *, size_t, uint8_t *, size_t *);
+        typedef int (*dec_fn)(session_ctx_t *, const uint8_t *, size_t, const uint8_t *, size_t, uint8_t *, size_t *);
+        struct { const char *n; enc_fn e; dec_fn d; } be[] = {
+            { "sw",  hal_aes_gcm_sw_encrypt,  hal_aes_gcm_sw_decrypt  },
+            { "axi", hal_aes_gcm_hw_encrypt,  hal_aes_gcm_hw_decrypt  },
+            { "dma", hal_aes_gcm_dma_encrypt, hal_aes_gcm_dma_decrypt },
+        };
+        uint8_t in[48] = {2}, out[64]; size_t len = 0; char lab[96];
+        for (int i = 0; i < 3; i++) {
+            make_ctx(&c);
+            snprintf(lab, sizeof lab, "%s encrypt: NULL ct_out", be[i].n);
+            CHECK(lab, be[i].e(&c, in, 32, NULL, 0, NULL, &len) == CRYPTO_ERR_INVALID);
+            snprintf(lab, sizeof lab, "%s encrypt: NULL ct_len_out", be[i].n);
+            CHECK(lab, be[i].e(&c, in, 32, NULL, 0, out, NULL) == CRYPTO_ERR_INVALID);
+            snprintf(lab, sizeof lab, "%s decrypt: NULL pt_out with plaintext", be[i].n);
+            CHECK(lab, be[i].d(&c, in, 48, NULL, 0, NULL, &len) == CRYPTO_ERR_INVALID);
+            snprintf(lab, sizeof lab, "%s decrypt: NULL pt_len_out", be[i].n);
+            CHECK(lab, be[i].d(&c, in, 48, NULL, 0, out, NULL) == CRYPTO_ERR_INVALID);
+            snprintf(lab, sizeof lab, "%s: NULL ctx", be[i].n);
+            CHECK(lab, be[i].e(NULL, in, 32, NULL, 0, out, &len) == CRYPTO_ERR_INVALID);
+            snprintf(lab, sizeof lab, "%s: seq_num untouched by the rejected calls", be[i].n);
+            CHECK(lab, c.seq_num_enc == 0 && c.seq_num_dec == 0);
+        }
+    }
+
     printf("\nResults: %d / %d passed\n", tests_passed, tests_run);
     return tests_passed == tests_run ? 0 : 1;
 }

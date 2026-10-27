@@ -17,7 +17,9 @@ add_test(NAME multi_session_stress COMMAND multi_session_stress)
 
 # Backend error paths against a fake register file (AES_GCM_HW_SIM: no /dev/mem)
 add_executable(test_hal_backend_sim test_hal_backend_sim.c
-    ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c)
+    ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c
+    ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c)
 target_compile_definitions(test_hal_backend_sim PRIVATE AES_GCM_HW_SIM)
-target_include_directories(test_hal_backend_sim PRIVATE ${CMAKE_SOURCE_DIR}/hal)
+target_include_directories(test_hal_backend_sim PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
+target_link_libraries(test_hal_backend_sim PRIVATE ${SODIUM_A})
 add_test(NAME test_hal_backend_sim COMMAND test_hal_backend_sim)
