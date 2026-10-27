@@ -130,7 +130,7 @@ WOLFSSL_SRC_CACHE := $(HOME)/.cache/pq-crypto-agility-iot/wolfssl-src
 # ── Targets ───────────────────────────────────────────────────────────────────
 .PHONY: all server server_store gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim clean \
         deps deps-liboqs deps-libsodium deps-oqsprovider deps-wolfssl clean-deps \
-        run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
+        run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-gateway-negotiate test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
         live-demo live-demo-list
 
 # `client` is not in `all`: it needs wolfSSL (`make deps-wolfssl`), which the
@@ -390,6 +390,19 @@ test-kdf-kat: $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	    $(addprefix $(abspath $(WOLFSSL_SRC_CACHE))/wolfcrypt/src/,$(addsuffix .c,$(shell grep -E '^[a-z0-9_]+$$' wolfcrypt_min/sources.txt))) \
 	    -lm -lpthread
 	./build/test_kdf_kat_wolf
+
+# Gateway mode negotiation: the policy helper (pure unit test) and the handshake-level tests that
+# drive gateway.c's step4 / rekey functions over a socketpair (gateway.c is #included, main renamed).
+test-gateway-negotiate: gateway.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS) \
+        tests/test_gateway_negotiate.c tests/test_gateway_modes.c \
+        $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/gateway/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
+	@mkdir -p build
+	$(CC) $(CFLAGS) -I. -o build/test_gateway_negotiate tests/test_gateway_negotiate.c
+	./build/test_gateway_negotiate
+	$(CC) $(CFLAGS) -Wno-unused-function $(INCLUDES) -I$(TRUST_GEN) -I$(TRUST_GEN)/gateway -o build/test_gateway_modes \
+	    tests/test_gateway_modes.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) \
+	    $(TRUST_CAPI_SRCS) $(RISK_SRCS) $(LIBDIRS) $(LDFLAGS)
+	./build/test_gateway_modes
 
 # Full Gateway <-> Server handshake and data over the layer-2 transport (no root needed).
 test-l2-e2e: ca_tool
