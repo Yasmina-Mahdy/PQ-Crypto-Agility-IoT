@@ -27,6 +27,9 @@ int hal_aes_gcm_encrypt(session_ctx_t *ctx,
                          const uint8_t *pt,  size_t pt_len,
                          const uint8_t *ad,  size_t ad_len,
                          uint8_t *ct_out,   size_t *ct_len_out) {
+    /* F7: validate every pointer before any backend touches it */
+    if (!ctx || !ct_out || !ct_len_out || (pt_len && !pt) || (ad_len && !ad))
+        return CRYPTO_ERR_INVALID;
     if (ctx->backend == BACKEND_HW && pthread_mutex_trylock(&g_hw_lock) == 0) {
         int ret = g_hw_enc(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out);
         pthread_mutex_unlock(&g_hw_lock);
@@ -41,6 +44,10 @@ int hal_aes_gcm_decrypt(session_ctx_t *ctx,
                          const uint8_t *ct,  size_t ct_len,
                          const uint8_t *ad,  size_t ad_len,
                          uint8_t *pt_out,   size_t *pt_len_out) {
+    /* F7: validate every pointer before any backend touches it.
+     * pt_out is required: ct_len < 16 is rejected by the backend anyway. */
+    if (!ctx || !ct || !pt_out || !pt_len_out || (ad_len && !ad))
+        return CRYPTO_ERR_INVALID;
     if (ctx->backend == BACKEND_HW && pthread_mutex_trylock(&g_hw_lock) == 0) {
         int ret = g_hw_dec(ctx, ct, ct_len, ad, ad_len, pt_out, pt_len_out);
         pthread_mutex_unlock(&g_hw_lock);
