@@ -48,7 +48,7 @@ if(BUILD_TESTING)
         ${CMAKE_SOURCE_DIR}/extern/libsodium/src/libsodium/include
     )
 
-    foreach(test_name kem kdf utils)
+    foreach(test_name kem kdf kdf_binding utils)
         add_executable(test_${test_name} tests/test_${test_name}.c)
         target_link_libraries(test_${test_name} PRIVATE ${TEST_LINK_LIBS})
         target_include_directories(test_${test_name} PRIVATE ${TEST_INCLUDE_DIRS})
