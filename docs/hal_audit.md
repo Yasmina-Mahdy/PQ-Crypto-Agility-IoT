@@ -14,7 +14,7 @@ Fixed in this pass (one clear bug): **F1** below. Everything else needs a decisi
 | F2 | **High** (*unverified cause*) | `aes_gcm_dma.c:224-226, 281-282, 313, 317-318, 324` | `memset`/`memcpy` on the u-dma-buf mapping opened with `O_SYNC`. With u-dma-buf `sync_mode` = 1 (board default, `dma_coherent` = 0) that mapping is uncached Device memory on arm64, where glibc's `memset` (DC ZVA, unaligned overlapping stores) and `memcpy` (overlapping unaligned loads/stores for sizes that are not a multiple of 8/16) raise an alignment fault = **SIGBUS**. This matches the observed crash of `hal_hw_test 5 1 --no-lite` (SIGBUS, no output). The alternative cause is a bus error when touching the AXI DMA registers at `0xA0010000` (DMA in reset / no response). A `gdb -batch -ex run -ex bt -ex 'x/i $pc'` on the identical command distinguishes them (PC in `memcpy`/`memset` vs in `dma_wr`/`dma_rd`). | **Confirmed by gdb** (`__memset_zva64`, `dc zva`, address inside the `/dev/udmabuf0` mapping). **Mitigated**: `echo 2 > .../sync_mode` (write-combine), and the HAL now refuses to initialise the DMA backend unless `sync_mode` is 2. The code still uses `memset`/`memcpy` on that mapping; a volatile aligned copy helper would remove the dependency on the mode (not done). |
 | F3 | Medium | `aes_gcm_sw.c:32,45` `aes_gcm_hw.c:221,227` `aes_gcm_dma.c:~270,284` | `seq_num_*` is read for the IV and incremented afterwards without atomicity. Two threads using the **same** `session_ctx_t` can build the same IV for two different plaintexts = AES-GCM nonce reuse (key recovery risk). The new mutex in `hal.c` protects the accelerator, not the session. | **Documented**: contract is one thread per `session_ctx_t` (comment above `aead_encrypt` in `Crypto/include/crypto_api.h` and section below). No lock added; `session_ctx_t` is unchanged. |
 | F4 | Low | `aes_gcm_sw.c:45,67` `aes_gcm_hw.c:227,258` `aes_gcm_dma.c:284,315` | `seq_num` (uint64) wraps silently at 2^64: the IV would repeat for the same key. Unreachable in practice (2^64 packets) but there is no check; with `iv_seed` XOR seq the IVs are unique for 0 ≤ seq < 2^64. | **Fixed**: encrypt returns `CRYPTO_ERR_INVALID` at `seq_num_enc == UINT64_MAX` in all three backends (test_seq_exhaustion). Decrypt side (`seq_num_dec`) not changed. |
-| F5 | Low | `aes_gcm_hw.c:137-146` | `wait_status` spins up to 1,000,000 register reads (~0.2 s) with no sleep and maps timeout and `STATUS.ERR` to the same `CRYPTO_ERR_BACKEND`; the AXI-Lite path has no recovery step after a timeout (the DMA path resets the DMA). The next `INIT` is expected to restart the core. | Open / informational |
+| F5 | Low | `aes_gcm_hw.c` `wait_status`, `hal_aes_gcm_hw_encrypt` | `wait_status` spins up to 1,000,000 register reads (~0.2 s) with no sleep and maps timeout and `STATUS.ERR` to the same `CRYPTO_ERR_BACKEND`; the AXI-Lite path has no recovery step after a timeout. | **Partly fixed** (clean error path only): on timeout/ERR the encrypt now wipes the partial output (decrypt already did), leaves `seq_num_enc`/`*ct_len_out` untouched and `CTRL` at 0; tested in `test_hal_backend_sim`. **No accelerator reset added** - see "F5 recovery options (proposal)"; waiting for a decision. |
 | F6 | Low | `aes_gcm_dma.c:196-203,205-208` | `dma_wait` polls up to 10,000,000 reads (~2 s); `dma_recover` waits at most 1000 reads for the reset bit and ignores a timeout; the GCM core is not reset on failure. | Open / informational |
 | F7 | Low | `aes_gcm_hw.c:217,235-237`, `aes_gcm_dma.c:~296`, `aes_gcm_sw.c` | No NULL checks for `ct_out`/`pt_out`/length out-pointers (encrypt checks `pt`/`ad` only; decrypt does not check `pt_out` for `pt_len>0`). `memset(pt_out, 0, 0)` with a NULL `pt_out` (`aes_gcm_hw.c:245,253`) is formally undefined. The libsodium path had the same contract. | Open (hardening) |
 | F8 | Low | `aes_gcm_hw.c` vs `hal.c` | The AXI-Lite backend returned `CRYPTO_ERR_INVALID` for a too-long message (> (2^32-2)*16 B), so `hal.c`'s "unsupported -> SW" fallback (it falls back ONLY on `CRYPTO_ERR_UNSUPPORTED`) never triggered. | **Fixed**: now `CRYPTO_ERR_UNSUPPORTED` (DMA already used it); test in `test_hal_backend_sim`. Note: the SW fallback for such a length is libsodium's, which calls `sodium_misuse()` (abort) above 2^36-32 B, so an oversize request through `hal.c` now aborts instead of returning an error; unreachable in practice on this device (64 GiB) but `crypto_api` may want a length cap. Not changed. |
@@ -100,3 +100,30 @@ so they never run concurrently; called directly and concurrently they still do n
 init takes the other's lock, and `g_hw_lock` is outermost.
 
 Tests: `tests/test_hal_dispatch.c` (stand-ins for both paths through `hal_set_hw_backends_for_test`, no hardware).
+
+
+## F5 recovery options (proposal - not implemented)
+
+What exists today (`hal/aes_gcm_regs.h`, `docs/aes_gcm_regs_h.patch`): `CTRL` is write-only with five command bits - `INIT` (bit 0), `NEXT` (1),
+`DONE` (2), `DECRYPT` (3, only meaningful with INIT) and `STREAM` (4); commands act on a rising edge and are **queued until the core can take
+them**. `STATUS` has `READY` (0, = !BUSY), `VALID` (1), `TAG_READY` (2), `TAG_OK` (3, reserved), `BUSY` (4) and `ERR` (5, "NEXT/DONE without
+INIT"). There is **no reset or abort bit** in `CTRL`, and no documented way to clear `ERR` other than a new `INIT` (assumed, not verified in RTL).
+The AXI DMA has its own soft reset (`DMACR.RESET`, used by `dma_recover`), but that resets only the DMA engine, not the GCM core.
+
+Why a timeout can persist: a core that never raises `VALID`/`TAG_READY` (e.g. stream-mode command left pending, or a wedged FSM) also never clears
+`BUSY`; since commands are *queued until the core can take them*, a recovery `INIT` may itself just queue behind the stuck command.
+
+Options:
+1. **Do nothing in software (current).** Return `CRYPTO_ERR_BACKEND` and rely on the next call's `INIT` to restart the core. Zero risk, but
+   unverified: needs a board test that wedges the core on purpose and checks that the next INIT recovers it.
+2. **Retry once after a recovery `INIT`:** write KEY/NONCE (any values), `CTRL = INIT`, `CTRL = 0`, wait `BUSY == 0` with a bounded poll; success means
+   the core was recoverable. Needs the RTL confirmation that `INIT` aborts any in-flight command and clears `ERR`/`BUSY` (read `gcm.v` /
+   the AXI wrapper), and a board test. Cheap, no RTL change.
+3. **Add a soft-reset bit to the RTL** (for example `CTRL[5] = SOFT_RESET`, clearing the FSM, `BUSY`, `ERR`, `VALID`, `TAG_READY` and the queued
+   command). Cleanest, but is an RTL + bitstream change (stage 4) and a `regs.h` change; the HAL would then reset on every timeout and mark the
+   backend failed (fall back to SW) if `BUSY` does not clear.
+4. **Latch the backend as failed** after a timeout (stop using HW for the process, SW only) - no accelerator interaction needed, trades
+   throughput for safety. Can be combined with 1 or 2.
+
+Recommendation: 4 now (small, HAL-only), 2 only after reading the RTL for what `INIT` does mid-operation, 3 if the board shows that a wedged
+core does not recover. **Decision needed.**
