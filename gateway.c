@@ -101,6 +101,7 @@
 #include "session-management/data_channel.h"
 #include "session-management/conn_utils.h"
 #include "session-management/l2_link.h"
+#include "session-management/gateway_negotiate.h"
 #include "trust/include/trust_anchor.h"
 #include "trust/include/cert_verify.h"
 #include "risk_engine/include/risk_engine.h"
@@ -181,6 +182,11 @@ typedef struct {
     /* Negotiated modes (locked after step 5) */
     wire_kem_mode_t kem_mode;
     wire_sig_mode_t sig_mode;
+
+    /* What the peer offered in its GatewayHello (WIRE_KEM_CAP_* / WIRE_SIG_CAP_* bits).
+     * Kept for the whole session; refreshed by each (re)negotiation's hello. */
+    uint8_t         peer_kem_caps;
+    uint8_t         peer_sig_caps;
 
     /* Public key extracted from the Server's cert once it verified against the
      * baked-in CA public key (step 11). Used to check its CertVerify. (The
@@ -364,9 +370,10 @@ static int step1_recv_gateway_hello(gw_ctx_t *g) {
            (hello.supported_sig & WIRE_SIG_CAP_CLASSICAL) ? "  Classical (ECDSA)"  : "",
            (hello.supported_sig & WIRE_SIG_CAP_PQ)        ? "  PQ (Dilithium)"     : "");
 
-    /* Track server's highest supported mode so step2 risk engine knows what's available. */
-    g->kem_mode = (hello.supported_kem & WIRE_KEM_CAP_PQ) ? KEM_PQ : KEM_CLASSICAL;
-    g->sig_mode = (hello.supported_sig & WIRE_SIG_CAP_PQ) ? SIG_PQ : SIG_CLASSICAL;
+    /* Remember what the peer offers; the modes themselves are chosen from the risk
+     * engine's recommendation, limited to these capabilities (gateway_negotiate.h). */
+    g->peer_kem_caps = hello.supported_kem;
+    g->peer_sig_caps = hello.supported_sig;
     /* save peer (server) nonce from GatewayHello */
     memcpy(g->nonce_peer, hello.nonce, NONCE_SIZE);
     log_info("Server nonce received");
