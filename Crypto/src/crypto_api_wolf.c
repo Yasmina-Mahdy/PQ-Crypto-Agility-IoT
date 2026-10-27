@@ -9,7 +9,10 @@
  *     output ciphertext||tag (libsodium's combined layout)
  *   - HMAC-SHA256, signatures through the trust backend (trust_backend_wolfssl.c)
  *
- * Only the classical suite is implemented here so far; KEM_PQ returns CRYPTO_ERR_UNSUPPORTED.
+ * KEM_CLASSICAL is X25519. KEM_PQ is ML-KEM-768 (FIPS 203), key generation and decapsulation only
+ * (the device never encapsulates), and only when built with WOLFSSL_HAVE_MLKEM (DEVICE_PQ_KEM in
+ * wolfcrypt_min/user_settings.h); without it KEM_PQ returns CRYPTO_ERR_UNSUPPORTED. The signature
+ * suites are classical only so far.
  * Randomness comes from the platform through trust_port_random() (a TRNG on the ESP32).
  * Link this INSTEAD of crypto_api.c / kdf.c / kem.c / utils.c (never together).
  */
@@ -21,6 +24,10 @@
 #include <wolfssl/wolfcrypt/hmac.h>
 #include <wolfssl/wolfcrypt/kdf.h>
 #include <wolfssl/wolfcrypt/sha256.h>
+#include <stdlib.h>
+#ifdef WOLFSSL_HAVE_MLKEM
+#include <wolfssl/wolfcrypt/wc_mlkem.h>
+#endif
 
 #include "Crypto/include/crypto_api.h"
 #include "trust/include/trust_anchor.h"
@@ -66,9 +73,52 @@ int session_destroy(session_ctx_t *ctx)
 
 static void x25519_clamp(uint8_t k[32]) { k[0] &= 248; k[31] &= 127; k[31] |= 64; }
 
+/* ── key exchange (ML-KEM-768, FIPS 203) ─────────────────────────────────────
+ * Lengths are fixed by the mode (the crypto_api.h entry points carry no lengths): pk 1184, sk 2400,
+ * ct 1088, secret 32. The MlKemKey (about 3 KB) is heap-allocated per call and wiped before it is
+ * freed, so nothing large sits on the stack and there is no shared state between sessions. */
+#ifdef WOLFSSL_HAVE_MLKEM
+static int mlkem768_keypair(uint8_t *pk_out, uint8_t *sk_out)
+{
+    MlKemKey *key = wc_MlKemKey_New(WC_ML_KEM_768, NULL, INVALID_DEVID);
+    if (!key) return CRYPTO_ERR_GENERAL;
+    /* WC_NO_RNG: wolfCrypt has no RNG here, the 64 key-generation random bytes (d || z) come from the
+     * platform TRNG through trust_port_random(), as for X25519 and the signature seeds. */
+    uint8_t rnd[WC_ML_KEM_MAKEKEY_RAND_SZ];
+    int rc = CRYPTO_ERR_GENERAL;
+    if (trust_port_random(rnd, sizeof(rnd)) == 0 &&
+        wc_MlKemKey_MakeKeyWithRandom(key, rnd, (int)sizeof(rnd)) == 0 &&
+        wc_MlKemKey_EncodePublicKey(key, pk_out, KYBER768_PK_SIZE) == 0 &&
+        wc_MlKemKey_EncodePrivateKey(key, sk_out, KYBER768_SK_SIZE) == 0)
+        rc = CRYPTO_OK;
+    if (rc != CRYPTO_OK) { wipe(pk_out, KYBER768_PK_SIZE); wipe(sk_out, KYBER768_SK_SIZE); }
+    wipe(rnd, sizeof(rnd));
+    wc_MlKemKey_Delete(key, &key);
+    return rc;
+}
+
+static int mlkem768_decapsulate(const uint8_t *ciphertext, const uint8_t *sk, uint8_t *secret_out)
+{
+    MlKemKey *key = wc_MlKemKey_New(WC_ML_KEM_768, NULL, INVALID_DEVID);
+    if (!key) return CRYPTO_ERR_GENERAL;
+    int rc = CRYPTO_ERR_GENERAL;
+    /* a modified ciphertext is not an error in ML-KEM: decapsulation returns a pseudo-random secret
+     * (implicit rejection), so the keys differ and the handshake fails at CertVerify / Finished */
+    if (wc_MlKemKey_DecodePrivateKey(key, sk, KYBER768_SK_SIZE) == 0 &&
+        wc_MlKemKey_Decapsulate(key, secret_out, ciphertext, KYBER768_CT_SIZE) == 0)
+        rc = CRYPTO_OK;
+    if (rc != CRYPTO_OK) wipe(secret_out, KYBER768_SHARED_SIZE);
+    wc_MlKemKey_Delete(key, &key);
+    return rc;
+}
+#endif /* WOLFSSL_HAVE_MLKEM */
+
 int kem_keypair(session_ctx_t *ctx, uint8_t *pk_out, uint8_t *sk_out)
 {
     if (!ctx || !pk_out || !sk_out) return CRYPTO_ERR_INVALID;
+#ifdef WOLFSSL_HAVE_MLKEM
+    if (ctx->kem_mode == KEM_PQ) return mlkem768_keypair(pk_out, sk_out);
+#endif
     if (ctx->kem_mode != KEM_CLASSICAL) return CRYPTO_ERR_UNSUPPORTED;
     if (trust_port_random(sk_out, X25519_SK_SIZE) != 0) return CRYPTO_ERR_GENERAL;
     x25519_clamp(sk_out);
@@ -82,6 +132,9 @@ int kem_keypair(session_ctx_t *ctx, uint8_t *pk_out, uint8_t *sk_out)
 int kem_decapsulate(session_ctx_t *ctx, uint8_t *ciphertext, uint8_t *sk, uint8_t *secret_out)
 {
     if (!ctx || !ciphertext || !sk || !secret_out) return CRYPTO_ERR_INVALID;
+#ifdef WOLFSSL_HAVE_MLKEM
+    if (ctx->kem_mode == KEM_PQ) return mlkem768_decapsulate(ciphertext, sk, secret_out);
+#endif
     if (ctx->kem_mode != KEM_CLASSICAL) return CRYPTO_ERR_UNSUPPORTED;
 
     curve25519_key priv, pub;
@@ -122,15 +175,17 @@ static const char LABEL_GW_TO_PEER[] = "gateway-to-peer";
 static const char LABEL_PEER_TO_GW[] = "peer-to-gateway";
 
 /* Info = label || nonce_gw || nonce_peer || pk_gateway || pk_peer, as Crypto/src/kdf.c.
- * pk_gateway = the gateway's kem_ct, pk_peer = the decapsulating side's KEM pk. This device is
- * X25519 only, so both are bounded by X25519_PK_SIZE (kdf.c allows up to KYBER768_PK_SIZE). */
-#define KDF_INFO_MAX_LEN (32 + 2 * NONCE_SIZE + 2 * X25519_PK_SIZE)
+ * pk_gateway = the gateway's kem_ct, pk_peer = the decapsulating side's KEM pk; each is up to
+ * KYBER768_PK_SIZE (an X25519 key is 32 B, an ML-KEM-768 pk 1184 B and its ciphertext 1088 B).
+ * Worst case the info is 32 + 2 * NONCE_SIZE + 2 * KYBER768_PK_SIZE = 2464 B, too big for the ESP32
+ * stack, so kdf_derive allocates it from the heap once per call (see there). */
+#define KDF_INFO_MAX_LEN (32 + 2 * NONCE_SIZE + 2 * KYBER768_PK_SIZE)
 
-static int derive_one(const uint8_t prk[32], const char *label, const uint8_t *nonce_gw,
+static int derive_one(const uint8_t prk[32], uint8_t *info, const char *label, const uint8_t *nonce_gw,
                       const uint8_t *nonce_peer, const uint8_t *pk_gateway, size_t pk_gateway_len,
                       const uint8_t *pk_peer, size_t pk_peer_len, uint8_t *key_out, uint8_t *iv_out)
 {
-    uint8_t info[KDF_INFO_MAX_LEN], out[KDF_OUTPUT_LEN];
+    uint8_t out[KDF_OUTPUT_LEN];
     size_t ll = strlen(label), off = 0;
     memcpy(info, label, ll);                       off += ll;
     memcpy(info + off, nonce_gw, NONCE_SIZE);      off += NONCE_SIZE;
@@ -153,20 +208,28 @@ int kdf_derive(session_ctx_t *ctx, uint8_t *shared_secret, size_t secret_len,
                const uint8_t *pk_peer, size_t pk_peer_len, party_t party)
 {
     if (!ctx || !shared_secret || !secret_len || !nonce_gw || !nonce_peer
-        || !pk_gateway || pk_gateway_len == 0 || pk_gateway_len > X25519_PK_SIZE
-        || !pk_peer || pk_peer_len == 0 || pk_peer_len > X25519_PK_SIZE) return CRYPTO_ERR_INVALID;
+        || !pk_gateway || pk_gateway_len == 0 || pk_gateway_len > KYBER768_PK_SIZE
+        || !pk_peer || pk_peer_len == 0 || pk_peer_len > KYBER768_PK_SIZE) return CRYPTO_ERR_INVALID;
     const char *enc_label, *dec_label;
     if (party == PARTY_GATEWAY)   { enc_label = LABEL_GW_TO_PEER; dec_label = LABEL_PEER_TO_GW; }
     else if (party == PARTY_PEER) { enc_label = LABEL_PEER_TO_GW; dec_label = LABEL_GW_TO_PEER; }
     else return CRYPTO_ERR_INVALID;
 
+    /* The info scratch buffer is allocated per call, never static: a static buffer would be shared
+     * (and raced on) by concurrent sessions, while this one belongs to the calling thread. It holds
+     * only public values (label, nonces, public keys / ciphertext), so it needs no wipe. */
+    uint8_t *info = (uint8_t *)malloc(KDF_INFO_MAX_LEN);
+    if (!info) return CRYPTO_ERR_GENERAL;
     uint8_t prk[32];
-    if (wc_HKDF_Extract(WC_SHA256, KDF_SALT, sizeof(KDF_SALT) - 1, shared_secret, (word32)secret_len, prk) != 0)
+    if (wc_HKDF_Extract(WC_SHA256, KDF_SALT, sizeof(KDF_SALT) - 1, shared_secret, (word32)secret_len, prk) != 0) {
+        free(info);
         return CRYPTO_ERR_GENERAL;
-    int rc = derive_one(prk, enc_label, nonce_gw, nonce_peer, pk_gateway, pk_gateway_len, pk_peer, pk_peer_len, ctx->aes_key_enc, ctx->iv_seed_enc);
+    }
+    int rc = derive_one(prk, info, enc_label, nonce_gw, nonce_peer, pk_gateway, pk_gateway_len, pk_peer, pk_peer_len, ctx->aes_key_enc, ctx->iv_seed_enc);
     if (rc == CRYPTO_OK)
-        rc = derive_one(prk, dec_label, nonce_gw, nonce_peer, pk_gateway, pk_gateway_len, pk_peer, pk_peer_len, ctx->aes_key_dec, ctx->iv_seed_dec);
+        rc = derive_one(prk, info, dec_label, nonce_gw, nonce_peer, pk_gateway, pk_gateway_len, pk_peer, pk_peer_len, ctx->aes_key_dec, ctx->iv_seed_dec);
     wipe(prk, sizeof(prk));
+    free(info);
     if (rc != CRYPTO_OK) return rc;
     ctx->seq_num_enc = 0;
     ctx->seq_num_dec = 0;

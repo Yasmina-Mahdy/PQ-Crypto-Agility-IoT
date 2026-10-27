@@ -7,6 +7,8 @@ ge_low_mem
 sha512
 sha3
 wc_mldsa
+wc_mlkem
+wc_mlkem_poly
 sha256
 aes
 curve25519
