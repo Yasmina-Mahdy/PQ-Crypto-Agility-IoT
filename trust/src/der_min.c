@@ -249,6 +249,38 @@ static int algid_oid(const uint8_t *seq_content, size_t len, const uint8_t **oid
     return read_expect(&p, seq_content + len, TAG_OID, oid, oid_len);
 }
 
+int der_cert_sig_alg_consistent(const uint8_t *der, size_t der_len)
+{
+    const uint8_t *tbs, *sig;
+    size_t tbs_len, sig_len;
+    if (der_cert_parts(der, der_len, &tbs, &tbs_len, &sig, &sig_len) < 0) return -1;
+
+    /* outer signatureAlgorithm: the whole TLV, right after the TBS */
+    const uint8_t *op = tbs + tbs_len, *oend = der + der_len, *o_start = op;
+    const uint8_t *content;
+    size_t content_len;
+    if (read_expect(&op, oend, TAG_SEQUENCE, &content, &content_len) < 0) return -1;
+    size_t o_total = (size_t)(op - o_start);
+
+    /* TBSCertificate.signature: the AlgorithmIdentifier after the serial number */
+    uint8_t tag;
+    const uint8_t *next;
+    if (der_read_tlv(tbs, tbs + tbs_len, &tag, &content, &content_len, &next) < 0) return -1;
+    const uint8_t *p = content, *end = content + content_len;
+    if (p < end && *p == TAG_VERSION) {
+        if (der_read_tlv(p, end, &tag, &content, &content_len, &next) < 0) return -1;
+        p = next;
+    }
+    const uint8_t *serial;
+    size_t serial_len;
+    if (read_expect(&p, end, TAG_INTEGER, &serial, &serial_len) < 0) return -1;
+    const uint8_t *i_start = p;
+    if (read_expect(&p, end, TAG_SEQUENCE, &content, &content_len) < 0) return -1;
+    size_t i_total = (size_t)(p - i_start);
+
+    return (i_total == o_total && memcmp(i_start, o_start, o_total) == 0) ? 0 : -1;
+}
+
 int der_cert_sig_oid(const uint8_t *der, size_t der_len,
                      const uint8_t **oid_out, size_t *oid_len_out)
 {

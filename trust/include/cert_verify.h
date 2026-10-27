@@ -8,7 +8,8 @@
  * secret key its baked cert binds. The peer checks that signature with the
  * public key it extracted from the (CA-verified) cert. The transcript covers
  * both sides' fresh nonces and KEM keys, so a replayed cert can't produce it,
- * and a per-role label stops one side's signature being reflected back at it.
+ * and a per-role label stops one side's signature being reflected back at it. The signed bytes also carry
+ * the algorithm id (context "PQ-IoT CertVerify v2"), so a signature is only valid for the algorithm it was made with.
  *
  * Backed by crypto_api's sign()/verify() (liboqs/libsodium) — server/gateway.
  */
