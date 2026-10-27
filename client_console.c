@@ -19,6 +19,7 @@
 #include "trust/include/der_min.h"
 #include "trust/include/csr.h"
 #include "trust/include/codec.h"
+#include "trust/include/enroll_proto.h"
 
 #define MAX_CERT_DER   8192               /* MAX_CERT_DER_SIZE of the protocol */
 #define MAX_PASTE      (MAX_CERT_DER * 2 + 64)   /* room for hex (2 chars/byte); PEM is smaller */
@@ -106,6 +107,8 @@ static void cmd_help(void)
            "  keygen [force]                       generate this device's own keys (Ed25519 + ML-DSA-65); the secret\n"
            "                                       keys stay on the device and are never printed\n"
            "  csr                                  print the certificate request for the CA operator (PEM)\n"
+           "  enroll [nowait]                      send the certificate request, then wait for approval and install the certs\n"
+           "  enroll-fetch                         fetch and install the issued certificates once (manual alternative)\n"
            "  install-cert <classical|pq>          then paste the certificate the CA issued, end with an empty line\n"
            "  wipe yes                             erase this device's keys and certificates\n"
            "  quit                                 leave (host builds)\n");
@@ -270,9 +273,10 @@ done:
     memset(g_skc, 0, sizeof(g_skc));
 }
 
-static void cmd_csr(void)
+/* Builds this device's certificate request into g_der. 0 = ok (*len set), -1 = no keys / failure. */
+static int build_csr(size_t *len)
 {
-    if (!can_provision()) return;
+    int rc = -1;
     if (trust_port_load_identity(SIG_CLASSICAL, trust_node_name(), g_pkc, g_skc) != 0 ||
         trust_port_load_identity(SIG_PQ, trust_node_name(), g_pk, g_sk) != 0) {
         printf("no keys on this device yet — run keygen first\n");
@@ -280,13 +284,24 @@ static void cmd_csr(void)
     }
     static const sig_mode_t modes[2] = { SIG_CLASSICAL, SIG_PQ };
     const uint8_t *pks[2] = { g_pkc, g_pk }, *sks[2] = { g_skc, g_sk };
-    size_t len = 0;
     printf("building the certificate request (signing the proof of possession) ...\n");
     fflush(stdout);
-    if (trust_csr_build(trust_node_name(), trust_node_cn(), 2, modes, pks, sks, g_der, sizeof(g_der), &len) != 0) {
+    if (trust_csr_build(trust_node_name(), trust_node_cn(), 2, modes, pks, sks, g_der, sizeof(g_der), len) != 0) {
         printf("could not build the request\n");
         goto done;
     }
+    rc = 0;
+done:
+    memset(g_sk, 0, sizeof(g_sk));
+    memset(g_skc, 0, sizeof(g_skc));
+    return rc;
+}
+
+static void cmd_csr(void)
+{
+    if (!can_provision()) return;
+    size_t len = 0;
+    if (build_csr(&len) != 0) return;
     printf("certificate request for '%s' (CN %s), %zu bytes. Give the CA operator this:\n",
            trust_node_name(), trust_node_cn(), len);
     print_key_fingerprint(SIG_CLASSICAL, g_pkc);
@@ -294,9 +309,35 @@ static void cmd_csr(void)
     trust_print_pem(stdout, "", "PQIOT CERTIFICATE REQUEST", g_der, len);
     printf("save it as %s.csr on the CA machine, run `ca_tool sign`, then install-cert each issued cert here\n",
            trust_node_name());
-done:
+}
+
+static int g_install_quiet;   /* set while polling: don't repeat the same refusal every few seconds */
+
+/* Checks the certificate in g_der[0..len) against the baked-in CA and this device's own key,
+ * stores it, reads it back. Returns 0 when installed. */
+static int install_der(sig_mode_t mode, size_t len)
+{
+    int rc = trust_port_load_identity(mode, trust_node_name(), g_pk2, g_sk);
     memset(g_sk, 0, sizeof(g_sk));
-    memset(g_skc, 0, sizeof(g_skc));
+    if (rc == TRUST_PORT_NO_KEYSTORE) { printf("this device has nowhere to store a certificate\n"); return -1; }
+    if (rc != 0) { printf("no %s key on this device yet — run keygen first\n", mode_name(mode)); return -1; }
+
+    size_t pk_len = 0;
+    if (trust_verify_peer_cert(mode, g_der, len, trust_node_cn(), g_pk, sizeof(g_pk), &pk_len) < 0) {
+        if (!g_install_quiet) printf("REJECTED  (not issued by the baked-in CA, or not for this device's CN)\n");
+        return -1;
+    }
+    if (pk_len != trust_sig_pk_len(mode) || memcmp(g_pk, g_pk2, pk_len) != 0) {
+        if (!g_install_quiet) printf("REJECTED  (this certificate is for a different key than the one generated here)\n");
+        return -1;
+    }
+    if (trust_port_store_cert(mode, trust_node_name(), g_der, len) != 0) {
+        printf("could not store the certificate\n");
+        return -1;
+    }
+    if (trust_check_baked_cert(mode) != 0) { printf("stored, but reading it back FAILED\n"); return -1; }
+    printf("INSTALLED  %s certificate for '%s'\n", mode_name(mode), trust_node_name());
+    return 0;
 }
 
 static void cmd_install_cert(const client_io_t *io, char *args)
@@ -316,22 +357,154 @@ static void cmd_install_cert(const client_io_t *io, char *args)
     long len = read_certificate(io);
     if (len < 0) return;
     printf("received %ld bytes of DER\n", len);
+    (void)install_der(mode, (size_t)len);
+}
 
-    size_t pk_len = 0;
-    if (trust_verify_peer_cert(mode, g_der, (size_t)len, trust_node_cn(), g_pk, sizeof(g_pk), &pk_len) < 0) {
-        printf("REJECTED  (not issued by the baked-in CA, or not for this device's CN)\n");
+/* ── network enrollment ──────────────────────────────────────────────── */
+
+static int have_any_key(void)
+{
+    int have = 0;
+    for (int m = SIG_CLASSICAL; m <= SIG_PQ; m++) {
+        int rc = trust_port_load_identity((sig_mode_t)m, trust_node_name(), g_pk, g_sk);
+        memset(g_sk, 0, sizeof(g_sk));
+        if (rc == 0) have = 1;
+    }
+    return have;
+}
+
+static const char *enroll_status_text(int status)
+{
+    switch (status) {
+    case ENROLL_OK:        return "accepted";
+    case ENROLL_NOT_READY: return "not approved yet";
+    case ENROLL_REJECTED:  return "rejected as malformed";
+    case ENROLL_BUSY:      return "service busy or rate-limited — try again later";
+    default:               return "unknown reply";
+    }
+}
+
+static int net_ready(const client_io_t *io)
+{
+    if (!can_provision()) return 0;
+    if (!io->net_exchange) {
+        printf("this build has no network transport — use `csr` and `install-cert` instead\n");
+        return 0;
+    }
+    return 1;
+}
+
+/* One FETCH + install attempt for each mode not yet in `*have` (bit per sig_mode_t).
+ * Returns 0 normally, -1 if the service could not be reached. `verbose`: also report "not approved yet". */
+static int fetch_missing(const client_io_t *io, unsigned *have, int verbose)
+{
+    for (int m = SIG_CLASSICAL; m <= SIG_PQ; m++) {
+        if (*have & (1u << m)) continue;
+        sig_mode_t mode = (sig_mode_t)m;
+        memcpy(g_paste, ENROLL_MAGIC, ENROLL_MAGIC_LEN);
+        g_paste[ENROLL_MAGIC_LEN] = ENROLL_OP_FETCH;
+        memset(g_paste + ENROLL_MAGIC_LEN + 1, 0, CSR_NODE_LEN);
+        strncpy(g_paste + ENROLL_MAGIC_LEN + 1, trust_node_name(), CSR_NODE_LEN - 1);
+        g_paste[ENROLL_MAGIC_LEN + 1 + CSR_NODE_LEN] = (char)m;
+
+        size_t rlen = 0;
+        if (io->net_exchange((const uint8_t *)g_paste, ENROLL_MAGIC_LEN + 1 + CSR_NODE_LEN + 1,
+                             g_der, sizeof(g_der), &rlen) != 0) {
+            printf("could not reach the enrollment service\n");
+            return -1;
+        }
+        if (rlen < 1) {
+            printf("the enrollment service closed the connection without answering (see its log)\n");
+            return -1;
+        }
+        if (g_der[0] != ENROLL_OK) {
+            if (verbose) printf("%s certificate: %s\n", mode_name(mode), enroll_status_text(g_der[0]));
+            continue;
+        }
+        if (rlen < 5) { if (verbose) printf("%s certificate: malformed reply\n", mode_name(mode)); continue; }
+        size_t clen = (size_t)g_der[1] | (size_t)g_der[2] << 8 | (size_t)g_der[3] << 16 | (size_t)g_der[4] << 24;
+        if (clen == 0 || clen > MAX_CERT_DER || clen != rlen - 5) { if (verbose) printf("%s certificate: malformed reply\n", mode_name(mode)); continue; }
+        memmove(g_der, g_der + 5, clen);
+        if (!g_install_quiet) printf("received a %s certificate (%zu bytes)\n", mode_name(mode), clen);
+        if (install_der(mode, clen) == 0) *have |= 1u << m;
+    }
+    return 0;
+}
+
+#define POLL_MS          3000u
+#define POLL_MAX_MS      (10u * 60u * 1000u)   /* give up waiting after ten minutes */
+#define POLL_MAX_ERRORS  5
+
+static void cmd_enroll_fetch(const client_io_t *io)
+{
+    if (!net_ready(io)) return;
+    unsigned have = 0;
+    g_install_quiet = 0;
+    if (fetch_missing(io, &have, 1) != 0) return;
+    if (have == 3u) printf("enrollment complete — run `selftest` to check\n");
+    else if (have == 0) printf("nothing installed yet — ask the CA operator whether the request was approved\n");
+}
+
+static void cmd_enroll(const client_io_t *io, const char *args)
+{
+    int wait = 1;
+    if (*args) {
+        if (strcmp(args, "nowait") != 0) { printf("usage: enroll [nowait]\n"); return; }
+        wait = 0;
+    }
+    if (!net_ready(io)) return;
+    if (!have_any_key()) cmd_keygen("");
+    if (!have_any_key()) return;
+
+    size_t len = 0;
+    if (build_csr(&len) != 0) return;
+    if (ENROLL_HDR_SUBMIT + len > sizeof(g_paste)) { printf("request too large\n"); return; }
+
+    memcpy(g_paste, ENROLL_MAGIC, ENROLL_MAGIC_LEN);
+    g_paste[ENROLL_MAGIC_LEN] = ENROLL_OP_SUBMIT;
+    for (int i = 0; i < 4; i++) g_paste[ENROLL_MAGIC_LEN + 1 + i] = (char)((len >> (8 * i)) & 0xff);
+    memcpy(g_paste + ENROLL_HDR_SUBMIT, g_der, len);
+
+    printf("sending the certificate request for '%s' (%zu bytes) ...\n", trust_node_name(), len);
+    fflush(stdout);
+    size_t rlen = 0;
+    if (io->net_exchange((const uint8_t *)g_paste, ENROLL_HDR_SUBMIT + len, g_der, sizeof(g_der), &rlen) != 0) {
+        printf("could not reach the enrollment service\n");
         return;
     }
-    if (pk_len != trust_sig_pk_len(mode) || memcmp(g_pk, g_pk2, pk_len) != 0) {
-        printf("REJECTED  (this certificate is for a different key than the one generated here)\n");
+    if (rlen < 1) {
+        printf("the enrollment service closed the connection without answering (see its log)\n");
         return;
     }
-    if (trust_port_store_cert(mode, trust_node_name(), g_der, (size_t)len) != 0) {
-        printf("could not store the certificate\n");
+    printf("enrollment service: %s\n", enroll_status_text(g_der[0]));
+    if (g_der[0] != ENROLL_OK) return;
+    printf("The CA operator must now approve it and compare these fingerprints with what ca_tool shows:\n");
+    print_key_fingerprint(SIG_CLASSICAL, g_pkc);
+    print_key_fingerprint(SIG_PQ, g_pk);
+
+    if (!wait || !io->wait_ms) {
+        printf("next (after approval): enroll-fetch\n");
         return;
     }
-    if (trust_check_baked_cert(mode) != 0) { printf("stored, but reading it back FAILED\n"); return; }
-    printf("INSTALLED  %s certificate for '%s'\n", mode_name(mode), trust_node_name());
+    printf("waiting for the approval — the certificates will be installed automatically (press any key to stop) ...\n");
+    fflush(stdout);
+    unsigned have = 0, waited = 0;
+    int errors = 0;
+    g_install_quiet = 0;
+    while (have != 3u && waited < POLL_MAX_MS) {
+        if (io->wait_ms(POLL_MS)) { printf("stopped waiting — run `enroll-fetch` later\n"); break; }
+        waited += POLL_MS;
+        unsigned before = have;
+        if (fetch_missing(io, &have, 0) != 0) {
+            if (++errors >= POLL_MAX_ERRORS) { printf("giving up — run `enroll-fetch` when the network is back\n"); break; }
+        } else {
+            errors = 0;
+        }
+        if (have != before) g_install_quiet = 0; else g_install_quiet = 1;
+    }
+    g_install_quiet = 0;
+    if (have == 3u) printf("enrollment complete — run `selftest` to check\n");
+    else if (waited >= POLL_MAX_MS) printf("no approval after %u minutes — run `enroll-fetch` later\n", POLL_MAX_MS / 60000u);
 }
 
 static void cmd_wipe(const char *args)
@@ -391,6 +564,8 @@ int client_console_run(const client_io_t *io)
         else if (strcmp(cmd, "verify") == 0)   cmd_verify(io, rest);
         else if (strcmp(cmd, "keygen") == 0)   cmd_keygen(rest);
         else if (strcmp(cmd, "csr") == 0)      cmd_csr();
+        else if (strcmp(cmd, "enroll") == 0)       cmd_enroll(io, rest);
+        else if (strcmp(cmd, "enroll-fetch") == 0) cmd_enroll_fetch(io);
         else if (strcmp(cmd, "install-cert") == 0) cmd_install_cert(io, rest);
         else if (strcmp(cmd, "wipe") == 0)     cmd_wipe(rest);
         else if (strcmp(cmd, "quit") == 0)     return 0;

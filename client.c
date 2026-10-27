@@ -20,15 +20,25 @@
  * Exit status: 0 accepted / self-test passed, 1 rejected / failed, 2 usage.
  */
 
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE   /* getaddrinfo / sockets under -std=c11 */
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <errno.h>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <netdb.h>
 
 #include "session-management/session_ctx.h"
 #include "trust/include/trust_anchor.h"
 #include "trust/include/der_min.h"
 #include "client_console.h"
+#include "trust/port/posix/enroll_net_posix.h"
 
 #define MAX_CERT_FILE 8192
 
@@ -92,7 +102,7 @@ int main(int argc, char *argv[])
 {
     if (argc == 2 && strcmp(argv[1], "--self-test") == 0) return self_test();
     if (argc == 2 && strcmp(argv[1], "--console") == 0) {
-        client_io_t io = { stdin_getch, 0 };
+        client_io_t io = { stdin_getch, 0, posix_net_exchange, host_wait_ms };
         trust_set_trace(stdout);      /* narrate each certificate check, as on the device */
         trust_set_dump(0);            /* summaries only; `info full` shows keys / PEM */
         return client_console_run(&io);

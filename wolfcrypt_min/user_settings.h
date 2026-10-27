@@ -48,19 +48,26 @@
 #define WOLFSSL_SHAKE128
 #define WOLFSSL_SHAKE256
 
-/* SHA-256 is used for the fingerprints in the logs */
+/* SHA-256 is used for the fingerprints in the logs and the handshake transcript */
+
+/* What the device-side handshake needs (session-management/device_session.c, Crypto/src/crypto_api_wolf.c):
+ * X25519 key exchange, HKDF-SHA256, HMAC-SHA256 and AES-256-GCM record protection. */
+#define HAVE_CURVE25519
+#define CURVE25519_SMALL                 /* small-footprint implementation (uses fe_low_mem) */
+#define HAVE_HKDF
+#define HAVE_AESGCM
+#define GCM_SMALL
+#define WOLFSSL_AES_256
 
 /* everything else off */
 #define NO_RSA
 #define NO_DH
 #define NO_DSA
-#define NO_AES
 #define NO_DES3
 #define NO_RC4
 #define NO_MD4
 #define NO_MD5
 #define NO_SHA
-#define NO_HMAC
 #define NO_PWDBASED
 #define NO_PSK
 #define NO_OLD_TLS

@@ -1,0 +1,321 @@
+/*
+ * device_session.c -- see device_session.h. The step numbers are those of server.c.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <wolfssl/options.h>
+#include <wolfssl/wolfcrypt/sha256.h>
+
+#include "Crypto/include/crypto_api.h"
+#include "session-management/protocol.h"
+#include "session-management/device_session.h"
+#include "trust/include/cert_verify.h"
+#include "trust/include/trust_anchor.h"
+
+#define DEV_ERR_IO     (-1)
+#define DEV_ERR_PROTO  (-2)
+#define DEV_ERR_CRYPTO (-3)
+#define DEV_ERR_CERT   (-4)
+#define DEV_ERR_CV     (-5)
+#define DEV_ERR_FIN    (-6)
+
+struct dev_session {
+    dev_io_t        io;
+    session_ctx_t   sess;
+    kem_mode_t      kem_mode;
+    sig_mode_t      sig_mode;
+    uint8_t         local_pk[STUB_PK_SIZE];
+    uint8_t         local_sk[STUB_SK_SIZE];
+    uint8_t         shared[STUB_SHARED_SIZE];
+    uint8_t         id_pk[STUB_SIG_PK_SIZE];
+    uint8_t         id_sk[STUB_SIG_SK_SIZE];
+    uint8_t         peer_pk[STUB_SIG_PK_SIZE];
+    size_t          peer_pk_len;
+    uint8_t         nonce_gw[NONCE_SIZE];
+    uint8_t         nonce_peer[NONCE_SIZE];
+    wc_Sha256       transcript;
+    uint8_t        *buf;                    /* one frame payload, heap (too big for the stack) */
+    int             established;
+};
+
+#define BUF_SIZE (CERT_MSG_HEADER_SIZE + MAX_CERT_DER_SIZE)
+
+static void logf_(dev_session_t *d, const char *msg) { if (d->io.log) d->io.log(d->io.io, msg); }
+
+dev_session_t *dev_new(const dev_io_t *io)
+{
+    dev_session_t *d = calloc(1, sizeof(*d));
+    if (!d) return NULL;
+    d->buf = malloc(BUF_SIZE);
+    if (!d->buf) { free(d); return NULL; }
+    d->io = *io;
+    return d;
+}
+
+void dev_free(dev_session_t *d)
+{
+    if (!d) return;
+    session_destroy(&d->sess);
+    memset(d->local_sk, 0, sizeof(d->local_sk));
+    memset(d->id_sk, 0, sizeof(d->id_sk));
+    memset(d->shared, 0, sizeof(d->shared));
+    free(d->buf);
+    free(d);
+}
+
+/* ── frames: [type:1][len:4 LE][payload] ─────────────────────────────────── */
+
+static int send_frame(dev_session_t *d, msg_type_t type, const void *payload, size_t len)
+{
+    uint8_t h[FRAME_HEADER_SIZE] = { (uint8_t)type, (uint8_t)len, (uint8_t)(len >> 8),
+                                     (uint8_t)(len >> 16), (uint8_t)(len >> 24) };
+    if (d->io.write(d->io.io, h, sizeof(h)) != 0) return DEV_ERR_IO;
+    if (len && d->io.write(d->io.io, payload, len) != 0) return DEV_ERR_IO;
+    return 0;
+}
+
+static int recv_frame(dev_session_t *d, msg_type_t *type, void *out, size_t cap, size_t *len)
+{
+    uint8_t h[FRAME_HEADER_SIZE];
+    if (d->io.read(d->io.io, h, sizeof(h)) != 0) return DEV_ERR_IO;
+    size_t n = (size_t)h[1] | ((size_t)h[2] << 8) | ((size_t)h[3] << 16) | ((size_t)h[4] << 24);
+    if (n > MAX_PAYLOAD_SIZE || n > cap) return DEV_ERR_PROTO;
+    if (n && d->io.read(d->io.io, out, n) != 0) return DEV_ERR_IO;
+    *type = (msg_type_t)h[0];
+    *len = n;
+    return 0;
+}
+
+static int recv_expect(dev_session_t *d, msg_type_t want, void *out, size_t cap, size_t *len)
+{
+    msg_type_t got;
+    size_t n;
+    int rc = recv_frame(d, &got, out, cap, &n);
+    if (rc) return rc;
+    if (got != want) return DEV_ERR_PROTO;
+    if (len) *len = n;
+    return 0;
+}
+
+/* ── transcript (same bytes as server.c's transcript_update) ─────────────── */
+
+static void tr_update(dev_session_t *d, msg_type_t type, const void *p, size_t len)
+{
+    uint8_t t = (uint8_t)type;
+    uint8_t l[4] = { (uint8_t)len, (uint8_t)(len >> 8), (uint8_t)(len >> 16), (uint8_t)(len >> 24) };
+    wc_Sha256Update(&d->transcript, &t, 1);
+    wc_Sha256Update(&d->transcript, l, 4);
+    wc_Sha256Update(&d->transcript, p, (word32)len);
+}
+
+static void tr_hash(dev_session_t *d, uint8_t out[32])
+{
+    wc_Sha256GetHash(&d->transcript, out);      /* does not disturb the running state */
+}
+
+/* ── the handshake ───────────────────────────────────────────────────────── */
+
+int dev_handshake(dev_session_t *d)
+{
+    int rc;
+    wc_InitSha256(&d->transcript);
+
+    /* Our long-term identity, checked against the CA key and the cert we hold (classical). */
+    d->kem_mode = KEM_CLASSICAL;
+    d->sig_mode = SIG_CLASSICAL;
+    if (trust_load_node_identity(SIG_CLASSICAL, d->id_pk, d->id_sk) != 0) {
+        logf_(d, "no usable identity (enroll this device first)");
+        return DEV_ERR_CRYPTO;
+    }
+
+    /* 1. GatewayHello (we advertise classical only) */
+    msg_gateway_hello_t hello;
+    memset(&hello, 0, sizeof(hello));
+    hello.version = PROTO_VERSION;
+    hello.supported_kem = WIRE_KEM_CAP_CLASSICAL;
+    hello.supported_sig = WIRE_SIG_CAP_CLASSICAL;
+    if (generate_nonce(d->nonce_peer) != CRYPTO_OK) return DEV_ERR_CRYPTO;
+    memcpy(hello.nonce, d->nonce_peer, NONCE_SIZE);
+    if ((rc = send_frame(d, MSG_GATEWAY_HELLO, &hello, sizeof(hello)))) return rc;
+    tr_update(d, MSG_GATEWAY_HELLO, &hello, sizeof(hello));
+    logf_(d, "step 1: GatewayHello sent");
+
+    /* 3. ServerHello */
+    msg_server_hello_t sh;
+    size_t n = 0;
+    if ((rc = recv_expect(d, MSG_SERVER_HELLO, &sh, sizeof(sh), &n))) return rc;
+    if (n != sizeof(sh) || sh.proposed_kem != KEM_CLASSICAL || sh.proposed_sig != SIG_CLASSICAL) {
+        logf_(d, "gateway proposed a mode we did not offer");
+        return DEV_ERR_PROTO;
+    }
+    memcpy(d->nonce_gw, sh.nonce, NONCE_SIZE);
+    tr_update(d, MSG_SERVER_HELLO, &sh, sizeof(sh));
+    if (session_init(&d->sess, KEM_CLASSICAL, SIG_CLASSICAL, sh.session_id) != CRYPTO_OK) return DEV_ERR_CRYPTO;
+    logf_(d, "step 3: ServerHello received");
+
+    /* 4. ConfirmMode */
+    msg_confirm_mode_t cm = { .kem_mode = KEM_CLASSICAL, .sig_mode = SIG_CLASSICAL };
+    if ((rc = send_frame(d, MSG_CONFIRM_MODE, &cm, sizeof(cm)))) return rc;
+    tr_update(d, MSG_CONFIRM_MODE, &cm, sizeof(cm));
+
+    /* 6. KeyExchange: our public key */
+    msg_key_exchange_t *kx = (msg_key_exchange_t *)d->buf;
+    if (kem_keypair(&d->sess, d->local_pk, d->local_sk) != CRYPTO_OK) return DEV_ERR_CRYPTO;
+    memset(kx, 0, sizeof(*kx));
+    memcpy(kx->public_key, d->local_pk, X25519_PK_SIZE);
+    if ((rc = send_frame(d, MSG_KEY_EXCHANGE, kx, sizeof(*kx)))) return rc;
+    tr_update(d, MSG_KEY_EXCHANGE, kx, sizeof(*kx));
+
+    /* 7. KeyExchange: the gateway's ephemeral key -> shared secret */
+    if ((rc = recv_expect(d, MSG_KEY_EXCHANGE, kx, sizeof(*kx), &n))) return rc;
+    if (n != sizeof(*kx)) return DEV_ERR_PROTO;
+    if (kem_decapsulate(&d->sess, kx->ciphertext, d->local_sk, d->shared) != CRYPTO_OK) return DEV_ERR_CRYPTO;
+    tr_update(d, MSG_KEY_EXCHANGE, kx, sizeof(*kx));
+
+    /* 8. HKDF */
+    if (kdf_derive(&d->sess, d->shared, STUB_SHARED_SIZE, d->nonce_gw, d->nonce_peer, PARTY_PEER) != CRYPTO_OK)
+        return DEV_ERR_CRYPTO;
+    memset(d->local_sk, 0, sizeof(d->local_sk));
+    memset(d->shared, 0, sizeof(d->shared));
+    logf_(d, "step 8: session keys derived");
+
+    /* 10. our certificate */
+    msg_signed_certificate_t *cm_ = (msg_signed_certificate_t *)d->buf;
+    size_t clen = 0;
+    const uint8_t *der = trust_node_cert(SIG_CLASSICAL, &clen);
+    if (!der || !clen || clen > MAX_CERT_DER_SIZE) { logf_(d, "no certificate installed"); return DEV_ERR_CERT; }
+    memcpy(cm_->cert_der, der, clen);
+    cm_->cert_len = (uint32_t)clen;
+    size_t wire = CERT_MSG_HEADER_SIZE + clen;
+    if ((rc = send_frame(d, MSG_SIGNED_CERTIFICATE, cm_, wire))) return rc;
+    tr_update(d, MSG_SIGNED_CERTIFICATE, cm_, wire);
+
+    /* 12-13. the gateway's certificate, verified against the baked-in CA key */
+    if ((rc = recv_expect(d, MSG_SIGNED_CERTIFICATE, cm_, BUF_SIZE, &n))) return rc;
+    if (n < CERT_MSG_HEADER_SIZE || cm_->cert_len == 0 || cm_->cert_len > MAX_CERT_DER_SIZE ||
+        n != CERT_MSG_HEADER_SIZE + cm_->cert_len)
+        return DEV_ERR_PROTO;
+    tr_update(d, MSG_SIGNED_CERTIFICATE, cm_, n);
+    if (trust_verify_peer_cert(SIG_CLASSICAL, cm_->cert_der, cm_->cert_len, TRUST_CN_GATEWAY,
+                               d->peer_pk, sizeof(d->peer_pk), &d->peer_pk_len) < 0) {
+        logf_(d, "gateway certificate REJECTED");
+        return DEV_ERR_CERT;
+    }
+    logf_(d, "step 13: gateway certificate verified against the baked-in CA key");
+
+    /* 13b. our CertVerify */
+    uint8_t th[32];
+    msg_cert_verify_t *cv = (msg_cert_verify_t *)d->buf;
+    tr_hash(d, th);
+    if (cert_verify_make(&d->sess, CERT_VERIFY_LABEL_SERVER, th, d->id_sk, cv) < 0) return DEV_ERR_CV;
+    wire = CERT_VERIFY_MSG_HEADER_SIZE + cv->sig_len;
+    if ((rc = send_frame(d, MSG_CERT_VERIFY, cv, wire))) return rc;
+    tr_update(d, MSG_CERT_VERIFY, cv, wire);
+
+    /* 13c. the gateway's CertVerify */
+    if ((rc = recv_expect(d, MSG_CERT_VERIFY, cv, BUF_SIZE, &n))) return rc;
+    if (n < CERT_VERIFY_MSG_HEADER_SIZE || cv->sig_len == 0 || cv->sig_len > DILITHIUM_SIG_SIZE ||
+        n != CERT_VERIFY_MSG_HEADER_SIZE + cv->sig_len)
+        return DEV_ERR_PROTO;
+    tr_hash(d, th);
+    if (cert_verify_check(&d->sess, CERT_VERIFY_LABEL_GATEWAY, th, d->peer_pk, cv) < 0) {
+        logf_(d, "gateway CertVerify FAILED");
+        return DEV_ERR_CV;
+    }
+    tr_update(d, MSG_CERT_VERIFY, cv, n);
+    logf_(d, "step 13c: gateway proved possession of its certificate's key");
+
+    /* 14. Finished: ours, then theirs */
+    msg_finished_t fin;
+    tr_hash(d, th);
+    if (hmac_sha256(d->sess.aes_key_enc, 32, th, 32, fin.hmac) != CRYPTO_OK) return DEV_ERR_CRYPTO;
+    if ((rc = send_frame(d, MSG_FINISHED, &fin, sizeof(fin)))) return rc;
+
+    msg_finished_t theirs;
+    uint8_t expect[STUB_HMAC_SIZE];
+    if ((rc = recv_expect(d, MSG_FINISHED, &theirs, sizeof(theirs), &n))) return rc;
+    if (n != sizeof(theirs)) return DEV_ERR_PROTO;
+    if (hmac_sha256(d->sess.aes_key_dec, 32, th, 32, expect) != CRYPTO_OK) return DEV_ERR_CRYPTO;
+    {   /* constant-time compare */
+        uint8_t diff = 0;
+        for (int i = 0; i < STUB_HMAC_SIZE; i++) diff |= expect[i] ^ theirs.hmac[i];
+        if (diff) { logf_(d, "gateway Finished MAC FAILED"); return DEV_ERR_FIN; }
+    }
+    d->sess.seq_num_enc = 0;
+    d->sess.seq_num_dec = 0;
+    d->established = 1;
+    logf_(d, "HANDSHAKE COMPLETE");
+    return 0;
+}
+
+/* ── records (same layout as data_channel.h) ─────────────────────────────── */
+
+static void put64(uint8_t *p, uint64_t v) { for (int i = 0; i < 8; i++) p[i] = (uint8_t)(v >> (8 * i)); }
+static uint64_t get64(const uint8_t *p) { uint64_t v = 0; for (int i = 0; i < 8; i++) v |= (uint64_t)p[i] << (8 * i); return v; }
+static void put32(uint8_t *p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i)); }
+static uint32_t get32(const uint8_t *p) { uint32_t v = 0; for (int i = 0; i < 4; i++) v |= (uint32_t)p[i] << (8 * i); return v; }
+
+#define REC_HDR 12
+#define REC_MAX_PT 1500
+
+int dev_send(dev_session_t *d, const uint8_t *pt, size_t len)
+{
+    if (!d->established || len > REC_MAX_PT) return -1;
+    uint8_t in[REC_MAX_PT];
+    uint8_t rec[REC_HDR + REC_MAX_PT + STUB_TAG_SIZE];
+    uint8_t ad[9];
+    uint64_t seq = d->sess.seq_num_enc;
+    size_t ct = 0;
+    if (len) memcpy(in, pt, len);
+    ad[0] = MSG_ENCRYPTED_PAYLOAD;
+    put64(ad + 1, seq);
+    if (aead_encrypt(&d->sess, in, len, rec + REC_HDR, &ct, ad, sizeof(ad)) != CRYPTO_OK) return -1;
+    put64(rec, seq);
+    put32(rec + 8, (uint32_t)ct);
+    return send_frame(d, MSG_ENCRYPTED_PAYLOAD, rec, REC_HDR + ct) == 0 ? 0 : -1;
+}
+
+int dev_recv(dev_session_t *d, uint8_t *pt, size_t cap)
+{
+    if (!d->established) return -1;
+    for (;;) {
+        msg_type_t type;
+        size_t n;
+        if (recv_frame(d, &type, d->buf, BUF_SIZE, &n) != 0) return -1;
+        if (type == MSG_ENCRYPTED_PAYLOAD) {
+            if (n < REC_HDR + STUB_TAG_SIZE) return -1;
+            uint64_t seq = get64(d->buf);
+            uint32_t ct = get32(d->buf + 8);
+            if ((size_t)ct + REC_HDR != n || ct < STUB_TAG_SIZE || ct - STUB_TAG_SIZE > cap) return -1;
+            if (seq != d->sess.seq_num_dec) return -1;               /* replay / reorder */
+            uint8_t ad[9];
+            ad[0] = MSG_ENCRYPTED_PAYLOAD;
+            put64(ad + 1, seq);
+            size_t out = 0;
+            if (aead_decrypt(&d->sess, d->buf + REC_HDR, ct, pt, &out, ad, sizeof(ad)) != CRYPTO_OK) return -1;
+            return (int)out;
+        }
+        if (type == MSG_REKEY_REQUEST) {                  /* not supported yet: refuse politely */
+            msg_rekey_ack_t no = { .accepted = 0 };
+            send_frame(d, MSG_REKEY_ACK, &no, sizeof(no));
+            continue;
+        }
+        /* HELLO_REQUEST, errors, anything else: ignore */
+    }
+}
+
+const char *dev_strerror(int code)
+{
+    switch (code) {
+    case 0: return "ok";
+    case DEV_ERR_IO: return "i/o error or timeout";
+    case DEV_ERR_PROTO: return "protocol error";
+    case DEV_ERR_CRYPTO: return "crypto error";
+    case DEV_ERR_CERT: return "peer certificate rejected";
+    case DEV_ERR_CV: return "CertVerify failed";
+    case DEV_ERR_FIN: return "Finished MAC failed";
+    default: return "unknown";
+    }
+}
