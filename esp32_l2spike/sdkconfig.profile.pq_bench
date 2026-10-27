@@ -1,0 +1,9 @@
+# Build profile "PQ bench": PQ KEM + PQ signatures plus the on-device measurement harness (main/pq_bench.c).
+#   idf.py -B build_bench -DSDKCONFIG=sdkconfig_bench -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.profile.pq_bench" build
+CONFIG_DEVICE_PQ_KEM=y
+CONFIG_DEVICE_PQ_SIG=y
+CONFIG_PQ_BENCH=y
+# MEASURING AID, not a recommendation: the real handshake runs in the main task, above the idle priority, so a
+# multi-second ML-DSA operation starves the idle tasks and the default 5 s task watchdog may reset the chip.
+# A long timeout lets the first measurement finish; the table then shows how long the operations really take.
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=60
