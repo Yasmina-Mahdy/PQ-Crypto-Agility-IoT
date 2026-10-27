@@ -18,6 +18,14 @@
 #include "crypto_api.h"
 #include "session-management/session_ctx.h"
 
+/* Fixed X25519-sized public keys passed to every kdf_derive call below */
+static const uint8_t PK_G[32] = {
+    0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,
+    0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33 };
+static const uint8_t PK_P[32] = {
+    0x44,0x44,0x44,0x44,0x44,0x44,0x44,0x44,0x44,0x44,0x44,0x44,0x44,0x44,0x44,0x44,
+    0x44,0x44,0x44,0x44,0x44,0x44,0x44,0x44,0x44,0x44,0x44,0x44,0x44,0x44,0x44,0x44 };
+
 static int tests_run    = 0;
 static int tests_passed = 0;
 
@@ -58,8 +66,8 @@ static void test_determinism(void) {
     memset(n_local, 0x11, sizeof(n_local));
     memset(n_peer,  0x22, sizeof(n_peer));
 
-    int rc_a = kdf_derive(&ctx_a, shared, sizeof(shared), n_local, n_peer, PARTY_GATEWAY);
-    int rc_b = kdf_derive(&ctx_b, shared, sizeof(shared), n_local, n_peer, PARTY_GATEWAY);
+    int rc_a = kdf_derive(&ctx_a, shared, sizeof(shared), n_local, n_peer, PK_G, sizeof(PK_G), PK_P, sizeof(PK_P), PARTY_GATEWAY);
+    int rc_b = kdf_derive(&ctx_b, shared, sizeof(shared), n_local, n_peer, PK_G, sizeof(PK_G), PK_P, sizeof(PK_P), PARTY_GATEWAY);
 
     CHECK("kdf_derive (a) OK", rc_a == CRYPTO_OK);
     CHECK("kdf_derive (b) OK", rc_b == CRYPTO_OK);
@@ -93,8 +101,8 @@ static void test_bidirectional_symmetry(void) {
     memset(n_gw,   0xAA, sizeof(n_gw));
     memset(n_peer, 0xBB, sizeof(n_peer));
 
-    int rc_gw   = kdf_derive(&gw,   shared, sizeof(shared), n_gw,   n_peer, PARTY_GATEWAY);
-    int rc_peer = kdf_derive(&peer, shared, sizeof(shared), n_gw, n_peer,   PARTY_PEER);
+    int rc_gw   = kdf_derive(&gw,   shared, sizeof(shared), n_gw,   n_peer, PK_G, sizeof(PK_G), PK_P, sizeof(PK_P), PARTY_GATEWAY);
+    int rc_peer = kdf_derive(&peer, shared, sizeof(shared), n_gw, n_peer, PK_G, sizeof(PK_G), PK_P, sizeof(PK_P), PARTY_PEER);
 
     CHECK("gateway kdf OK", rc_gw   == CRYPTO_OK);
     CHECK("peer kdf OK",    rc_peer == CRYPTO_OK);
@@ -121,7 +129,7 @@ static void test_output_nonzero(void) {
     memset(n_local, 0x33, sizeof(n_local));
     memset(n_peer,  0x44, sizeof(n_peer));
 
-    kdf_derive(&ctx, shared, sizeof(shared), n_local, n_peer, PARTY_GATEWAY);
+    kdf_derive(&ctx, shared, sizeof(shared), n_local, n_peer, PK_G, sizeof(PK_G), PK_P, sizeof(PK_P), PARTY_GATEWAY);
 
     CHECK("aes_key_enc non-zero", !all_zero(ctx.aes_key_enc, 32));
     CHECK("aes_key_dec non-zero", !all_zero(ctx.aes_key_dec, 32));
@@ -144,8 +152,8 @@ static void test_shared_secret_separation(void) {
     memset(n_local,  0x33, sizeof(n_local));
     memset(n_peer,   0x44, sizeof(n_peer));
 
-    kdf_derive(&ctx_a, shared_a, sizeof(shared_a), n_local, n_peer, PARTY_GATEWAY);
-    kdf_derive(&ctx_b, shared_b, sizeof(shared_b), n_local, n_peer, PARTY_GATEWAY);
+    kdf_derive(&ctx_a, shared_a, sizeof(shared_a), n_local, n_peer, PK_G, sizeof(PK_G), PK_P, sizeof(PK_P), PARTY_GATEWAY);
+    kdf_derive(&ctx_b, shared_b, sizeof(shared_b), n_local, n_peer, PK_G, sizeof(PK_G), PK_P, sizeof(PK_P), PARTY_GATEWAY);
 
     CHECK("different shared_secret → different aes_key_enc",
           memcmp(ctx_a.aes_key_enc, ctx_b.aes_key_enc, 32) != 0);
@@ -168,8 +176,8 @@ static void test_nonce_separation(void) {
     memset(n_local_b, 0x99, sizeof(n_local_b));
     memset(n_peer,    0x22, sizeof(n_peer));
 
-    kdf_derive(&ctx_a, shared, sizeof(shared), n_local_a, n_peer, PARTY_GATEWAY);
-    kdf_derive(&ctx_b, shared, sizeof(shared), n_local_b, n_peer, PARTY_GATEWAY);
+    kdf_derive(&ctx_a, shared, sizeof(shared), n_local_a, n_peer, PK_G, sizeof(PK_G), PK_P, sizeof(PK_P), PARTY_GATEWAY);
+    kdf_derive(&ctx_b, shared, sizeof(shared), n_local_b, n_peer, PK_G, sizeof(PK_G), PK_P, sizeof(PK_P), PARTY_GATEWAY);
 
     CHECK("different nonce_local → different aes_key_enc",
           memcmp(ctx_a.aes_key_enc, ctx_b.aes_key_enc, 32) != 0);
@@ -189,7 +197,7 @@ static void test_enc_dec_distinct(void) {
     memset(n_local, 0x77, sizeof(n_local));
     memset(n_peer,  0x88, sizeof(n_peer));
 
-    kdf_derive(&ctx, shared, sizeof(shared), n_local, n_peer, PARTY_GATEWAY);
+    kdf_derive(&ctx, shared, sizeof(shared), n_local, n_peer, PK_G, sizeof(PK_G), PK_P, sizeof(PK_P), PARTY_GATEWAY);
 
     CHECK("aes_key_enc != aes_key_dec",
           memcmp(ctx.aes_key_enc, ctx.aes_key_dec, 32) != 0);
@@ -209,7 +217,7 @@ static void test_invalid_party(void) {
     memset(n_local, 0xBB, sizeof(n_local));
     memset(n_peer,  0xCC, sizeof(n_peer));
 
-    int rc = kdf_derive(&ctx, shared, sizeof(shared), n_local, n_peer, (party_t)99);
+    int rc = kdf_derive(&ctx, shared, sizeof(shared), n_local, n_peer, PK_G, sizeof(PK_G), PK_P, sizeof(PK_P), (party_t)99);
 
     CHECK("invalid party → CRYPTO_ERR_INVALID", rc == CRYPTO_ERR_INVALID);
 }
@@ -227,15 +235,15 @@ static void test_null_guards(void) {
     memset(n_peer,  0xCC, sizeof(n_peer));
 
     CHECK("NULL ctx",
-          kdf_derive(NULL, shared, 32, n_local, n_peer, PARTY_GATEWAY) == CRYPTO_ERR_INVALID);
+          kdf_derive(NULL, shared, 32, n_local, n_peer, PK_G, sizeof(PK_G), PK_P, sizeof(PK_P), PARTY_GATEWAY) == CRYPTO_ERR_INVALID);
     CHECK("NULL shared_secret",
-          kdf_derive(&ctx, NULL, 32, n_local, n_peer, PARTY_GATEWAY) == CRYPTO_ERR_INVALID);
+          kdf_derive(&ctx, NULL, 32, n_local, n_peer, PK_G, sizeof(PK_G), PK_P, sizeof(PK_P), PARTY_GATEWAY) == CRYPTO_ERR_INVALID);
     CHECK("zero secret_len",
-          kdf_derive(&ctx, shared, 0, n_local, n_peer, PARTY_GATEWAY) == CRYPTO_ERR_INVALID);
+          kdf_derive(&ctx, shared, 0, n_local, n_peer, PK_G, sizeof(PK_G), PK_P, sizeof(PK_P), PARTY_GATEWAY) == CRYPTO_ERR_INVALID);
     CHECK("NULL nonce_local",
-          kdf_derive(&ctx, shared, 32, NULL, n_peer, PARTY_GATEWAY) == CRYPTO_ERR_INVALID);
+          kdf_derive(&ctx, shared, 32, NULL, n_peer, PK_G, sizeof(PK_G), PK_P, sizeof(PK_P), PARTY_GATEWAY) == CRYPTO_ERR_INVALID);
     CHECK("NULL nonce_peer",
-          kdf_derive(&ctx, shared, 32, n_local, NULL, PARTY_GATEWAY) == CRYPTO_ERR_INVALID);
+          kdf_derive(&ctx, shared, 32, n_local, NULL, PK_G, sizeof(PK_G), PK_P, sizeof(PK_P), PARTY_GATEWAY) == CRYPTO_ERR_INVALID);
 }
 
 int main(void) {
