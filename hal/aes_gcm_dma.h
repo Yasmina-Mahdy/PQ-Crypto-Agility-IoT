@@ -30,3 +30,9 @@ int hal_aes_gcm_dma_decrypt(session_ctx_t *ctx,
                             const uint8_t *ct,  size_t ct_len,
                             const uint8_t *ad,  size_t ad_len,
                             uint8_t *pt_out,   size_t *pt_len_out);
+
+/* Initialise (or check) the DMA backend without running an operation: maps the register
+ * windows and the buffer on first use. CRYPTO_OK = usable, CRYPTO_ERR_BACKEND otherwise
+ * (no /dev/udmabuf0, sync_mode not 2, mapping failure). Used by hal.c to choose AXI-Lite
+ * or DMA; safe to call repeatedly and from several threads. */
+int hal_aes_gcm_dma_init(void);
