@@ -17,6 +17,38 @@
 #define CRYPTO_ERR_UNSUPPORTED -5   /* Algorithm not supported */
 
 /* ─────────────────────────────────────────
+ * INTEGRATION CONTRACT (read before calling this API)
+ *
+ * 1. Threads. One encrypt thread and one decrypt thread per session; a session_ctx_t is never
+ *    used by two threads at the same time (see THREAD SAFETY below). Different sessions may run
+ *    on different threads concurrently.
+ * 2. FPGA. Never run two programs that use the FPGA at once: the accelerator has one register
+ *    file / one DMA, and the HAL's lock only serialises calls inside ONE process.
+ * 3. kdf_derive. int kdf_derive(ctx, shared_secret, secret_len, nonce_gw, nonce_peer,
+ *    pk_gateway, pk_gateway_len, pk_peer, pk_peer_len, party). HKDF info =
+ *    label || nonce_gw || nonce_peer || pk_gateway || pk_peer, GATEWAY FIRST on both sides,
+ *    never local-then-peer: a mixed order makes every packet fail with CRYPTO_ERR_AUTH, which
+ *    looks like tampering. pk_gateway is the gateway's KEM contribution as sent on the wire
+ *    (kem_ct: X25519 ephemeral pk, 32 B, or ML-KEM-768 ciphertext, 1088 B); pk_peer is the
+ *    server's KEM public key (32 B or 1184 B).
+ * 4. Message size. Up to about 512 KiB per message on the hardware (DMA) path, which has a
+ *    1 MiB buffer for input plus output; a larger message is served by the software backend
+ *    automatically (no error). Size ciphertext buffers as plaintext_len + AES_GCM_TAG_SIZE.
+ * 5. DMA sync_mode. The u-dma-buf device must have sync_mode = 2, and the setting resets
+ *    when the kernel module is reloaded (and at reboot): set it again after every reload.
+ *    The DMA backend refuses to start otherwise.
+ * 6. Error codes. CRYPTO_ERR_AUTH: the authentication tag did not verify (tampered or
+ *    corrupted data, wrong key, wrong or out-of-order sequence number, replay, or keys
+ *    derived from different inputs); no plaintext is released and seq_num_dec does not
+ *    advance. CRYPTO_ERR_GENERAL: an internal/library failure (e.g. libsodium or HKDF
+ *    returned an error); it says nothing about the peer or the data. CRYPTO_ERR_INVALID:
+ *    bad arguments (NULL pointer, bad length) or sequence-number exhaustion on encrypt.
+ *    CRYPTO_ERR_BACKEND: hardware not reachable or timed out.
+ * 7. Rekey. When aead_encrypt returns CRYPTO_ERR_INVALID at seq_num_enc == UINT64_MAX, run a
+ *    new handshake and call kdf_derive again with fresh nonces (see aead_encrypt).
+ * ───────────────────────────────────────── */
+
+/* ─────────────────────────────────────────
  * Key / output size constants
  * ───────────────────────────────────────── */
 
