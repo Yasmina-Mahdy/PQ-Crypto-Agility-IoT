@@ -11,7 +11,7 @@
  *   pt_len + aad_len >= threshold  -> DMA
  *
  * (decrypt: the plaintext length ct_len - 16 is used.) The threshold is
- * HAL_DMA_MIN_BYTES_DEFAULT (64), overridable at run time with the environment
+ * HAL_DMA_MIN_BYTES_DEFAULT (32), overridable at run time with the environment
  * variable AES_GCM_DMA_MIN_BYTES (read once, on the first BACKEND_HW call; 0 =
  * always DMA). If the DMA backend cannot initialise (no /dev/udmabuf0, sync_mode
  * not 2, mapping fails), or the request does not fit its buffer, the call is
@@ -33,7 +33,9 @@
 #include <stdlib.h>
 #include "aes_gcm_dma.h"
 
-#define HAL_DMA_MIN_BYTES_DEFAULT 64   /* stage 2: AXI-Lite/DMA crossover lies between 16 and 64 B */
+/* Stage 3b fits: AXI-Lite 3.1 us + 123 ns/B, DMA 5.5 us + 6.3 ns/B cross at about 20 B (AXI-Lite wins at 16 B,
+ * DMA at 64 B). 32 B itself was not measured. */
+#define HAL_DMA_MIN_BYTES_DEFAULT 32
 
 static pthread_mutex_t   g_hw_lock = PTHREAD_MUTEX_INITIALIZER;
 static hal_hw_encrypt_fn g_hw_enc  = hal_aes_gcm_hw_encrypt;    /* AXI-Lite */
