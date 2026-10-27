@@ -336,7 +336,16 @@ int verify(session_ctx_t *ctx,
  * @param plaintext_len     length of plaintext in bytes
  * @param ciphertext_out    output buffer (must be plaintext_len + AES_GCM_TAG_SIZE bytes)
  * @param ciphertext_len_out actual ciphertext length written (plaintext_len + AES_GCM_TAG_SIZE)
- * @return                  CRYPTO_OK on success, negative error code on failure
+ * @return                  CRYPTO_OK on success, CRYPTO_ERR_INVALID on a NULL ctx / output pointer /
+ *                          required input pointer, negative error code on other failures
+ *
+ * SEQUENCE EXHAUSTION / REKEY: when seq_num_enc reaches UINT64_MAX, aead_encrypt refuses with
+ * CRYPTO_ERR_INVALID (the same code as a bad argument), writes nothing and leaves the counter
+ * unchanged, so an IV is never reused. The session must then be re-keyed: run a new handshake
+ * and call kdf_derive again with FRESH nonces (reusing nonces with the same shared secret
+ * derives the same keys), which resets both sequence numbers to 0. Retrying the same encrypt
+ * can never succeed. aead_decrypt has no such guard on seq_num_dec; it fails with
+ * CRYPTO_ERR_AUTH once the peer's counter and ours disagree.
  */
 int aead_encrypt(session_ctx_t *ctx,
                  uint8_t *plaintext,
