@@ -188,6 +188,10 @@ typedef struct {
     uint8_t         peer_kem_caps;
     uint8_t         peer_sig_caps;
 
+    /* The modes we put in our ServerHello; the peer's ConfirmMode must repeat them exactly */
+    wire_kem_mode_t proposed_kem;
+    wire_sig_mode_t proposed_sig;
+
     /* Last handshake error (gw_err_t), 0 if none; set where a specific reason is known */
     int             hs_error;
 
@@ -485,6 +489,8 @@ static int step3_send_server_hello(gw_ctx_t *g) {
     }
     hello.proposed_kem = g->kem_mode;
     hello.proposed_sig = g->sig_mode;
+    g->proposed_kem = g->kem_mode;
+    g->proposed_sig = g->sig_mode;
     memcpy(hello.session_id, g->sess.session_id, STUB_SESSION_ID_SIZE);
 
     if (NET_SEND(g->conn_fd, MSG_SERVER_HELLO, &hello) < 0) return -1;
@@ -499,6 +505,21 @@ static int step4_recv_confirm_mode(gw_ctx_t *g) {
     log_step(4, "Receive ConfirmMode  [Server → Gateway]");
     msg_confirm_mode_t msg;
     if (recv_expect(g, MSG_CONFIRM_MODE, &msg, sizeof(msg), NULL) < 0) return -1;
+
+    /* The peer must confirm exactly what we proposed. Check BEFORE anything below touches
+     * g->kem_mode / g->sig_mode / g->sess, so a mismatch derives no keys. */
+    if (msg.kem_mode != g->proposed_kem || msg.sig_mode != g->proposed_sig) {
+        int is_kem = (msg.kem_mode != g->proposed_kem);
+        g->hs_error = is_kem ? GW_ERR_CONFIRM_KEM_MISMATCH : GW_ERR_CONFIRM_SIG_MISMATCH;
+        char line[200];
+        snprintf(line, sizeof(line),
+                 "%s: peer %s (%s) confirmed KEM=%s SIG=%s but we proposed KEM=%s SIG=%s — aborting",
+                 gw_err_name(g->hs_error), g->device_id, g->device_ip,
+                 msg.kem_mode == KEM_PQ ? "PQ" : "Classical", msg.sig_mode == SIG_PQ ? "PQ" : "Classical",
+                 g->proposed_kem == KEM_PQ ? "PQ" : "Classical", g->proposed_sig == SIG_PQ ? "PQ" : "Classical");
+        log_err(line);
+        return -1;
+    }
     log_info("Mode selection confirmed by server");
     printf("    locked KEM : %s\n", msg.kem_mode == KEM_PQ ? "PQ" : "Classical");
     printf("    locked SIG : %s\n", msg.sig_mode == SIG_PQ ? "PQ" : "Classical");
