@@ -5,18 +5,26 @@
 #include "trust/include/cert_verify.h"
 #include "trust/include/trust_anchor.h"
 
-#define CV_DOMAIN "PQ-IoT CertVerify v1"
+#define CV_DOMAIN "PQ-IoT CertVerify v2"
 
-/* signed message = domain || 0x00 || label || 0x00 || transcript hash */
-static size_t build_message(uint8_t *buf, size_t cap, const char *label, const uint8_t thash[32])
+/* The algorithm the signature is made with, as a fixed id that is part of the signed bytes (not a display
+ * name). v1 signed only the label and the transcript hash, so the algorithm was bound only indirectly,
+ * through the modes that happen to be in the transcript. */
+static const char *alg_id(sig_mode_t mode) { return mode == SIG_PQ ? "ML-DSA-65" : "Ed25519"; }
+
+/* signed message = domain || 0x00 || label || 0x00 || alg id || 0x00 || transcript hash */
+static size_t build_message(uint8_t *buf, size_t cap, const char *label, sig_mode_t mode, const uint8_t thash[32])
 {
+    const char *alg = alg_id(mode);
     size_t dom = sizeof(CV_DOMAIN);          /* includes the NUL */
     size_t lab = strlen(label) + 1;          /* includes the NUL */
-    if (dom + lab + 32 > cap) return 0;
+    size_t alen = strlen(alg) + 1;           /* includes the NUL */
+    if (dom + lab + alen + 32 > cap) return 0;
     memcpy(buf, CV_DOMAIN, dom);
     memcpy(buf + dom, label, lab);
-    memcpy(buf + dom + lab, thash, 32);
-    return dom + lab + 32;
+    memcpy(buf + dom + lab, alg, alen);
+    memcpy(buf + dom + lab + alen, thash, 32);
+    return dom + lab + alen + 32;
 }
 
 /* Narrates what is being signed / checked (when trust_set_trace() is on). */
@@ -25,8 +33,8 @@ static void trace_message(FILE *t, const char *label, const uint8_t thash[32], s
 {
     char hex[65];
     trust_hex(thash, 32, hex);
-    fprintf(t, "    │  signed content : \"%s\" | 0x00 | \"%s\" | 0x00 | transcript hash  (%zu bytes)\n",
-            CV_DOMAIN, label, msg_len);
+    fprintf(t, "    │  signed content : \"%s\" | 0x00 | \"%s\" | 0x00 | \"%s\" | 0x00 | transcript hash  (%zu bytes)\n",
+            CV_DOMAIN, label, alg_id(mode), msg_len);
     fprintf(t, "    │  role label     : \"%s\" (stops one side's signature being replayed to the other)\n", label);
     fprintf(t, "    │  transcript     : SHA-256 %s\n", hex);
     fprintf(t, "    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs%s\n",
@@ -39,7 +47,7 @@ int cert_verify_make(session_ctx_t *ctx, const char *label,
                      msg_cert_verify_t *out)
 {
     uint8_t msg[96];
-    size_t msg_len = build_message(msg, sizeof(msg), label, thash);
+    size_t msg_len = build_message(msg, sizeof(msg), label, ctx->sig_mode, thash);
     if (!msg_len) return -1;
 
     FILE *t = trust_trace_file();
@@ -71,7 +79,7 @@ int cert_verify_check(session_ctx_t *ctx, const char *label,
                       const msg_cert_verify_t *msg)
 {
     uint8_t buf[96];
-    size_t buf_len = build_message(buf, sizeof(buf), label, thash);
+    size_t buf_len = build_message(buf, sizeof(buf), label, ctx->sig_mode, thash);
     if (!buf_len || msg->sig_len == 0 || msg->sig_len > sizeof(msg->sig)) return -1;
 
     FILE *t = trust_trace_file();
