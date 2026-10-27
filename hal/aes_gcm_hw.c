@@ -214,6 +214,7 @@ int hal_aes_gcm_hw_encrypt(session_ctx_t *ctx,
                              const uint8_t *pt,  size_t pt_len,
                              const uint8_t *ad,  size_t ad_len,
                              uint8_t *ct_out,   size_t *ct_len_out) {
+    if (!ctx || !ct_out || !ct_len_out) return CRYPTO_ERR_INVALID;
     if (pt_len > GCM_MAX_MSG_BYTES || (ad_len && !ad) || (pt_len && !pt))
         return CRYPTO_ERR_INVALID;
     /* The IV is built from seq_num: never wrap it. The last value (UINT64_MAX) is never used,
@@ -235,9 +236,9 @@ int hal_aes_gcm_hw_decrypt(session_ctx_t *ctx,
                              const uint8_t *ct,  size_t ct_len,
                              const uint8_t *ad,  size_t ad_len,
                              uint8_t *pt_out,   size_t *pt_len_out) {
-    if (ct_len < TAG_BYTES) return CRYPTO_ERR_INVALID;
+    if (!ctx || !ct || !pt_len_out || ct_len < TAG_BYTES) return CRYPTO_ERR_INVALID;
     size_t pt_len = ct_len - TAG_BYTES;
-    if (pt_len > GCM_MAX_MSG_BYTES || (ad_len && !ad)) return CRYPTO_ERR_INVALID;
+    if (pt_len > GCM_MAX_MSG_BYTES || (ad_len && !ad) || (pt_len && !pt_out)) return CRYPTO_ERR_INVALID;
 
     uint8_t expected_tag[TAG_BYTES], computed_tag[TAG_BYTES], iv[12];
     memcpy(expected_tag, ct + pt_len, TAG_BYTES);   /* before pt_out may overwrite ct */
