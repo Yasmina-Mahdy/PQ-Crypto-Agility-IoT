@@ -214,8 +214,10 @@ int hal_aes_gcm_hw_encrypt(session_ctx_t *ctx,
                              const uint8_t *pt,  size_t pt_len,
                              const uint8_t *ad,  size_t ad_len,
                              uint8_t *ct_out,   size_t *ct_len_out) {
-    if (pt_len > GCM_MAX_MSG_BYTES || (ad_len && !ad) || (pt_len && !pt))
+    if ((ad_len && !ad) || (pt_len && !pt))
         return CRYPTO_ERR_INVALID;
+    /* Too long for the accelerator: hal.c serves this call with the SW backend (F8) */
+    if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;
     /* The IV is built from seq_num: never wrap it. The last value (UINT64_MAX) is never used,
      * so the counter cannot return to 0 and repeat an IV under the same key. The session must be re-keyed. */
     if (ctx->seq_num_enc == UINT64_MAX) return CRYPTO_ERR_INVALID;
@@ -237,7 +239,9 @@ int hal_aes_gcm_hw_decrypt(session_ctx_t *ctx,
                              uint8_t *pt_out,   size_t *pt_len_out) {
     if (ct_len < TAG_BYTES) return CRYPTO_ERR_INVALID;
     size_t pt_len = ct_len - TAG_BYTES;
-    if (pt_len > GCM_MAX_MSG_BYTES || (ad_len && !ad)) return CRYPTO_ERR_INVALID;
+    if (ad_len && !ad) return CRYPTO_ERR_INVALID;
+    /* Too long for the accelerator: hal.c serves this call with the SW backend (F8) */
+    if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;
 
     uint8_t expected_tag[TAG_BYTES], computed_tag[TAG_BYTES], iv[12];
     memcpy(expected_tag, ct + pt_len, TAG_BYTES);   /* before pt_out may overwrite ct */
