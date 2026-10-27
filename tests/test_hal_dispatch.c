@@ -14,6 +14,7 @@
  *   6. accelerator busy inside the DMA path -> other calls go to SW, neither stand-in entered
  *   7. AES_GCM_DMA_MIN_BYTES override (0, large, invalid)
  *   8. BACKEND_SW touches neither stand-in
+ *   9. hal_get_stats counts the path that served each call (AXI-Lite, DMA, SW fallback, BACKEND_SW)
  */
 
 #include <pthread.h>
@@ -189,6 +190,33 @@ int main(void) {
         CHECK("BACKEND_SW encrypt OK, no stand-in, no probe",
               hal_aes_gcm_encrypt(&w, pt, 200, NULL, 0, out, &ol) == CRYPTO_OK &&
               atomic_load(&axi_calls) == 0 && atomic_load(&dma_calls) == 0 && atomic_load(&probe_calls) == 0);
+    }
+
+    printf("\n[9] hal_get_stats\n");
+    reset(); install(); hal_reset_stats();
+    {
+        hal_stats_t st;
+        roundtrip(16, 0, 'A', 'A'); roundtrip(16, 0, 'A', 'A'); roundtrip(100, 0, 'D', 'D');
+        hal_get_stats(&st);
+        CHECK("AXI-Lite: 2 encrypts + 2 decrypts", st.axi_enc == 2 && st.axi_dec == 2);
+        CHECK("DMA: 1 encrypt + 1 decrypt", st.dma_enc == 1 && st.dma_dec == 1);
+        CHECK("no SW fallback so far", st.sw_fallback_enc == 0 && st.sw_fallback_dec == 0 && st.sw_enc == 0 && st.sw_dec == 0);
+        reset(); dma_mode = axi_mode = 1; install(); hal_reset_stats();
+        roundtrip(100, 0, 'S', 'S') ;                       /* stand-ins tried but UNSUPPORTED -> SW */
+        hal_get_stats(&st);
+        CHECK("both UNSUPPORTED: counted as SW fallback (enc and dec), not as AXI/DMA",
+              st.sw_fallback_enc == 1 && st.sw_fallback_dec == 1 && st.axi_enc + st.axi_dec + st.dma_enc + st.dma_dec == 0 && st.hw_busy_fallbacks == 0);
+        reset(); install(); hal_reset_stats();
+        session_ctx_t w; make_ctx(&w, 0x19, BACKEND_SW); uint8_t pt[40] = {5}, out[56]; size_t ol;
+        hal_aes_gcm_encrypt(&w, pt, 40, NULL, 0, out, &ol);
+        hal_get_stats(&st);
+        CHECK("BACKEND_SW call counted as sw_enc only", st.sw_enc == 1 && st.sw_fallback_enc == 0 && st.axi_enc == 0);
+        /* tampered tag on the DMA path still counts as served by DMA */
+        session_ctx_t e, d; make_ctx(&e, 0x1A, BACKEND_HW); make_ctx(&d, 0x1A, BACKEND_HW);
+        uint8_t big[100] = {6}, ct[116], dec[100]; size_t cl, dl; hal_reset_stats();
+        hal_aes_gcm_encrypt(&e, big, 100, NULL, 0, ct, &cl); ct[cl - 1] ^= 1;
+        int r = hal_aes_gcm_decrypt(&d, ct, cl, NULL, 0, dec, &dl); hal_get_stats(&st);
+        CHECK("AUTH failure on DMA decrypt is counted for DMA", r == CRYPTO_ERR_AUTH && st.dma_dec == 1 && st.sw_fallback_dec == 0);
     }
 
     hal_set_hw_backend_for_test(NULL, NULL);
