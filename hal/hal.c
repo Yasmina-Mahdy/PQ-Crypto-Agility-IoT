@@ -19,6 +19,10 @@
  * initialisation failure is logged once to stderr and DMA is then not tried
  * again in this process.
  *
+ * If a hardware path returns CRYPTO_ERR_BACKEND (timeout, STATUS.ERR, DMA error) the accelerator is considered
+ * failed for the rest of the process: that call and all later ones are served by SW (the failed call left seq_num
+ * untouched and its output wiped, so the SW retry is safe). There is no accelerator reset sequence (F5).
+ *
  * Because both paths share one register file, ONE mutex (pthread_mutex_trylock)
  * covers both: a call that finds the accelerator busy is served by the SW backend
  * instead of waiting. SW and HW produce identical output (tests/test_hal_equiv).
@@ -47,6 +51,7 @@ static hal_dma_init_fn   g_dma_init = hal_aes_gcm_dma_init;
 /* The state below is only touched while g_hw_lock is held (and by the test hooks). */
 enum { DMA_UNPROBED, DMA_OK, DMA_UNAVAILABLE };
 static int    g_dma_state = DMA_UNPROBED;
+static int    g_hw_failed;     /* a hardware path timed out / reported an error: SW only from now on */
 static int    g_cfg_loaded;
 static size_t g_dma_min = HAL_DMA_MIN_BYTES_DEFAULT;
 
@@ -87,6 +92,14 @@ void hal_set_hw_backends_for_test(hal_hw_encrypt_fn axi_enc, hal_hw_decrypt_fn a
     g_dma_init = dma_init ? dma_init : hal_aes_gcm_dma_init;
     g_dma_state = DMA_UNPROBED;     /* re-probe and re-read the environment */
     g_cfg_loaded = 0;
+    g_hw_failed = 0;
+}
+
+/* Caller holds g_hw_lock. A hardware path returned CRYPTO_ERR_BACKEND (timeout, STATUS.ERR, DMA error): the
+ * accelerator may be wedged and there is no reset sequence, so stop using it in this process (F5, option 4). */
+static void hw_mark_failed(int code) {
+    g_hw_failed = 1;
+    fprintf(stderr, "hal: hardware backend failed (code %d); using the SW backend for the rest of this process\n", code);
 }
 
 static int dma_unavailable_stub(void) { return CRYPTO_ERR_BACKEND; }
@@ -104,13 +117,17 @@ int hal_aes_gcm_encrypt(session_ctx_t *ctx,
                          uint8_t *ct_out,   size_t *ct_len_out) {
     if (ctx->backend == BACKEND_HW && pthread_mutex_trylock(&g_hw_lock) == 0) {
         int ret = CRYPTO_ERR_UNSUPPORTED;
-        if (want_dma(pt_len, ad_len))
-            ret = g_dma_enc(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out);
-        if (ret == CRYPTO_ERR_UNSUPPORTED)      /* small message, no DMA, or too big for its buffer */
-            ret = g_hw_enc(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out);
+        if (!g_hw_failed) {
+            if (want_dma(pt_len, ad_len))
+                ret = g_dma_enc(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out);
+            if (ret == CRYPTO_ERR_UNSUPPORTED)      /* small message, no DMA, or too big for its buffer */
+                ret = g_hw_enc(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out);
+            if (ret == CRYPTO_ERR_BACKEND) hw_mark_failed(ret);
+        }
         pthread_mutex_unlock(&g_hw_lock);
-        if (ret != CRYPTO_ERR_UNSUPPORTED) return ret;
-        /* CRYPTO_ERR_UNSUPPORTED: request neither HW path can serve - use SW */
+        /* UNSUPPORTED: request neither HW path can serve; BACKEND: the HW just failed and left the
+         * session untouched (seq_num not advanced, output wiped) - both are served by SW below */
+        if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) return ret;
     }
     /* BACKEND_SW, HW busy (lock held by another call) or unsupported request */
     return hal_aes_gcm_sw_encrypt(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out);
@@ -122,12 +139,15 @@ int hal_aes_gcm_decrypt(session_ctx_t *ctx,
                          uint8_t *pt_out,   size_t *pt_len_out) {
     if (ctx->backend == BACKEND_HW && pthread_mutex_trylock(&g_hw_lock) == 0) {
         int ret = CRYPTO_ERR_UNSUPPORTED;
-        if (want_dma(ct_len >= 16 ? ct_len - 16 : 0, ad_len))
-            ret = g_dma_dec(ctx, ct, ct_len, ad, ad_len, pt_out, pt_len_out);
-        if (ret == CRYPTO_ERR_UNSUPPORTED)
-            ret = g_hw_dec(ctx, ct, ct_len, ad, ad_len, pt_out, pt_len_out);
+        if (!g_hw_failed) {
+            if (want_dma(ct_len >= 16 ? ct_len - 16 : 0, ad_len))
+                ret = g_dma_dec(ctx, ct, ct_len, ad, ad_len, pt_out, pt_len_out);
+            if (ret == CRYPTO_ERR_UNSUPPORTED)
+                ret = g_hw_dec(ctx, ct, ct_len, ad, ad_len, pt_out, pt_len_out);
+            if (ret == CRYPTO_ERR_BACKEND) hw_mark_failed(ret);
+        }
         pthread_mutex_unlock(&g_hw_lock);
-        if (ret != CRYPTO_ERR_UNSUPPORTED) return ret;
+        if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) return ret;
     }
     return hal_aes_gcm_sw_decrypt(ctx, ct, ct_len, ad, ad_len, pt_out, pt_len_out);
 }

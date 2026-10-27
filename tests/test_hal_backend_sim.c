@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sodium.h>
 #include "hal.h"
 
 static int tests_run = 0, tests_passed = 0;
@@ -109,6 +110,34 @@ int main(void) {
         }
         sim_status = 0;
         CHECK("the timeout polls are bounded (about 1M reads per wait)", sim_status_reads < 5000000UL);
+    }
+
+    printf("\n[F5/option 4] after a timeout or STATUS.ERR hal.c uses SW for the rest of the process\n");
+    {
+        uint32_t modes[2] = { 0, 1u << 5 };
+        for (int m = 0; m < 2; m++) {
+            hal_set_hw_backend_for_test(NULL, NULL);           /* clears the failed flag */
+            uint8_t pt2[20], out1[36], out2[36], ref1[36]; size_t l1 = 0, l2 = 0; char lab[96];
+            for (int i = 0; i < 20; i++) pt2[i] = (uint8_t)(i + 9);
+            session_ctx_t s1; make_ctx(&s1);
+            { uint8_t iv[12]; memcpy(iv, s1.iv_seed_enc, 12); unsigned long long l;
+              crypto_aead_aes256gcm_encrypt(ref1, &l, pt2, 20, NULL, 0, NULL, iv, s1.aes_key_enc); }
+            sim_status = modes[m];
+            int r = hal_aes_gcm_encrypt(&s1, pt2, 20, NULL, 0, out1, &l1);
+            snprintf(lab, sizeof lab, "%s: failing call is served by SW (OK, correct, seq advanced once)", m ? "STATUS.ERR" : "timeout");
+            CHECK(lab, r == CRYPTO_OK && l1 == 36 && memcmp(out1, ref1, 36) == 0 && s1.seq_num_enc == 1);
+            unsigned long reads = sim_status_reads;
+            session_ctx_t s2; make_ctx(&s2); sim_status = 0;     /* even a healthy-looking STATUS is not used now */
+            r = hal_aes_gcm_encrypt(&s2, pt2, 20, NULL, 0, out2, &l2);
+            snprintf(lab, sizeof lab, "%s: later call does not touch the accelerator and is correct", m ? "STATUS.ERR" : "timeout");
+            CHECK(lab, r == CRYPTO_OK && sim_status_reads == reads && memcmp(out2, ref1, 36) == 0);
+            size_t dl = 0; uint8_t dec[20]; session_ctx_t s3; make_ctx(&s3); reads = sim_status_reads;
+            r = hal_aes_gcm_decrypt(&s3, out2, 36, NULL, 0, dec, &dl);
+            snprintf(lab, sizeof lab, "%s: decrypt also SW-only", m ? "STATUS.ERR" : "timeout");
+            CHECK(lab, r == CRYPTO_OK && dl == 20 && memcmp(dec, pt2, 20) == 0 && sim_status_reads == reads);
+        }
+        hal_set_hw_backend_for_test(NULL, NULL);
+        sim_status = 0;
     }
 
     printf("\nResults: %d / %d passed\n", tests_passed, tests_run);
