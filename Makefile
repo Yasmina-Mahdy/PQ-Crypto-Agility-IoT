@@ -130,7 +130,7 @@ WOLFSSL_SRC_CACHE := $(HOME)/.cache/pq-crypto-agility-iot/wolfssl-src
 # ── Targets ───────────────────────────────────────────────────────────────────
 .PHONY: all server server_store gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim clean \
         deps deps-liboqs deps-libsodium deps-oqsprovider deps-wolfssl clean-deps \
-        run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-pq-interop test-gateway-negotiate test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
+        run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-pq-interop test-gateway-negotiate test-wolf-mlkem test-wolf-mldsa test-pq-certs test-cert-verify-v2 test-l2-pq-messages test-kdf-kat-pq test-l2-e2e-pq test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
         live-demo live-demo-list
 
 # `client` is not in `all`: it needs wolfSSL (`make deps-wolfssl`), which the
@@ -363,6 +363,13 @@ test-l2:
 	$(CC) $(CFLAGS) -I. -o build/test_l2_link test_l2_link.c $(L2_SRCS) -lpthread
 	./build/test_l2_link
 
+# The PQ handshake's message sizes (5.4 KB certificates, 3.3 KB CertVerify, 2.3 KB KeyExchange; ~22 KB per run)
+# through the L2 stream under loss: fragmentation across L2 frames and the send queue (no root, no hardware).
+test-l2-pq-messages:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -I. -o build/test_l2_pq_messages tests/test_l2_pq_messages.c session-management/l2_stream.c
+	./build/test_l2_pq_messages
+
 test-esp32-port: ca_tool $(WOLFSSL_MARKER)
 	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" WOLFSSL_ROOT="$(WOLFSSL_SRC_CACHE)" ./scripts/test_wolfcrypt_min.sh
 
@@ -417,6 +424,51 @@ test-gateway-negotiate: gateway.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $
 	    $(TRUST_CAPI_SRCS) $(RISK_SRCS) $(LIBDIRS) $(LDFLAGS)
 	./build/test_gateway_modes
 
+# Device-side ML-KEM-768 (Crypto/src/crypto_api_wolf.c with the DEVICE wolfcrypt_min config and DEVICE_PQ_KEM):
+# the real crypto_api.h entry points against liboqs, plus the kdf_derive known-answer test with PQ-sized
+# public values on both implementations. Needs the wolfSSL source cache (deps-wolfssl).
+WOLF_DEV_SRCS = $(addprefix $(abspath $(WOLFSSL_SRC_CACHE))/wolfcrypt/src/,$(addsuffix .c,$(shell grep -E '^[a-z0-9_]+$$' wolfcrypt_min/sources.txt)))
+WOLF_DEV_CFLAGS = -std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -DDEVICE_PQ_KEM -I. -I./session-management -I./Crypto/include \
+    -I./esp32/components/wolfcrypt_min/include -I./wolfcrypt_min -I$(abspath $(WOLFSSL_SRC_CACHE)) -I$(OQS_INC)
+test-wolf-mlkem: $(LIBOQS_MARKER) tests/test_wolf_mlkem.c
+	@mkdir -p build
+	$(CC) $(WOLF_DEV_CFLAGS) -Wl,--wrap=malloc,--wrap=free -o build/test_wolf_mlkem tests/test_wolf_mlkem.c Crypto/src/crypto_api_wolf.c \
+	    $(TRUST_CORE_SRCS) $(TRUST_PORT_POSIX) trust/src/trust_backend_wolfssl.c $(WOLF_DEV_SRCS) \
+	    -L$(OQS_LIB) -loqs -lcrypto -lm -lpthread
+	./build/test_wolf_mlkem
+
+# Device-side ML-DSA-65 sign / verify / keygen through the crypto_api.h entry points against liboqs.
+test-wolf-mldsa: $(LIBOQS_MARKER) tests/test_wolf_mldsa.c
+	@mkdir -p build
+	$(CC) $(WOLF_DEV_CFLAGS) -Wl,--wrap=malloc,--wrap=free -o build/test_wolf_mldsa tests/test_wolf_mldsa.c Crypto/src/crypto_api_wolf.c \
+	    $(TRUST_CORE_SRCS) $(TRUST_PORT_POSIX) trust/src/trust_backend_wolfssl.c $(WOLF_DEV_SRCS) \
+	    -L$(OQS_LIB) -loqs -lcrypto -lm -lpthread
+	./build/test_wolf_mldsa
+
+# Certificates issued by ca/ (both modes, including the 5.4 KB ML-DSA-65 ones) checked by the device's wolfCrypt
+# verifier: accept, reject (foreign CA, tampering, truncation, wrong CN, wrong algorithm), buffer sizes.
+test-pq-certs: ca_tool
+	CC="$(CC)" CA_ENV="$(CA_ENV)" WOLF_DEV_CFLAGS="$(WOLF_DEV_CFLAGS)" WOLF_DEV_SRCS="$(WOLF_DEV_SRCS)" \
+	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" sh ./scripts/test_pq_certs.sh
+
+# What cert_verify signs ("PQ-IoT CertVerify v2": domain | label | algorithm id | transcript hash), pinned
+# independently and checked with wolfCrypt (device) and liboqs (gateway).
+test-cert-verify-v2: $(LIBOQS_MARKER) tests/test_cert_verify_v2.c
+	@mkdir -p build
+	$(CC) $(WOLF_DEV_CFLAGS) -o build/test_cert_verify_v2 tests/test_cert_verify_v2.c trust/src/cert_verify.c Crypto/src/crypto_api_wolf.c \
+	    $(TRUST_CORE_SRCS) $(TRUST_PORT_POSIX) trust/src/trust_backend_wolfssl.c $(WOLF_DEV_SRCS) \
+	    -L$(OQS_LIB) -loqs -lcrypto -lm -lpthread
+	./build/test_cert_verify_v2
+
+test-kdf-kat-pq: $(LIBOQS_MARKER) $(SODIUM_MARKER)
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(INCLUDES) -o build/test_kdf_kat_pq_sodium tests/test_kdf_kat_pq.c Crypto/src/kdf.c Crypto/src/utils.c \
+	    $(LIBDIRS) -Wl,-Bstatic -lsodium -Wl,-Bdynamic
+	./build/test_kdf_kat_pq_sodium
+	$(CC) $(WOLF_DEV_CFLAGS) -o build/test_kdf_kat_pq_wolf tests/test_kdf_kat_pq.c Crypto/src/crypto_api_wolf.c \
+	    $(TRUST_CORE_SRCS) $(TRUST_PORT_POSIX) trust/src/trust_backend_wolfssl.c $(WOLF_DEV_SRCS) -lm -lpthread
+	./build/test_kdf_kat_pq_wolf
+
 # Full Gateway <-> Server handshake and data over the layer-2 transport (no root needed).
 test-l2-e2e: ca_tool
 	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" WOLFSSL_ROOT="$(abspath $(WOLFSSL_SRC_CACHE))" \
@@ -425,6 +477,16 @@ test-l2-e2e: ca_tool
 	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" \
 	TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" \
 	./scripts/test_l2_e2e.sh
+
+# The device's PQ key exchange end to end against the real gateway over layer 2 (no root needed):
+# PQ KEM + classical signatures, fallbacks, mixed cases and in-flight tamper tests.
+test-l2-e2e-pq: ca_tool
+	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" WOLFSSL_ROOT="$(abspath $(WOLFSSL_SRC_CACHE))" \
+	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" \
+	CRYPTO_SRCS="$(CRYPTO_SRCS)" RISK_SRCS="$(RISK_SRCS)" \
+	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" \
+	TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" \
+	sh ./scripts/test_l2_e2e_pq.sh
 
 # ── Run convenience targets ─────────────────────────────────────────────────
 # Both nodes read their secret key from $(PKI_DIR)/<node>_identity_*.key
