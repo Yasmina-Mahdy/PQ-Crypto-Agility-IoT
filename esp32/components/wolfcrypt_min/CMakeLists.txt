@@ -27,6 +27,14 @@ idf_component_register(SRCS ${WC_SRCS}
                        INCLUDE_DIRS "include" "${REPO_ROOT}/wolfcrypt_min" "${WOLFSSL_ROOT}")
 
 target_compile_definitions(${COMPONENT_LIB} PUBLIC WOLFSSL_USER_SETTINGS)
+# the PQ key exchange (menuconfig: PQ-IoT device handshake): user_settings.h and device_session.c both key
+# off DEVICE_PQ_KEM, passed to every component that requires this one
+if(CONFIG_DEVICE_PQ_KEM)
+    target_compile_definitions(${COMPONENT_LIB} PUBLIC DEVICE_PQ_KEM)
+endif()
+if(CONFIG_DEVICE_PQ_SIG)
+    target_compile_definitions(${COMPONENT_LIB} PUBLIC DEVICE_PQ_SIG)
+endif()
 # third-party code: keep its warnings from failing the build
 # (-Wno-cpp: on Xtensa wolfSSL #warns that it forces the small/constant-time Ed25519, which we select anyway)
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error -Wno-cpp -Wno-unused-function -Wno-maybe-uninitialized)
