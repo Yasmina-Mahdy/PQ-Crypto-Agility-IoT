@@ -178,7 +178,13 @@ not retry blindly; roll back (reload stage 1, `rmmod`).
   (about 48.5 µs) is mostly this software overhead, not bus traffic. The DMA benchmark will carry the same overhead
   (larger), so small-message DMA numbers will look poor for reasons unrelated to the hardware. A persistent mapping
   (open once) is a HAL code change and is **not** part of this plan; ask before doing it.
-- The HAL has no locking; do not run two processes using the accelerator at once.
+- `hal.c` serialises the accelerator inside ONE process (a trylock covering both AXI-Lite and DMA; a busy call is served by SW); it does
+  not protect against two processes using the accelerator at once.
+- Through `crypto_api` (`hal_aes_gcm_*`) `BACKEND_HW` now chooses the path by message size: `pt_len + aad_len` below
+  `AES_GCM_DMA_MIN_BYTES` (default 64) uses AXI-Lite, otherwise DMA; if DMA cannot initialise (no `/dev/udmabuf0`, `sync_mode` != 2,
+  mapping failure) it falls back to AXI-Lite and then SW, logging the reason once on stderr. After stage-3b, set the crossover with
+  `AES_GCM_DMA_MIN_BYTES=<bytes>` (no rebuild) and then change `HAL_DMA_MIN_BYTES_DEFAULT` in `hal/hal.c`. To force one path for a
+  measurement use `AES_GCM_DMA_MIN_BYTES=0` (always DMA) or a huge value (always AXI-Lite). See `docs/hal_audit.md`, "BACKEND_HW dispatch policy".
 - Buffer is 1 MiB: messages above about 512 KiB return `CRYPTO_ERR_UNSUPPORTED` (-5) by design.
 
 ## 5. What could make the board unbootable, and why this plan avoids it
