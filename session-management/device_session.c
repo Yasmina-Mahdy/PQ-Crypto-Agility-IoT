@@ -175,7 +175,11 @@ int dev_handshake(dev_session_t *d)
     tr_update(d, MSG_KEY_EXCHANGE, kx, sizeof(*kx));
 
     /* 8. HKDF */
-    if (kdf_derive(&d->sess, d->shared, STUB_SHARED_SIZE, d->nonce_gw, d->nonce_peer, PARTY_PEER) != CRYPTO_OK)
+    /* pk_gateway = the gateway's kem_ct (its ephemeral X25519 pk), pk_peer = our own KEM pk
+     * (what the gateway encapsulated to): gateway-first, as gateway.c / server.c. */
+    if (kdf_derive(&d->sess, d->shared, STUB_SHARED_SIZE, d->nonce_gw, d->nonce_peer,
+                   kx->ciphertext, X25519_CT_SIZE, d->local_pk, X25519_PK_SIZE,
+                   PARTY_PEER) != CRYPTO_OK)
         return DEV_ERR_CRYPTO;
     memset(d->local_sk, 0, sizeof(d->local_sk));
     memset(d->shared, 0, sizeof(d->shared));

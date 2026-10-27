@@ -130,7 +130,7 @@ WOLFSSL_SRC_CACHE := $(HOME)/.cache/pq-crypto-agility-iot/wolfssl-src
 # ── Targets ───────────────────────────────────────────────────────────────────
 .PHONY: all server server_store gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim clean \
         deps deps-liboqs deps-libsodium deps-oqsprovider deps-wolfssl clean-deps \
-        run-gateway run-server pki-demo test-l2 test-l2-e2e test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
+        run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
         live-demo live-demo-list
 
 # `client` is not in `all`: it needs wolfSSL (`make deps-wolfssl`), which the
@@ -375,6 +375,21 @@ test-e2e: ca_tool
 	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" \
 	TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" \
 	./scripts/test_e2e.sh
+
+# kdf_derive known-answer test, same source against both implementations: kdf.c (libsodium) and
+# crypto_api_wolf.c (wolfCrypt, the ESP32 device). Needs the wolfSSL source cache (deps-wolfssl).
+test-kdf-kat: $(LIBOQS_MARKER) $(SODIUM_MARKER)
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(INCLUDES) -o build/test_kdf_kat_sodium tests/test_kdf_kat.c Crypto/src/kdf.c Crypto/src/utils.c \
+	    $(LIBDIRS) -Wl,-Bstatic -lsodium -Wl,-Bdynamic
+	./build/test_kdf_kat_sodium
+	$(CC) -std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -I. -I./session-management -I./Crypto/include \
+	    -I./esp32/components/wolfcrypt_min/include -I./wolfcrypt_min -I$(abspath $(WOLFSSL_SRC_CACHE)) \
+	    -o build/test_kdf_kat_wolf tests/test_kdf_kat.c Crypto/src/crypto_api_wolf.c \
+	    $(TRUST_CORE_SRCS) $(TRUST_PORT_POSIX) trust/src/trust_backend_wolfssl.c \
+	    $(addprefix $(abspath $(WOLFSSL_SRC_CACHE))/wolfcrypt/src/,$(addsuffix .c,$(shell grep -E '^[a-z0-9_]+$$' wolfcrypt_min/sources.txt))) \
+	    -lm -lpthread
+	./build/test_kdf_kat_wolf
 
 # Full Gateway <-> Server handshake and data over the layer-2 transport (no root needed).
 test-l2-e2e: ca_tool
