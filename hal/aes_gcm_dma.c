@@ -19,6 +19,8 @@
  */
 
 #include <string.h>
+#include <stdio.h>
+#include <stdatomic.h>
 #include "hal.h"
 #include "aes_gcm_regs.h"
 #include "aes_gcm_dma.h"
@@ -217,9 +219,13 @@ static int dma_wait(dma_dev_t *d, uint32_t sr) {
     return CRYPTO_ERR_BACKEND;
 }
 
-static void dma_recover(dma_dev_t *d) {
-    dma_wr(d, DMA_MM2S_DMACR, DMACR_RESET);   /* soft reset resets both channels */
-    for (int t = 0; t < 1000 && (dma_rd(d, DMA_MM2S_DMACR) & DMACR_RESET); t++) { }
+/* Soft-reset the DMA (resets both channels). CRYPTO_ERR_BACKEND if the reset bit
+ * does not clear within the bounded wait: the engine may still be stuck. */
+static int dma_recover(dma_dev_t *d) {
+    dma_wr(d, DMA_MM2S_DMACR, DMACR_RESET);
+    for (int t = 0; t < 1000; t++)
+        if (!(dma_rd(d, DMA_MM2S_DMACR) & DMACR_RESET)) return CRYPTO_OK;
+    return CRYPTO_ERR_BACKEND;
 }
 
 /* One GCM operation through the DMA. in/len: PT (encrypt) or CT (decrypt).
@@ -275,7 +281,13 @@ static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], in
     return CRYPTO_OK;
 
 fail:
-    dma_recover(d);
+    /* The operation failed either way (CRYPTO_ERR_BACKEND); a reset that does not complete is
+     * reported once because the next operation may then fail too. */
+    if (dma_recover(d) != CRYPTO_OK) {
+        static _Atomic int warned;
+        if (!atomic_exchange(&warned, 1))
+            fprintf(stderr, "aes_gcm_dma: DMA soft reset did not complete after an error; the engine may be stuck\n");
+    }
     return CRYPTO_ERR_BACKEND;
 }
 
