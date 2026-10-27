@@ -213,3 +213,42 @@ not retry blindly; roll back (reload stage 1, `rmmod`).
 2. Whether to do the optional AFI read (step 4) and, if so, install a `devmem` tool (`busybox` / `devmem2`).
 3. Whether to change the HAL to open and map once (separate commit) before the DMA benchmark.
 4. Buffer size (1 MiB proposed) and whether the module should be made persistent later (separate plan).
+
+## 8. Cached DMA buffer mode (A1) - BOARD TEST PLAN (not validated; default OFF)
+
+**Why.** Stage-3b DMA phase profile (`docs/aes_gcm_hw_results_stage3b.txt`): at 64 KiB the wait for IOC is 44 us (11 %), copy-out from the
+write-combine mapping is 340 us (82 %, about 5.2 ns/B because reads of a non-cacheable mapping are uncached). A cacheable mapping makes the CPU copy-out
+a cached read.
+
+**What was implemented** (`hal/aes_gcm_dma.c`): `AES_GCM_DMA_CACHED=1` in the environment (read once at DMA init; anything else = off) makes the
+backend
+- open `/dev/udmabuf0` **without `O_SYNC`** (cacheable mapping),
+- accept `sync_mode` 0, 1 or 2 (per the u-dma-buf v5.6.0 README all of them map cached without `O_SYNC`; the board's current value 2 therefore works unchanged);
+  the default mode still requires exactly 2,
+- keep `sync_for_cpu` and `sync_for_device` open and write the combined value `0x<offset:8 hex><size|direction<<2|1:8 hex>` with `pwrite`:
+  **before arming the DMA** `sync_for_device` over `[0, out_off+out_len)` with direction 0 (bidirectional: flushes the input just written and any dirty line
+  left in the output area by the previous operation's wipe), **after IOC and the STATUS check** `sync_for_cpu` over the output area with direction 2 (from device = invalidate),
+- fail the operation (`CRYPTO_ERR_BACKEND`) if a sync write fails or the sysfs files cannot be opened (a warning is printed once).
+Ranges are widened to 64-byte lines and clamped to the buffer.
+
+**Known risks to check first.** (1) The README says that on ARM/ARM64 a cacheable mmap of the buffer "is only possible if quirk-mmap is enabled"; if it is not,
+the kernel may still map it uncached and cached mode shows **no speed-up** (not a correctness problem). Look at the module parameter / `dmesg` after `insmod`.
+(2) If the device tree marks the DMA `dma-coherent`, the sync writes do nothing (fine). (3) The sync-write layout was taken from the README example, not from the module source.
+
+**Test steps** (board, after the stage-3b bitstream and `insmod` are loaded as in sections 3/5; `sync_mode` can stay 2; build as in the stage-3b results header):
+1. Baseline, default mode, record: `sudo ./bench_hw_backends` (twice) and `sudo ./bench_dma_phases` (twice). These are the numbers in `docs/aes_gcm_hw_results_stage3b.txt`
+   (DMA 64 KiB 420 us; phase (4) 340 us).
+2. Correctness, cached mode: `sudo AES_GCM_DMA_CACHED=1 ./hal_hw_test 200 1 --no-lite`, then seed 2, then `sudo AES_GCM_DMA_CACHED=1 ./hal_hw_test 200 {1,2}` (both backends).
+   **Pass:** the same 808/808 result as in stage 3b for every run, no SIGBUS, no kernel message with `Oops`/`SError`. Any mismatch = stop (cache maintenance wrong).
+   Also `sudo AES_GCM_DMA_CACHED=1 ./hw_error_paths` (expect ALL AS EXPECTED) and `AES_GCM_DMA_CACHED=1 run_hw_checks.sh 113` with `HW_TEST_N=2000` for the soak.
+3. Stale-data stress (what a missing flush/invalidate would show): run the soak in step 2 and additionally `hal_hw_test` with sizes that are not multiples of 64 and
+   back-to-back encrypt/decrypt of different sizes (the existing `hal_hw_test` already randomises sizes); any single-bit difference from the SW result is a failure.
+4. Performance, cached mode: repeat `sudo AES_GCM_DMA_CACHED=1 ./bench_hw_backends` (twice) and `./bench_dma_phases` (twice; note: `bench_dma_phases` has its own
+   mapping code - it must be given the same cached open and sync calls, or measure through `bench_hw_backends`, which uses the HAL backend).
+   **Expected if it works:** phase (4) copy-out at 64 KiB drops from 340 us towards the memcpy speed of cached memory (about 10-30 us) and the whole op towards
+   about 130-170 us (wait 44 us + copy-in 21 us + sync costs); 1 KiB/4 KiB change little. **Compare** each size's DMA row and its LSQ fit (fixed us, ns/B) with step 1; the sync
+   writes add a fixed cost of a few us per call (two sysfs writes), so a small-message regression is expected - this is what the 32 B/`AES_GCM_DMA_MIN_BYTES`
+   threshold and a per-size choice should absorb.
+5. **Decision rule.** Adopt (or raise the threshold for the cached mode) only if step 2 passes completely AND the 64 KiB DMA latency improves by more than 25 % AND
+   no size above the threshold is slower by more than 10 %. Otherwise leave it OFF and keep write-combine.
+6. Rollback: unset the variable; nothing on the board changes (no sysfs setting is modified by cached mode).
