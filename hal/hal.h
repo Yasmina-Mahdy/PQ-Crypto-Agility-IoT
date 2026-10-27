@@ -85,3 +85,22 @@ typedef int (*hal_dma_init_fn)(void);
 void hal_set_hw_backends_for_test(hal_hw_encrypt_fn axi_enc, hal_hw_decrypt_fn axi_dec,
                                   hal_hw_encrypt_fn dma_enc, hal_hw_decrypt_fn dma_dec,
                                   hal_dma_init_fn dma_init);
+
+/* ================================================================
+ * Per-process statistics: which path served each hal_aes_gcm_* call. Lets a test or benchmark prove that a
+ * BACKEND_HW call really ran on the accelerator and was not silently served by SW. Counters are atomic and
+ * never reset except by hal_reset_stats(). They do not change return codes or session_ctx_t.
+ *   axi_*, dma_*     : handled by the AXI-Lite / DMA backend (a CRYPTO_ERR_AUTH result counts: the tag was computed)
+ *   sw_fallback_*    : BACKEND_HW call served by SW (busy accelerator, UNSUPPORTED request, failed hardware)
+ *   sw_*             : BACKEND_SW call
+ *   hw_busy_fallbacks: the subset of sw_fallback_* caused by the accelerator being busy in another thread
+ * ================================================================ */
+typedef struct {
+    uint64_t axi_enc, axi_dec, dma_enc, dma_dec;
+    uint64_t sw_fallback_enc, sw_fallback_dec;
+    uint64_t sw_enc, sw_dec;
+    uint64_t hw_busy_fallbacks;
+} hal_stats_t;
+enum { HAL_STAT_COUNT_ = 9 };
+void hal_get_stats(hal_stats_t *out);
+void hal_reset_stats(void);
