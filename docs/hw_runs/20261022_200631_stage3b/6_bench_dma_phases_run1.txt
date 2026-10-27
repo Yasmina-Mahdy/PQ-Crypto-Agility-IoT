@@ -1,0 +1,17 @@
+=== DMA encrypt phase timing (median of 30 runs, us), no AAD ===
+buffer 1048576 B at phys 0x43a00000
+
+phase                      |      1024 B  share |      4096 B  share |     65536 B  share
+(1) copy in + zero pad     |        0.39     3% |        1.32     4% |       21.18     5%
+(2) arm DMA + config       |        2.08    17% |        2.08     7% |        2.08     0%
+(3) wait for IOC           |        3.87    32% |        5.62    18% |       44.37    11%
+(4) copy out + tag         |        5.59    46% |       21.20    69% |      340.13    82%
+(5) clear buffer           |        0.18     1% |        0.53     2% |        7.91     2%
+total (median per run)     |       12.10  100% |       30.76  100% |      417.18  100%
+
+E2: hardware throughput implied by phase (3) alone (bytes / wait time, MM2S+S2MM complete):
+    1024 B: wait      3.87 us ->    264.6 MB/s   (3.8 ns/B); whole op     84.6 MB/s (11.8 ns/B)
+    4096 B: wait      5.62 us ->    728.8 MB/s   (1.4 ns/B); whole op    133.2 MB/s (7.5 ns/B)
+   65536 B: wait     44.37 us ->   1477.0 MB/s   (0.7 ns/B); whole op    157.1 MB/s (6.4 ns/B)
+
+64 KiB: wait 44 us (11%), CPU-side copy/clear/config 371 us (89%)

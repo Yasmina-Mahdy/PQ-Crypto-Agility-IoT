@@ -1,0 +1,13 @@
+### 5c_hal_hw_test_nodma_seed1: /tmp/hw_check_build/hal_hw_test 200 1 --no-dma
+hal_hw_test: N=200 seed=1 (replay: hal_hw_test 200 1)
+libsodium: not probed (build with -DHAVE_SODIUM -lsodium)
+[AXI-Lite] NIST TC13/TC14
+throughput (encrypt, no AAD):
+  OpenSSL (software)          16 B :      2.15 MB/s       7.4 us/op
+  HW AXI-Lite                 16 B :      3.10 MB/s       5.2 us/op
+  OpenSSL (software)        1024 B :    104.97 MB/s       9.8 us/op
+  HW AXI-Lite               1024 B :      7.94 MB/s     129.0 us/op
+  OpenSSL (software)       65536 B :    505.69 MB/s     129.6 us/op
+  HW AXI-Lite              65536 B :      8.12 MB/s    8066.1 us/op
+RESULT [AXI-Lite]: 808 pass, 0 fail
+exit=0

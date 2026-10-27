@@ -1,0 +1,23 @@
+=== AES-256-GCM encrypt, no AAD (fixed key, seq_num increments per call) ===
+
+bytes    | SW OpenSSL               | SW libsodium             | HW AXI-Lite              | HW DMA                  
+16       |      7.52 us     2.13 MB/s |      0.69 us    23.27 MB/s |      5.17 us     3.10 MB/s |      5.72 us     2.80 MB/s
+64       |      7.78 us     8.23 MB/s |      0.82 us    77.88 MB/s |     11.06 us     5.78 MB/s |      5.75 us    11.13 MB/s
+256      |      8.23 us    31.12 MB/s |      1.27 us   201.31 MB/s |     34.65 us     7.39 MB/s |      7.21 us    35.50 MB/s
+1024     |      9.83 us   104.15 MB/s |      2.88 us   354.98 MB/s |    129.02 us     7.94 MB/s |     11.97 us    85.51 MB/s
+4096     |     15.32 us   267.32 MB/s |      9.42 us   434.78 MB/s |    506.59 us     8.09 MB/s |     31.24 us   131.13 MB/s
+65536    |    125.08 us   523.96 MB/s |    143.43 us   456.91 MB/s |   8064.99 us     8.13 MB/s |    420.29 us   155.93 MB/s
+
+Least-squares fit  latency = fixed + slope*bytes  (6 sizes) and two-point fit (16 B, 65536 B):
+  SW OpenSSL    LSQ: fixed     7.78 us, slope     1.79 ns/B (  558.6 MB/s)   2-point: fixed     7.49 us, slope     1.79 ns/B
+  SW libsodium  LSQ: fixed     0.64 us, slope     2.18 ns/B (  459.0 MB/s)   2-point: fixed     0.65 us, slope     2.18 ns/B
+  HW AXI-Lite   LSQ: fixed     3.07 us, slope   123.01 ns/B (    8.1 MB/s)   2-point: fixed     3.20 us, slope   123.01 ns/B
+  HW DMA        LSQ: fixed     5.47 us, slope     6.33 ns/B (  158.0 MB/s)   2-point: fixed     5.62 us, slope     6.33 ns/B
+
+DMA vs AXI-Lite (lower latency wins):
+      16 B: AXI-Lite      5.17 us, DMA      5.72 us -> AXI-Lite faster (1.11x)
+      64 B: AXI-Lite     11.06 us, DMA      5.75 us -> DMA faster (1.92x)
+     256 B: AXI-Lite     34.65 us, DMA      7.21 us -> DMA faster (4.80x)
+    1024 B: AXI-Lite    129.02 us, DMA     11.97 us -> DMA faster (10.77x)
+    4096 B: AXI-Lite    506.59 us, DMA     31.24 us -> DMA faster (16.22x)
+   65536 B: AXI-Lite   8064.99 us, DMA    420.29 us -> DMA faster (19.19x)
