@@ -101,6 +101,7 @@
 #include "session-management/data_channel.h"
 #include "session-management/conn_utils.h"
 #include "session-management/l2_link.h"
+#include "session-management/gateway_negotiate.h"
 #include "trust/include/trust_anchor.h"
 #include "trust/include/cert_verify.h"
 #include "risk_engine/include/risk_engine.h"
@@ -181,6 +182,18 @@ typedef struct {
     /* Negotiated modes (locked after step 5) */
     wire_kem_mode_t kem_mode;
     wire_sig_mode_t sig_mode;
+
+    /* What the peer offered in its GatewayHello (WIRE_KEM_CAP_* / WIRE_SIG_CAP_* bits).
+     * Kept for the whole session; refreshed by each (re)negotiation's hello. */
+    uint8_t         peer_kem_caps;
+    uint8_t         peer_sig_caps;
+
+    /* The modes we put in our ServerHello; the peer's ConfirmMode must repeat them exactly */
+    wire_kem_mode_t proposed_kem;
+    wire_sig_mode_t proposed_sig;
+
+    /* Last handshake error (gw_err_t), 0 if none; set where a specific reason is known */
+    int             hs_error;
 
     /* Public key extracted from the Server's cert once it verified against the
      * baked-in CA public key (step 11). Used to check its CertVerify. (The
@@ -364,9 +377,10 @@ static int step1_recv_gateway_hello(gw_ctx_t *g) {
            (hello.supported_sig & WIRE_SIG_CAP_CLASSICAL) ? "  Classical (ECDSA)"  : "",
            (hello.supported_sig & WIRE_SIG_CAP_PQ)        ? "  PQ (Dilithium)"     : "");
 
-    /* Track server's highest supported mode so step2 risk engine knows what's available. */
-    g->kem_mode = (hello.supported_kem & WIRE_KEM_CAP_PQ) ? KEM_PQ : KEM_CLASSICAL;
-    g->sig_mode = (hello.supported_sig & WIRE_SIG_CAP_PQ) ? SIG_PQ : SIG_CLASSICAL;
+    /* Remember what the peer offers; the modes themselves are chosen from the risk
+     * engine's recommendation, limited to these capabilities (gateway_negotiate.h). */
+    g->peer_kem_caps = hello.supported_kem;
+    g->peer_sig_caps = hello.supported_sig;
     /* save peer (server) nonce from GatewayHello */
     memcpy(g->nonce_peer, hello.nonce, NONCE_SIZE);
     log_info("Server nonce received");
@@ -376,7 +390,38 @@ static int step1_recv_gateway_hello(gw_ctx_t *g) {
     return 0;
 }
 
-static void step2_evaluate_risk(gw_ctx_t *g) {
+/*
+ * Apply the negotiation policy (gateway_negotiate.h) for this session: the recommended modes
+ * are mandatory, so a peer that did not offer them is rejected, never downgraded. On success
+ * the modes to use are returned in *kem / *sig (the caller assigns them); on rejection
+ * g->hs_error is set, one line is logged, and (notify_peer) a MSG_ERROR carrying the reason
+ * is sent best-effort before the caller closes the session. Returns 0 or a gw_err_t (< 0).
+ */
+static int negotiate_modes(gw_ctx_t *g, wire_kem_mode_t rec_kem, wire_sig_mode_t rec_sig,
+                           int notify_peer, wire_kem_mode_t *kem, wire_sig_mode_t *sig) {
+    int rc = gw_negotiate_modes(rec_kem, rec_sig, g->peer_kem_caps, g->peer_sig_caps, kem, sig);
+    if (rc == GW_OK) return GW_OK;
+
+    g->hs_error = rc;
+    char line[256];
+    snprintf(line, sizeof(line),
+             "%s: peer %s (%s) cannot satisfy the required mode — recommended KEM=%s SIG=%s, "
+             "peer offers KEM caps 0x%02x SIG caps 0x%02x — rejecting the session",
+             gw_err_name(rc), g->device_id, g->device_ip,
+             rec_kem == KEM_PQ ? "PQ" : "Classical", rec_sig == SIG_PQ ? "PQ" : "Classical",
+             g->peer_kem_caps, g->peer_sig_caps);
+    log_err(line);
+    if (notify_peer) {
+        msg_error_t err;
+        memset(&err, 0, sizeof(err));
+        err.code = (uint8_t)(-rc);
+        snprintf(err.message, sizeof(err.message), "%s", gw_err_name(rc));
+        (void)NET_SEND(g->conn_fd, MSG_ERROR, &err);
+    }
+    return rc;
+}
+
+static int step2_evaluate_risk(gw_ctx_t *g) {
     log_step(2, "Evaluate gateway identity & risk  [Internal]");
 
     /* Pre-generate session_id here so risk_evaluate can register the session.
@@ -397,8 +442,13 @@ static void step2_evaluate_risk(gw_ctx_t *g) {
         server_type
     );
 
-    g->kem_mode = (wire_kem_mode_t)recommended_kem;
-    g->sig_mode = (wire_sig_mode_t)recommended_kem;
+    wire_kem_mode_t kem;
+    wire_sig_mode_t sig;
+    if (negotiate_modes(g, (wire_kem_mode_t)recommended_kem, (wire_sig_mode_t)recommended_kem,
+                        1, &kem, &sig) < 0)
+        return -1;
+    g->kem_mode = kem;
+    g->sig_mode = sig;
 
     if (device_type || server_type) {
         printf("  [GW]  Declared session types — device: %s   server: %s\n",
@@ -407,6 +457,7 @@ static void step2_evaluate_risk(gw_ctx_t *g) {
     }
     printf("  [GW]  Risk engine recommends KEM=%s\n",
            recommended_kem == 1 ? "PQ" : "Classical");
+    return 0;
 }
 
 static int step3_send_server_hello(gw_ctx_t *g) {
@@ -438,6 +489,8 @@ static int step3_send_server_hello(gw_ctx_t *g) {
     }
     hello.proposed_kem = g->kem_mode;
     hello.proposed_sig = g->sig_mode;
+    g->proposed_kem = g->kem_mode;
+    g->proposed_sig = g->sig_mode;
     memcpy(hello.session_id, g->sess.session_id, STUB_SESSION_ID_SIZE);
 
     if (NET_SEND(g->conn_fd, MSG_SERVER_HELLO, &hello) < 0) return -1;
@@ -452,6 +505,21 @@ static int step4_recv_confirm_mode(gw_ctx_t *g) {
     log_step(4, "Receive ConfirmMode  [Server → Gateway]");
     msg_confirm_mode_t msg;
     if (recv_expect(g, MSG_CONFIRM_MODE, &msg, sizeof(msg), NULL) < 0) return -1;
+
+    /* The peer must confirm exactly what we proposed. Check BEFORE anything below touches
+     * g->kem_mode / g->sig_mode / g->sess, so a mismatch derives no keys. */
+    if (msg.kem_mode != g->proposed_kem || msg.sig_mode != g->proposed_sig) {
+        int is_kem = (msg.kem_mode != g->proposed_kem);
+        g->hs_error = is_kem ? GW_ERR_CONFIRM_KEM_MISMATCH : GW_ERR_CONFIRM_SIG_MISMATCH;
+        char line[200];
+        snprintf(line, sizeof(line),
+                 "%s: peer %s (%s) confirmed KEM=%s SIG=%s but we proposed KEM=%s SIG=%s — aborting",
+                 gw_err_name(g->hs_error), g->device_id, g->device_ip,
+                 msg.kem_mode == KEM_PQ ? "PQ" : "Classical", msg.sig_mode == SIG_PQ ? "PQ" : "Classical",
+                 g->proposed_kem == KEM_PQ ? "PQ" : "Classical", g->proposed_sig == SIG_PQ ? "PQ" : "Classical");
+        log_err(line);
+        return -1;
+    }
     log_info("Mode selection confirmed by server");
     printf("    locked KEM : %s\n", msg.kem_mode == KEM_PQ ? "PQ" : "Classical");
     printf("    locked SIG : %s\n", msg.sig_mode == SIG_PQ ? "PQ" : "Classical");
@@ -768,6 +836,16 @@ static int handle_rekey_request(gw_ctx_t *g, const uint8_t *req_buf, size_t req_
         return -1;
     }
 
+    /* The requested modes must also be ones the peer offered in its hello (the rejection is
+     * signalled with the existing REKEY_ACK accepted=0, not a MSG_ERROR). */
+    wire_kem_mode_t rk;
+    wire_sig_mode_t rs;
+    if (negotiate_modes(g, req.new_kem_mode, req.new_sig_mode, 0, &rk, &rs) < 0) {
+        msg_rekey_ack_t ack = { .accepted = 0x00 };
+        (void)NET_SEND(g->conn_fd, MSG_REKEY_ACK, &ack);
+        return -1;
+    }
+
     msg_rekey_ack_t ack = { .accepted = 0x01 };
     if (NET_SEND(g->conn_fd, MSG_REKEY_ACK, &ack) < 0) return -1;
     log_info("Rekey acknowledged");
@@ -832,6 +910,11 @@ static int request_rekey(gw_ctx_t *g,
                           wire_kem_mode_t new_kem, wire_sig_mode_t new_sig,
                           uint8_t reason)
 {
+    /* Never ask for a mode the peer did not offer: reject (close the session) instead. */
+    wire_kem_mode_t rk;
+    wire_sig_mode_t rs;
+    if (negotiate_modes(g, new_kem, new_sig, 1, &rk, &rs) < 0) return -1;
+
     printf("\n  ┌─ REKEY FLOW (risk escalation) ─────────────────────┐\n");
     log_info("Escalating modes due to risk trigger...");
 
@@ -948,22 +1031,25 @@ static int request_renegotiation(gw_ctx_t *g) {
         if (deliver_payload(g, buf, len) < 0) return -1;
     }
 
-    wire_kem_mode_t cur_kem = g->kem_mode;      /* step1 overwrites these with the Server's capabilities */
+    wire_kem_mode_t cur_kem = g->kem_mode;      /* the modes of the session being renegotiated */
     wire_sig_mode_t cur_sig = g->sig_mode;
 
     g->transcript_initialized = 0;              /* fresh transcript: this is a new handshake */
     if (step1_recv_gateway_hello(g) < 0) return -1;
 
     RiskDecision d;
+    wire_kem_mode_t rec_kem;
+    wire_sig_mode_t rec_sig;
     if (risk_get_session_score(g->sess.session_id, &d) == 0) {
-        g->kem_mode = map_risk_kem_mode(d.recommended_mode);
-        g->sig_mode = map_risk_sig_mode(d.recommended_mode);
-        printf("  [GW]  Risk engine recommends KEM=%s\n", g->kem_mode == KEM_PQ ? "PQ" : "Classical");
+        rec_kem = map_risk_kem_mode(d.recommended_mode);
+        rec_sig = map_risk_sig_mode(d.recommended_mode);
+        printf("  [GW]  Risk engine recommends KEM=%s\n", rec_kem == KEM_PQ ? "PQ" : "Classical");
     } else {
-        g->kem_mode = cur_kem;                  /* no score available: keep the current modes */
-        g->sig_mode = cur_sig;
+        rec_kem = cur_kem;                      /* no score available: keep the current modes */
+        rec_sig = cur_sig;
         log_info("No risk score available — keeping the current modes");
     }
+    if (negotiate_modes(g, rec_kem, rec_sig, 1, &g->kem_mode, &g->sig_mode) < 0) return -1;
 
     if (handshake_finish(g) < 0) return -1;
     risk_notify_rekeyed(g->sess.session_id);
@@ -1156,7 +1242,7 @@ static int run_handshake(gw_ctx_t *g) {
     printf("  [GW]  Trust boundary: %s\n", g->trust_boundary == TB2 ? "Cloud" : "IoT");
 
     if (step1_recv_gateway_hello(g) < 0) return -1;
-    step2_evaluate_risk(g);
+    if (step2_evaluate_risk(g) < 0) return -1;
     /* Phase 3: register this session's socket so the risk engine can read
      * per-connection TCP_INFO instead of falling back to host-wide
      * /proc/net/snmp. session_id only exists from this point on. */
@@ -1201,7 +1287,14 @@ static int run_session(int conn_fd, const char *peer_ip,
         strncpy(g.server_session_type, server_session_type, sizeof(g.server_session_type) - 1);
 
     if (run_handshake(&g) < 0) {
-        log_err("Handshake failed – closing"); rc = 1; goto done;
+        if (g.hs_error) {
+            char why[96];
+            snprintf(why, sizeof(why), "Handshake failed (%s) – closing", gw_err_name(g.hs_error));
+            log_err(why);
+        } else {
+            log_err("Handshake failed – closing");
+        }
+        rc = 1; goto done;
     }
     *handshook = 1;
 
