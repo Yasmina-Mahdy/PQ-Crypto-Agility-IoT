@@ -203,6 +203,8 @@ int aead_encrypt(session_ctx_t *ctx,
                  uint8_t *ad,
                  size_t ad_len)
 {
+    /* before any backend: libsodium aborts the process (sodium_misuse) above this length */
+    if ((uint64_t)plaintext_len > AEAD_MAX_PLAINTEXT_BYTES) return CRYPTO_ERR_INVALID;
     return hal_aes_gcm_encrypt(ctx, plaintext, plaintext_len, ad, ad_len,
                                ciphertext_out, ciphertext_len_out);
 }
@@ -215,6 +217,7 @@ int aead_decrypt(session_ctx_t *ctx,
                  uint8_t *ad,
                  size_t ad_len)
 {
+    if ((uint64_t)ciphertext_len > AEAD_MAX_PLAINTEXT_BYTES + 16) return CRYPTO_ERR_INVALID;
     return hal_aes_gcm_decrypt(ctx, ciphertext, ciphertext_len, ad, ad_len,
                                plaintext_out, plaintext_len_out);
 }
