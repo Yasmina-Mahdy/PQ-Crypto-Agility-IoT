@@ -21,6 +21,7 @@
  */
 
 #include <string.h>
+#include <time.h>
 #include "hal.h"
 #include "aes_gcm_regs.h"
 
@@ -45,6 +46,7 @@
 #endif
 
 #define POLL_TIMEOUT 1000000
+#define POLL_DEADLINE_MS 500   /* wall-clock bound on one wait, in addition to POLL_TIMEOUT reads */
 #define BLOCK_BYTES  16
 #define TAG_BYTES    16
 /* GCM limit for a 96-bit IV: 2^32 - 2 counter blocks */
@@ -134,8 +136,15 @@ static void read_words(hw_dev_t *dev, unsigned long reg0, uint8_t *b, int n) {
 }
 
 /* Wait until STATUS has all bits of 'mask' set (want_set) or clear. */
+static int64_t now_ms(void) {
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
 static int wait_status(hw_dev_t *dev, uint32_t mask, int want_set) {
+    int64_t deadline = now_ms() + POLL_DEADLINE_MS;
     for (long t = 0; t < POLL_TIMEOUT; t++) {
+        if ((t & 0xFFF) == 0xFFF && now_ms() > deadline) return CRYPTO_ERR_BACKEND;   /* timeout */
         uint32_t s = rd(dev, AES_REG_STATUS);
         if (s & AES_STATUS_ERR) return CRYPTO_ERR_BACKEND;
         if (want_set ? ((s & mask) == mask) : ((s & mask) == 0)) return CRYPTO_OK;

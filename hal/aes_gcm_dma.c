@@ -19,6 +19,8 @@
  */
 
 #include <string.h>
+#include <stdio.h>
+#include <time.h>
 #include "hal.h"
 #include "aes_gcm_regs.h"
 #include "aes_gcm_dma.h"
@@ -60,6 +62,7 @@
 #define DMA_MAX_LENGTH   ((1u << 26) - 1)   /* c_sg_length_width = 26 */
 
 #define POLL_TIMEOUT 10000000
+#define POLL_DEADLINE_MS 2000  /* wall-clock bound on one wait, in addition to POLL_TIMEOUT reads */
 #define TAG_BYTES    16
 #define PAD16(n)     (((n) + 15) & ~(size_t)15)
 
@@ -208,8 +211,15 @@ static void build_iv(const uint8_t *iv_seed, uint64_t seq_num, uint8_t iv[12]) {
 }
 
 /* Wait for IOC on a channel; returns CRYPTO_OK or CRYPTO_ERR_BACKEND. */
+static int64_t now_ms(void) {
+    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
 static int dma_wait(dma_dev_t *d, uint32_t sr) {
+    int64_t deadline = now_ms() + POLL_DEADLINE_MS;
     for (long t = 0; t < POLL_TIMEOUT; t++) {
+        if ((t & 0xFFF) == 0xFFF && now_ms() > deadline) return CRYPTO_ERR_BACKEND;   /* timeout */
         uint32_t s = dma_rd(d, sr);
         if (s & DMASR_ERR_MASK) return CRYPTO_ERR_BACKEND;
         if (s & DMASR_IOC) { dma_wr(d, sr, DMASR_IOC); return CRYPTO_OK; }   /* W1C */
@@ -217,9 +227,15 @@ static int dma_wait(dma_dev_t *d, uint32_t sr) {
     return CRYPTO_ERR_BACKEND;
 }
 
-static void dma_recover(dma_dev_t *d) {
+/* Returns CRYPTO_OK once the reset bit self-cleared, CRYPTO_ERR_BACKEND if it did not (F6). */
+static int dma_recover(dma_dev_t *d) {
     dma_wr(d, DMA_MM2S_DMACR, DMACR_RESET);   /* soft reset resets both channels */
-    for (int t = 0; t < 1000 && (dma_rd(d, DMA_MM2S_DMACR) & DMACR_RESET); t++) { }
+    int64_t deadline = now_ms() + 100;
+    for (int t = 0; t < 1000000; t++) {
+        if (!(dma_rd(d, DMA_MM2S_DMACR) & DMACR_RESET)) return CRYPTO_OK;
+        if ((t & 0xFFF) == 0xFFF && now_ms() > deadline) break;
+    }
+    return CRYPTO_ERR_BACKEND;
 }
 
 /* One GCM operation through the DMA. in/len: PT (encrypt) or CT (decrypt).
@@ -254,8 +270,9 @@ static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], in
     gcm_wr(d, AES_REG_AAD_LEN, (uint32_t)aad_len);
     gcm_wr(d, AES_REG_MSG_LEN, (uint32_t)len);
     gcm_cmd(d, AES_CTRL_INIT | (decrypt ? AES_CTRL_DECRYPT : 0));
+    int64_t init_deadline = now_ms() + POLL_DEADLINE_MS;
     for (long t = 0; gcm_rd(d, AES_REG_STATUS) & AES_STATUS_BUSY; t++)
-        if (t > POLL_TIMEOUT) goto fail;
+        if (t > POLL_TIMEOUT || ((t & 0xFFF) == 0xFFF && now_ms() > init_deadline)) goto fail;
     gcm_cmd(d, AES_CTRL_STREAM);
 
     /* 3. MM2S starts the data flow (nothing to send for empty AAD and message) */
@@ -275,7 +292,9 @@ static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], in
     return CRYPTO_OK;
 
 fail:
-    dma_recover(d);
+    if (dma_recover(d) != CRYPTO_OK)
+        fprintf(stderr, "aes_gcm_dma: DMA soft reset did not complete after a timeout; "
+                        "the DMA may be stuck (reload the bitstream / module)\n");
     return CRYPTO_ERR_BACKEND;
 }
 
