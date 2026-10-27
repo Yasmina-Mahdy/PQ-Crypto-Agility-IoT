@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# One-command check: copy the repo to a scratch dir OUTSIDE it, build, run ctest.
+#   tools/run_all_checks.sh
+# Environment:
+#   EXTERN_DIR  directory holding BUILT extern/libsodium and extern/liboqs to use
+#               instead of the repo's own extern/ (default: repo extern/)
+#   KEEP=1      keep the scratch dir
+# The repo is never modified (ca/ is left alone; add_subdirectory(ca) is removed in
+# the copy only, because ca/CMakeLists.txt lists a nonexistent src/ca.c).
+# Exits non-zero on any build/test failure, or if fewer tests ran than expected.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/pqc-checks.XXXXXX")"
+[ "${KEEP:-0}" = 1 ] || trap 'rm -rf "$SCRATCH"' EXIT
+
+# Tests that MUST be registered and pass: the 8 original ones, test_kdf_binding,
+# and the new integration tests. Keep this list in step with the CMake files.
+REQUIRED_TESTS="test_kem test_kdf test_utils test_aead test_hal_equiv test_hal_fallback
+multi_session_stress test_seq_exhaustion test_kdf_binding test_hw_oversize
+test_aead_null test_session_wipe test_e2e_loopback test_multi_thread test_failure_cases"
+
+EXTERN_SRC="${EXTERN_DIR:-$REPO/extern}"
+if [ -z "${EXTERN_DIR:-}" ] && [ ! -f "$REPO/extern/libsodium/configure.ac" ]; then
+    echo "[checks] initialising submodules"
+    git -C "$REPO" submodule update --init extern/libsodium extern/liboqs
+fi
+
+echo "[checks] copying repo to $SCRATCH"
+tar -C "$REPO" --exclude=.git --exclude=./extern --exclude=./build --exclude='./data' -cf - . | tar -C "$SCRATCH" -xf -
+mkdir -p "$SCRATCH/extern"
+cp -a "$EXTERN_SRC/libsodium" "$EXTERN_SRC/liboqs" "$SCRATCH/extern/"
+
+for lib in extern/libsodium/src/libsodium/.libs/libsodium.a extern/liboqs/build/lib/liboqs.a; do
+    [ -f "$SCRATCH/$lib" ] || { echo "[checks] FAIL: $lib not built (build libsodium and liboqs first, or set EXTERN_DIR)"; exit 2; }
+done
+
+sed -i '/add_subdirectory(ca)/d' "$SCRATCH/CMakeLists.txt"
+
+echo "[checks] configure + build"
+cmake -S "$SCRATCH" -B "$SCRATCH/build" -DBUILD_TESTING=ON >"$SCRATCH/cmake.log" 2>&1 || { cat "$SCRATCH/cmake.log"; exit 1; }
+cmake --build "$SCRATCH/build" -j"$(nproc)" >"$SCRATCH/build.log" 2>&1 || { tail -40 "$SCRATCH/build.log"; exit 1; }
+
+echo "[checks] ctest"
+cd "$SCRATCH/build"
+ctest --output-on-failure 2>&1 | tee "$SCRATCH/ctest.log"
+[ "${PIPESTATUS[0]}" -eq 0 ] || { echo "[checks] FAIL: ctest reported failures"; exit 1; }
+
+missing=0
+for t in $REQUIRED_TESTS; do
+    grep -Eq "Test +#[0-9]+: $t \.+ +Passed" "$SCRATCH/ctest.log" || { echo "[checks] FAIL: required test not run/passed: $t"; missing=1; }
+done
+[ "$missing" -eq 0 ] || exit 1
+ran=$(grep -Ec "Test +#[0-9]+:" "$SCRATCH/ctest.log")
+echo "[checks] OK: $ran tests passed (required: $(echo $REQUIRED_TESTS | wc -w))"
