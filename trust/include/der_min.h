@@ -60,6 +60,11 @@ int der_cert_sig_oid(const uint8_t *der, size_t der_len,
 int der_cert_spki_oid(const uint8_t *der, size_t der_len,
                       const uint8_t **oid_out, size_t *oid_len_out);
 
+/* RFC 5280 4.1.1.2: the outer signatureAlgorithm (which the CA's signature does NOT cover) must be the same
+ * AlgorithmIdentifier as the one inside the signed TBSCertificate. Returns 0 if the two encodings are
+ * byte-identical, -1 if they differ or the certificate is malformed. */
+int der_cert_sig_alg_consistent(const uint8_t *der, size_t der_len);
+
 /* OID content bytes -> dotted decimal ("1.3.101.112"). */
 int der_oid_to_string(const uint8_t *oid, size_t oid_len, char *out, size_t cap);
 

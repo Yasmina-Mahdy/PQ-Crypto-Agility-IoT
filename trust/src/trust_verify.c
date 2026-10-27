@@ -216,6 +216,24 @@ int trust_verify_cert_with_pk(sig_mode_t mode,
     size_t oid_len;
     if (der_cert_sig_oid(cert_der, cert_len, &oid, &oid_len) == 0) alg_string(oid, oid_len, alg, sizeof(alg));
     else snprintf(alg, sizeof(alg), "?");
+
+    /* The CA's signature covers the TBSCertificate only, so the OUTER signatureAlgorithm is unauthenticated.
+     * RFC 5280 4.1.1.2 requires it to equal TBSCertificate.signature; and the algorithm that was used must be
+     * the one this mode verifies with (the verifier never chooses the algorithm from the certificate). */
+    if (der_cert_sig_alg_consistent(cert_der, cert_len) < 0) {
+        TRACE("    │  5. CA signature: ✗ the outer signatureAlgorithm differs from the signed TBSCertificate.signature\n");
+        return fail("outer signatureAlgorithm does not match the signed TBSCertificate.signature");
+    }
+    {
+        static const uint8_t OID_ED25519[]   = { 0x2b, 0x65, 0x70 };                                     /* 1.3.101.112 */
+        static const uint8_t OID_MLDSA65[]   = { 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x12 }; /* 2.16.840.1.101.3.4.3.18 */
+        const uint8_t *want = (mode == SIG_PQ) ? OID_MLDSA65 : OID_ED25519;
+        size_t want_len = (mode == SIG_PQ) ? sizeof(OID_MLDSA65) : sizeof(OID_ED25519);
+        if (der_cert_sig_oid(cert_der, cert_len, &oid, &oid_len) < 0 || oid_len != want_len || memcmp(oid, want, want_len) != 0) {
+            TRACE("    │  5. CA signature: ✗ %s is not the %s signature algorithm this node verifies with\n", alg, trust_mode_name(mode));
+            return fail("certificate is not signed with this mode's algorithm");
+        }
+    }
     if (trust_backend_verify(mode, ca_pk, ca_pk_len, tbs, tbs_len, sig, sig_len) != 0) {
         TRACE("    │  5. CA signature: ✗ %s, %zu-byte signature over the %zu-byte TBS does NOT verify\n",
               alg, sig_len, tbs_len);
