@@ -8,6 +8,10 @@ sha512
 sha3
 wc_mldsa
 sha256
+aes
+curve25519
+hmac
+kdf
 memory
 wc_port
 logging

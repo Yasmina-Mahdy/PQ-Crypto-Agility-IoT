@@ -60,6 +60,12 @@
  * process ends up listening on (e.g. an EC2 instance's public IP).
  */
 
+/* Must precede every include: getaddrinfo()/usleep() are hidden under -std=c11
+ * otherwise (the enrollment transport in enroll_net_posix.h needs them). */
+#ifndef _DEFAULT_SOURCE
+#  define _DEFAULT_SOURCE
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -67,6 +73,8 @@
 #include <errno.h>
 #include <unistd.h>
 #include <time.h>
+#include <signal.h>
+#include <poll.h>
 #include <sodium.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
@@ -76,8 +84,15 @@
 #include "session-management/protocol.h"
 #include "Crypto/include/crypto_api.h"
 #include "session-management/net_utils.h"
+#include "session-management/data_channel.h"
+#include "session-management/conn_utils.h"
+#include "session-management/l2_link.h"
 #include "trust/include/trust_anchor.h"
 #include "trust/include/cert_verify.h"
+#ifdef TRUST_NODE_CERT_STORE
+#  include "client_console.h"
+#  include "trust/port/posix/enroll_net_posix.h"
+#endif
 
 /* ── Stub helpers ────────────────────────────────────────────────────── */
 static int stub_supports_pq(void) {
@@ -91,6 +106,8 @@ static int stub_supports_pq(void) {
 #define DEFAULT_PORT  9000
 #define BACKLOG       1
 #define MAX_PAYLOAD   1500
+
+static int g_console = 0;   /* --console: send stdin lines as records */
 
 /* ── Internal state machine ──────────────────────────────────────────── */
 typedef enum {
@@ -545,45 +562,47 @@ static int step15_recv_finished(srv_ctx_t *s) {
  * Data phase
  * ════════════════════════════════════════════════════════════════════════ */
 
-static int send_encrypted_payload(srv_ctx_t *s, const char *plaintext_str) {
-        printf("\n  [SRV] →  Sending encrypted payload (seq=%llu): \"%s\"\n",
-            (unsigned long long)s->sess.seq_num_enc, plaintext_str);
-
-    uint8_t plaintext[MAX_PAYLOAD];
-    size_t  pt_len = strlen(plaintext_str);
-    if (pt_len > MAX_PAYLOAD) pt_len = MAX_PAYLOAD;
-    memcpy(plaintext, plaintext_str, pt_len);
-
-    uint8_t ct[MAX_PAYLOAD + STUB_TAG_SIZE];
-    size_t  ct_len;
-
-    /*
-     * aead_encrypt uses and then increments sess.seq_num (TX counter).
-     * We do NOT touch rx_seq here.
-     */
-    if (aead_encrypt(&s->sess, plaintext, pt_len, ct, &ct_len, NULL, 0) != CRYPTO_OK) {
-        log_err("aead_encrypt failed");
+static int send_encrypted_payload(srv_ctx_t *s, const char *plaintext_str, size_t pt_len) {
+    uint64_t seq;
+    if (dc_send(s->conn_fd, &s->sess, (const uint8_t *)plaintext_str, pt_len, &seq) < 0) {
+        log_err("send_encrypted_payload failed");
         return -1;
     }
-
-    uint8_t  frame_payload[8 + 4 + MAX_PAYLOAD + STUB_TAG_SIZE];
-    uint64_t seq  = s->sess.seq_num_enc - 1;   /* incremented inside aead_encrypt */
-    uint32_t clen = (uint32_t)ct_len;
-    memcpy(frame_payload,      &seq,  8);
-    memcpy(frame_payload + 8,  &clen, 4);
-    memcpy(frame_payload + 12, ct, ct_len);
-
-    if (net_send_frame(s->conn_fd, MSG_ENCRYPTED_PAYLOAD,
-                       frame_payload, 12 + ct_len) < 0) return -1;
-    hex_dump("Ciphertext", ct, ct_len);
+    printf("\n  [SRV] →  Sent encrypted payload (seq=%llu): \"%.*s\"\n",
+           (unsigned long long)seq, (int)(pt_len > 60 ? 60 : pt_len), plaintext_str);
     return 0;
 }
 
+/* Verify + decrypt one MSG_ENCRYPTED_PAYLOAD frame payload and log it. Sends nothing back:
+ * callers that reply (the data loop's ACK) do so themselves. A replayed / out-of-order /
+ * forged record is fatal for the session. */
+static int deliver_payload(srv_ctx_t *s, const uint8_t *frame, size_t len) {
+    uint8_t  plaintext[DC_MAX_PLAINTEXT + 1];
+    size_t   pt_len;
+    uint64_t seq;
+    int rc = dc_open(&s->sess, frame, len, plaintext, sizeof(plaintext), &pt_len, &seq);
+    if (rc == DC_ERR_REPLAY)    { log_err("record seq != expected (replay / reorder) — closing"); return -1; }
+    if (rc == DC_ERR_MALFORMED) { log_err("malformed encrypted record — closing");               return -1; }
+    if (rc < 0)                 { log_err("aead_decrypt failed");                                return -1; }
+    s->rx_seq = s->sess.seq_num_dec;
+
+    printf("  [SRV] ←  Received encrypted payload (seq=%llu): \"%s\"\n",
+           (unsigned long long)seq, plaintext);
+    return 0;
+}
+
+/*
+ * Read ONE frame (the caller has already seen the socket become readable).
+ * Returns 0 after delivering a data record, 1 if it was a MSG_REKEY_REQUEST
+ * (copied into req_buf for handle_rekey_request), 2 if it was a MSG_HELLO_REQUEST
+ * (the caller then renegotiates), -1 on error / closed peer.
+ * A replayed / out-of-order / forged record is fatal for the session.
+ */
 static int recv_encrypted_payload(srv_ctx_t *s,
                                    uint8_t *req_buf, size_t req_buf_size,
                                    size_t *req_len_out)
 {
-    uint8_t    buf[8 + 4 + MAX_PAYLOAD + STUB_TAG_SIZE];
+    uint8_t    buf[DC_MAX_RECORD];
     msg_type_t type;
     size_t     len;
 
@@ -599,47 +618,17 @@ static int recv_encrypted_payload(srv_ctx_t *s,
         return 1;
     }
 
+    if (type == MSG_HELLO_REQUEST) {
+        log_info("← HelloRequest received from the Gateway");
+        return 2;
+    }
+
     if (type != MSG_ENCRYPTED_PAYLOAD) {
         fprintf(stderr, "  [SRV] Unexpected msg 0x%02X in data phase\n", (unsigned)type);
         return -1;
     }
 
-    uint64_t seq;
-    uint32_t ct_len;
-    memcpy(&seq,    buf,     8);
-    memcpy(&ct_len, buf + 8, 4);
-
-    uint8_t plaintext[MAX_PAYLOAD];
-    size_t  pt_len;
-
-    /*
-     * build_nonce (inside aead_decrypt) derives the ChaCha20 nonce as:
-     *
-     *   nonce = iv_seed XOR seq_num   (seq_num in last 8 bytes, little-endian)
-     *
-     * Both sides share the same iv_seed (from HKDF), so decryption succeeds
-     * only when sess.seq_num matches the seq_num the sender used when
-     * encrypting.  We set sess.seq_num to the wire value just for this call,
-     * then restore the TX counter so outgoing packets are unaffected.
-     */
-    uint64_t saved_tx_seq = s->sess.seq_num_enc;
-    s->sess.seq_num_dec = seq;   /* point build_nonce at the sender's seq */
-
-    if (aead_decrypt(&s->sess, buf + 12, ct_len, plaintext, &pt_len, NULL, 0) != CRYPTO_OK) {
-        s->sess.seq_num_enc = saved_tx_seq;   /* restore on failure too */
-        log_err("aead_decrypt failed");
-        return -1;
-    }
-
-    /* aead_decrypt incremented seq_num past the RX value; save it, then
-     * restore the TX counter so the next send uses the correct TX nonce. */
-    s->rx_seq       = s->sess.seq_num_dec;   /* = wire_seq + 1 */
-    s->sess.seq_num_enc = saved_tx_seq;      /* restore TX counter */
-
-    plaintext[pt_len] = '\0';
-    printf("  [SRV] ←  Received encrypted payload (seq=%llu): \"%s\"\n",
-           (unsigned long long)seq, plaintext);
-    return 0;
+    return deliver_payload(s, buf, len);
 }
 
 /* ── Rekey sub-flow (opt 7.*) ─────────────────────────────────────────── */
@@ -677,12 +666,50 @@ static int handle_rekey_request(srv_ctx_t *s, const uint8_t *req_buf, size_t req
     return 0;
 }
 
+/*
+ * Wait for the Gateway's MSG_REKEY_ACK after we sent a REKEY_REQUEST. The link is full duplex,
+ * so data records the Gateway sent before it saw our request can still be in flight; they are
+ * sealed under the old keys (still active), so deliver them — WITHOUT replying: nothing may be
+ * sent to the Gateway until the rekey is done.
+ *
+ * Returns 0 with *ack set; 1 if the Gateway's own REKEY_REQUEST crossed ours (the Gateway wins:
+ * its request is copied to req_buf and we answer it instead); 2 if the Gateway sent a
+ * HelloRequest (its renegotiation supersedes our rekey); -1 on error.
+ */
+static int recv_rekey_ack(srv_ctx_t *s, msg_rekey_ack_t *ack,
+                          uint8_t *req_buf, size_t req_cap, size_t *req_len)
+{
+    for (;;) {
+        uint8_t    buf[DC_MAX_RECORD];
+        msg_type_t type;
+        size_t     len;
+        if (net_recv_frame(s->conn_fd, &type, buf, sizeof(buf), &len) < 0) return -1;
+        if (type == MSG_ENCRYPTED_PAYLOAD) {
+            if (deliver_payload(s, buf, len) < 0) return -1;
+            continue;
+        }
+        if (type == MSG_REKEY_ACK && len == sizeof(*ack)) {
+            memcpy(ack, buf, sizeof(*ack));
+            return 0;
+        }
+        if (type == MSG_REKEY_REQUEST) {
+            size_t n = len < req_cap ? len : req_cap;
+            memcpy(req_buf, buf, n);
+            *req_len = len;
+            return 1;
+        }
+        if (type == MSG_HELLO_REQUEST) return 2;
+        fprintf(stderr, "  [SRV] Expected REKEY_ACK, got 0x%02X (%zu B)\n", (unsigned)type, len);
+        return -1;
+    }
+}
+
 static int request_rekey(srv_ctx_t *s,
                           wire_kem_mode_t new_kem, wire_sig_mode_t new_sig,
                           uint8_t reason)
 {
-    printf("\n  ┌─  REKEY FLOW (risk escalation) ──────────────────────┐\n");
-    log_info("Escalating modes due to risk trigger...");
+    printf("\n  ┌─  REKEY FLOW (requested by the Server) ────────────────┐\n");
+    log_info("Requesting a rekey from this side...");
 
     if ((new_kem == KEM_PQ || new_sig == SIG_PQ) && !stub_supports_pq()) {
         log_err("Rekey request skipped: PQ modes not supported in stub build");
@@ -699,7 +726,18 @@ static int request_rekey(srv_ctx_t *s,
            req.new_sig_mode == SIG_PQ ? "PQ" : "Classical");
 
     msg_rekey_ack_t ack;
-    if (recv_expect(s, MSG_REKEY_ACK, &ack, sizeof(ack), NULL) < 0) return -1;
+    uint8_t crossed[sizeof(msg_rekey_request_t)] = {0};
+    size_t  crossed_len = 0;
+    int ar = recv_rekey_ack(s, &ack, crossed, sizeof(crossed), &crossed_len);
+    if (ar < 0) return -1;
+    if (ar == 1) {      /* both of us asked at once: the Gateway's request wins */
+        log_info("The Gateway asked for a rekey at the same moment — yielding to it");
+        return handle_rekey_request(s, crossed, crossed_len);
+    }
+    if (ar == 2) {      /* the Gateway wants a full renegotiation instead */
+        log_info("The Gateway sent a HelloRequest — dropping our rekey for the renegotiation");
+        return 2;
+    }
     if (ack.accepted != 0x01) { log_err("Gateway rejected rekey"); return -1; }
     log_info("Rekey acknowledged by gateway");
 
@@ -724,25 +762,88 @@ static int request_rekey(srv_ctx_t *s,
     return 0;
 }
 
+static int run_handshake(srv_ctx_t *s);   /* defined below; renegotiation reruns it */
+
+/*
+ * Renegotiation: the Gateway poked us with MSG_HELLO_REQUEST (the TLS HelloRequest
+ * pattern). We do what we do at connect — send a fresh GatewayHello — and the whole
+ * handshake runs again over the live connection. We sent no application data after
+ * seeing the poke; anything sent before it reached the Gateway ahead of the hello,
+ * under the old keys, which stay active until step 3 replaces them.
+ */
+static int renegotiate(srv_ctx_t *s) {
+    printf("\n  ┌─ RENEGOTIATION (Gateway asked for a new handshake) ─┐\n");
+    s->transcript_initialized = 0;              /* fresh transcript: this is a new handshake */
+    if (run_handshake(s) < 0) return -1;
+    log_info("Renegotiation complete — new session keys active ✓");
+    printf("  └────────────────────────────────────────────────────┘\n");
+    return 0;
+}
+
+/*
+ * Full duplex: one poll() loop over the socket (and, with --console, stdin).
+ * The server answers every data record with an ACK as before, but it is no
+ * longer limited to answering: lines typed on its console go out as soon as
+ * they are entered, whether or not the gateway has said anything.
+ */
 static int data_loop(srv_ctx_t *s) {
     printf("\n══════════════════════════════════════\n");
     printf("  SESSION ACTIVE  (data loop — Ctrl-C to stop)\n");
+    if (g_console) printf("  Type a line + Enter to push it to the gateway\n");
     printf("══════════════════════════════════════\n");
 
-    for (int round = 1; ; round++) {
-        uint8_t req_buf[sizeof(msg_rekey_request_t)];
-        size_t  req_len = 0;
-        int rc = recv_encrypted_payload(s, req_buf, sizeof(req_buf), &req_len);
-        if (rc == 1) {
-            if (handle_rekey_request(s, req_buf, req_len) < 0) return -1;
-            continue;
-        } else if (rc < 0) {
+    int console_open = g_console;
+    int round = 0;
+
+    for (;;) {
+        struct pollfd fds[2] = {
+            { .fd = s->conn_fd,   .events = POLLIN },
+            { .fd = STDIN_FILENO, .events = POLLIN },
+        };
+        int pr = poll(fds, console_open ? 2 : 1, -1);
+        if (pr < 0) {
+            if (errno == EINTR) continue;
+            perror("poll");
             return -1;
         }
 
-        char reply[64];
-        snprintf(reply, sizeof(reply), "Server ACK — round %d", round);
-        if (send_encrypted_payload(s, reply) < 0) return -1;
+        if (fds[0].revents & (POLLIN | POLLHUP | POLLERR)) {
+            uint8_t req_buf[sizeof(msg_rekey_request_t)];
+            size_t  req_len = 0;
+            int rc = recv_encrypted_payload(s, req_buf, sizeof(req_buf), &req_len);
+            if (rc == 1) {
+                if (handle_rekey_request(s, req_buf, req_len) < 0) return -1;
+            } else if (rc == 2) {
+                if (renegotiate(s) < 0) return -1;
+            } else if (rc < 0) {
+                return -1;
+            } else {
+                char reply[64];
+                round++;
+                snprintf(reply, sizeof(reply), "Server ACK — round %d", round);
+                if (send_encrypted_payload(s, reply, strlen(reply)) < 0) return -1;
+            }
+        }
+
+        if (console_open && (fds[1].revents & (POLLIN | POLLHUP))) {
+            char    line[DC_MAX_PLAINTEXT];
+            ssize_t n = read(STDIN_FILENO, line, sizeof(line));
+            if (n <= 0) {
+                console_open = 0;           /* EOF: stop watching stdin */
+            } else {
+                while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r')) n--;
+                if (n >= 6 && memcmp(line, "/rekey", 6) == 0 && (n == 6 || line[6] == ' ')) {
+                    /* reserved console command: /rekey [pq|classical] — omitted = refresh the keys in the current mode */
+                    wire_kem_mode_t k = s->kem_mode;
+                    wire_sig_mode_t g = s->sig_mode;
+                    if (n >= 9 && memcmp(line + 7, "pq", 2) == 0)             { k = KEM_PQ;        g = SIG_PQ; }
+                    else if (n >= 16 && memcmp(line + 7, "classical", 9) == 0) { k = KEM_CLASSICAL; g = SIG_CLASSICAL; }
+                    int rr = request_rekey(s, k, g, 0x02);
+                    if (rr == 2) { if (renegotiate(s) < 0) return -1; }
+                    else if (rr < 0) return -1;
+                } else if (n > 0 && send_encrypted_payload(s, line, (size_t)n) < 0) return -1;
+            }
+        }
     }
     return 0;
 }
@@ -771,15 +872,153 @@ static int run_handshake(srv_ctx_t *s) {
 /* ════════════════════════════════════════════════════════════════════════
  * Entry point
  * ════════════════════════════════════════════════════════════════════════ */
-int main(int argc, char *argv[]) {
-    int port = DEFAULT_PORT;
+/*
+ * One connection's lifetime: per-connection state reset (the long-term
+ * identity in s is kept), handshake, then the full-duplex data loop.
+ * Takes ownership of conn_fd. Returns 0 on a normal end, 1 on failure;
+ * *handshook is set once the handshake completed.
+ */
+static int run_session(srv_ctx_t *s, int conn_fd, const char *peer_ip, int *handshook) {
     int rc = 0;
 
+    uint8_t id_pk[2][STUB_SIG_PK_SIZE];
+    uint8_t id_sk[2][STUB_SIG_SK_SIZE];
+    memcpy(id_pk, s->id_pk, sizeof(id_pk));
+    memcpy(id_sk, s->id_sk, sizeof(id_sk));
+    memset(s, 0, sizeof(*s));
+    memcpy(s->id_pk, id_pk, sizeof(id_pk));
+    memcpy(s->id_sk, id_sk, sizeof(id_sk));
+    sodium_memzero(id_sk, sizeof(id_sk));
+
+    s->conn_fd = conn_fd;
+    s->state   = SRV_STATE_SEND_GATEWAY_HELLO;
+    strncpy(s->device_ip, peer_ip, sizeof(s->device_ip) - 1);
+
+    if (run_handshake(s) < 0) {
+        log_err("Handshake failed — closing"); rc = 1; goto done;
+    }
+    *handshook = 1;
+
+    if (data_loop(s) < 0) {
+        log_err("Data loop error"); rc = 1;
+    }
+
+done:
+    session_destroy(&s->sess);
+    close(conn_fd);
+    printf("\n  [SRV] Session ended.\n");
+    return rc;
+}
+
+#ifdef TRUST_NODE_CERT_STORE
+/*
+ * Self-provisioning build (make server_store): the Server holds no baked-in
+ * certificate. It makes its own keys, sends the certificate request to the
+ * enrollment service (ca/tools/enroll_server.py), waits for the CA operator to
+ * approve it, and keeps the issued certs under $PQ_PKI_DIR. This reuses the
+ * client's console (client_console.c), so the commands are identical.
+ */
+static const char *g_script;
+static int script_getch(void) { return (g_script && *g_script) ? (unsigned char)*g_script++ : -1; }
+static int stdin_getch(void)  { return getchar(); }
+
+/* hostport: "HOST" or "HOST:PORT" of the enrollment service to dial (NULL = rely on
+ * $PQ_ENROLL_HOST / $PQ_ENROLL_PORT). listen_port > 0 instead makes THIS side the listener: the
+ * enrollment service dials in (enroll_server.py --dial), so only the server needs a public address.
+ * interactive: run the full console on stdin; otherwise just `enroll`.
+ * Returns 0 when both certificates are installed afterwards, 1 otherwise. */
+static int run_enrollment(const char *hostport, int listen_port, int interactive)
+{
+    if (hostport && *hostport) {
+        char host[128];
+        const char *colon = strrchr(hostport, ':');
+        size_t hl = colon ? (size_t)(colon - hostport) : strlen(hostport);
+        if (hl == 0 || hl >= sizeof(host)) { fprintf(stderr, "bad enrollment address '%s'\n", hostport); return 1; }
+        memcpy(host, hostport, hl);
+        host[hl] = '\0';
+        setenv("PQ_ENROLL_HOST", host, 1);
+        if (colon && colon[1]) setenv("PQ_ENROLL_PORT", colon + 1, 1);
+    }
+    g_script = interactive ? NULL : "enroll\nquit\n";
+    client_io_t io = { interactive ? stdin_getch : script_getch, 0, posix_net_exchange, host_wait_ms };
+    if (listen_port > 0) {
+        if (enroll_listen(listen_port) != 0) return 1;
+        io.net_exchange = posix_net_exchange_inbound;
+        printf("waiting for the CA side to connect on port %d  (run: enroll_server.py --dial <this-host>:%d)\n",
+               listen_port, listen_port);
+    }
+    trust_set_trace(stdout);
+    trust_set_dump(0);
+    client_console_run(&io);
+    return (trust_check_baked_cert(SIG_CLASSICAL) == 0 && trust_check_baked_cert(SIG_PQ) == 0) ? 0 : 1;
+}
+#endif
+
+/*
+ * Usage:
+ *   server [port]                    listen and accept the gateway's connection (default)
+ *   server --connect <host>:<port>   dial the gateway instead (it runs `gateway --listen <port>`)
+ * Options (anywhere on the line):
+ *   --enroll <host>[:<port>]   get this server's certificate from the enrollment service
+ *                              (self-provisioning build only: make server_store), then exit
+ *   --enroll-listen <port>     enroll the other way round: wait here while the enrollment service dials
+ *                              in (enroll_server.py --dial). Use when only this server has a public address.
+ *   --provision                the same commands as the client console (info, keygen, csr, enroll, ...)
+ *   --reconnect   after a session ends or fails, accept (or dial) again instead of exiting
+ *   --console     send each line typed on stdin to the gateway as an encrypted record;
+ *                 "/rekey [pq|classical]" instead starts the short rekey from this side
+ * Which side opens the TCP connection does not change the handshake: the Server
+ * still sends GatewayHello first and generates the KEM key pair.
+ */
+int main(int argc, char *argv[]) {
+    int         port = DEFAULT_PORT;
+    int         rc = 0;
+    int         reconnect = 0;
+    const char *l2_spec = NULL;       /* --l2: dial the gateway over layer 2 (raw frames), no TCP */
+    l2_link_t  *l2 = NULL;
+    char        dial_host[64] = "";
+    int         dial_port = 0;
+    const char *enroll_addr = NULL;
+    int         enroll_listen_port = 0;
+    int         enroll_mode = 0;      /* 1 = --enroll / --enroll-listen, 2 = --provision */
+
     setvbuf(stdout, NULL, _IOLBF, 0);   /* logs stay live when redirected to a file / pipe */
-    if (argc > 1) port = atoi(argv[1]);
+
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--connect") && i + 1 < argc) {
+            const char *hp = argv[++i];
+            const char *colon = strrchr(hp, ':');
+            if (!colon || colon == hp || (size_t)(colon - hp) >= sizeof(dial_host) || atoi(colon + 1) <= 0) {
+                fprintf(stderr, "Usage: --connect <host>:<port>\n");
+                return 1;
+            }
+            memcpy(dial_host, hp, (size_t)(colon - hp));
+            dial_host[colon - hp] = '\0';
+            dial_port = atoi(colon + 1);
+        }
+        else if (!strcmp(argv[i], "--enroll") && i + 1 < argc) { if (!enroll_mode) enroll_mode = 1; enroll_addr = argv[++i]; }
+        else if (!strcmp(argv[i], "--enroll-listen") && i + 1 < argc) { if (!enroll_mode) enroll_mode = 1; enroll_listen_port = atoi(argv[++i]); }
+        else if (!strcmp(argv[i], "--provision")) enroll_mode = 2;   /* wins over --enroll* */
+        else if (!strcmp(argv[i], "--l2") && i + 1 < argc) l2_spec = argv[++i];
+        else if (!strcmp(argv[i], "--reconnect")) reconnect = 1;
+        else if (!strcmp(argv[i], "--console"))   g_console = 1;
+        else                                      port = atoi(argv[i]);
+    }
+    signal(SIGPIPE, SIG_IGN);   /* a dead peer must surface as EPIPE, not kill us (reconnect) */
+
+    if (enroll_mode) {
+#ifdef TRUST_NODE_CERT_STORE
+        return run_enrollment(enroll_addr, enroll_listen_port, enroll_mode == 2);
+#else
+        (void)enroll_addr; (void)enroll_listen_port;
+        fprintf(stderr, "This server has its certificate compiled in, so it cannot enroll itself.\n"
+                        "Build the self-provisioning one:  make server_store\n");
+        return 2;
+#endif
+    }
 
     printf("╔══════════════════════════════════════╗\n");
-    printf("║    SERVER  —  TCP server              ║\n");
+    printf("║    SERVER  —  %-22s ║\n", l2_spec ? "layer 2 (dials)" : dial_port ? "TCP client (dials)" : "TCP server (accepts)");
     printf("╚══════════════════════════════════════╝\n");
 
     /* Load this node's secret keys before doing anything else, and check
@@ -793,58 +1032,60 @@ int main(int argc, char *argv[]) {
             fprintf(stderr, "  [SRV ERROR]  Could not load the Server identity (%s) — "
                             "see the messages above / README.\n",
                     m == SIG_PQ ? "PQ" : "Classical");
+#ifdef TRUST_NODE_CERT_STORE
+            fprintf(stderr, "  Not enrolled yet?  %s --enroll <enrollment-host>[:port]\n", argv[0]);
+#endif
             return 1;
         }
     }
     printf("  Loaded Server identity (Classical + PQ); baked-in CA trust anchor ✓\n");
     trust_set_trace(stdout);   /* from here on, narrate every certificate check in the handshake log */
     if (getenv("PQ_LOG_BRIEF")) trust_set_dump(0);   /* skip the full key / PEM dumps (PQ certs are ~5.4 KB) */
-    printf("  Listening on port %d ...\n", port);
 
-    int listen_fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (listen_fd < 0) { perror("socket"); return 1; }
-
-    int opt = 1;
-    setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-
-    struct sockaddr_in addr;
-    memset(&addr, 0, sizeof(addr));
-    addr.sin_family      = AF_INET;
-    addr.sin_addr.s_addr = INADDR_ANY;
-    addr.sin_port        = htons((uint16_t)port);
-
-    if (bind(listen_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-        perror("bind"); return 1;
-    }
-    if (listen(listen_fd, BACKLOG) < 0) { perror("listen"); return 1; }
-
-    struct sockaddr_in peer_addr;
-    socklen_t peer_len = sizeof(peer_addr);
-    int conn_fd = accept(listen_fd, (struct sockaddr *)&peer_addr, &peer_len);
-    if (conn_fd < 0) { perror("accept"); return 1; }
-
-    char peer_ip[INET_ADDRSTRLEN];
-    inet_ntop(AF_INET, &peer_addr.sin_addr, peer_ip, sizeof(peer_ip));
-    printf("  Connection from %s:%u\n\n", peer_ip, ntohs(peer_addr.sin_port));
-    close(listen_fd);
-
-    /* s was declared and its Gateway trust anchors loaded above, before
-     * accept(); fill in the per-connection fields now. */
-    s.conn_fd = conn_fd;
-    s.state   = SRV_STATE_SEND_GATEWAY_HELLO;
-    strncpy(s.device_ip, peer_ip, sizeof(s.device_ip) - 1);
-
-    if (run_handshake(&s) < 0) {
-        log_err("Handshake failed — closing"); rc = 1; goto cleanup;
+    int listen_fd = -1;
+    if (l2_spec) {
+        l2 = l2_open(l2_spec);
+        if (!l2) return 1;
+    } else if (!dial_port) {
+        printf("  Listening on port %d ...\n", port);
+        listen_fd = conn_listen(port);
+        if (listen_fd < 0) return 1;
     }
 
-    if (data_loop(&s) < 0) {
-        log_err("Data loop error"); rc = 1;
+    unsigned backoff_s = 1;
+    for (;;) {
+        int  conn_fd;
+        char peer_ip[64];           /* >= INET_ADDRSTRLEN; also holds the --connect host */
+
+        if (l2) {
+            printf("  Dialing the gateway over layer 2 (%s) ...\n", l2_spec);
+            conn_fd = l2_dial(l2);
+            snprintf(peer_ip, sizeof(peer_ip), "l2");
+        } else if (dial_port) {
+            printf("  Connecting to %s:%d ...\n", dial_host, dial_port);
+            conn_fd = conn_dial(dial_host, dial_port);
+            if (conn_fd >= 0) printf("  Connected ✓\n\n");
+            snprintf(peer_ip, sizeof(peer_ip), "%s", dial_host);
+        } else {
+            unsigned peer_port = 0;
+            conn_fd = conn_accept(listen_fd, peer_ip, &peer_port);
+            if (conn_fd >= 0) printf("  Connection from %s:%u\n\n", peer_ip, peer_port);
+            if (!reconnect) { close(listen_fd); listen_fd = -1; }   /* single-shot, as before */
+        }
+
+        int handshook = 0;
+        if (conn_fd < 0) rc = 1;
+        else             rc = run_session(&s, conn_fd, peer_ip, &handshook);
+
+        if (!reconnect) break;
+        if (handshook) backoff_s = 1;
+        printf("  [SRV] %s again in %u s ...\n", dial_port ? "Reconnecting" : "Waiting for a connection", backoff_s);
+        sleep(backoff_s);
+        if (backoff_s < 30) backoff_s *= 2;
     }
 
-cleanup:
-    session_destroy(&s.sess);
-    close(conn_fd);
-    printf("\n  [SRV] Session ended.\n");
+    if (listen_fd >= 0) close(listen_fd);
+    if (l2) l2_close(l2);
+    sodium_memzero(s.id_sk, sizeof(s.id_sk));
     return rc;
 }

@@ -17,6 +17,7 @@
 #include "driver/uart.h"
 
 #include "client_console.h"
+#include "net_enroll.h"
 #include "trust/include/trust_anchor.h"
 
 #define CONSOLE_UART   UART_NUM_0
@@ -24,6 +25,18 @@
 /* ML-DSA-65 verification measured ~9 KB heap and <8 KB stack; key generation and signing
  * (keygen, csr, selftest) need more — see esp32/README.md for the measured high-water mark. */
 #define TASK_STACK     (24 * 1024)
+
+/* Sleeps in 100 ms slices; returns 1 (and discards the input) if a key arrives meanwhile. */
+static int uart_wait_ms(unsigned ms)
+{
+    for (unsigned t = 0; t < ms; t += 100) {
+        size_t n = 0;
+        uart_get_buffered_data_len(CONSOLE_UART, &n);
+        if (n > 0) { uart_flush_input(CONSOLE_UART); return 1; }
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+    return 0;
+}
 
 static int uart_getch(void)
 {
@@ -37,7 +50,7 @@ static void console_task(void *arg)
 {
     (void)arg;
     /* echo: the UART line has no terminal doing it for us (idf.py monitor sends CR on Enter) */
-    static const client_io_t io = { uart_getch, 1 };
+    static const client_io_t io = { uart_getch, 1, esp32_net_exchange, uart_wait_ms };
     trust_set_trace(stdout);   /* narrate every certificate check on the console */
     trust_set_dump(0);         /* summaries; `info full` prints keys and PEM */
     client_console_run(&io);
