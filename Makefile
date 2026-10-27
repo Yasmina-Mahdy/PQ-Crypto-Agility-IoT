@@ -51,6 +51,9 @@ CRYPTO_SRCS = \
     Crypto/src/utils.c \
     $(HAL_SRCS)
 
+# ── Layer-2 transport (--l2): reliable stream over EtherType 0x88B5 frames ─────
+L2_SRCS = session-management/l2_stream.c session-management/l2_link.c
+
 # ── Build-time trust (see trust/include/trust_anchor.h) ────────────────────
 # Every node compiles in the CA public key and its OWN CA-issued cert. Both live
 # in trust/generated/, written by `ca_tool embed --node <name>` after a human
@@ -125,9 +128,9 @@ WOLFSSL_MARKER    := $(WOLFSSL_INSTALL)/lib/libwolfssl.a
 WOLFSSL_SRC_CACHE := $(HOME)/.cache/pq-crypto-agility-iot/wolfssl-src
 
 # ── Targets ───────────────────────────────────────────────────────────────────
-.PHONY: all server gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim clean \
+.PHONY: all server server_store gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim clean \
         deps deps-liboqs deps-libsodium deps-oqsprovider deps-wolfssl clean-deps \
-        run-gateway run-server pki-demo test-trust test-e2e test-esp32-port test-ca-interop \
+        run-gateway run-server pki-demo test-l2 test-l2-e2e test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
         live-demo live-demo-list
 
 # `client` is not in `all`: it needs wolfSSL (`make deps-wolfssl`), which the
@@ -155,13 +158,21 @@ $(TRUST_GEN)/%/node_cert.h:
 	@echo "  or, for a local demo with NO human approval: make pki-demo" >&2
 	@false
 
-server: server.c $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) \
+server: server.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) \
         $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/server/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	$(CC) $(CFLAGS) $(SERVER_INCLUDES) -I$(TRUST_GEN) -I$(TRUST_GEN)/server -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
 
+# Server that enrolls itself (the flow the client_store / ESP32 runs): -DTRUST_NODE_CERT_STORE, so the
+# certificate is NOT compiled in — only the CA public key and node_id.h (`ca_tool embed --node server
+# --ca-only`). `./server_store --enroll <host>[:port]` makes its keys, sends its request to
+# ca/tools/enroll_server.py and installs the issued certs under $$PQ_PKI_DIR. Same handshake otherwise.
+server_store: server.c client_console.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) \
+        $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/server/node_id.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
+	$(CC) $(CFLAGS) -DTRUST_NODE_CERT_STORE $(SERVER_INCLUDES) -I$(TRUST_GEN) -I$(TRUST_GEN)/server -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
+
 # The Gateway no longer links ca.h / ca_openssl.c: it runs no CA and issues
 # nothing (that is ca_tool's job) — it just carries its own baked-in cert.
-gateway: gateway.c $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS) \
+gateway: gateway.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS) \
          $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/gateway/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	$(CC) $(CFLAGS) $(INCLUDES) -I$(TRUST_GEN) -I$(TRUST_GEN)/gateway -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
 
@@ -183,7 +194,8 @@ client_store: client.c client_console.c $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $
 # ca.h backend to issue certs, so PQ needs oqsprovider on OpenSSL < 3.5.
 ca_tool: ca/tools/ca_tool.c ca/src/ca_openssl.c $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) \
          trust/src/trust_backend_cryptoapi.c $(LIBOQS_MARKER) $(SODIUM_MARKER)
-	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
+	$(CC) $(CFLAGS) $(INCLUDES) $(if $(wildcard $(OQSPROV_MODULE)),-DOQSPROV_DEFAULT_DIR='"$(abspath $(OQSPROV_BUILD))/lib"',) \
+	    -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
 
 test_risk: test_risk.c $(RISK_SRCS)
 	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $^ -lpthread -lm
@@ -237,8 +249,8 @@ test-ca-interop: test_ca_openssl test_ca_wolfssl
 	./test_ca_wolfssl csr pq
 
 clean:
-	rm -f server gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim test_ca_openssl test_ca_wolfssl
-	rm -rf build/test-trust build/test-e2e build/test-esp32-port
+	rm -f server server_store gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim test_ca_openssl test_ca_wolfssl
+	rm -rf build/test-trust build/test-enroll build/test-e2e build/test-esp32-port
 
 # ── Dependency builds ───────────────────────────────────────────────────────
 # Each target is keyed off a marker file that its build produces, so `make`
@@ -318,7 +330,7 @@ CA_ENV   = $(if $(wildcard $(OQSPROV_MODULE)),OPENSSL_MODULES=$(abspath $(OQSPRO
 # Re-run over an existing PKI with:  make pki-demo FORCE=--force
 pki-demo: ca_tool
 	@echo "== DEMO PKI: auto-approving every certificate request (no human check) =="
-	$(CA_ENV) ./ca_tool init --pki-dir $(PKI_DIR) $(FORCE)
+	$(CA_ENV) ./ca_tool init --pki-dir $(PKI_DIR) --no-passphrase $(FORCE)
 	@for n in server gateway client; do \
 	    ./ca_tool keygen --node $$n --pki-dir $(PKI_DIR) $(FORCE) && \
 	    $(CA_ENV) ./ca_tool sign $(PKI_DIR)/$$n.csr --pki-dir $(PKI_DIR) --assume-yes && \
@@ -333,9 +345,24 @@ test-trust: ca_tool
 	CC="$(CC)" CFLAGS="$(CFLAGS)" WOLFSSL_INC="$(WOLFSSL_INC)" WOLFSSL_LIB="$(WOLFSSL_LIB)" \
 	CA_ENV="$(CA_ENV)" TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" ./scripts/test_trust.sh
 
+# Network enrollment end to end on loopback: device console `enroll` -> ca/tools/enroll_server.py ->
+# ca_tool sign -> `enroll-fetch` (scripts/test_enroll.sh).
+test-enroll: ca_tool
+	CC="$(CC)" CFLAGS="$(CFLAGS)" WOLFSSL_INC="$(WOLFSSL_INC)" WOLFSSL_LIB="$(WOLFSSL_LIB)" \
+	CA_ENV="$(CA_ENV)" TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" ./scripts/test_enroll.sh
+
 # The embedded / ESP32 configuration, checked on this machine: the client built
 # against the MINIMAL wolfCrypt (wolfcrypt_min/) with the "none" port, then driven
 # through its console with real certificates (scripts/test_wolfcrypt_min.sh).
+# Layer-2 stream + pump unit tests (no root, no hardware): lossy-link transfer, restart and
+# dead-peer detection, and the socketpair pump over AF_UNIX datagrams.
+test-l2:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -I. -o build/test_l2_stream test_l2_stream.c session-management/l2_stream.c
+	./build/test_l2_stream
+	$(CC) $(CFLAGS) -I. -o build/test_l2_link test_l2_link.c $(L2_SRCS) -lpthread
+	./build/test_l2_link
+
 test-esp32-port: ca_tool $(WOLFSSL_MARKER)
 	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" WOLFSSL_ROOT="$(WOLFSSL_SRC_CACHE)" ./scripts/test_wolfcrypt_min.sh
 
@@ -348,6 +375,15 @@ test-e2e: ca_tool
 	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" \
 	TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" \
 	./scripts/test_e2e.sh
+
+# Full Gateway <-> Server handshake and data over the layer-2 transport (no root needed).
+test-l2-e2e: ca_tool
+	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" WOLFSSL_ROOT="$(abspath $(WOLFSSL_SRC_CACHE))" \
+	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" \
+	CRYPTO_SRCS="$(CRYPTO_SRCS)" RISK_SRCS="$(RISK_SRCS)" \
+	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" \
+	TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" \
+	./scripts/test_l2_e2e.sh
 
 # ── Run convenience targets ─────────────────────────────────────────────────
 # Both nodes read their secret key from $(PKI_DIR)/<node>_identity_*.key

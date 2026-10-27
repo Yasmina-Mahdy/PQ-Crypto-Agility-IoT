@@ -42,8 +42,18 @@
  *
  * Build: `make gateway` (needs the generated trust headers — see README).
  *
+ * Data phase: one full-duplex session. After the handshake either side may send
+ * at any time (session-management/data_channel.h); only the Gateway starts
+ * rekeys, because only it runs the risk engine. The TCP roles can be swapped at
+ * startup (--listen) and a dropped session can be re-established (--reconnect).
+ *
  * Usage:
  *   ./gateway <server_ip> [port] [device_session_type] [server_session_type]
+ *   ./gateway --listen <port> [device_session_type] [server_session_type]
+ *   options: --reconnect (re-dial / re-accept after a session ends),
+ *            --console   (send each stdin line to the server as a record;
+ *                         "/renegotiate" instead sends a HelloRequest and runs a new handshake;
+ *                         "/rekey [pq|classical]" starts the short rekey)
  *   e.g.  ./gateway 34.201.xx.xx 9000                                    (AWS server)
  *         ./gateway 127.0.0.1 9000                                       (same-machine testing)
  *         ./gateway 127.0.0.1 9000 ecg-waveform-stream firmware-push     (Phase 4 DSS demo)
@@ -78,6 +88,7 @@
 #include <unistd.h>
 #include <time.h>
 #include <signal.h>
+#include <poll.h>
 #include <sodium.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
@@ -87,6 +98,9 @@
 #include "session-management/protocol.h"
 #include "Crypto/include/crypto_api.h"
 #include "session-management/net_utils.h"
+#include "session-management/data_channel.h"
+#include "session-management/conn_utils.h"
+#include "session-management/l2_link.h"
 #include "trust/include/trust_anchor.h"
 #include "trust/include/cert_verify.h"
 #include "risk_engine/include/risk_engine.h"
@@ -98,6 +112,8 @@
 
 static volatile int g_fast_mode  = 0;
 static volatile int g_large_mode = 0;
+static int          g_console    = 0;   /* --console: send stdin lines as records */
+static const char  *g_peer_cn    = TRUST_CN_SERVER;   /* CN the peer's cert must carry; --l2 peers are devices (TRUST_CN_CLIENT) */
 
 static void handle_sigusr1(int sig)    { (void)sig; g_fast_mode  = 1; }
 static void handle_sigusr2(int sig)    { (void)sig; g_fast_mode  = 0; }
@@ -521,7 +537,7 @@ static int step10_recv_verify_server_cert(gw_ctx_t *g) {
     log_transcript(g, "after Server certificate");
 
     log_step(11, "Verify Server certificate against baked-in CA public key  [Internal]");
-    if (trust_verify_peer_cert(g->sig_mode, msg.cert_der, msg.cert_len, TRUST_CN_SERVER,
+    if (trust_verify_peer_cert(g->sig_mode, msg.cert_der, msg.cert_len, g_peer_cn,
                                g->peer_pk, sizeof(g->peer_pk), &g->peer_pk_len) < 0) {
         log_err("Server certificate REJECTED");
         return -1;
@@ -671,45 +687,44 @@ static int step15_send_finished(gw_ctx_t *g) {
  * ══════════════════════════════════════════════════════════════════════ */
 
 static int send_encrypted_payload(gw_ctx_t *g, const char *plaintext_str, size_t pt_len) {
-    printf("\n  [GW] → Sending encrypted payload (seq=%llu, %zu B): \"%.*s%s\"\n",
-           (unsigned long long)g->sess.seq_num_enc, pt_len,
-           (int)(pt_len > 40 ? 40 : pt_len), plaintext_str,
-           pt_len > 40 ? "…" : "");
-
-    uint8_t plaintext[MAX_PAYLOAD];
-    if (pt_len > MAX_PAYLOAD) pt_len = MAX_PAYLOAD;
-    memcpy(plaintext, plaintext_str, pt_len);
-
-    uint8_t ct[MAX_PAYLOAD + STUB_TAG_SIZE];
-    size_t  ct_len;
-
-    /*
-     * aead_encrypt uses and then increments sess.seq_num (TX counter).
-     * We do NOT touch rx_seq here.
-     */
-    if (aead_encrypt(&g->sess, plaintext, pt_len, ct, &ct_len, NULL, 0) != CRYPTO_OK) {
-        log_err("aead_encrypt failed");
+    uint64_t seq;
+    if (dc_send(g->conn_fd, &g->sess, (const uint8_t *)plaintext_str, pt_len, &seq) < 0) {
+        log_err("send_encrypted_payload failed");
         return -1;
     }
-
-    uint8_t  frame_payload[8 + 4 + MAX_PAYLOAD + STUB_TAG_SIZE];
-    uint64_t seq  = g->sess.seq_num_enc - 1;   /* incremented inside aead_encrypt */
-    uint32_t clen = (uint32_t)ct_len;
-    memcpy(frame_payload,      &seq,  8);
-    memcpy(frame_payload + 8,  &clen, 4);
-    memcpy(frame_payload + 12, ct, ct_len);
-
-    if (net_send_frame(g->conn_fd, MSG_ENCRYPTED_PAYLOAD,
-                       frame_payload, 12 + ct_len) < 0) return -1;
-    hex_dump("Ciphertext", ct, ct_len);
+    printf("\n  [GW] → Sent encrypted payload (seq=%llu, %zu B): \"%.*s%s\"\n",
+           (unsigned long long)seq, pt_len,
+           (int)(pt_len > 40 ? 40 : pt_len), plaintext_str,
+           pt_len > 40 ? "…" : "");
     return 0;
 }
 
+/* Verify + decrypt one MSG_ENCRYPTED_PAYLOAD frame payload and log it.
+ * A replayed / out-of-order / forged record is fatal for the session. */
+static int deliver_payload(gw_ctx_t *g, const uint8_t *frame, size_t len) {
+    uint8_t  plaintext[DC_MAX_PLAINTEXT + 1];
+    size_t   pt_len;
+    uint64_t seq;
+    int rc = dc_open(&g->sess, frame, len, plaintext, sizeof(plaintext), &pt_len, &seq);
+    if (rc == DC_ERR_REPLAY)    { log_err("record seq != expected (replay / reorder) — closing"); return -1; }
+    if (rc == DC_ERR_MALFORMED) { log_err("malformed encrypted record — closing");               return -1; }
+    if (rc < 0)                 { log_err("aead_decrypt failed");                                return -1; }
+    g->rx_seq = g->sess.seq_num_dec;
+    printf("  [GW] ← Received encrypted payload (seq=%llu): \"%s\"\n",
+           (unsigned long long)seq, plaintext);
+    return 0;
+}
+
+/*
+ * Read ONE frame (the caller has already seen the socket become readable).
+ * Returns 0 after delivering a data record, 1 if it was a MSG_REKEY_REQUEST
+ * (copied into req_buf for handle_rekey_request), -1 on error / closed peer.
+ */
 static int recv_encrypted_payload(gw_ctx_t *g,
                                    uint8_t *req_buf, size_t req_buf_size,
                                    size_t *req_len_out)
 {
-    uint8_t    buf[8 + 4 + MAX_PAYLOAD + STUB_TAG_SIZE];
+    uint8_t    buf[DC_MAX_RECORD];
     msg_type_t type;
     size_t     len;
 
@@ -729,43 +744,7 @@ static int recv_encrypted_payload(gw_ctx_t *g,
         fprintf(stderr, "  [GW] Unexpected msg 0x%02X in data phase\n", (unsigned)type);
         return -1;
     }
-
-    uint64_t seq;
-    uint32_t ct_len;
-    memcpy(&seq,    buf,     8);
-    memcpy(&ct_len, buf + 8, 4);
-
-    uint8_t plaintext[256];
-    size_t  pt_len;
-
-    /*
-     * build_nonce (inside aead_decrypt) derives the ChaCha20 nonce as:
-     *
-     *   nonce = iv_seed XOR seq_num   (seq_num in last 8 bytes, little-endian)
-     *
-     * Both sides share the same iv_seed (from HKDF), so decryption succeeds
-     * only when sess.seq_num matches the seq_num the sender used when
-     * encrypting.  We set sess.seq_num to the wire value just for this call,
-     * then restore the TX counter so outgoing packets are unaffected.
-     */
-    uint64_t saved_tx_seq = g->sess.seq_num_enc;
-    g->sess.seq_num_dec = seq;   /* point build_nonce at the sender's seq */
-
-    if (aead_decrypt(&g->sess, buf + 12, ct_len, plaintext, &pt_len, NULL, 0) != CRYPTO_OK) {
-        g->sess.seq_num_enc = saved_tx_seq;   /* restore on failure too */
-        log_err("aead_decrypt failed");
-        return -1;
-    }
-
-    /* aead_decrypt incremented seq_num past the RX value; save it, then
-     * restore the TX counter so the next send uses the correct TX nonce. */
-    g->rx_seq       = g->sess.seq_num_dec;   /* = wire_seq + 1 */
-    g->sess.seq_num_enc = saved_tx_seq;      /* restore TX counter */
-
-    plaintext[pt_len] = '\0';
-    printf("  [GW] ← Received encrypted payload (seq=%llu): \"%s\"\n",
-           (unsigned long long)seq, plaintext);
-    return 0;
+    return deliver_payload(g, buf, len);
 }
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -817,6 +796,38 @@ static int handle_rekey_request(gw_ctx_t *g, const uint8_t *req_buf, size_t req_
     return 0;
 }
 
+/*
+ * Wait for the server's MSG_REKEY_ACK. The link is full duplex now, so data
+ * records the server sent BEFORE it saw our request can still be in flight.
+ * They were sealed under the old keys, which are still active, so deliver them
+ * normally and keep waiting. (After the ACK the server sends no data until the
+ * new keys are up.)
+ */
+static int recv_rekey_ack(gw_ctx_t *g, msg_rekey_ack_t *ack) {
+    for (;;) {
+        uint8_t    buf[DC_MAX_RECORD];
+        msg_type_t type;
+        size_t     len;
+        if (net_recv_frame(g->conn_fd, &type, buf, sizeof(buf), &len) < 0) return -1;
+        if (type == MSG_ENCRYPTED_PAYLOAD) {
+            if (deliver_payload(g, buf, len) < 0) return -1;
+            continue;
+        }
+        if (type == MSG_REKEY_ACK && len == sizeof(*ack)) {
+            memcpy(ack, buf, sizeof(*ack));
+            return 0;
+        }
+        if (type == MSG_REKEY_REQUEST) {
+            /* The Server asked for a rekey at the same moment. Ours wins: drop theirs; the Server
+             * sees our request, yields, and answers it with the ACK we are waiting for. */
+            log_info("The Server also asked for a rekey — ours wins, ignoring theirs");
+            continue;
+        }
+        fprintf(stderr, "  [GW] Expected REKEY_ACK, got 0x%02X (%zu B)\n", (unsigned)type, len);
+        return -1;
+    }
+}
+
 static int request_rekey(gw_ctx_t *g,
                           wire_kem_mode_t new_kem, wire_sig_mode_t new_sig,
                           uint8_t reason)
@@ -834,7 +845,7 @@ static int request_rekey(gw_ctx_t *g,
            req.new_sig_mode == SIG_PQ ? "PQ" : "Classical");
 
     msg_rekey_ack_t ack;
-    if (recv_expect(g, MSG_REKEY_ACK, &ack, sizeof(ack), NULL) < 0) return -1;
+    if (recv_rekey_ack(g, &ack) < 0) return -1;
     if (ack.accepted != 0x01) { log_err("Server rejected rekey"); return -1; }
     log_info("Rekey acknowledged by server");
 
@@ -872,6 +883,99 @@ static int maybe_trigger_risk_rekey(gw_ctx_t *g) {
 
     log_info("Risk engine triggered rekey");
     return request_rekey(g, new_kem, new_sig, 0x01);
+}
+
+/*
+ * Steps 3-15 of the handshake: everything after the Gateway has chosen the
+ * modes. Shared by the first handshake (run_handshake) and a renegotiation.
+ */
+static int handshake_finish(gw_ctx_t *g) {
+    if (step3_send_server_hello(g)  < 0) return -1;
+    if (step4_recv_confirm_mode(g)  < 0) return -1;
+
+    /* Mode is locked now — g_identity[g->sig_mode] and the baked-in cert of
+     * that mode are the ones used for the agreed signature algorithm. */
+    if (step6_recv_key_exchange(g) < 0) return -1;
+    if (step7_send_key_exchange(g) < 0) return -1;
+    if (step9_derive_keys(g)       < 0) return -1;
+    if (gateway_authenticate(g)    < 0) return -1;
+    if (step14_recv_finished(g)    < 0) return -1;
+    if (step15_send_finished(g)    < 0) return -1;
+    return 0;
+}
+
+/*
+ * Renegotiation, Gateway-initiated (the TLS HelloRequest pattern).
+ *
+ * The Gateway sends a bare MSG_HELLO_REQUEST. The Server answers with a fresh
+ * GatewayHello and the normal handshake runs again over the live connection:
+ * new nonces, new KEM exchange, mutual authentication, Finished. The Gateway
+ * chooses the modes (from the risk engine's current score for this session),
+ * exactly as it does at connect. The short REKEY_* flow is separate and unchanged.
+ *
+ * The link is full duplex, so records the Server sent before it saw the poke may
+ * still be in flight. They are sealed under the OLD keys, which stay active until
+ * step 3 of the new handshake, so they are delivered normally; TCP order puts
+ * them ahead of the GatewayHello.
+ */
+static int request_renegotiation(gw_ctx_t *g) {
+    printf("\n  ┌─ RENEGOTIATION (Gateway → HelloRequest) ───────────┐\n");
+    if (net_send_frame(g->conn_fd, MSG_HELLO_REQUEST, NULL, 0) < 0) return -1;
+    log_info("HelloRequest sent — waiting for the Server's GatewayHello");
+
+    for (;;) {
+        msg_type_t next;
+        if (net_peek_type(g->conn_fd, &next) < 0) return -1;
+        if (next == MSG_GATEWAY_HELLO) break;
+        if (next == MSG_REKEY_REQUEST) {
+            /* The Server's rekey crossed our poke. The renegotiation supersedes it: drop the request
+             * (the Server sees our HelloRequest while waiting for its ACK and gives its rekey up). */
+            uint8_t    junk[DC_MAX_RECORD];
+            msg_type_t type;
+            size_t     len;
+            if (net_recv_frame(g->conn_fd, &type, junk, sizeof(junk), &len) < 0) return -1;
+            log_info("The Server's rekey request crossed our HelloRequest — ignoring it");
+            continue;
+        }
+        if (next != MSG_ENCRYPTED_PAYLOAD) {
+            fprintf(stderr, "  [GW] Unexpected msg 0x%02X while waiting for GatewayHello\n", (unsigned)next);
+            return -1;
+        }
+        uint8_t    buf[DC_MAX_RECORD];
+        msg_type_t type;
+        size_t     len;
+        if (net_recv_frame(g->conn_fd, &type, buf, sizeof(buf), &len) < 0) return -1;
+        if (deliver_payload(g, buf, len) < 0) return -1;
+    }
+
+    wire_kem_mode_t cur_kem = g->kem_mode;      /* step1 overwrites these with the Server's capabilities */
+    wire_sig_mode_t cur_sig = g->sig_mode;
+
+    g->transcript_initialized = 0;              /* fresh transcript: this is a new handshake */
+    if (step1_recv_gateway_hello(g) < 0) return -1;
+
+    RiskDecision d;
+    if (risk_get_session_score(g->sess.session_id, &d) == 0) {
+        g->kem_mode = map_risk_kem_mode(d.recommended_mode);
+        g->sig_mode = map_risk_sig_mode(d.recommended_mode);
+        printf("  [GW]  Risk engine recommends KEM=%s\n", g->kem_mode == KEM_PQ ? "PQ" : "Classical");
+    } else {
+        g->kem_mode = cur_kem;                  /* no score available: keep the current modes */
+        g->sig_mode = cur_sig;
+        log_info("No risk score available — keeping the current modes");
+    }
+
+    if (handshake_finish(g) < 0) return -1;
+    risk_notify_rekeyed(g->sess.session_id);
+    log_info("Renegotiation complete — new session keys active ✓");
+    printf("  └────────────────────────────────────────────────────┘\n");
+    return 0;
+}
+
+static long now_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long)ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
 }
 
 static int data_loop(gw_ctx_t *g) {
@@ -929,65 +1033,107 @@ static int data_loop(gw_ctx_t *g) {
     printf("    sudo tc qdisc del dev lo root    ← remove all faults\n");
     printf("══════════════════════════════════════\n");
 
-    for (int round = 1; ; round++) {
-        char   msg[MAX_PAYLOAD];
-        size_t msg_len;
-        if (g_large_mode) {
-            /* Large-packet anomaly: fill to ~1400 bytes to spike bw= score */
-            msg_len = (size_t)snprintf(msg, sizeof(msg),
-                          "Gateway sensor data [LARGE PKT] — round %d ", round);
-            memset(msg + msg_len, 'X', MAX_PAYLOAD - 100 - msg_len);
-            msg_len = MAX_PAYLOAD - 100;
-            msg[msg_len] = '\0';
-        } else {
-            /* Pad to base_msg_size (envelope-derived, or the 64 B default).
-             * snprintf's return value is how much it WOULD write if
-             * unbounded, not the truncated length, so clamp explicitly
-             * rather than trusting it as msg_len — a naive use of the
-             * return value here would overrun into uninitialized stack
-             * bytes for small envelopes (e.g. device-heartbeat, ~16 B). */
-            size_t target = base_msg_size;
-            if (target > sizeof(msg) - 1) target = sizeof(msg) - 1;
-            if (target < 2) target = 2;
-            int written = snprintf(msg, target + 1, "R%d", round);
-            size_t hdr_len = (written < 0) ? 0
-                            : ((size_t)written < target ? (size_t)written : target);
-            if (hdr_len < target) memset(msg + hdr_len, '.', target - hdr_len);
-            msg_len = target;
-            msg[msg_len] = '\0';
-        }
-        if (send_encrypted_payload(g, msg, msg_len) < 0) return -1;
-        risk_report_tx(g->sess.session_id, 1, (long)msg_len);
+    /*
+     * Full duplex: one poll() loop over the socket (and, with --console,
+     * stdin). Either side may send at any moment; nothing waits for a reply.
+     * The gateway still emits its periodic traffic (which the risk engine
+     * scores) on a timer, but it no longer blocks on the server's answer, and
+     * the server can push records to us whenever it likes.
+     */
+    int  console_open = g_console;
+    long last_send_ms = now_ms() - 1000000;   /* first periodic send fires immediately */
+    int  round        = 0;
 
-        uint8_t req_buf[sizeof(msg_rekey_request_t)];
-        size_t  req_len = 0;
-        int rc = recv_encrypted_payload(g, req_buf, sizeof(req_buf), &req_len);
-        if (rc == 1) {
-            if (handle_rekey_request(g, req_buf, req_len) < 0) return -1;
-        } else if (rc < 0) {
-            return -1;
+    for (;;) {
+        long interval_ms = g_fast_mode ? 20 : base_interval_us / 1000;
+        if (interval_ms < 1) interval_ms = 1;
+        long wait = last_send_ms + interval_ms - now_ms();
+        if (wait < 0) wait = 0;
+        if (wait > 60000) wait = 60000;
+
+        struct pollfd fds[2] = {
+            { .fd = g->conn_fd,   .events = POLLIN },
+            { .fd = STDIN_FILENO, .events = POLLIN },
+        };
+        int pr = poll(fds, console_open ? 2 : 1, (int)wait);
+        if (pr < 0 && errno != EINTR) { perror("poll"); return -1; }
+
+        if (pr > 0 && (fds[0].revents & (POLLIN | POLLHUP | POLLERR))) {
+            uint8_t req_buf[sizeof(msg_rekey_request_t)];
+            size_t  req_len = 0;
+            int rc = recv_encrypted_payload(g, req_buf, sizeof(req_buf), &req_len);
+            if (rc == 1) {
+                if (handle_rekey_request(g, req_buf, req_len) < 0) return -1;
+            } else if (rc < 0) {
+                return -1;
+            } else {
+                /* Same accounting as the old lockstep loop: one rx packet. */
+                risk_report_tx(g->sess.session_id, 1, 0);
+            }
         }
-        risk_report_tx(g->sess.session_id, 1, (long)req_len);
+
+        if (pr > 0 && console_open && (fds[1].revents & (POLLIN | POLLHUP))) {
+            char    line[DC_MAX_PLAINTEXT];
+            ssize_t n = read(STDIN_FILENO, line, sizeof(line));
+            if (n <= 0) {
+                console_open = 0;           /* EOF: stop watching stdin */
+            } else {
+                while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r')) n--;
+                if (n == 12 && memcmp(line, "/renegotiate", 12) == 0) {
+                    if (request_renegotiation(g) < 0) return -1;     /* reserved console command */
+                } else if (n >= 6 && memcmp(line, "/rekey", 6) == 0 && (n == 6 || line[6] == ' ')) {
+                    /* reserved console command: /rekey [pq|classical] — omitted = refresh the keys in the current mode */
+                    wire_kem_mode_t k = g->kem_mode;
+                    wire_sig_mode_t sg = g->sig_mode;
+                    if (n >= 9 && memcmp(line + 7, "pq", 2) == 0)             { k = KEM_PQ;        sg = SIG_PQ; }
+                    else if (n >= 16 && memcmp(line + 7, "classical", 9) == 0) { k = KEM_CLASSICAL; sg = SIG_CLASSICAL; }
+                    if (request_rekey(g, k, sg, 0x02) < 0) return -1;
+                } else if (n > 0) {
+                    if (send_encrypted_payload(g, line, (size_t)n) < 0) return -1;
+                    risk_report_tx(g->sess.session_id, 1, (long)n);
+                }
+            }
+        }
 
         if (maybe_trigger_risk_rekey(g) < 0) return -1;
 
-        RiskDecision rscore;
-        if (risk_get_session_score(g->sess.session_id, &rscore) == 0) {
-            printf("\n  [round %d] %s", round, g_fast_mode ? "[FAST MODE] " : "");
-            log_risk_score(&rscore);
-        }
+        if (now_ms() - last_send_ms >= interval_ms) {
+            round++;
+            char   msg[MAX_PAYLOAD];
+            size_t msg_len;
+            if (g_large_mode) {
+                /* Large-packet anomaly: fill to ~1400 bytes to spike bw= score */
+                msg_len = (size_t)snprintf(msg, sizeof(msg),
+                              "Gateway sensor data [LARGE PKT] — round %d ", round);
+                memset(msg + msg_len, 'X', MAX_PAYLOAD - 100 - msg_len);
+                msg_len = MAX_PAYLOAD - 100;
+                msg[msg_len] = '\0';
+            } else {
+                /* Pad to base_msg_size (envelope-derived, or the 64 B default).
+                 * snprintf's return value is how much it WOULD write if
+                 * unbounded, not the truncated length, so clamp explicitly
+                 * rather than trusting it as msg_len — a naive use of the
+                 * return value here would overrun into uninitialized stack
+                 * bytes for small envelopes (e.g. device-heartbeat, ~16 B). */
+                size_t target = base_msg_size;
+                if (target > sizeof(msg) - 1) target = sizeof(msg) - 1;
+                if (target < 2) target = 2;
+                int written = snprintf(msg, target + 1, "R%d", round);
+                size_t hdr_len = (written < 0) ? 0
+                                : ((size_t)written < target ? (size_t)written : target);
+                if (hdr_len < target) memset(msg + hdr_len, '.', target - hdr_len);
+                msg_len = target;
+                msg[msg_len] = '\0';
+            }
+            if (send_encrypted_payload(g, msg, msg_len) < 0) return -1;
+            risk_report_tx(g->sess.session_id, 1, (long)msg_len);
+            last_send_ms = now_ms();
 
-        /* Fast mode (SIGUSR1): 50 rounds/s, overrides envelope pacing for
-         * anomaly injection. Otherwise pace at base_interval_us (envelope-
-         * derived, or the old fixed 2s default) — nanosleep, not usleep,
-         * since envelope-derived intervals can exceed usleep's ~1s limit
-         * (e.g. a near-zero-rate one-shot type paces at 60s). */
-        if (g_fast_mode) {
-            usleep(20000);
-        } else {
-            struct timespec ts = { .tv_sec  = base_interval_us / 1000000,
-                                    .tv_nsec = (base_interval_us % 1000000) * 1000 };
-            nanosleep(&ts, NULL);
+            RiskDecision rscore;
+            if (risk_get_session_score(g->sess.session_id, &rscore) == 0) {
+                printf("\n  [round %d] %s", round, g_fast_mode ? "[FAST MODE] " : "");
+                log_risk_score(&rscore);
+            }
         }
     }
     return 0;
@@ -1020,17 +1166,7 @@ static int run_handshake(gw_ctx_t *g) {
         if (risk_get_session_score(g->sess.session_id, &rscore) == 0)
             log_risk_score(&rscore);
     }
-    if (step3_send_server_hello(g)  < 0) return -1;
-    if (step4_recv_confirm_mode(g)  < 0) return -1;
-
-    /* Mode is locked now — g_identity[g->sig_mode] and the baked-in cert of
-     * that mode are the ones used for the agreed signature algorithm. */
-    if (step6_recv_key_exchange(g) < 0) return -1;
-    if (step7_send_key_exchange(g) < 0) return -1;
-    if (step9_derive_keys(g)       < 0) return -1;
-    if (gateway_authenticate(g)    < 0) return -1;
-    if (step14_recv_finished(g)    < 0) return -1;
-    if (step15_send_finished(g)    < 0) return -1;
+    if (handshake_finish(g) < 0) return -1;
 
     printf("\n  ╔══════════════════════════════════════╗\n");
     printf("  ║   HANDSHAKE COMPLETE ✓               ║\n");
@@ -1041,9 +1177,62 @@ static int run_handshake(gw_ctx_t *g) {
 /* ══════════════════════════════════════════════════════════════════════
  * Entry point
  * ══════════════════════════════════════════════════════════════════════ */
+/*
+ * One connection's lifetime: handshake, then the full-duplex data loop.
+ * Takes ownership of conn_fd (closes it). Returns 0 if the session ran to a
+ * normal end, 1 on handshake or data-loop failure; *handshook is set once the
+ * handshake completed (used to reset the reconnect backoff).
+ */
+static int run_session(int conn_fd, const char *peer_ip,
+                       const char *device_session_type,
+                       const char *server_session_type,
+                       int *handshook)
+{
+    int rc = 0;
+    gw_ctx_t g;
+    memset(&g, 0, sizeof(g));
+    g.conn_fd = conn_fd;
+    g.state   = GW_STATE_WAIT_GATEWAY_HELLO;
+    strncpy(g.device_ip, peer_ip, sizeof(g.device_ip) - 1);
+    snprintf(g.device_id, sizeof(g.device_id), "server-%s", peer_ip);
+    if (device_session_type)
+        strncpy(g.device_session_type, device_session_type, sizeof(g.device_session_type) - 1);
+    if (server_session_type)
+        strncpy(g.server_session_type, server_session_type, sizeof(g.server_session_type) - 1);
+
+    if (run_handshake(&g) < 0) {
+        log_err("Handshake failed – closing"); rc = 1; goto done;
+    }
+    *handshook = 1;
+
+    if (data_loop(&g) < 0) {
+        log_err("Data loop error"); rc = 1;
+    }
+
+done:
+    risk_session_close(g.sess.session_id);
+    session_destroy(&g.sess);
+    close(conn_fd);
+    printf("\n  [GW] Session ended.\n");
+    return rc;
+}
+
+/*
+ * Usage:
+ *   gateway <server_ip> [port] [device_session_type] [server_session_type]   (dial the server — default)
+ *   gateway --listen <port> [device_session_type] [server_session_type]      (wait for the server to dial us)
+ * Options (anywhere on the line):
+ *   --listen PORT   accept the TCP connection instead of dialing it
+ *   --reconnect     after a dropped / failed session, wait and connect (or accept) again
+ *   --console       send each line typed on stdin to the server as an encrypted record
+ */
 int main(int argc, char *argv[]) {
     const char *host = DEFAULT_HOST;
     int         port = DEFAULT_PORT;
+    int         listen_port = 0;      /* >0: accept instead of dial */
+    const char *l2_spec = NULL;       /* --l2: accept the peer over layer 2 (raw frames), no TCP */
+    l2_link_t  *l2 = NULL;
+    int         reconnect   = 0;
     int         risk_running = 0;
     int         rc = 0;
     /* Phase 4 demo: session types declared locally via argv (no wire field
@@ -1053,17 +1242,34 @@ int main(int argc, char *argv[]) {
     const char *device_session_type = NULL;
     const char *server_session_type = NULL;
     setvbuf(stdout, NULL, _IOLBF, 0);   /* logs stay live when redirected to a file / pipe */
-    if (argc > 1) host = argv[1];
-    if (argc > 2) port = atoi(argv[2]);
-    if (argc > 3 && argv[3][0]) device_session_type = argv[3];
-    if (argc > 4 && argv[4][0]) server_session_type = argv[4];
+
+    /* Pull the options out; what is left is the positional list. */
+    const char *pos[8];
+    int npos = 0;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--listen") && i + 1 < argc) listen_port = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--l2") && i + 1 < argc) { l2_spec = argv[++i]; g_peer_cn = TRUST_CN_CLIENT; }
+        else if (!strcmp(argv[i], "--reconnect"))          reconnect = 1;
+        else if (!strcmp(argv[i], "--console"))            g_console = 1;
+        else if (npos < 8)                                 pos[npos++] = argv[i];
+    }
+    int p = 0;
+    if (!listen_port && !l2_spec) {
+        if (p < npos) host = pos[p++];
+        if (p < npos) port = atoi(pos[p++]);
+    }
+    if (p < npos && pos[p][0]) device_session_type = pos[p];
+    p++;
+    if (p < npos && pos[p][0]) server_session_type = pos[p];
+
     signal(SIGUSR1,    handle_sigusr1);
     signal(SIGUSR2,    handle_sigusr2);
     signal(SIGRTMIN,   handle_sigrtmin);
     signal(SIGRTMIN+1, handle_sigrtmin1);
+    signal(SIGPIPE,    SIG_IGN);   /* a dead peer must surface as EPIPE, not kill us (reconnect) */
 
     printf("╔══════════════════════════════════════╗\n");
-    printf("║   GATEWAY  –  TCP client             ║\n");
+    printf("║   GATEWAY  –  %-22s ║\n", l2_spec ? "layer 2 (accepts)" : listen_port ? "TCP server (accepts)" : "TCP client (dials)");
     printf("╚══════════════════════════════════════╝\n");
 
     /* Load the Gateway's secret keys BEFORE connecting, so a missing or
@@ -1072,36 +1278,16 @@ int main(int argc, char *argv[]) {
     trust_set_trace(stdout);   /* from here on, narrate every certificate check in the handshake log */
     if (getenv("PQ_LOG_BRIEF")) trust_set_dump(0);   /* skip the full key / PEM dumps (PQ certs are ~5.4 KB) */
 
-    printf("  Connecting to %s:%d ...\n", host, port);
-
-    int conn_fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (conn_fd < 0) { perror("socket"); return 1; }
-
-    struct sockaddr_in addr;
-    memset(&addr, 0, sizeof(addr));
-    addr.sin_family = AF_INET;
-    addr.sin_port   = htons((uint16_t)port);
-    if (inet_pton(AF_INET, host, &addr.sin_addr) <= 0) {
-        fprintf(stderr, "Invalid address: %s\n", host);
-        return 1;
+    int listen_fd = -1;
+    if (l2_spec) {
+        l2 = l2_open(l2_spec);
+        if (!l2) return 1;
+        printf("  Waiting for a peer on layer 2 (%s) ...\n", l2_spec);
+    } else if (listen_port) {
+        listen_fd = conn_listen(listen_port);
+        if (listen_fd < 0) return 1;
+        printf("  Listening on port %d ...\n", listen_port);
     }
-
-    if (connect(conn_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-        perror("connect");
-        return 1;
-    }
-    printf("  Connected ✓\n\n");
-
-    gw_ctx_t g;
-    memset(&g, 0, sizeof(g));
-    g.conn_fd = conn_fd;
-    g.state   = GW_STATE_WAIT_GATEWAY_HELLO;
-    strncpy(g.device_ip, host, sizeof(g.device_ip) - 1);
-    snprintf(g.device_id, sizeof(g.device_id), "server-%s", host);
-    if (device_session_type)
-        strncpy(g.device_session_type, device_session_type, sizeof(g.device_session_type) - 1);
-    if (server_session_type)
-        strncpy(g.server_session_type, server_session_type, sizeof(g.server_session_type) - 1);
 
     /* PQ_RISK_CONFIG lets a demo point at a dss_enabled config without
      * touching the default used by ordinary `make server`/`make gateway`
@@ -1122,20 +1308,42 @@ int main(int argc, char *argv[]) {
     }
     risk_running = 1;
 
-    if (run_handshake(&g) < 0) {
-        log_err("Handshake failed – closing"); rc = 1; goto cleanup;
-    }
+    unsigned backoff_s = 1;
+    for (;;) {
+        int  conn_fd;
+        char peer_ip[INET_ADDRSTRLEN];
 
-    if (data_loop(&g) < 0) {
-        log_err("Data loop error"); rc = 1;
+        if (l2) {
+            conn_fd = l2_accept(l2, -1);
+            snprintf(peer_ip, sizeof(peer_ip), "l2");
+            if (conn_fd >= 0) printf("  Layer-2 peer connected\n\n");
+        } else if (listen_port) {
+            unsigned peer_port = 0;
+            conn_fd = conn_accept(listen_fd, peer_ip, &peer_port);
+            if (conn_fd >= 0) printf("  Connection from %s:%u\n\n", peer_ip, peer_port);
+        } else {
+            printf("  Connecting to %s:%d ...\n", host, port);
+            conn_fd = conn_dial(host, port);
+            if (conn_fd >= 0) printf("  Connected ✓\n\n");
+            snprintf(peer_ip, sizeof(peer_ip), "%s", host);
+        }
+
+        int handshook = 0;
+        if (conn_fd < 0) rc = 1;
+        else             rc = run_session(conn_fd, peer_ip, device_session_type,
+                                          server_session_type, &handshook);
+
+        if (!reconnect) break;
+        if (handshook) backoff_s = 1;
+        printf("  [GW] Reconnecting in %u s ...\n", backoff_s);
+        sleep(backoff_s);
+        if (backoff_s < 30) backoff_s *= 2;
     }
 
 cleanup:
-    risk_session_close(g.sess.session_id);
     if (risk_running) risk_engine_stop();
+    if (listen_fd >= 0) close(listen_fd);
+    if (l2) l2_close(l2);
     sodium_memzero(g_identity, sizeof(g_identity));
-    session_destroy(&g.sess);
-    close(conn_fd);
-    printf("\n  [GW] Session ended.\n");
     return rc;
 }

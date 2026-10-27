@@ -33,6 +33,7 @@
 
 #include "trust/include/trust_anchor.h"
 #include "trust/include/trust_port.h"
+#include "pq_trust_esp32.h"
 
 #define KEYS_LABEL    "pq_keys"
 #define KEYS_SUBTYPE  ((esp_partition_subtype_t)0x40)
@@ -171,10 +172,16 @@ int trust_port_erase_all(const char *node_name)
     return rc;
 }
 
+static volatile int g_rf_active;
+
+void pq_trust_set_rf_active(int on) { g_rf_active = on; }
+
 int trust_port_random(uint8_t *buf, size_t len)
 {
-    /* Without Wi-Fi/Bluetooth running, the hardware RNG is only a real entropy source while
-     * the SAR-ADC noise source is on. This firmware never starts the RF subsystem. */
+    /* With the radio off, the hardware RNG is only a real entropy source while the SAR-ADC noise
+     * source is on. With Wi-Fi running (network enrollment), the RF subsystem feeds it instead and
+     * the ADC must be left alone. */
+    if (g_rf_active) { esp_fill_random(buf, len); return 0; }
     bootloader_random_enable();
     esp_fill_random(buf, len);
     bootloader_random_disable();
