@@ -81,9 +81,9 @@ on a PC (`hal.c` locking in `test_hal_fallback`); the `/dev/mem` initialisation 
    (KEY, NONCE, CTRL, STATUS ...): the DMA backend programs the same registers over AXI-Lite and then streams data.
 2. Under the lock, `total = pt_len + aad_len` (decrypt: `ct_len - 16 + aad_len`).
    `total < threshold` selects AXI-Lite; `total >= threshold` selects DMA.
-   Threshold = `HAL_DMA_MIN_BYTES_DEFAULT` (64, `hal.c`), overridable with the environment variable
+   Threshold = `HAL_DMA_MIN_BYTES_DEFAULT` (**32**, `hal.c`), overridable with the environment variable
    `AES_GCM_DMA_MIN_BYTES` (decimal/hex/octal integer, read once at the first BACKEND_HW call; `0` = always DMA; invalid values are
-   ignored with a one-line stderr message). Stage 2 measured the crossover between 16 and 64 B; update the default from the stage-3b numbers.
+   ignored with a one-line stderr message). Basis: the stage-3b fits (AXI-Lite 3.1 us + 123 ns/B, DMA 5.5 us + 6.3 ns/B) cross at about 20 B; AXI-Lite measured faster at 16 B and DMA at 64 B. **32 B itself was not measured** - it is a rounded choice between the two measured points; the env override stays.
 3. DMA unavailable: the first DMA use probes `hal_aes_gcm_dma_init()` (sysfs `phys_addr`/`size`, `sync_mode == 2`, `/dev/mem` and
    `/dev/udmabuf0` mappings). On failure `hal.c` logs `hal: DMA backend unavailable (code N), ...` **once** (the backend itself also
    prints its own sync_mode hint once) and uses AXI-Lite for all sizes for the rest of the process. The result is cached, so no per-call retry cost;
