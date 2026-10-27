@@ -39,7 +39,7 @@
 
 /* Total key material per direction: AES-256 key + GCM IV seed */
 #define KDF_OUTPUT_LEN       (32 + 12)
-#define KDF_INFO_MAX_LEN     (32 + NONCE_SIZE + NONCE_SIZE)  /* label + 2 nonces */
+#define KDF_INFO_MAX_LEN     (32 + NONCE_SIZE + NONCE_SIZE + 2 * KYBER768_PK_SIZE)  /* label + 2 nonces + 2 pks */
 
 static const unsigned char KDF_SALT[] = "PQ-Agility-Gateway-v1";
 static const char LABEL_GW_TO_PEER[]  = "gateway-to-peer";
@@ -60,27 +60,37 @@ static const char LABEL_PEER_TO_GW[]  = "peer-to-gateway";
  *                          (crypto_kdf_hkdf_sha256_KEYBYTES = 32 bytes)
  * @param label         direction label string
  *                          either LABEL_GW_TO_PEER or LABEL_PEER_TO_GW
- * @param nonce_local   this side's handshake nonce (NONCE_SIZE bytes)
+ * @param nonce_gw      gateway's handshake nonce (NONCE_SIZE bytes)
  * @param nonce_peer    peer's handshake nonce (NONCE_SIZE bytes)
+ * @param pk_gateway    gateway's KEM contribution on the wire (kem_ct)
+ * @param pk_gateway_len length of pk_gateway
+ * @param pk_peer       server's KEM public key
+ * @param pk_peer_len   length of pk_peer
  * @param aes_key_out   output: AES-256 session key (32 bytes)
  * @param iv_seed_out   output: IV seed for per-packet IV construction (12 bytes)
  * @return              CRYPTO_OK on success, CRYPTO_ERR_GENERAL on HKDF failure
  */
 static int derive_one_direction(const unsigned char *prk,
                                 const char *label,
-                                const uint8_t *nonce_local,
+                                const uint8_t *nonce_gw,
                                 const uint8_t *nonce_peer,
+                                const uint8_t *pk_gateway, size_t pk_gateway_len,
+                                const uint8_t *pk_peer, size_t pk_peer_len,
                                 uint8_t *aes_key_out,
                                 uint8_t *iv_seed_out) {
     unsigned char info[KDF_INFO_MAX_LEN];
     unsigned char output[KDF_OUTPUT_LEN];
 
-    /* Build info string: label || nonce_local || nonce_peer */
+    /* Build info string: label || nonce_gw || nonce_peer || pk_gateway || pk_peer
+     * (gateway first, on both sides) */
     size_t label_len = strlen(label);
-    memcpy(info, label, label_len);
-    memcpy(info + label_len, nonce_local, NONCE_SIZE);
-    memcpy(info + label_len + NONCE_SIZE, nonce_peer, NONCE_SIZE);
-    size_t info_len = label_len + NONCE_SIZE + NONCE_SIZE;
+    size_t off = 0;
+    memcpy(info, label, label_len);                       off += label_len;
+    memcpy(info + off, nonce_gw, NONCE_SIZE);             off += NONCE_SIZE;
+    memcpy(info + off, nonce_peer, NONCE_SIZE);           off += NONCE_SIZE;
+    memcpy(info + off, pk_gateway, pk_gateway_len);       off += pk_gateway_len;
+    memcpy(info + off, pk_peer, pk_peer_len);             off += pk_peer_len;
+    size_t info_len = off;
 
     if (crypto_kdf_hkdf_sha256_expand(output, KDF_OUTPUT_LEN,
                                        (const char *)info, info_len,
@@ -129,10 +139,20 @@ static int derive_one_direction(const unsigned char *prk,
  * @param secret_len    length of shared_secret in bytes
  * @param nonce_gw      gateway's handshake nonce (NONCE_SIZE bytes)
  * @param nonce_peer    peer's handshake nonce (NONCE_SIZE bytes)
+ * @param pk_gateway    gateway's KEM contribution on the wire = kem_ct
+ *                          (X25519 ephemeral pk 32 B, or ML-KEM-768 ct 1088 B)
+ * @param pk_gateway_len length of pk_gateway
+ * @param pk_peer       server's KEM public key (32 B or 1184 B)
+ * @param pk_peer_len   length of pk_peer
  * @param party         PARTY_GATEWAY or PARTY_PEER — determines which
  *                          direction label maps to enc vs dec
+ * Both public keys are bound into the HKDF info, in FIXED order
+ * (pk_gateway, then pk_peer) on both sides — never local-then-peer.
+ * A mixed order makes every packet fail with CRYPTO_ERR_AUTH.
+ *
  * @return              CRYPTO_OK on success
  *                      CRYPTO_ERR_INVALID on NULL pointers, zero secret_len,
+ *                          NULL pk or pk length 0 / > KYBER768_PK_SIZE,
  *                          or invalid party value
  *                      CRYPTO_ERR_GENERAL on HKDF Extract or Expand failure
  */
@@ -141,9 +161,13 @@ int kdf_derive(session_ctx_t *ctx,
                size_t secret_len,
                uint8_t *nonce_gw, 
                uint8_t *nonce_peer,
+               const uint8_t *pk_gateway, size_t pk_gateway_len,
+               const uint8_t *pk_peer, size_t pk_peer_len,
                party_t party) {
     if (!ctx || !shared_secret || secret_len == 0
-        || !nonce_gw || !nonce_peer)
+        || !nonce_gw || !nonce_peer
+        || !pk_gateway || pk_gateway_len == 0 || pk_gateway_len > KYBER768_PK_SIZE
+        || !pk_peer || pk_peer_len == 0 || pk_peer_len > KYBER768_PK_SIZE)
         return CRYPTO_ERR_INVALID;
 
     unsigned char prk[crypto_kdf_hkdf_sha256_KEYBYTES];
@@ -185,6 +209,7 @@ int kdf_derive(session_ctx_t *ctx,
     int rc;
 
     rc = derive_one_direction(prk, enc_label, nonce_gw, nonce_peer,
+                              pk_gateway, pk_gateway_len, pk_peer, pk_peer_len,
                               ctx->aes_key_enc, ctx->iv_seed_enc);
     if (rc != CRYPTO_OK) {
         sodium_memzero(prk, sizeof(prk));
@@ -192,6 +217,7 @@ int kdf_derive(session_ctx_t *ctx,
     }
 
     rc = derive_one_direction(prk, dec_label, nonce_gw, nonce_peer,
+                              pk_gateway, pk_gateway_len, pk_peer, pk_peer_len,
                               ctx->aes_key_dec, ctx->iv_seed_dec);
     if (rc != CRYPTO_OK) {
         sodium_memzero(prk, sizeof(prk));

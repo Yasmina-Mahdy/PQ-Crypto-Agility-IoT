@@ -225,7 +225,11 @@ static void *gw_thread(void *arg)
     tr_update(&tr, &tr_init, MSG_KEY_EXCHANGE, &ke7, sizeof(ke7));
 
     /* Step 9: derive session keys */
-    if (kdf_derive(&sess, shared, STUB_SHARED_SIZE, nonce_gw, nonce_peer, PARTY_GATEWAY) != CRYPTO_OK) goto done;
+    int pq = (sess.kem_mode == KEM_PQ);
+    if (kdf_derive(&sess, shared, STUB_SHARED_SIZE, nonce_gw, nonce_peer,
+                   kem_ct,   pq ? KYBER768_CT_SIZE : X25519_CT_SIZE,
+                   ke6.public_key, pq ? KYBER768_PK_SIZE : X25519_PK_SIZE,
+                   PARTY_GATEWAY) != CRYPTO_OK) goto done;
     sess.seq_num_enc = 0; sess.seq_num_dec = 0;
 
     /* Step 10: receive server certificate, extract its public key */
@@ -356,7 +360,11 @@ static void *srv_thread(void *arg)
     tr_update(&tr, &tr_init, MSG_KEY_EXCHANGE, &ke7, sizeof(ke7));
 
     /* Step 8: derive session keys */
-    if (kdf_derive(&sess, shared, STUB_SHARED_SIZE, nonce_gw, nonce_peer, PARTY_PEER) != CRYPTO_OK) goto done;
+    int pq = (sess.kem_mode == KEM_PQ);
+    if (kdf_derive(&sess, shared, STUB_SHARED_SIZE, nonce_gw, nonce_peer,
+                   ke7.ciphertext, pq ? KYBER768_CT_SIZE : X25519_CT_SIZE,
+                   local_pk,       pq ? KYBER768_PK_SIZE : X25519_PK_SIZE,
+                   PARTY_PEER) != CRYPTO_OK) goto done;
     sess.seq_num_enc = 0; sess.seq_num_dec = 0;
 
     /* Step 10: send server certificate (issued by the Server's local CA) */

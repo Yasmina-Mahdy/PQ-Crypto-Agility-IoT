@@ -117,6 +117,9 @@ typedef struct {
 
     /* Local ephemeral KEM keys */
     uint8_t         local_pk[STUB_PK_SIZE];
+
+    /* Gateway's kem_ct as received (bound into the KDF) */
+    uint8_t         gw_kem_ct[STUB_CT_SIZE];
     uint8_t         local_sk[STUB_SK_SIZE];
 
     /* Shared secret from KEM */
@@ -342,6 +345,7 @@ static int step7_recv_key_exchange(srv_ctx_t *s) {
      * (for X25519) or the KEM ciphertext (for Kyber).
      * Our local_sk was generated in step 6.
      */
+    memcpy(s->gw_kem_ct, msg.ciphertext, STUB_CT_SIZE);
     if (kem_decapsulate(&s->sess, msg.ciphertext, s->local_sk, s->shared_secret) != CRYPTO_OK) {
         log_err("kem_decapsulate failed");
         return -1;
@@ -354,8 +358,12 @@ static int step7_recv_key_exchange(srv_ctx_t *s) {
 static int step8_derive_keys(srv_ctx_t *s) {
     log_step(8, "Derive session keys via HKDF  [Internal]");
 
+    int pq = (s->sess.kem_mode == KEM_PQ);
     if (kdf_derive(&s->sess, s->shared_secret, STUB_SHARED_SIZE,
-                   s->nonce_gw, s->nonce_peer, PARTY_PEER) != CRYPTO_OK) {
+                   s->nonce_gw, s->nonce_peer,
+                   s->gw_kem_ct, pq ? KYBER768_CT_SIZE : X25519_CT_SIZE,
+                   s->local_pk,  pq ? KYBER768_PK_SIZE : X25519_PK_SIZE,
+                   PARTY_PEER) != CRYPTO_OK) {
         log_err("kdf_derive failed");
         return -1;
     }
