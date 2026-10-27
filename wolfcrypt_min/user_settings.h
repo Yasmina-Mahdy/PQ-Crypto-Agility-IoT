@@ -48,6 +48,23 @@
 #define WOLFSSL_SHAKE128
 #define WOLFSSL_SHAKE256
 
+/* ML-KEM-768 (FIPS 203): key generation and decapsulation only, for a device that offers the PQ
+ * key exchange. Off by default; the device build turns it on with -DDEVICE_PQ_KEM (CONFIG_DEVICE_PQ_KEM
+ * in the ESP-IDF project). The device is always the decapsulating side, so encapsulation is dropped.
+ * With WC_NO_RNG, wc_MlKemKey_MakeKey(rng) is compiled out: key generation uses
+ * wc_MlKemKey_MakeKeyWithRandom() with WC_ML_KEM_MAKEKEY_RAND_SZ (64) bytes that
+ * Crypto/src/crypto_api_wolf.c draws from trust_port_random(). Needs wc_mlkem.c and wc_mlkem_poly.c
+ * (wolfcrypt_min/sources.txt; both are empty translation units when this is off) and SHA-3/SHAKE
+ * (already enabled for ML-DSA above). */
+#if defined(DEVICE_PQ_KEM) || defined(CONFIG_DEVICE_PQ_KEM)
+#define WOLFSSL_HAVE_MLKEM
+#define WOLFSSL_NO_ML_KEM_512            /* ML-KEM-768 only */
+#define WOLFSSL_NO_ML_KEM_1024
+#define WOLFSSL_MLKEM_NO_ENCAPSULATE     /* the device only decapsulates (the internal re-encryption in decaps stays) */
+#define WOLFSSL_MLKEM_MAKEKEY_SMALL_MEM  /* less dynamic memory in key generation */
+#define WOLFSSL_MLKEM_ENCAPSULATE_SMALL_MEM  /* decaps re-encrypts internally: same saving there */
+#endif
+
 /* SHA-256 is used for the fingerprints in the logs and the handshake transcript */
 
 /* What the device-side handshake needs (session-management/device_session.c, Crypto/src/crypto_api_wolf.c):
