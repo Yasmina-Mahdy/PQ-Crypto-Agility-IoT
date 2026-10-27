@@ -35,6 +35,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdatomic.h>
 #include "aes_gcm_dma.h"
 
 /* Stage 3b fits: AXI-Lite 3.1 us + 123 ns/B, DMA 5.5 us + 6.3 ns/B cross at about 20 B (AXI-Lite wins at 16 B,
@@ -54,6 +55,21 @@ static int    g_dma_state = DMA_UNPROBED;
 static int    g_hw_failed;     /* a hardware path timed out / reported an error: SW only from now on */
 static int    g_cfg_loaded;
 static size_t g_dma_min = HAL_DMA_MIN_BYTES_DEFAULT;
+
+/* Per-process counters of which path served each call (hal_get_stats). A call is counted for the path
+ * that handled it, including a CRYPTO_ERR_AUTH result; calls a path gave up on (UNSUPPORTED, BACKEND)
+ * are counted for the path that finally served them. */
+static _Atomic uint64_t g_stat[HAL_STAT_COUNT_];
+#define STAT(i) atomic_fetch_add_explicit(&g_stat[i], 1, memory_order_relaxed)
+
+void hal_get_stats(hal_stats_t *out) {
+    out->axi_enc = atomic_load(&g_stat[0]);  out->axi_dec = atomic_load(&g_stat[1]);
+    out->dma_enc = atomic_load(&g_stat[2]);  out->dma_dec = atomic_load(&g_stat[3]);
+    out->sw_fallback_enc = atomic_load(&g_stat[4]); out->sw_fallback_dec = atomic_load(&g_stat[5]);
+    out->sw_enc = atomic_load(&g_stat[6]);   out->sw_dec = atomic_load(&g_stat[7]);
+    out->hw_busy_fallbacks = atomic_load(&g_stat[8]);
+}
+void hal_reset_stats(void) { for (int i = 0; i < HAL_STAT_COUNT_; i++) atomic_store(&g_stat[i], 0); }
 
 static void load_config(void) {
     g_cfg_loaded = 1;
@@ -116,18 +132,28 @@ int hal_aes_gcm_encrypt(session_ctx_t *ctx,
                          const uint8_t *ad,  size_t ad_len,
                          uint8_t *ct_out,   size_t *ct_len_out) {
     if (ctx->backend == BACKEND_HW && pthread_mutex_trylock(&g_hw_lock) == 0) {
-        int ret = CRYPTO_ERR_UNSUPPORTED;
+        int ret = CRYPTO_ERR_UNSUPPORTED, path = -1;
         if (!g_hw_failed) {
-            if (want_dma(pt_len, ad_len))
+            if (want_dma(pt_len, ad_len)) {
                 ret = g_dma_enc(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out);
-            if (ret == CRYPTO_ERR_UNSUPPORTED)      /* small message, no DMA, or too big for its buffer */
+                path = 2;
+            }
+            if (ret == CRYPTO_ERR_UNSUPPORTED) {    /* small message, no DMA, or too big for its buffer */
                 ret = g_hw_enc(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out);
+                path = 0;
+            }
             if (ret == CRYPTO_ERR_BACKEND) hw_mark_failed(ret);
         }
+        if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) STAT(path);
         pthread_mutex_unlock(&g_hw_lock);
         /* UNSUPPORTED: request neither HW path can serve; BACKEND: the HW just failed and left the
          * session untouched (seq_num not advanced, output wiped) - both are served by SW below */
         if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) return ret;
+        STAT(4);
+    } else if (ctx->backend == BACKEND_HW) {
+        STAT(4); STAT(8);                       /* accelerator busy in another thread */
+    } else {
+        STAT(6);
     }
     /* BACKEND_SW, HW busy (lock held by another call) or unsupported request */
     return hal_aes_gcm_sw_encrypt(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out);
@@ -138,16 +164,26 @@ int hal_aes_gcm_decrypt(session_ctx_t *ctx,
                          const uint8_t *ad,  size_t ad_len,
                          uint8_t *pt_out,   size_t *pt_len_out) {
     if (ctx->backend == BACKEND_HW && pthread_mutex_trylock(&g_hw_lock) == 0) {
-        int ret = CRYPTO_ERR_UNSUPPORTED;
+        int ret = CRYPTO_ERR_UNSUPPORTED, path = -1;
         if (!g_hw_failed) {
-            if (want_dma(ct_len >= 16 ? ct_len - 16 : 0, ad_len))
+            if (want_dma(ct_len >= 16 ? ct_len - 16 : 0, ad_len)) {
                 ret = g_dma_dec(ctx, ct, ct_len, ad, ad_len, pt_out, pt_len_out);
-            if (ret == CRYPTO_ERR_UNSUPPORTED)
+                path = 3;
+            }
+            if (ret == CRYPTO_ERR_UNSUPPORTED) {
                 ret = g_hw_dec(ctx, ct, ct_len, ad, ad_len, pt_out, pt_len_out);
+                path = 1;
+            }
             if (ret == CRYPTO_ERR_BACKEND) hw_mark_failed(ret);
         }
+        if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) STAT(path);
         pthread_mutex_unlock(&g_hw_lock);
         if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) return ret;
+        STAT(5);
+    } else if (ctx->backend == BACKEND_HW) {
+        STAT(5); STAT(8);
+    } else {
+        STAT(7);
     }
     return hal_aes_gcm_sw_decrypt(ctx, ct, ct_len, ad, ad_len, pt_out, pt_len_out);
 }
