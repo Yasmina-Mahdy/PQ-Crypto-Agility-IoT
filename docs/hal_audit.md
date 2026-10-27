@@ -18,7 +18,7 @@ Fixed in this pass (one clear bug): **F1** below. Everything else needs a decisi
 | F6 | Low | `aes_gcm_dma.c:196-203,205-208` | `dma_wait` polls up to 10,000,000 reads (~2 s); `dma_recover` waits at most 1000 reads for the reset bit and ignores a timeout; the GCM core is not reset on failure. | Open / informational |
 | F7 | Low | `aes_gcm_hw.c:217,235-237`, `aes_gcm_dma.c:~296`, `aes_gcm_sw.c` | No NULL checks for `ct_out`/`pt_out`/length out-pointers (encrypt checks `pt`/`ad` only; decrypt does not check `pt_out` for `pt_len>0`). `memset(pt_out, 0, 0)` with a NULL `pt_out` (`aes_gcm_hw.c:245,253`) is formally undefined. The libsodium path had the same contract. | Open (hardening) |
 | F8 | Low | `aes_gcm_hw.c:217,237` vs `hal.c` | The AXI-Lite backend returns `CRYPTO_ERR_INVALID` for a too-long message, not `CRYPTO_ERR_UNSUPPORTED`, so `hal.c`'s "unsupported → SW" fallback never triggers for it. Only reachable above 64 GiB. | Informational |
-| F9 | Low | `hal.c` | `hal.c` only dispatches the AXI-Lite HW backend; `hal_aes_gcm_dma_*` is called only from `hal_hw_test`. The AXI-Lite and DMA backends share one register file and are not mutually excluded when called directly. | Informational (decide how DMA is selected before wiring it in) |
+| F9 | Low | `hal.c` | `hal.c` only dispatched the AXI-Lite HW backend; `hal_aes_gcm_dma_*` was called only from `hal_hw_test`. The AXI-Lite and DMA backends share one register file and are not mutually excluded when called directly. | **Fixed** (see "BACKEND_HW dispatch policy" below). Direct calls to the backend functions (benchmarks, `hal_hw_test`) still bypass the lock. |
 | F10 | Low | `crypto_api.c` `aead_encrypt` | Behaviour change from the rewire: a failing SW encrypt now returns the HAL's `CRYPTO_ERR_GENERAL`; the old code returned `CRYPTO_ERR_AUTH` (a wrong code for an encrypt). No test or caller depends on it. | Informational |
 | F11 | Info | `crypto_api.c:21` | `build_nonce()` is unused (was already unused before the rewire; `-Wunused-function` under the Makefile flags). | Not touched |
 
@@ -70,3 +70,33 @@ on a PC (`hal.c` locking in `test_hal_fallback`); the `/dev/mem` initialisation 
 - The mutex in `hal.c` serialises the **accelerator** (a busy call is served by the SW backend). It does not protect a session.
 - `session_ctx_t` is deliberately not extended with a lock. If a session must be shared, the caller serialises access to it.
 - Copying a `session_ctx_t` by value creates two independent counters starting at the same value: do not use both copies.
+
+
+## BACKEND_HW dispatch policy (F9)
+
+`hal_aes_gcm_encrypt/decrypt` with `ctx->backend == BACKEND_HW`:
+
+1. `pthread_mutex_trylock(g_hw_lock)`. If it is held (accelerator busy) the call is served by SW, as before.
+   **One** mutex covers both hardware paths, which is required because AXI-Lite and DMA drive the same register file
+   (KEY, NONCE, CTRL, STATUS ...): the DMA backend programs the same registers over AXI-Lite and then streams data.
+2. Under the lock, `total = pt_len + aad_len` (decrypt: `ct_len - 16 + aad_len`).
+   `total < threshold` selects AXI-Lite; `total >= threshold` selects DMA.
+   Threshold = `HAL_DMA_MIN_BYTES_DEFAULT` (64, `hal.c`), overridable with the environment variable
+   `AES_GCM_DMA_MIN_BYTES` (decimal/hex/octal integer, read once at the first BACKEND_HW call; `0` = always DMA; invalid values are
+   ignored with a one-line stderr message). Stage 2 measured the crossover between 16 and 64 B; update the default from the stage-3b numbers.
+3. DMA unavailable: the first DMA use probes `hal_aes_gcm_dma_init()` (sysfs `phys_addr`/`size`, `sync_mode == 2`, `/dev/mem` and
+   `/dev/udmabuf0` mappings). On failure `hal.c` logs `hal: DMA backend unavailable (code N), ...` **once** (the backend itself also
+   prints its own sync_mode hint once) and uses AXI-Lite for all sizes for the rest of the process. The result is cached, so no per-call retry cost;
+   restart the process after fixing the board setup.
+4. DMA returns `CRYPTO_ERR_UNSUPPORTED` (message does not fit the 1 MiB buffer): the call is retried on AXI-Lite; if that also returns
+   `UNSUPPORTED` the SW backend serves it. Any other DMA/AXI-Lite error (`CRYPTO_ERR_BACKEND`, `AUTH`, `INVALID`) is returned as is, with no
+   retry on another path (as before for AXI-Lite). Return codes and the per-call `seq_num` handling are unchanged (it is advanced only by the
+   path that succeeds).
+
+**Lazy initialisation with both backends.** AXI-Lite (`g_regs`, `g_regs_lock`) and DMA (`g_dev`, `g_dev_lock`, `g_buf_fd`) each use their own
+double-checked, release/acquire lazy initialisation with a mutex, a failed attempt is not cached inside the backend, and they map the same
+physical page independently (two separate `mmap`s of `AES_GCM_BASE`, which is harmless). Through `hal.c` both initialise under `g_hw_lock`,
+so they never run concurrently; called directly and concurrently they still do not share any mutable state. No lock-order issue: neither
+init takes the other's lock, and `g_hw_lock` is outermost.
+
+Tests: `tests/test_hal_dispatch.c` (stand-ins for both paths through `hal_set_hw_backends_for_test`, no hardware).
