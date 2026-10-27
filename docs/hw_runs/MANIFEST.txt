@@ -10,3 +10,4 @@ stage2 gcm_stage2_dma.bit  e10854f555645f779ddf5f0df131bad47ad718e20cd0ffa5c61e9
 # gcm_stage1_bootgen.bin sha256 4232a03193a4d04de0b0515a516a0e02b23403061902f80d4e62acc068d4bd7f (copied to /lib/firmware/)
 # fpga0 state after load: operating
 # .bit/.bin files are NOT committed; sha256 above identify them.
+2026-10-22T20:05Z gcm_stage3b_pipe.bit sha256=8af29de4f4d173af305d2ff579394f78ee00e20be7381c603bf46464fa17e332 ; gcm_stage3b_bootgen.bin sha256=539c7ce925e953afa21b93edf439fee81d6519e4be7c195dc986e6a7949e902f (stage 3b pipelined core; files not in git)
