@@ -1,0 +1,31 @@
+menu "PQ-IoT device handshake"
+
+    config DEVICE_PQ_KEM
+        bool "Offer the post-quantum key exchange (ML-KEM-768)"
+        default n
+        help
+            Advertise ML-KEM-768 next to X25519 in the GatewayHello and accept it when the gateway
+            proposes it. Compiles wolfCrypt's ML-KEM (key generation and decapsulation only) into the
+            image (about +18 KB flash on the PC proxy; measure on the board). Off = X25519 only,
+            exactly as before. Signatures stay classical (Ed25519) regardless.
+
+    config DEVICE_PQ_SIG
+        bool "Offer post-quantum signatures (ML-DSA-65)"
+        default n
+        help
+            Advertise ML-DSA-65 next to Ed25519 in the GatewayHello and accept it when the gateway proposes
+            it, with the device's PQ identity key and certificate (about 5.4 KB each way, over the L2
+            stream). The ML-DSA code is already part of every build; this decides whether the device offers
+            it. The gateway derives its KEM and signature mode from one risk decision, so to take part in a
+            PQ-recommended session a device needs BOTH this and DEVICE_PQ_KEM. ML-DSA-65 signing needs about
+            9 KB of stack and 22 KB of heap on the PC proxy: size the task stack accordingly.
+
+    config PQ_BENCH
+        bool "Run the PQ measurement harness (timings, stack, heap)"
+        default n
+        help
+            At boot, times keygen / decapsulate / sign / verify (each in its own task, so the stack and heap
+            numbers are per operation), then times and measures the real handshake with the gateway and
+            prints one results table. Measurement only: leave it off for a normal build.
+
+endmenu

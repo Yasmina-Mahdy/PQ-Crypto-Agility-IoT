@@ -20,6 +20,29 @@
 #define DEV_ERR_CERT   (-4)
 #define DEV_ERR_CV     (-5)
 #define DEV_ERR_FIN    (-6)
+#define DEV_ERR_MODE   (-7)     /* the gateway proposed a mode this build did not offer */
+
+/* The KEM modes this build offers: always X25519; ML-KEM-768 only when built with the PQ option
+ * (CONFIG_DEVICE_PQ_KEM in the ESP-IDF project, -DDEVICE_PQ_KEM on the PC; default off). It must match
+ * wolfcrypt_min/user_settings.h, which compiles ML-KEM in under the same option. */
+#if defined(CONFIG_DEVICE_PQ_KEM) || defined(DEVICE_PQ_KEM)
+#ifndef WOLFSSL_HAVE_MLKEM
+#error "DEVICE_PQ_KEM needs ML-KEM compiled in (wolfcrypt_min/user_settings.h)"
+#endif
+#define DEV_KEM_CAPS (WIRE_KEM_CAP_CLASSICAL | WIRE_KEM_CAP_PQ)
+#else
+#define DEV_KEM_CAPS WIRE_KEM_CAP_CLASSICAL
+#endif
+
+/* The signature modes this build offers: always Ed25519; ML-DSA-65 when built with the PQ-signature option
+ * (CONFIG_DEVICE_PQ_SIG / -DDEVICE_PQ_SIG; default off). The ML-DSA code itself is part of every wolfcrypt_min
+ * build already; the option only decides whether the device advertises and accepts it. */
+#if defined(CONFIG_DEVICE_PQ_SIG) || defined(DEVICE_PQ_SIG)
+#define DEV_SIG_CAPS (WIRE_SIG_CAP_CLASSICAL | WIRE_SIG_CAP_PQ)
+#else
+#define DEV_SIG_CAPS WIRE_SIG_CAP_CLASSICAL
+#endif
+
 
 struct dev_session {
     dev_io_t        io;
@@ -43,6 +66,18 @@ struct dev_session {
 #define BUF_SIZE (CERT_MSG_HEADER_SIZE + MAX_CERT_DER_SIZE)
 
 static void logf_(dev_session_t *d, const char *msg) { if (d->io.log) d->io.log(d->io.io, msg); }
+
+/* Our long-term identity for the signature mode in use: the secret key, checked against the CA key and the
+ * certificate we hold for that mode. */
+static int load_identity(dev_session_t *d, sig_mode_t mode)
+{
+    if (trust_load_node_identity(mode, d->id_pk, d->id_sk) != 0) {
+        logf_(d, mode == SIG_PQ ? "no usable ML-DSA-65 identity (enroll this device first)"
+                                : "no usable identity (enroll this device first)");
+        return DEV_ERR_CRYPTO;
+    }
+    return 0;
+}
 
 dev_session_t *dev_new(const dev_io_t *io)
 {
@@ -122,20 +157,21 @@ int dev_handshake(dev_session_t *d)
     int rc;
     wc_InitSha256(&d->transcript);
 
-    /* Our long-term identity, checked against the CA key and the cert we hold (classical). */
+    /* The KEM and signature modes are chosen by the gateway's proposal (step 3), from the sets we advertise.
+     * A build that offers only Ed25519 loads its identity up front, as before; a build that also offers
+     * ML-DSA-65 loads the identity of whichever mode is proposed. */
     d->kem_mode = KEM_CLASSICAL;
     d->sig_mode = SIG_CLASSICAL;
-    if (trust_load_node_identity(SIG_CLASSICAL, d->id_pk, d->id_sk) != 0) {
-        logf_(d, "no usable identity (enroll this device first)");
-        return DEV_ERR_CRYPTO;
-    }
+#if !(defined(CONFIG_DEVICE_PQ_SIG) || defined(DEVICE_PQ_SIG))
+    if ((rc = load_identity(d, SIG_CLASSICAL))) return rc;
+#endif
 
-    /* 1. GatewayHello (we advertise classical only) */
+    /* 1. GatewayHello (we advertise DEV_KEM_CAPS and DEV_SIG_CAPS) */
     msg_gateway_hello_t hello;
     memset(&hello, 0, sizeof(hello));
     hello.version = PROTO_VERSION;
-    hello.supported_kem = WIRE_KEM_CAP_CLASSICAL;
-    hello.supported_sig = WIRE_SIG_CAP_CLASSICAL;
+    hello.supported_kem = DEV_KEM_CAPS;
+    hello.supported_sig = DEV_SIG_CAPS;
     if (generate_nonce(d->nonce_peer) != CRYPTO_OK) return DEV_ERR_CRYPTO;
     memcpy(hello.nonce, d->nonce_peer, NONCE_SIZE);
     if ((rc = send_frame(d, MSG_GATEWAY_HELLO, &hello, sizeof(hello)))) return rc;
@@ -146,25 +182,48 @@ int dev_handshake(dev_session_t *d)
     msg_server_hello_t sh;
     size_t n = 0;
     if ((rc = recv_expect(d, MSG_SERVER_HELLO, &sh, sizeof(sh), &n))) return rc;
-    if (n != sizeof(sh) || sh.proposed_kem != KEM_CLASSICAL || sh.proposed_sig != SIG_CLASSICAL) {
-        logf_(d, "gateway proposed a mode we did not offer");
-        return DEV_ERR_PROTO;
+    if (n != sizeof(sh)) return DEV_ERR_PROTO;
+    /* accept the proposed modes only if we offered them */
+    {
+        uint8_t need = (sh.proposed_kem == KEM_PQ) ? WIRE_KEM_CAP_PQ
+                     : (sh.proposed_kem == KEM_CLASSICAL) ? WIRE_KEM_CAP_CLASSICAL : 0;
+        if (!(DEV_KEM_CAPS & need)) {
+            logf_(d, "gateway proposed a KEM mode we did not offer - aborting");
+            return DEV_ERR_MODE;
+        }
+        uint8_t need_sig = (sh.proposed_sig == SIG_PQ) ? WIRE_SIG_CAP_PQ
+                         : (sh.proposed_sig == SIG_CLASSICAL) ? WIRE_SIG_CAP_CLASSICAL : 0;
+        if (!(DEV_SIG_CAPS & need_sig)) {
+            logf_(d, "gateway proposed a signature mode we did not offer - aborting");
+            return DEV_ERR_MODE;
+        }
     }
+    d->kem_mode = (kem_mode_t)sh.proposed_kem;
+    d->sig_mode = (sig_mode_t)sh.proposed_sig;
     memcpy(d->nonce_gw, sh.nonce, NONCE_SIZE);
     tr_update(d, MSG_SERVER_HELLO, &sh, sizeof(sh));
-    if (session_init(&d->sess, KEM_CLASSICAL, SIG_CLASSICAL, sh.session_id) != CRYPTO_OK) return DEV_ERR_CRYPTO;
-    logf_(d, "step 3: ServerHello received");
+    if (session_init(&d->sess, d->kem_mode, d->sig_mode, sh.session_id) != CRYPTO_OK) return DEV_ERR_CRYPTO;
+    logf_(d, d->kem_mode == KEM_PQ ? "step 3: ServerHello received (KEM: ML-KEM-768)"
+                                   : "step 3: ServerHello received (KEM: X25519)");
+    logf_(d, d->sig_mode == SIG_PQ ? "step 3: signatures: ML-DSA-65" : "step 3: signatures: Ed25519");
+#if defined(CONFIG_DEVICE_PQ_SIG) || defined(DEVICE_PQ_SIG)
+    if ((rc = load_identity(d, d->sig_mode))) return rc;
+#endif
 
-    /* 4. ConfirmMode */
-    msg_confirm_mode_t cm = { .kem_mode = KEM_CLASSICAL, .sig_mode = SIG_CLASSICAL };
+    /* 4. ConfirmMode: echo exactly what was proposed */
+    msg_confirm_mode_t cm = { .kem_mode = d->kem_mode, .sig_mode = d->sig_mode };
     if ((rc = send_frame(d, MSG_CONFIRM_MODE, &cm, sizeof(cm)))) return rc;
     tr_update(d, MSG_CONFIRM_MODE, &cm, sizeof(cm));
 
     /* 6. KeyExchange: our public key */
     msg_key_exchange_t *kx = (msg_key_exchange_t *)d->buf;
+    /* the KeyExchange message is a fixed-size struct on the wire; what changes with the mode is how much of
+     * public_key / ciphertext is meaningful (X25519: 32 B each, ML-KEM-768: 1184 B pk, 1088 B ciphertext) */
+    const size_t kem_pk_len = (d->kem_mode == KEM_PQ) ? KYBER768_PK_SIZE : X25519_PK_SIZE;
+    const size_t kem_ct_len = (d->kem_mode == KEM_PQ) ? KYBER768_CT_SIZE : X25519_CT_SIZE;
     if (kem_keypair(&d->sess, d->local_pk, d->local_sk) != CRYPTO_OK) return DEV_ERR_CRYPTO;
     memset(kx, 0, sizeof(*kx));
-    memcpy(kx->public_key, d->local_pk, X25519_PK_SIZE);
+    memcpy(kx->public_key, d->local_pk, kem_pk_len);
     if ((rc = send_frame(d, MSG_KEY_EXCHANGE, kx, sizeof(*kx)))) return rc;
     tr_update(d, MSG_KEY_EXCHANGE, kx, sizeof(*kx));
 
@@ -175,10 +234,10 @@ int dev_handshake(dev_session_t *d)
     tr_update(d, MSG_KEY_EXCHANGE, kx, sizeof(*kx));
 
     /* 8. HKDF */
-    /* pk_gateway = the gateway's kem_ct (its ephemeral X25519 pk), pk_peer = our own KEM pk
-     * (what the gateway encapsulated to): gateway-first, as gateway.c / server.c. */
+    /* pk_gateway = the gateway's kem_ct (X25519 ephemeral pk, or the ML-KEM ciphertext), pk_peer = our own
+     * KEM pk (what the gateway encapsulated to): gateway-first, as gateway.c / server.c. */
     if (kdf_derive(&d->sess, d->shared, STUB_SHARED_SIZE, d->nonce_gw, d->nonce_peer,
-                   kx->ciphertext, X25519_CT_SIZE, d->local_pk, X25519_PK_SIZE,
+                   kx->ciphertext, kem_ct_len, d->local_pk, kem_pk_len,
                    PARTY_PEER) != CRYPTO_OK)
         return DEV_ERR_CRYPTO;
     memset(d->local_sk, 0, sizeof(d->local_sk));
@@ -188,7 +247,7 @@ int dev_handshake(dev_session_t *d)
     /* 10. our certificate */
     msg_signed_certificate_t *cm_ = (msg_signed_certificate_t *)d->buf;
     size_t clen = 0;
-    const uint8_t *der = trust_node_cert(SIG_CLASSICAL, &clen);
+    const uint8_t *der = trust_node_cert(d->sig_mode, &clen);
     if (!der || !clen || clen > MAX_CERT_DER_SIZE) { logf_(d, "no certificate installed"); return DEV_ERR_CERT; }
     memcpy(cm_->cert_der, der, clen);
     cm_->cert_len = (uint32_t)clen;
@@ -202,7 +261,7 @@ int dev_handshake(dev_session_t *d)
         n != CERT_MSG_HEADER_SIZE + cm_->cert_len)
         return DEV_ERR_PROTO;
     tr_update(d, MSG_SIGNED_CERTIFICATE, cm_, n);
-    if (trust_verify_peer_cert(SIG_CLASSICAL, cm_->cert_der, cm_->cert_len, TRUST_CN_GATEWAY,
+    if (trust_verify_peer_cert(d->sig_mode, cm_->cert_der, cm_->cert_len, TRUST_CN_GATEWAY,
                                d->peer_pk, sizeof(d->peer_pk), &d->peer_pk_len) < 0) {
         logf_(d, "gateway certificate REJECTED");
         return DEV_ERR_CERT;
@@ -320,6 +379,7 @@ const char *dev_strerror(int code)
     case DEV_ERR_CERT: return "peer certificate rejected";
     case DEV_ERR_CV: return "CertVerify failed";
     case DEV_ERR_FIN: return "Finished MAC failed";
+    case DEV_ERR_MODE: return "gateway proposed a mode this build did not offer";
     default: return "unknown";
     }
 }
