@@ -181,7 +181,7 @@ not retry blindly; roll back (reload stage 1, `rmmod`).
 - `hal.c` serialises the accelerator inside ONE process (a trylock covering both AXI-Lite and DMA; a busy call is served by SW); it does
   not protect against two processes using the accelerator at once.
 - Through `crypto_api` (`hal_aes_gcm_*`) `BACKEND_HW` now chooses the path by message size: `pt_len + aad_len` below
-  `AES_GCM_DMA_MIN_BYTES` (default 32; the crossover from the stage-3b fits is about 20 B, 32 B itself was not measured) uses AXI-Lite, otherwise DMA; if DMA cannot initialise (no `/dev/udmabuf0`, `sync_mode` != 2,
+  `AES_GCM_DMA_MIN_BYTES` (default 17; measured crossover on the board, stage 3b: AXI-Lite is faster at 16 B and below, DMA from 17 B) uses AXI-Lite, otherwise DMA; if DMA cannot initialise (no `/dev/udmabuf0`, `sync_mode` != 2,
   mapping failure) it falls back to AXI-Lite and then SW, logging the reason once on stderr. To tune the crossover use
   `AES_GCM_DMA_MIN_BYTES=<bytes>` (no rebuild) and then change `HAL_DMA_MIN_BYTES_DEFAULT` in `hal/hal.c`. To force one path for a
   measurement use `AES_GCM_DMA_MIN_BYTES=0` (always DMA) or a huge value (always AXI-Lite). See `docs/hal_audit.md`, "BACKEND_HW dispatch policy".
@@ -247,7 +247,7 @@ the kernel may still map it uncached and cached mode shows **no speed-up** (not 
    mapping code - it must be given the same cached open and sync calls, or measure through `bench_hw_backends`, which uses the HAL backend).
    **Expected if it works:** phase (4) copy-out at 64 KiB drops from 340 us towards the memcpy speed of cached memory (about 10-30 us) and the whole op towards
    about 130-170 us (wait 44 us + copy-in 21 us + sync costs); 1 KiB/4 KiB change little. **Compare** each size's DMA row and its LSQ fit (fixed us, ns/B) with step 1; the sync
-   writes add a fixed cost of a few us per call (two sysfs writes), so a small-message regression is expected - this is what the 32 B/`AES_GCM_DMA_MIN_BYTES`
+   writes add a fixed cost of a few us per call (two sysfs writes), so a small-message regression is expected - this is what the 17 B/`AES_GCM_DMA_MIN_BYTES`
    threshold and a per-size choice should absorb.
 5. **Decision rule.** Adopt (or raise the threshold for the cached mode) only if step 2 passes completely AND the 64 KiB DMA latency improves by more than 25 % AND
    no size above the threshold is slower by more than 10 %. Otherwise leave it OFF and keep write-combine.
