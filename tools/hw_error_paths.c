@@ -15,6 +15,7 @@
 #include <sodium.h>
 #include "hal.h"
 #include "aes_gcm_dma.h"
+#include "../hal/hal_flock.h"
 
 static int fails;
 #define SHOW(label, got, want) do { int g_ = (got); printf("  %-62s -> %d (%s)  %s\n", label, g_, \
@@ -65,6 +66,7 @@ static void tamper_tests(const char *name, enc_fn enc, dec_fn dec) {
 }
 
 int main(void) {
+    take_hw_lock();
     if (sodium_init() < 0) return 2;
     printf("=== hw_error_paths (DMA buffer %s) ===\n", "see sysfs: /sys/class/u-dma-buf/udmabuf0/size");
 

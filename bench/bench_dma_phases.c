@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "../hal/aes_gcm_dma.c"
+#include "../hal/hal_flock.h"
 
 #define RUNS 30
 #define NPH 5
@@ -81,6 +82,7 @@ static int timed_encrypt(dma_dev_t *d, session_ctx_t *ctx, const uint8_t *pt, si
 }
 
 int main(void) {
+    take_hw_lock();
     static const size_t sizes[] = {1024, 4096, 65536};
     static const char *names[NPH] = { "(1) copy in + zero pad", "(2) arm DMA + config", "(3) wait for IOC", "(4) copy out + tag", "(5) clear buffer" };
     dma_dev_t d;
