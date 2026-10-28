@@ -40,6 +40,7 @@
 #endif
 #include "hal.h"
 #include "aes_gcm_dma.h"
+#include "../hal/hal_flock.h"
 
 typedef int (*enc_fn)(session_ctx_t *, const uint8_t *, size_t, const uint8_t *, size_t, uint8_t *, size_t *);
 typedef int (*dec_fn)(session_ctx_t *, const uint8_t *, size_t, const uint8_t *, size_t, uint8_t *, size_t *);
@@ -149,6 +150,7 @@ static void bench(const char *name, enc_fn enc, size_t len) {
 }
 
 int main(int argc, char **argv) {
+    take_hw_lock();
     int n = 200, use_dma = 1, use_lite = 1;
     uint64_t seed = 1;
     int pos = 0;
