@@ -1,8 +1,7 @@
 # Stage 2 (DMA) bring-up plan — KR260
 
-Status: **PLAN ONLY, not executed.** Written 2026-10-22 after read-only recon of the board
-(`ubuntu@192.168.0.145`, Ubuntu 24.04.2, kernel `6.8.0-1035-xilinx`). Stage 1 is loaded and
-passes (`docs/hw_runs/20261022_155550/`). Nothing below has been run; each step needs approval.
+Status: stages 1, 2 and 3b were executed on 2026-10-22 (logs: `docs/hw_runs/`, index `docs/hw_runs/README.md`); this file is kept as the procedure. Sections 8 (cached DMA buffer) and 9 (cross-process lock) are board tests that have **not been run**. Written 2026-10-22 after read-only recon of the board
+(`ubuntu@192.168.0.145`, Ubuntu 24.04.2, kernel `6.8.0-1035-xilinx`). Stage 1 passed (`docs/hw_runs/20261022_155550/`). Run each step only with approval.
 
 ## 1. What the recon found (facts the plan depends on)
 
@@ -283,3 +282,22 @@ and `bench_hal_lock` (header), and `tools/test_standalone` (`gcc -O0 -g -o test_
    16 B (~5.2 us), 64 B and 4096 B latencies. Do not extrapolate from the PC figure (about 0.22 us).
 **Pass criteria:** zero mismatches (no `FAIL` line, no B5/B6), zero `CRYPTO_ERR_AUTH` on valid pairs, no `CRYPTO_ERR_BACKEND`, both instances exit 0 in
 every trial, `test_standalone` passes after the kill, no wedged core. Failure of any = stop and report; do not retry blindly.
+
+## 10. Board day: bring the commits, then the rerun list
+Bring the commits (the board has no DNS, so no `git pull`; `docs/board_reload.md`). On the PC the bundle is made outside the repo:
+`git bundle create ~/board_bundle.bundle feat/hal-dispatch feat/decisions-log` (then `git bundle verify ~/board_bundle.bundle`), `scp` it to the board. On the board:
+```
+cd ~/PQ-Crypto-Agility-IoT                       # the board's checkout
+git bundle verify ~/board_bundle.bundle
+git fetch ~/board_bundle.bundle feat/hal-dispatch:feat/hal-dispatch feat/decisions-log:feat/decisions-log
+git checkout feat/hal-dispatch                   # decisions-log only adds docs; check it out instead to read them
+# volatile state first (see "Quick reload"): insmod u-dma-buf, sync_mode 2, load the stage-3b bitstream, test_standalone
+# rebuild: the gcc lines in the header of each tool/test (hw_crypto_api_crosscheck, bench_hw_backends, hal_hw_test, hw_error_paths, bench_hal_lock)
+# gate on the board (host tests only, no /dev/mem; needs the extern libsodium/liboqs built there, otherwise run the gate on the PC):  mkdir -p build && cd build && cmake .. -DBUILD_TESTING=ON && make -j4 && ctest   # expect 13/13
+```
+(If `ca/` is empty or `ca/CMakeLists.txt` fails on the board, build as on the PC: configure without the `ca` subdirectory.)
+Rerun list (nothing here has been run yet):
+1. Default-threshold crosscheck at 17 B, seeds 1 and 2: `sudo ./hw_crypto_api_crosscheck 1` and `... 2`. Replaces the threshold-32 default logs in `docs/hw_runs/20261022_220638_hd_part2/` (see its NOTE.md); expect 0 SW fallbacks and per-path counts that match the 17 B boundary.
+2. Section 9 (cross-process lock), including the board overhead number.
+3. Section 8 (cached DMA buffer) only if the Part 4 logs are to be redone.
+

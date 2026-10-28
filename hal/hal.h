@@ -63,7 +63,7 @@ int hal_aes_gcm_hw_decrypt(session_ctx_t *ctx,
 
 /* ================================================================
  * Test hook (unit tests only).
- * hal.c serialises the hardware backend with a mutex: when it is already in use
+ * hal.c serialises the hardware backend with a mutex and a cross-process flock (see hal_hw_lock_try below): when it is already in use
  * the call falls back to the SW backend instead of waiting. This hook lets a test
  * substitute the function that stands in for the HW backend (e.g. the SW backend,
  * so nothing opens /dev/mem). Pass NULL, NULL to restore the real HW backend.

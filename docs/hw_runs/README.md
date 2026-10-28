@@ -12,3 +12,5 @@
 | 20261022_220638_hd_part2 | **3b**, feat/hal-dispatch @ 0b70930 | cached | Directive B part 2 and 3: hw_crypto_api_crosscheck (3654 checks x 3 thresholds x seeds 1,2, per-path counts, 0 SW fallbacks) and the AXI-Lite vs DMA threshold sweep (`part3_threshold_*.txt`) |
 
 `MANIFEST.txt`: bitstream hashes (the .bit/.bin files themselves are not in git).
+
+The dispatch threshold (default 32 B at 0b70930, 17 B since 03bcf50) only exists from feat/hal-dispatch on. Run folders before `20261022_220638_hd_part2` call the backends directly and do not depend on it. `20261022_220638_hd_part2/NOTE.md` says which of its results do.

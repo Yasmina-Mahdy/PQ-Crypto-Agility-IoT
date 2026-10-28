@@ -14,3 +14,5 @@ Both C files were copied unchanged from the board (`~/test_standalone.c`,
 `~/diag_nonzero.c`) and hard-code the register indices and `AES_GCM_BASE`
 (0xA0000000) of the earlier bitstream. Check them against `hal/aes_gcm_regs.h`
 before trusting a result from a new bitstream.
+
+Lock: `test_standalone`, `diag_nonzero` and `hw_error_paths` (and `hal_hw_test`, `bench_dma_phases`) take the HAL's cross-process flock (`hal/hal_flock.h`; `/run/aes_gcm_hw.lock` or `$AES_GCM_LOCKFILE`) and exit with status 2 if another process is using the accelerator. Do not run two of them at once.
