@@ -24,3 +24,16 @@ target_compile_definitions(test_hal_backend_sim PRIVATE AES_GCM_HW_SIM)
 target_include_directories(test_hal_backend_sim PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
 target_link_libraries(test_hal_backend_sim PRIVATE ${SODIUM_A} Threads::Threads)
 add_test(NAME test_hal_backend_sim COMMAND test_hal_backend_sim)
+
+# Cross-process hardware lock (fake accelerator in shared memory, fork()ed processes; no /dev/mem).
+# The _nolock twin compiles hal.c with the flock removed and MUST fail: that proves the test detects interleaving.
+foreach(variant "" _nolock)
+    add_executable(test_hal_xproc${variant} test_hal_xproc.c
+        ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c
+        ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c)
+    target_include_directories(test_hal_xproc${variant} PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
+    target_link_libraries(test_hal_xproc${variant} PRIVATE ${SODIUM_A} Threads::Threads)
+    add_test(NAME test_hal_xproc${variant} COMMAND test_hal_xproc${variant})
+endforeach()
+target_compile_definitions(test_hal_xproc_nolock PRIVATE HAL_NO_XPROC_LOCK)
+set_tests_properties(test_hal_xproc_nolock PROPERTIES WILL_FAIL TRUE)
