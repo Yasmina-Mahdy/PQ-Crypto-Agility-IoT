@@ -42,7 +42,7 @@ Commits: 2de1534.
 ## 5. seq_num exhaustion: encrypt refuses UINT64_MAX
 Decision: encrypt returns CRYPTO_ERR_INVALID when seq_num_enc == UINT64_MAX instead of wrapping. The decrypt side (seq_num_dec) was not changed.
 Why: the nonce is derived from seq_num, so wrapping would reuse an IV under the same key (audit F4).
-Evidence: tests/test_seq_exhaustion.c (host). Unreachable in practice (2^64 packets); the check exists so it cannot happen silently.
+Evidence: tests/test_seq_exhaustion.c (host). The audit rates it Low and unreachable in practice (2^64 packets).
 Where in code: the encrypt function of all three backends: hal/aes_gcm_sw.c, hal/aes_gcm_hw.c, hal/aes_gcm_dma.c (not in crypto_api.c).
 Commits: 49e2882 (F4), 8fbeb3a (test_aead known-answer IV check moved to UINT64_MAX-1), 250fc04 (audit marked fixed).
 
@@ -63,7 +63,7 @@ Commits: 070a795 (added); 0b70930 (hw_crypto_api_crosscheck uses it).
 
 ## 8. Map /dev/mem once instead of per call
 Decision: the AXI-Lite backend maps the register page lazily once and keeps it for the process lifetime; the DMA backend sets up its windows, buffer map, sysfs values and udmabuf fd once.
-Why: the per-call mmap dominated small requests.
+Why: reason not recorded in the commit messages or audit; the measured effect is below.
 Evidence: AXI-Lite fixed cost fell from 48.5 us to 4.6 us (16 B: 51.2 -> 7.3 us); slope unchanged (about 167 ns/B). docs/hw_runs/20261022_164814/fit_axi_lite_cached_vs_percall.txt
 (per-call run 20261022_155550, cached run 20261022_164814); strace of one call in docs/hw_runs/20261022_164644/.
 Where in code: hal/aes_gcm_hw.c (cached g_regs), hal/aes_gcm_dma.c (cached g_dev, g_buf_fd). Concurrency of the init: docs/hal_audit.md, "Concurrency of the cached mappings (A2)".
