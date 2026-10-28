@@ -119,6 +119,13 @@ cat /sys/class/u-dma-buf/udmabuf0/sync_mode          # must print 2
   step shows up as a clear error instead of a crash.
 - Rollback: `echo 1 | sudo tee .../sync_mode`.
 
+### Quick reload after a reboot (exact lines; details in `docs/board_reload.md`)
+```
+sudo insmod ~/stage2/udmabuf/u-dma-buf.ko udmabuf0=1048576
+echo 2 | sudo tee /sys/class/u-dma-buf/udmabuf0/sync_mode      # Step 3b; cat it, must print 2
+```
+then load the bitstream (stage 3b: `echo gcm_stage3b_bootgen.bin | sudo tee /sys/class/fpga_manager/fpga0/firmware`, state must be `operating`) and run `test_standalone` first.
+
 ### Step 4 — Optional read-only check of HP0 width ⚠ (ask first)
 
 `docs/BOARD_BRINGUP.md` §3.6 says HP0 is `AFIFM2` at `0xFD380000` (`RDCTRL` +0x00, `WRCTRL` +0x14, bits[1:0] = 0 means
