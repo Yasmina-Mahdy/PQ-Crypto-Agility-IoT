@@ -259,3 +259,27 @@ the kernel may still map it uncached and cached mode shows **no speed-up** (not 
 5. **Decision rule.** Adopt (or raise the threshold for the cached mode) only if step 2 passes completely AND the 64 KiB DMA latency improves by more than 25 % AND
    no size above the threshold is slower by more than 10 %. Otherwise leave it OFF and keep write-combine.
 6. Rollback: unset the variable; nothing on the board changes (no sysfs setting is modified by cached mode).
+
+## 9. Cross-process lock - BOARD RERUN (branch feat/hal-lock; not yet run)
+Why: Part 5c showed two processes corrupting each other's accelerator use (see `docs/hal_audit.md`, "Multi-process use"). `hal.c` now holds an
+`flock` on `/run/aes_gcm_hw.lock` for the whole hardware call and serves contended calls from SW. Preconditions: stage-2 bitstream loaded,
+u-dma-buf loaded with `sync_mode=2` (volatile, redo after a reboot, see "Quick reload"), build `hw_crypto_api_crosscheck` as in its header
+and `bench_hal_lock` (header), and `tools/test_standalone` (`gcc -O0 -g -o test_standalone tools/test_standalone.c -lm`). Run everything as root.
+
+1. Single instance sanity (default mode must be unchanged): `sudo ./hw_crypto_api_crosscheck 1` -> PASS, SW fallback counts 0.
+2. Two instances, 60 s, contention mode:
+   `sudo ./hw_crypto_api_crosscheck --contention 11 60 > xc_a.txt & sudo ./hw_crypto_api_crosscheck --contention 12 60 > xc_b.txt; wait`
+   Both must print PASS and a `contention: N BACKEND_HW call(s) served by SW ...` line. N > 0 is expected.
+3. 15 simultaneous trials (the Part 5c scenario), each trial being two instances started together:
+   `for t in $(seq 1 15); do sudo ./hw_crypto_api_crosscheck --contention $t & sudo ./hw_crypto_api_crosscheck --contention $((t+100)); wait; done 2>&1 | tee xc_trials.txt`
+   (exit codes: capture `$?` of both; or `grep -c FAIL xc_trials.txt`).
+4. Kill during use: start `sudo ./hw_crypto_api_crosscheck --contention 21 120 &`, then `sudo pkill -9 -f hw_crypto_api_crosscheck` after ~10 s,
+   then immediately `sudo ./test_standalone` (it takes the same lock; a stale lock would make it print "accelerator in use"), and `sudo ./hw_crypto_api_crosscheck 1`.
+   Note: killing a process mid-operation can leave the core mid-operation (no reset exists, F5). If `test_standalone` fails with a STATUS
+   timeout here while the lock is free, record it: that is a core issue, not a lock issue; reload the bitstream before continuing.
+5. Overhead: `sudo ./bench_hw_backends` calls the backends directly and therefore does NOT pass through `hal.c`; its 16/64/4096 B rows (compare with
+   `docs/hw_runs/*part3_threshold_*`) must be unchanged and are the baseline. The lock cost per BACKEND_HW call is then
+   `AES_GCM_LOCKFILE=/run/aes_gcm_hw.lock ./bench_hal_lock` (ns per lock+unlock pair, on the board's CPU, tmpfs `/run`); report it next to the
+   16 B (~5.2 us), 64 B and 4096 B latencies. Do not extrapolate from the PC figure (about 0.22 us).
+**Pass criteria:** zero mismatches (no `FAIL` line, no B5/B6), zero `CRYPTO_ERR_AUTH` on valid pairs, no `CRYPTO_ERR_BACKEND`, both instances exit 0 in
+every trial, `test_standalone` passes after the kill, no wedged core. Failure of any = stop and report; do not retry blindly.

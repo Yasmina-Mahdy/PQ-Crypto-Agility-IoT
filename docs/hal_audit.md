@@ -62,6 +62,37 @@ after the acquire load need no lock. A failed first attempt is not cached (retri
 lifetime); a forked child shares them; if u-dma-buf is reloaded the process must restart. ThreadSanitizer is clean on the part that can run
 on a PC (`hal.c` locking in `test_hal_fallback`); the `/dev/mem` initialisation itself can only run on the board.
 
+## Multi-process use of the accelerator (finding, and the cross-process lock)
+**Finding (board, two `tests/hw_crypto_api_crosscheck` instances at once, 15 simultaneous trials):** 8 passed; 13 hit `CRYPTO_ERR_BACKEND`;
+8 silently produced HW ciphertext that differed from software; 1 got `CRYPTO_ERR_AUTH` on a valid pair; afterwards the core was wedged
+(`test_standalone` timed out on STATUS) until the bitstream was reloaded. Cause: the F3/A2 mutex lives in one process's memory, while the
+register file and the 1 MiB DMA buffer are shared by every process, so a second process interleaved its key/nonce/data writes with the
+first one's. The silent wrong ciphertext is the worst outcome.
+
+**Lock semantics (`hal.c`, `hal_hw_lock_try()` / `hal_hw_unlock()`):**
+- Order: in-process `pthread_mutex_trylock`, then `flock(fd, LOCK_EX|LOCK_NB)` on `/run/aes_gcm_hw.lock` (env `AES_GCM_LOCKFILE` overrides;
+  mode 0600, `O_CREAT|O_RDWR|O_CLOEXEC`). Both are needed: a `flock` on the shared descriptor does not exclude threads. Released in reverse
+  order on every exit path, after the whole hardware call (key and nonce writes, data, DMA buffer use, copy-out, buffer clear).
+- Never blocks. Busy mutex, a lock held by another process, or a lock file that cannot be opened/locked: the call is served by the SW
+  backend (correct output, `seq_num` advanced once, counted in `sw_fallback_*`). Busy-by-thread is `hw_busy_fallbacks`; busy-by-process or
+  lock-file-unusable is the new `xproc_busy_fallbacks` (both are subsets of `sw_fallback_*`). A cannot-open failure is logged once to stderr.
+  Consequence: a non-root process without a writable `/run/aes_gcm_hw.lock` and without `AES_GCM_LOCKFILE` silently runs BACKEND_HW on SW
+  (it could not open `/dev/mem` anyway).
+- The descriptor is opened lazily on the first BACKEND_HW call (under the mutex, so thread-safe) and kept for the process lifetime.
+- The kernel drops a `flock` when its holder dies, including `kill -9`: a killed holder cannot leave the lock stuck. (It can still leave
+  the *core* in a mid-operation state; there is no accelerator reset, see F5.)
+- `fork()`: a child shares the parent's open file description and therefore the same lock. A `pthread_atfork` child handler closes the
+  child's descriptor, re-initialises the mutex (it may have been copied locked) and the child reopens its own on first use.
+- `session_ctx_t`, return codes and `seq_num` handling are unchanged. The test hooks (`hal_set_hw_backends_for_test`) switch the flock off
+  because their stand-ins touch no hardware; `hal_hw_lock_reset_for_test(1)` switches it back on.
+- Raw-register tools: `tools/test_standalone` and `tools/diag_nonzero` take the same flock and refuse to run while it is held. Other
+  tools that map the registers themselves (`hw_error_paths`, `hal_hw_test`, `bench_dma_phases`, which call the backends directly and
+  not through `hal.c`) do **not** take it: do not run them while another process uses the accelerator.
+- Tests: `tests/test_hal_xproc.c` (fork()ed processes against a fake accelerator in shared memory; `test_hal_xproc_nolock` is the same
+  test with the lock compiled out and is registered `WILL_FAIL`, which proves it detects interleaving), board-only contention mode in
+  `tests/hw_crypto_api_crosscheck.c`.
+- Cost: see `bench/bench_hal_lock.c` (PC: about 0.22 us per lock+unlock pair; board number not yet measured).
+
 ## Threading contract (F3)
 - A `session_ctx_t` is used by **one thread at a time**. `aead_encrypt`/`hal_aes_gcm_encrypt` read `seq_num_enc` to build the IV and
   increment it afterwards (same for `seq_num_dec` on decrypt); this read-modify-write is not atomic, so two threads on the same context can
