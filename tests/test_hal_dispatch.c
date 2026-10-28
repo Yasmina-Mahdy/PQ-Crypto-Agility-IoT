@@ -6,7 +6,7 @@
  * their calls, so nothing here opens /dev/mem or /dev/udmabuf0.
  *
  * Tests:
- *   1. below the threshold (pt+aad < 32) -> AXI-Lite stand-in; at/above -> DMA stand-in
+ *   1. below the threshold (pt+aad < 17) -> AXI-Lite stand-in; at/above -> DMA stand-in
  *   2. output byte-identical to libsodium in every case, encrypt and decrypt, tamper -> AUTH
  *   3. DMA init failure -> AXI-Lite for every size, probed only once
  *   4. DMA stand-in returns UNSUPPORTED (too big for its buffer) -> AXI-Lite
@@ -103,11 +103,14 @@ int main(void) {
     if (sodium_init() < 0 || !crypto_aead_aes256gcm_is_available()) { printf("SKIP: AES-256-GCM not available\n"); return 0; }
     unsetenv("AES_GCM_DMA_MIN_BYTES");
 
-    printf("\n[1,2] threshold: pt+aad < 32 -> AXI-Lite, >= 32 -> DMA; output == libsodium\n");
+    printf("\n[1,2] threshold: pt+aad < 17 -> AXI-Lite, >= 17 -> DMA; output == libsodium\n");
     reset(); install();
     CHECK("16 B, no AAD -> AXI-Lite (enc+dec)", roundtrip(16, 0, 'A', 'A'));
     CHECK("0 B, no AAD -> AXI-Lite", roundtrip(0, 0, 'A', 'A'));
-    CHECK("31 B total (15+16) -> AXI-Lite", roundtrip(15, 16, 'A', 'A'));
+    CHECK("16 B total (0+16 AAD) -> AXI-Lite", roundtrip(0, 16, 'A', 'A'));
+    CHECK("16 B total (8+8) -> AXI-Lite", roundtrip(8, 8, 'A', 'A'));
+    CHECK("17 B total (1+16) -> DMA", roundtrip(1, 16, 'D', 'D'));
+    CHECK("17 B, no AAD -> DMA", roundtrip(17, 0, 'D', 'D'));
     CHECK("32 B total (16+16) -> DMA", roundtrip(16, 16, 'D', 'D'));
     CHECK("32 B, no AAD -> DMA", roundtrip(32, 0, 'D', 'D'));
     CHECK("64 B, no AAD -> DMA", roundtrip(64, 0, 'D', 'D'));
@@ -180,7 +183,7 @@ int main(void) {
     reset(); setenv("AES_GCM_DMA_MIN_BYTES", "1000", 1); install();
     CHECK("1000 -> 256 B stays on AXI-Lite", roundtrip(256, 0, 'A', 'A'));
     reset(); setenv("AES_GCM_DMA_MIN_BYTES", "bogus", 1); install();
-    CHECK("invalid value ignored, default 32 used", roundtrip(16, 16, 'D', 'D') && roundtrip(16, 0, 'A', 'A'));
+    CHECK("invalid value ignored, default 17 used", roundtrip(16, 16, 'D', 'D') && roundtrip(16, 0, 'A', 'A'));
     unsetenv("AES_GCM_DMA_MIN_BYTES");
 
     printf("\n[8] BACKEND_SW never uses a stand-in\n");
