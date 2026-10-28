@@ -25,14 +25,23 @@
  *
  * Because both paths share one register file, ONE mutex (pthread_mutex_trylock)
  * covers both: a call that finds the accelerator busy is served by the SW backend
- * instead of waiting. SW and HW produce identical output (tests/test_hal_equiv).
+ * instead of waiting. The register file and the DMA buffer are also shared between PROCESSES, so the mutex is
+ * followed by a non-blocking flock() on /run/aes_gcm_hw.lock (env AES_GCM_LOCKFILE overrides): both are held for
+ * the whole hardware call and released in reverse order. A lock held by another process, or a lock file that
+ * cannot be opened, also sends the call to the SW backend (see hal_hw_lock_try below). SW and HW produce identical output (tests/test_hal_equiv).
  * This protects the accelerator, not the session: a session_ctx_t must still be
  * used by one thread at a time (seq_num is not atomic).
  */
 
+#define _GNU_SOURCE
 #include <pthread.h>
 #include "hal.h"
 
+#include <errno.h>
+#include <fcntl.h>
+#include <string.h>
+#include <sys/file.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdatomic.h>
@@ -69,8 +78,76 @@ void hal_get_stats(hal_stats_t *out) {
     out->sw_fallback_enc = atomic_load(&g_stat[4]); out->sw_fallback_dec = atomic_load(&g_stat[5]);
     out->sw_enc = atomic_load(&g_stat[6]);   out->sw_dec = atomic_load(&g_stat[7]);
     out->hw_busy_fallbacks = atomic_load(&g_stat[8]);
+    out->xproc_busy_fallbacks = atomic_load(&g_stat[9]);
 }
 void hal_reset_stats(void) { for (int i = 0; i < HAL_STAT_COUNT_; i++) atomic_store(&g_stat[i], 0); }
+
+/* ---- cross-process lock -------------------------------------------------------------------------------------
+ * g_hw_lock only excludes threads of this process. flock() is taken second, on a descriptor opened lazily
+ * (always under g_hw_lock, so thread-safe) and kept for the process lifetime. flock() locks belong to the open
+ * file description, which a fork() child shares with its parent, so the child handler below closes the
+ * descriptor and the child reopens its own. The kernel drops the lock when the holder dies (kill -9 included). */
+#ifndef HAL_LOCKFILE_DEFAULT
+#define HAL_LOCKFILE_DEFAULT "/run/aes_gcm_hw.lock"
+#endif
+enum { LK_UNOPENED, LK_OPEN, LK_FAILED };
+static int g_lk_state = LK_UNOPENED;
+static int g_lk_fd = -1;
+static int g_lk_enabled = 1;
+static pthread_once_t g_atfork_once = PTHREAD_ONCE_INIT;
+
+static void lk_reset(void) {
+    if (g_lk_fd >= 0) close(g_lk_fd);
+    g_lk_fd = -1;
+    g_lk_state = LK_UNOPENED;
+}
+static void atfork_child(void) {
+    /* only the forking thread survives: g_hw_lock may have been copied in a locked state */
+    pthread_mutex_t fresh = PTHREAD_MUTEX_INITIALIZER;
+    g_hw_lock = fresh;
+    lk_reset();                 /* closing our copy does not release the parent's lock */
+}
+static void atfork_register(void) { pthread_atfork(NULL, NULL, atfork_child); }
+
+/* Caller holds g_hw_lock. 0 = flock held, otherwise HAL_LOCK_BUSY_PROC / HAL_LOCK_UNAVAIL. */
+static int xproc_lock(void) {
+#ifdef HAL_NO_XPROC_LOCK
+    return 0;                   /* test builds only: proves the cross-process test detects interleaving */
+#else
+    if (!g_lk_enabled) return 0;
+    if (g_lk_state == LK_UNOPENED) {
+        pthread_once(&g_atfork_once, atfork_register);
+        const char *path = getenv("AES_GCM_LOCKFILE");
+        if (!path || !*path) path = HAL_LOCKFILE_DEFAULT;
+        g_lk_fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+        if (g_lk_fd < 0) {
+            fprintf(stderr, "hal: cannot open lock file %s (%s); BACKEND_HW calls use the SW backend\n", path, strerror(errno));
+            g_lk_state = LK_FAILED;
+        } else g_lk_state = LK_OPEN;
+    }
+    if (g_lk_state != LK_OPEN) return HAL_LOCK_UNAVAIL;
+    int r;
+    do r = flock(g_lk_fd, LOCK_EX | LOCK_NB); while (r < 0 && errno == EINTR);
+    return r == 0 ? 0 : (errno == EWOULDBLOCK ? HAL_LOCK_BUSY_PROC : HAL_LOCK_UNAVAIL);
+#endif
+}
+static void xproc_unlock(void) {
+#ifndef HAL_NO_XPROC_LOCK
+    if (g_lk_enabled && g_lk_state == LK_OPEN) flock(g_lk_fd, LOCK_UN);
+#endif
+}
+
+int hal_hw_lock_try(void) {
+    if (pthread_mutex_trylock(&g_hw_lock) != 0) return HAL_LOCK_BUSY_THREAD;
+    int r = xproc_lock();
+    if (r != 0) pthread_mutex_unlock(&g_hw_lock);
+    return r;
+}
+void hal_hw_unlock(void) {
+    xproc_unlock();
+    pthread_mutex_unlock(&g_hw_lock);
+}
+void hal_hw_lock_reset_for_test(int enable) { lk_reset(); g_lk_enabled = enable; }
 
 static void load_config(void) {
     g_cfg_loaded = 1;
@@ -110,6 +187,7 @@ void hal_set_hw_backends_for_test(hal_hw_encrypt_fn axi_enc, hal_hw_decrypt_fn a
     g_dma_state = DMA_UNPROBED;     /* re-probe and re-read the environment */
     g_cfg_loaded = 0;
     g_hw_failed = 0;
+    hal_hw_lock_reset_for_test(0);  /* stand-ins touch no hardware: no lock file unless a test re-enables it */
 }
 
 /* Caller holds g_hw_lock. A hardware path returned CRYPTO_ERR_BACKEND (timeout, STATUS.ERR, DMA error): the
@@ -132,7 +210,8 @@ int hal_aes_gcm_encrypt(session_ctx_t *ctx,
                          const uint8_t *pt,  size_t pt_len,
                          const uint8_t *ad,  size_t ad_len,
                          uint8_t *ct_out,   size_t *ct_len_out) {
-    if (ctx->backend == BACKEND_HW && pthread_mutex_trylock(&g_hw_lock) == 0) {
+    int lk = (ctx->backend == BACKEND_HW) ? hal_hw_lock_try() : -1;
+    if (lk == 0) {
         int ret = CRYPTO_ERR_UNSUPPORTED, path = -1;
         if (!g_hw_failed) {
             if (want_dma(pt_len, ad_len)) {
@@ -146,13 +225,14 @@ int hal_aes_gcm_encrypt(session_ctx_t *ctx,
             if (ret == CRYPTO_ERR_BACKEND) hw_mark_failed(ret);
         }
         if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) STAT(path);
-        pthread_mutex_unlock(&g_hw_lock);
+        hal_hw_unlock();
         /* UNSUPPORTED: request neither HW path can serve; BACKEND: the HW just failed and left the
          * session untouched (seq_num not advanced, output wiped) - both are served by SW below */
         if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) return ret;
         STAT(4);
-    } else if (ctx->backend == BACKEND_HW) {
-        STAT(4); STAT(8);                       /* accelerator busy in another thread */
+    } else if (lk > 0) {
+        STAT(4);
+        STAT(lk == HAL_LOCK_BUSY_THREAD ? 8 : 9);   /* busy in another thread / other process or no lock file */
     } else {
         STAT(6);
     }
@@ -164,7 +244,8 @@ int hal_aes_gcm_decrypt(session_ctx_t *ctx,
                          const uint8_t *ct,  size_t ct_len,
                          const uint8_t *ad,  size_t ad_len,
                          uint8_t *pt_out,   size_t *pt_len_out) {
-    if (ctx->backend == BACKEND_HW && pthread_mutex_trylock(&g_hw_lock) == 0) {
+    int lk = (ctx->backend == BACKEND_HW) ? hal_hw_lock_try() : -1;
+    if (lk == 0) {
         int ret = CRYPTO_ERR_UNSUPPORTED, path = -1;
         if (!g_hw_failed) {
             if (want_dma(ct_len >= 16 ? ct_len - 16 : 0, ad_len)) {
@@ -178,11 +259,12 @@ int hal_aes_gcm_decrypt(session_ctx_t *ctx,
             if (ret == CRYPTO_ERR_BACKEND) hw_mark_failed(ret);
         }
         if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) STAT(path);
-        pthread_mutex_unlock(&g_hw_lock);
+        hal_hw_unlock();
         if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) return ret;
         STAT(5);
-    } else if (ctx->backend == BACKEND_HW) {
-        STAT(5); STAT(8);
+    } else if (lk > 0) {
+        STAT(5);
+        STAT(lk == HAL_LOCK_BUSY_THREAD ? 8 : 9);
     } else {
         STAT(7);
     }

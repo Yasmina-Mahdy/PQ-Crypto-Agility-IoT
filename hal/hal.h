@@ -87,6 +87,21 @@ void hal_set_hw_backends_for_test(hal_hw_encrypt_fn axi_enc, hal_hw_decrypt_fn a
                                   hal_dma_init_fn dma_init);
 
 /* ================================================================
+ * Hardware lock shared by every user of the accelerator's register file and DMA buffer: an in-process mutex
+ * (trylock) followed by flock(LOCK_EX|LOCK_NB) on /run/aes_gcm_hw.lock (env AES_GCM_LOCKFILE overrides). Never
+ * blocks. hal_aes_gcm_encrypt/decrypt use it for every BACKEND_HW call; raw-register tools may call it too.
+ *   hal_hw_lock_try() returns 0 when the lock is held (release with hal_hw_unlock(), same thread), else
+ *   HAL_LOCK_BUSY_THREAD (another thread of this process), HAL_LOCK_BUSY_PROC (another process), or
+ *   HAL_LOCK_UNAVAIL (lock file cannot be opened/locked; logged once). The caller must not touch the hardware.
+ * ================================================================ */
+enum { HAL_LOCK_BUSY_THREAD = 1, HAL_LOCK_BUSY_PROC = 2, HAL_LOCK_UNAVAIL = 3 };
+int  hal_hw_lock_try(void);
+void hal_hw_unlock(void);
+/* Test hook: close the lock descriptor so the next call re-reads AES_GCM_LOCKFILE; enable=0 turns the flock
+ * off (hal_set_hw_backends_for_test does this), enable=1 turns it on. */
+void hal_hw_lock_reset_for_test(int enable);
+
+/* ================================================================
  * Per-process statistics: which path served each hal_aes_gcm_* call. Lets a test or benchmark prove that a
  * BACKEND_HW call really ran on the accelerator and was not silently served by SW. Counters are atomic and
  * never reset except by hal_reset_stats(). They do not change return codes or session_ctx_t.
@@ -100,7 +115,8 @@ typedef struct {
     uint64_t sw_fallback_enc, sw_fallback_dec;
     uint64_t sw_enc, sw_dec;
     uint64_t hw_busy_fallbacks;
+    uint64_t xproc_busy_fallbacks;   /* subset of sw_fallback_*: cross-process lock held elsewhere, or lock file unusable */
 } hal_stats_t;
-enum { HAL_STAT_COUNT_ = 9 };
+enum { HAL_STAT_COUNT_ = 10 };
 void hal_get_stats(hal_stats_t *out);
 void hal_reset_stats(void);
