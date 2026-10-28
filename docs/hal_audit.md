@@ -85,9 +85,8 @@ first one's. The silent wrong ciphertext is the worst outcome.
   child's descriptor, re-initialises the mutex (it may have been copied locked) and the child reopens its own on first use.
 - `session_ctx_t`, return codes and `seq_num` handling are unchanged. The test hooks (`hal_set_hw_backends_for_test`) switch the flock off
   because their stand-ins touch no hardware; `hal_hw_lock_reset_for_test(1)` switches it back on.
-- Raw-register tools: `tools/test_standalone` and `tools/diag_nonzero` take the same flock and refuse to run while it is held. Other
-  tools that map the registers themselves (`hw_error_paths`, `hal_hw_test`, `bench_dma_phases`, which call the backends directly and
-  not through `hal.c`) do **not** take it: do not run them while another process uses the accelerator.
+- Raw-register tools (`test_standalone`, `diag_nonzero`, `hw_error_paths`, `hal_hw_test`, `bench_dma_phases`) take the same flock through
+  `hal/hal_flock.h` (`take_hw_lock()`, exit status 2 if another process holds it). `bench_hw_backends` calls the backends directly and does not.
 - Tests: `tests/test_hal_xproc.c` (fork()ed processes against a fake accelerator in shared memory; `test_hal_xproc_nolock` is the same
   test with the lock compiled out and is registered `WILL_FAIL`, which proves it detects interleaving), board-only contention mode in
   `tests/hw_crypto_api_crosscheck.c`.
