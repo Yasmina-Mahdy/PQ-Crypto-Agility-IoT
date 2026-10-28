@@ -24,6 +24,18 @@
 #include <unistd.h>
 #include <endian.h>
 
+/* Same cross-process lock as hal.c (hal_hw_lock_try): flock on /run/aes_gcm_hw.lock or $AES_GCM_LOCKFILE, held
+ * until exit. Refuses to touch the registers while another process (e.g. a HAL user) is using the accelerator. */
+#include <sys/file.h>
+#include <stdlib.h>
+#include <errno.h>
+static void take_hw_lock(void) {
+    const char *p = getenv("AES_GCM_LOCKFILE");
+    int fd = open(p && *p ? p : "/run/aes_gcm_hw.lock", O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+    if (fd < 0) { perror("hw lock file"); exit(2); }
+    if (flock(fd, LOCK_EX | LOCK_NB) < 0) { fprintf(stderr, "accelerator in use by another process; not touching it\n"); exit(2); }
+}
+
 #define AES_GCM_BASE    0xA0000000UL
 #define MAP_SIZE        0x1000
 #define POLL_TIMEOUT    1000000
@@ -56,6 +68,7 @@ static int poll_status(volatile uint32_t *regs, uint32_t bit) {
 }
 
 int main(void) {
+    take_hw_lock();
     /* NIST TC14 — all-zero key eliminates byte order as a variable */
     static const uint8_t key[32] = {0};
     static const uint8_t pt[16]  = {0};
