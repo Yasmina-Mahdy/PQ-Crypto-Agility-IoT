@@ -11,7 +11,7 @@
  *   pt_len + aad_len >= threshold  -> DMA
  *
  * (decrypt: the plaintext length ct_len - 16 is used.) The threshold is
- * HAL_DMA_MIN_BYTES_DEFAULT (32), overridable at run time with the environment
+ * HAL_DMA_MIN_BYTES_DEFAULT (17), overridable at run time with the environment
  * variable AES_GCM_DMA_MIN_BYTES (read once, on the first BACKEND_HW call; 0 =
  * always DMA). If the DMA backend cannot initialise (no /dev/udmabuf0, sync_mode
  * not 2, mapping fails), or the request does not fit its buffer, the call is
@@ -38,9 +38,10 @@
 #include <stdatomic.h>
 #include "aes_gcm_dma.h"
 
-/* Stage 3b fits: AXI-Lite 3.1 us + 123 ns/B, DMA 5.5 us + 6.3 ns/B cross at about 20 B (AXI-Lite wins at 16 B,
- * DMA at 64 B). 32 B itself was not measured. */
-#define HAL_DMA_MIN_BYTES_DEFAULT 32
+/* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+ * AXI-Lite costs ~2 us per 16-byte block (5.2 us for 16 B, 7.2 us for 17..32 B, 9.2 us for 33..48 B), DMA stays at
+ * ~5.75 us. AXI-Lite wins at 16 B (by 0.5 us; 1.0 us with 16 B of AAD), DMA wins from 17 B (by 1.45 us). */
+#define HAL_DMA_MIN_BYTES_DEFAULT 17
 
 static pthread_mutex_t   g_hw_lock = PTHREAD_MUTEX_INITIALIZER;
 static hal_hw_encrypt_fn g_hw_enc  = hal_aes_gcm_hw_encrypt;    /* AXI-Lite */

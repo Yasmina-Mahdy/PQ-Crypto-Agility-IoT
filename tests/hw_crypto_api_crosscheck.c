@@ -21,7 +21,7 @@
  *   negatives on HW decrypt (flipped ciphertext byte, flipped tag byte, wrong AAD): CRYPTO_ERR_AUTH, the output
  *   buffer holds no plaintext (untouched or a uniform fill), seq_num_dec unchanged
  * and, from hal_get_stats(), that every HW encrypt/decrypt was served by the path the threshold predicts
- * (AXI-Lite below AES_GCM_DMA_MIN_BYTES, DMA at/above; default 32) and NEVER by the SW fallback.
+ * (AXI-Lite below AES_GCM_DMA_MIN_BYTES, DMA at/above; default 17) and NEVER by the SW fallback.
  * Host self-test of the logic only: compile with -DHW_XC_SELFTEST (SW stand-ins replace the hardware).
  * Exit code: 0 all passed; 1 first failure (the run stops there); 2 setup error.
  * Failure classes printed: B5 = AUTH on a valid HW<->SW pair, B6 = a HW call silently served by SW.
@@ -62,7 +62,7 @@ static void die(const char *cls, const char *msg) {
 static size_t threshold(void) {
     const char *e = getenv("AES_GCM_DMA_MIN_BYTES");
     if (e && *e) { char *end; unsigned long long v = strtoull(e, &end, 0); if (!*end && e[0] != '-') return (size_t)v; }
-    return 32;
+    return 17;
 }
 
 static void ctx_init(session_ctx_t *c, backend_t b, const uint8_t key[32], const uint8_t iv[12]) {
