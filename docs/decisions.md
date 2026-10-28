@@ -1,7 +1,6 @@
 # Decision log
 
-One entry per decision: Decision / Why / Evidence / Where in code / Commit(s). "reason not recorded" means no reason is written down in
-docs/hal_audit.md, docs/stage2_bringup_plan.md, a commit message or the task notes this log was built from. Hashes were checked against
+One entry per decision: Decision / Why / Evidence / Where in code / Commit(s). Reasons marked "Source: author's notes" come from the author's thesis notes, not from the repo. "reason not recorded" would mean no reason is written down anywhere (none remain). Hashes were checked against
 `git log` (message and files touched). Board logs are under docs/hw_runs/ (index: docs/hw_runs/README.md).
 
 ## 1. Size-based dispatch with a 17 B threshold
@@ -63,7 +62,7 @@ Commits: 070a795 (added); 0b70930 (hw_crypto_api_crosscheck uses it).
 
 ## 8. Map /dev/mem once instead of per call
 Decision: the AXI-Lite backend maps the register page lazily once and keeps it for the process lifetime; the DMA backend sets up its windows, buffer map, sysfs values and udmabuf fd once.
-Why: reason not recorded in the commit messages or audit; the measured effect is below.
+Why: before the change every call paid for mapping /dev/mem, which dominated the fixed cost of small packets. Source: author's notes (the commit messages and audit do not state it).
 Evidence: AXI-Lite fixed cost fell from 48.5 us to 4.6 us (16 B: 51.2 -> 7.3 us); slope unchanged (about 167 ns/B). docs/hw_runs/20261022_164814/fit_axi_lite_cached_vs_percall.txt
 (per-call run 20261022_155550, cached run 20261022_164814); strace of one call in docs/hw_runs/20261022_164644/.
 Where in code: hal/aes_gcm_hw.c (cached g_regs), hal/aes_gcm_dma.c (cached g_dev, g_buf_fd). Concurrency of the init: docs/hal_audit.md, "Concurrency of the cached mappings (A2)".
@@ -88,7 +87,7 @@ Commits: 2b6df50.
 
 ## 11. Encrypt and decrypt both run on the accelerator
 Decision: BACKEND_HW decrypt is executed by the accelerator, not only encrypt; aead_encrypt/aead_decrypt go through the HAL.
-Why: reason not recorded.
+Why: the thesis claims the accelerator serves both directions of gateway traffic, so decrypt had to run on it too. It also had to be shown that decrypt really ran on hardware and did not silently fall back to software; the per-path stats counters (entry 7) and the four hw/sw combinations in Part 2 prove that. Source: author's notes.
 Evidence: Part 2, hw_crypto_api_crosscheck, 3654 checks per run, four combinations per case (HW enc/HW dec, HW enc/SW dec, SW enc/HW dec, SW enc/SW dec), HW ciphertext byte-identical to SW,
 and per-path counts proving the path: docs/hw_runs/20261022_220638_hd_part2/crosscheck_alwayslite_seed1.txt (AXI-Lite enc 147 dec 728, 0 SW fallback), crosscheck_alwaysdma_seed1.txt
 (DMA enc 147 dec 728, 0 SW fallback), crosscheck_default_seed1.txt (mixed paths, 0 SW fallback); seed 2 likewise.
@@ -120,13 +119,14 @@ Where in code: hal/aes_gcm_dma.c (cached mode). Commits: 9828b11 (cached mode), 
 
 ## 14. PARKED, NOT BUILT: interrupts (stage 4)
 Decision: completion is detected by polling today. Interrupts are not implemented.
-Why: reason not recorded. (docs/BOARD_BRINGUP.md and docs/aes_gcm_session_changes.md only note that the DMA interrupts are left unconnected and the HAL polls, so they are not required.)
+Why: polling already works and passes every test. Interrupts are an optimisation (stage 4), and the author chose to prioritise the TPM work first, the board being the priority. Source: author's notes. (docs/BOARD_BRINGUP.md and docs/aes_gcm_session_changes.md separately note that the DMA interrupts are left unconnected and the HAL polls.)
 Evidence: the wait for completion is 89-92 percent of the DMA encrypt (docs/hw_runs/20261022_173843/dma_phases.txt); no interrupt measurement exists.
 Where in code: polling loops in hal/aes_gcm_hw.c (wait_status) and hal/aes_gcm_dma.c (dma_wait). Commits: none.
 
 ## 15. RTL is not in this repo yet
 Decision: the RTL will be added after the simulation checks finish, tagged to bitstream hash 8af29de4 (stage 3b, sha256 prefix of gcm_stage3b_pipe.bit). Not done yet.
-Why: reason not recorded.
+Why: the author decided to add it only after the simulation checks finish, so the repo does not capture RTL that is still being verified. Source: author's notes.
+Hazard: the stage 3a and 3b Vivado projects still point at the GCM_SIMULATION define, so nobody should rebuild from them. Source: author's notes.
 Evidence: docs/hw_runs/MANIFEST.txt (full sha256 8af29de4f4d173af305d2ff579394f78ee00e20be7381c603bf46464fa17e332; the .bit/.bin files are not in git).
 Where in code: not applicable. Until the RTL is added, its provenance is only these SHA256 sums.
 Commits: none.
