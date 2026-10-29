@@ -1279,48 +1279,6 @@ static int run_session(int conn_fd, const char *peer_ip,
                        int *handshook)
 {
     int rc = 0;
-#ifdef USE_KECCAK_HW
-    /* route liboqs SHA-3/SHAKE (ML-KEM, ML-DSA) through the FPGA; must precede any OQS_* call */
-    oqs_sha3_hw_install(KECCAK_BACKEND_AUTO);
-#endif
-    if (argc > 1) port = atoi(argv[1]);
-    signal(SIGUSR1,    handle_sigusr1);
-    signal(SIGUSR2,    handle_sigusr2);
-    signal(SIGRTMIN,   handle_sigrtmin);
-    signal(SIGRTMIN+1, handle_sigrtmin1);
-
-    printf("╔══════════════════════════════════════╗\n");
-    printf("║   GATEWAY (Local CA)  –  TCP server  ║\n");
-    printf("╚══════════════════════════════════════╝\n");
-    printf("  Listening on port %d ...\n", port);
-
-    int listen_fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (listen_fd < 0) { perror("socket"); return 1; }
-
-    int opt = 1;
-    setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-
-    struct sockaddr_in addr;
-    memset(&addr, 0, sizeof(addr));
-    addr.sin_family      = AF_INET;
-    addr.sin_addr.s_addr = INADDR_ANY;
-    addr.sin_port        = htons((uint16_t)port);
-
-    if (bind(listen_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-        perror("bind"); return 1;
-    }
-    if (listen(listen_fd, BACKLOG) < 0) { perror("listen"); return 1; }
-
-    struct sockaddr_in peer_addr;
-    socklen_t peer_len = sizeof(peer_addr);
-    int conn_fd = accept(listen_fd, (struct sockaddr *)&peer_addr, &peer_len);
-    if (conn_fd < 0) { perror("accept"); return 1; }
-
-    char peer_ip[INET_ADDRSTRLEN];
-    inet_ntop(AF_INET, &peer_addr.sin_addr, peer_ip, sizeof(peer_ip));
-    printf("  Connection from %s:%u\n\n", peer_ip, ntohs(peer_addr.sin_port));
-    close(listen_fd);
-
     gw_ctx_t g;
     memset(&g, 0, sizeof(g));
     g.conn_fd = conn_fd;
@@ -1332,7 +1290,33 @@ static int run_session(int conn_fd, const char *peer_ip,
     if (server_session_type)
         strncpy(g.server_session_type, server_session_type, sizeof(g.server_session_type) - 1);
 
-    if (run_handshake(&g) < 0) {
+    struct timespec hs_wall0, hs_cpu0;
+    clock_gettime(CLOCK_MONOTONIC, &hs_wall0);
+    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &hs_cpu0);
+#ifdef USE_KECCAK_HW
+    hal_keccak_reset_stats();
+#endif
+    int hs_rc = run_handshake(&g);
+    {
+        struct timespec w1, c1;
+        clock_gettime(CLOCK_MONOTONIC, &w1);
+        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &c1);
+        double wall_ms = (w1.tv_sec - hs_wall0.tv_sec) * 1e3 + (w1.tv_nsec - hs_wall0.tv_nsec) / 1e6;
+        double cpu_ms  = (c1.tv_sec - hs_cpu0.tv_sec)  * 1e3 + (c1.tv_nsec - hs_cpu0.tv_nsec)  / 1e6;
+#ifdef USE_KECCAK_HW
+        hal_keccak_stats ks;
+        hal_keccak_get_stats(&ks);
+        printf("  [TIMING] handshake %s: wall=%.1f ms  gateway-cpu=%.1f ms  keccak backend=%s "
+               "hw_calls=%lu hw_fail=%lu sw_calls=%lu\n",
+               hs_rc < 0 ? "FAILED" : "ok", wall_ms, cpu_ms,
+               hal_keccak_backend() == KECCAK_BACKEND_HW ? "FPGA" : "software",
+               ks.hw_calls, ks.hw_fail, ks.sw_calls);
+#else
+        printf("  [TIMING] handshake %s: wall=%.1f ms  gateway-cpu=%.1f ms  keccak backend=liboqs-software\n",
+               hs_rc < 0 ? "FAILED" : "ok", wall_ms, cpu_ms);
+#endif
+    }
+    if (hs_rc < 0) {
         if (g.hs_error) {
             char why[96];
             snprintf(why, sizeof(why), "Handshake failed (%s) – closing", gw_err_name(g.hs_error));
@@ -1380,6 +1364,10 @@ int main(int argc, char *argv[]) {
      * exactly. */
     const char *device_session_type = NULL;
     const char *server_session_type = NULL;
+#ifdef USE_KECCAK_HW
+    /* route liboqs SHA-3/SHAKE (ML-KEM, ML-DSA) through the FPGA; must precede any OQS_* call */
+    oqs_sha3_hw_install(KECCAK_BACKEND_AUTO);
+#endif
     setvbuf(stdout, NULL, _IOLBF, 0);   /* logs stay live when redirected to a file / pipe */
 
     /* Pull the options out; what is left is the positional list. */
