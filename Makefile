@@ -95,6 +95,17 @@ RISK_SRCS = \
 # once a newer oqsprovider release supports SLH-DSA.
 LIBOQS_TAG      := 0.15.0
 OQSPROVIDER_TAG := 0.11.0
+# ── SHA-3/SHAKE on the FPGA (Keccak accelerator) is the default. At run time the HAL falls back to
+#    the software implementation whenever the FPGA is missing or fails its self-test (and retries
+#    later). Build a software-only binary with `make KECCAK_HW=0`.
+KECCAK_HW ?= 1
+ifeq ($(KECCAK_HW),1)
+CFLAGS      += -DUSE_KECCAK_HW
+CRYPTO_SRCS += hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c
+endif
+
+# ── Targets ───────────────────────────────────────────────────────────────────
+.PHONY: all server gateway test_risk realtest clean
 
 LIBOQS_DIR      := extern/liboqs
 LIBOQS_BUILD    := $(LIBOQS_DIR)/build
