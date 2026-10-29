@@ -35,6 +35,15 @@ RISK_SRCS = \
     risk_engine/src/risk_scores.c \
     risk_engine/src/risk_session.c
 
+# ── SHA-3/SHAKE on the FPGA (Keccak accelerator) is the default. At run time the HAL falls back to
+#    the software implementation whenever the FPGA is missing or fails its self-test (and retries
+#    later). Build a software-only binary with `make KECCAK_HW=0`.
+KECCAK_HW ?= 1
+ifeq ($(KECCAK_HW),1)
+CFLAGS      += -DUSE_KECCAK_HW
+CRYPTO_SRCS += hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c
+endif
+
 # ── Targets ───────────────────────────────────────────────────────────────────
 .PHONY: all server gateway test_risk realtest clean
 

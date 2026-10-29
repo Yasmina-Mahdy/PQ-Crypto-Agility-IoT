@@ -7,6 +7,16 @@ extern/libsodium/src/libsodium/.libs/
 *.o
 *.a
 
+# Keccak HAL test programs (built on the board)
+hal_keccak/keccak_board_test
+hal_keccak/keccak_board_test_sim
+hal_keccak/keccak_nist_test
+hal_keccak/keccak_oqs_test
+hal_keccak/keccak_oqs_test_sim
+hal_keccak/keccak_oqs_bench
+hal_keccak/keccak_dma_diag
+hal_keccak/keccak_sw_test
+
 # Editor files
 *.swp
 *~

@@ -48,6 +48,9 @@
 #include "session-management/session_ctx.h"
 #include "session-management/protocol.h"
 #include "Crypto/include/crypto_api.h"
+#ifdef USE_KECCAK_HW
+#include "hal_keccak/oqs_sha3_hw.h"
+#endif
 #include "ca/include/ca.h"
 #include "session-management/net_utils.h"
 #include "risk_engine/include/risk_engine.h"
@@ -807,6 +810,10 @@ int main(int argc, char *argv[]) {
     int port = DEFAULT_PORT;
     int risk_running = 0;
     int rc = 0;
+#ifdef USE_KECCAK_HW
+    /* route liboqs SHA-3/SHAKE (ML-KEM, ML-DSA) through the FPGA; must precede any OQS_* call */
+    oqs_sha3_hw_install(KECCAK_BACKEND_AUTO);
+#endif
     if (argc > 1) port = atoi(argv[1]);
     signal(SIGUSR1,    handle_sigusr1);
     signal(SIGUSR2,    handle_sigusr2);
