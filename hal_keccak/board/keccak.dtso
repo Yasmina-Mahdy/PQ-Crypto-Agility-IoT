@@ -1,0 +1,44 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * Device-tree overlay for xmutil (Kria KR260). Hand-written starting point:
+ *   - loads keccak.bit.bin through the FPGA manager
+ *   - sets the PL clock (pl_clk0) to the frequency the design was built for (250 MHz now, 99999001 gave 90.9 MHz; the Vivado setting is NOT applied on the board)
+ *   - creates /dev/udmabuf0 (u-dma-buf) = the physically contiguous buffer the DMA reads/writes
+ *
+ * It deliberately does NOT describe axi_dma_0 / keccak_0: the HAL drives their
+ * registers through /dev/mem, so no kernel driver must bind to them.
+ *
+ * Alternative that is generated from the real design: see KECCAK_BRINGUP.md, option B.
+ */
+/ {
+	fragment@0 {
+		target = <&fpga_full>;
+		overlay0: __overlay__ {
+			#address-cells = <2>;
+			#size-cells = <2>;
+			firmware-name = "keccak.bit.bin";
+
+			clocking0: clocking0 {
+				compatible = "xlnx,fclk";
+				assigned-clocks = <&zynqmp_clk 71>;
+				assigned-clock-rates = <249999998>;   /* parent is 999999990 Hz: divider 4 = 250 MHz (200 MHz was divider 5, 199999998). Must equal the frequency the bitstream was built for. NOTE: 99999001 rounds to divider 11 = 90.9 MHz */
+				clocks = <&zynqmp_clk 71>;
+				#clock-cells = <0>;
+				clock-output-names = "fabric_clk";
+			};
+		};
+	};
+
+	fragment@1 {
+		target = <&amba>;
+		overlay1: __overlay__ {
+			udmabuf0: udmabuf@0 {
+				compatible = "ikwzm,u-dma-buf";
+				device-name = "udmabuf0";
+				size = <0x400000>;          /* 4 MB: max message ~4 MB */
+			};
+		};
+	};
+};

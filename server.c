@@ -83,6 +83,9 @@
 #include "session-management/session_ctx.h"
 #include "session-management/protocol.h"
 #include "Crypto/include/crypto_api.h"
+#ifdef USE_KECCAK_HW
+#include "hal_keccak/oqs_sha3_hw.h"
+#endif
 #include "session-management/net_utils.h"
 #include "session-management/data_channel.h"
 #include "session-management/conn_utils.h"
@@ -881,14 +884,12 @@ static int run_handshake(srv_ctx_t *s) {
 static int run_session(srv_ctx_t *s, int conn_fd, const char *peer_ip, int *handshook) {
     int rc = 0;
 
-    uint8_t id_pk[2][STUB_SIG_PK_SIZE];
-    uint8_t id_sk[2][STUB_SIG_SK_SIZE];
-    memcpy(id_pk, s->id_pk, sizeof(id_pk));
-    memcpy(id_sk, s->id_sk, sizeof(id_sk));
-    memset(s, 0, sizeof(*s));
-    memcpy(s->id_pk, id_pk, sizeof(id_pk));
-    memcpy(s->id_sk, id_sk, sizeof(id_sk));
-    sodium_memzero(id_sk, sizeof(id_sk));
+#ifdef USE_KECCAK_HW
+    /* route liboqs SHA-3/SHAKE (ML-KEM, ML-DSA) through the FPGA; must precede any OQS_* call */
+    oqs_sha3_hw_install(KECCAK_BACKEND_AUTO);
+#endif
+    if (argc > 1) host = argv[1];
+    if (argc > 2) port = atoi(argv[2]);
 
     s->conn_fd = conn_fd;
     s->state   = SRV_STATE_SEND_GATEWAY_HELLO;
