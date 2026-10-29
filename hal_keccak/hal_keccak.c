@@ -1,0 +1,373 @@
+/*
+ * hal_keccak/hal_keccak.c
+ * Routes SHA-3 / SHAKE to the FPGA (keccak_hw.c) or software (keccak_sw.c).
+ *
+ * Why the context buffers the message: the accelerator takes a complete
+ * message in one DMA transfer and resets its sponge for the next one, so it
+ * cannot absorb in pieces or continue squeezing. The HAL therefore
+ *   - collects absorb() calls in RAM,
+ *   - at the first squeeze asks the FPGA for up to 127 lanes (1016 bytes)
+ *     in one go and serves later squeezes from that cache,
+ *   - if more output is needed (or anything fails) it replays the buffered
+ *     message into the software sponge, skips what was already served and
+ *     carries on, so the caller always sees one consistent stream.
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <pthread.h>
+#include "hal_keccak.h"
+#include "keccak_hw.h"
+#include "keccak_sw.h"
+
+#define MAX_FAILS_BEFORE_DISABLE 3
+#define E_VERIFY (-100)              /* FPGA result differed from software (KECCAK_VERIFY=1) */
+
+static keccak_backend_t g_backend = KECCAK_BACKEND_SW;
+static int  g_hw_ok;                 /* FPGA usable right now */
+static int  g_want_hw;               /* FPGA requested: software is only the fallback while it is unusable */
+static int  g_verify;                /* KECCAK_VERIFY=1: cross-check every FPGA result with software */
+static unsigned g_retry_s = 5;       /* seconds between attempts to bring a dead FPGA back (0 = never) */
+static time_t g_last_probe;
+static pthread_mutex_t g_probe_lock = PTHREAD_MUTEX_INITIALIZER;
+#define HW_OK() __atomic_load_n(&g_hw_ok, __ATOMIC_RELAXED)
+static int  g_strict;
+static size_t g_min_hw;
+static unsigned g_sq_lanes = 63;   /* SHAKE: minimum lanes fetched at the first squeeze (63 = 504 B) */
+static int  g_fail_run;
+static int  g_warned;
+static hal_keccak_stats g_stats;
+
+#define STAT_INC(f, n) __atomic_add_fetch(&g_stats.f, (n), __ATOMIC_RELAXED)
+
+static void *xmalloc(size_t n) {
+    void *p = malloc(n ? n : 1);
+    if (!p) { fprintf(stderr, "hal_keccak: out of memory\n"); abort(); }
+    return p;
+}
+
+/* Known-answer test run before the FPGA is trusted: messages that are not a multiple of the
+ * 8/16-byte bus width, fixed and extendable output. A wrong or mis-laid-out result (for example
+ * a DMA/port width mismatch) must never be used for cryptography, so it counts as "unavailable". */
+static int hw_selftest(void) {
+    static const struct { int mode; size_t len; unsigned lanes; } t[] = {
+        { KECCAK_MODE_SHA3_256, 3, 4 },  { KECCAK_MODE_SHAKE128, 16, 16 },
+        { KECCAK_MODE_SHA3_512, 17, 8 }, { KECCAK_MODE_SHAKE256, 40, 21 } };
+    uint8_t msg[40], hw[KECCAK_MAX_OUT_BYTES], sw[KECCAK_MAX_OUT_BYTES];
+    for (unsigned i = 0; i < sizeof msg; i++) msg[i] = (uint8_t)(i * 7 + 3);
+    for (unsigned i = 0; i < sizeof t / sizeof *t; i++) {
+        int rc = keccak_hw_run(t[i].mode, msg, t[i].len, hw, t[i].lanes);
+        if (rc != KECCAK_OK) return rc;
+        keccak_sw_hash(t[i].mode, msg, t[i].len, sw, (size_t)t[i].lanes * 8);
+        if (memcmp(hw, sw, (size_t)t[i].lanes * 8)) return E_VERIFY;
+    }
+    return KECCAK_OK;
+}
+
+/* Open the FPGA and self-test it. Returns 0 if it is usable. */
+static int hw_bringup(void) {
+    int rc = keccak_hw_open();
+    if (rc == KECCAK_OK && (rc = hw_selftest()) != KECCAK_OK) keccak_hw_close();
+    return rc;
+}
+
+/* While the FPGA is unusable, look again every g_retry_s seconds (bitstream loaded later, a
+ * transient fault gone, ...). Only a device that passes the self-test is switched back on. */
+static void maybe_reenable(void) {
+    if (HW_OK() || !g_want_hw || !g_retry_s) return;
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    if (ts.tv_sec - g_last_probe < (time_t)g_retry_s) return;
+    if (pthread_mutex_trylock(&g_probe_lock) != 0) return;
+    g_last_probe = ts.tv_sec;
+    keccak_hw_close();
+    if (hw_bringup() == KECCAK_OK) {
+        g_fail_run = 0;
+        g_backend = KECCAK_BACKEND_HW;
+        __atomic_store_n(&g_hw_ok, 1, __ATOMIC_RELAXED);
+        fprintf(stderr, "hal_keccak: FPGA available again - using it\n");
+    }
+    pthread_mutex_unlock(&g_probe_lock);
+}
+
+keccak_backend_t hal_keccak_init(keccak_backend_t req) {
+    const char *e;
+    g_strict = (e = getenv("KECCAK_STRICT")) && *e && *e != '0';
+    g_verify = (e = getenv("KECCAK_VERIFY")) && *e && *e != '0';
+    g_retry_s = (e = getenv("KECCAK_RETRY_SEC")) && *e ? (unsigned)strtoul(e, NULL, 0) : 5;
+    g_min_hw = (e = getenv("KECCAK_MIN_HW_BYTES")) ? strtoul(e, NULL, 0) : 0;
+    g_sq_lanes = 63;
+    if ((e = getenv("KECCAK_SQUEEZE_LANES")) && *e) {
+        unsigned long v = strtoul(e, NULL, 0);
+        if (v >= 1 && v <= KECCAK_MAX_OUT_LANES) g_sq_lanes = (unsigned)v;
+    }
+
+    if (req == KECCAK_BACKEND_AUTO) {
+        e = getenv("KECCAK_BACKEND");
+        if (e && !strcmp(e, "sw")) req = KECCAK_BACKEND_SW;
+        else if (e && !strcmp(e, "hw")) req = KECCAK_BACKEND_HW;
+    }
+    g_hw_ok = 0; g_fail_run = 0; g_warned = 0;
+    g_want_hw = req != KECCAK_BACKEND_SW;
+    g_last_probe = 0;
+    if (g_want_hw) {
+        struct timespec ts;
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        g_last_probe = ts.tv_sec;
+        int rc = hw_bringup();
+        if (rc == KECCAK_OK) g_hw_ok = 1;
+        else {
+            fprintf(stderr, "hal_keccak: FPGA unavailable (%d): %s - using software%s\n", rc,
+                    rc == E_VERIFY ? "self-test failed (wrong FPGA output)" : keccak_hw_last_error(),
+                    g_retry_s ? ", will retry" : "");
+            if (g_strict) abort();
+        }
+    }
+    g_backend = g_hw_ok ? KECCAK_BACKEND_HW : KECCAK_BACKEND_SW;
+    return g_backend;
+}
+
+void hal_keccak_shutdown(void) {
+    g_want_hw = 0;
+    keccak_hw_close();
+    g_hw_ok = 0;
+    g_backend = KECCAK_BACKEND_SW;
+}
+
+keccak_backend_t hal_keccak_backend(void) { return g_backend; }
+
+void hal_keccak_get_stats(hal_keccak_stats *s) { *s = g_stats; }
+void hal_keccak_reset_stats(void) { memset(&g_stats, 0, sizeof g_stats); }
+
+/* Common failure handling for any FPGA attempt. */
+static void hw_failed(int rc) {
+    STAT_INC(hw_fail, 1);
+    if (g_strict) {
+        fprintf(stderr, "hal_keccak: FPGA error %d: %s\n", rc, keccak_hw_last_error());
+        abort();
+    }
+    if (!g_warned) {
+        g_warned = 1;
+        fprintf(stderr, "hal_keccak: FPGA error %d (%s) - falling back to software\n",
+                rc, keccak_hw_last_error());
+    }
+    if (++g_fail_run >= MAX_FAILS_BEFORE_DISABLE) {
+        __atomic_store_n(&g_hw_ok, 0, __ATOMIC_RELAXED);
+        g_backend = KECCAK_BACKEND_SW;
+        fprintf(stderr, "hal_keccak: FPGA disabled after %d consecutive failures%s\n", g_fail_run,
+                g_retry_s ? " (will retry)" : "");
+    }
+}
+
+/* Try the FPGA for one complete message. 0 = success. */
+static int hw_try(int mode, const uint8_t *in, size_t inlen, uint8_t *out, unsigned lanes) {
+    maybe_reenable();
+    if (!HW_OK() || inlen == 0 || inlen < g_min_hw || inlen > keccak_hw_max_input() ||
+        lanes < 1 || lanes > KECCAK_MAX_OUT_LANES)
+        return -1;
+    int rc = keccak_hw_run(mode, in, inlen, out, lanes);
+    if (rc == KECCAK_E_BUSY) return -1;       /* an async job owns the FPGA: not a failure */
+    if (rc == KECCAK_OK && g_verify) {        /* KECCAK_VERIFY=1: never hand out an unchecked result */
+        uint8_t ref[KECCAK_MAX_OUT_BYTES];
+        keccak_sw_hash(mode, in, inlen, ref, (size_t)lanes * 8);
+        if (memcmp(ref, out, (size_t)lanes * 8)) {
+            fprintf(stderr, "hal_keccak: FPGA result differs from software (mode %d, %zu bytes)\n", mode, inlen);
+            rc = E_VERIFY;
+        }
+    }
+    if (rc != KECCAK_OK) { hw_failed(rc); return -1; }
+    g_fail_run = 0;
+    STAT_INC(hw_calls, 1);
+    STAT_INC(hw_bytes_in, inlen);
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* one-shot                                                            */
+/* ------------------------------------------------------------------ */
+int hal_keccak_hash(int mode, const uint8_t *in, size_t inlen,
+                    uint8_t *out, size_t outlen) {
+    if (mode < 0 || mode >= KECCAK_NUM_MODES) return -1;
+    if (outlen == 0) return 0;
+
+    uint8_t tmp[KECCAK_MAX_OUT_BYTES];
+    size_t lanes = (outlen + 7) / 8;
+    if (lanes <= KECCAK_MAX_OUT_LANES && hw_try(mode, in, inlen, tmp, (unsigned)lanes) == 0) {
+        memcpy(out, tmp, outlen);
+        return 0;
+    }
+    STAT_INC(sw_calls, 1);
+    return keccak_sw_hash(mode, in, inlen, out, outlen);
+}
+
+/* ------------------------------------------------------------------ */
+/* asynchronous one-shot                                               */
+/* ------------------------------------------------------------------ */
+int hal_keccak_submit(hal_keccak_job *j, int mode, const uint8_t *in, size_t inlen,
+                      uint8_t *out, size_t outlen) {
+    j->mode = mode; j->in = in; j->inlen = inlen; j->out = out; j->outlen = outlen; j->hw = 0;
+    if (mode < 0 || mode >= KECCAK_NUM_MODES) return -1;
+    if (outlen == 0) return 0;
+
+    size_t lanes = (outlen + 7) / 8;
+    maybe_reenable();
+    if (HW_OK() && !g_verify && inlen != 0 && inlen >= g_min_hw && inlen <= keccak_hw_max_input() &&
+        lanes <= KECCAK_MAX_OUT_LANES) {
+        int rc = keccak_hw_start(mode, in, inlen, (unsigned)lanes);
+        if (rc == KECCAK_OK) { j->hw = 1; return 0; }
+        if (rc != KECCAK_E_BUSY) hw_failed(rc);
+    }
+    STAT_INC(sw_calls, 1);                    /* software now: the job is complete on return */
+    return keccak_sw_hash(mode, in, inlen, out, outlen);
+}
+
+int hal_keccak_poll(hal_keccak_job *j) {
+    if (!j->hw) return 1;
+    return keccak_hw_poll() != 0;             /* errors count as "ready": wait reports them */
+}
+
+int hal_keccak_wait(hal_keccak_job *j) {
+    if (!j->hw) return 0;
+    j->hw = 0;
+    int rc = keccak_hw_finish(j->tmp);
+    if (rc == KECCAK_OK) {
+        memcpy(j->out, j->tmp, j->outlen);
+        g_fail_run = 0;
+        STAT_INC(hw_calls, 1);
+        STAT_INC(hw_bytes_in, j->inlen);
+        return 0;
+    }
+    hw_failed(rc);                            /* redo it in software from the kept input */
+    STAT_INC(sw_calls, 1);
+    return keccak_sw_hash(j->mode, j->in, j->inlen, j->out, j->outlen);
+}
+
+/* ------------------------------------------------------------------ */
+/* incremental                                                         */
+/* ------------------------------------------------------------------ */
+struct hal_keccak_ctx {
+    int      mode;
+    uint8_t *buf;                 /* absorbed message (until switched to SW) */
+    size_t   len, cap;
+    int      finalized;
+    int      use_sw;              /* sponge is in software from now on */
+    keccak_sw_ctx sw;
+    uint8_t  cache[KECCAK_MAX_OUT_BYTES];   /* FPGA output */
+    size_t   cache_len;
+    size_t   served;              /* bytes returned to the caller so far */
+};
+
+hal_keccak_ctx *hal_keccak_ctx_new(int mode) {
+    if (mode < 0 || mode >= KECCAK_NUM_MODES) return NULL;
+    hal_keccak_ctx *c = xmalloc(sizeof *c);
+    memset(c, 0, sizeof *c);
+    c->mode = mode;
+    return c;
+}
+
+void hal_keccak_ctx_free(hal_keccak_ctx *c) {
+    if (!c) return;
+    free(c->buf);
+    memset(c, 0, sizeof *c);       /* state may hold secrets */
+    free(c);
+}
+
+hal_keccak_ctx *hal_keccak_ctx_clone(const hal_keccak_ctx *src) {
+    hal_keccak_ctx *c = xmalloc(sizeof *c);
+    memcpy(c, src, sizeof *c);
+    c->buf = NULL;
+    if (src->buf) {
+        c->buf = xmalloc(src->cap);
+        memcpy(c->buf, src->buf, src->len);
+    }
+    return c;
+}
+
+void hal_keccak_ctx_reset(hal_keccak_ctx *c) {
+    int mode = c->mode;
+    free(c->buf);
+    memset(c, 0, sizeof *c);
+    c->mode = mode;
+}
+
+/* Move the sponge to software, replaying the buffered message. */
+static void switch_to_sw(hal_keccak_ctx *c) {
+    if (c->use_sw) return;
+    keccak_sw_init(&c->sw, c->mode);
+    if (c->len) keccak_sw_absorb(&c->sw, c->buf, c->len);
+    free(c->buf);
+    c->buf = NULL; c->len = c->cap = 0;
+    c->use_sw = 1;
+    if (c->finalized) keccak_sw_finalize(&c->sw);
+}
+
+void hal_keccak_absorb(hal_keccak_ctx *c, const uint8_t *in, size_t len) {
+    if (!len) return;
+    if (c->use_sw) { keccak_sw_absorb(&c->sw, in, len); return; }
+    maybe_reenable();
+    if (c->len + len > keccak_hw_max_input() || !HW_OK()) {
+        /* too big for one DMA buffer, or no FPGA: stream it in software */
+        switch_to_sw(c);
+        keccak_sw_absorb(&c->sw, in, len);
+        return;
+    }
+    if (c->len + len > c->cap) {
+        size_t ncap = c->cap ? c->cap : 256;
+        while (ncap < c->len + len) ncap *= 2;
+        uint8_t *nb = xmalloc(ncap);
+        if (c->len) memcpy(nb, c->buf, c->len);
+        free(c->buf);
+        c->buf = nb; c->cap = ncap;
+    }
+    memcpy(c->buf + c->len, in, len);
+    c->len += len;
+}
+
+void hal_keccak_finalize(hal_keccak_ctx *c) {
+    if (c->finalized) return;
+    c->finalized = 1;
+    if (c->use_sw) keccak_sw_finalize(&c->sw);
+}
+
+void hal_keccak_squeeze(hal_keccak_ctx *c, uint8_t *out, size_t len) {
+    if (!c->finalized) hal_keccak_finalize(c);
+    if (!len) return;
+
+    if (!c->use_sw && c->cache_len == 0) {
+        /* first squeeze: one FPGA run produces everything the cache can hold */
+        size_t dig = keccak_digest_len(c->mode);
+        unsigned lanes = (unsigned)((dig + 7) / 8);
+        if (!dig) {                      /* SHAKE: at least what is asked, at least g_sq_lanes */
+            size_t want = (len + 7) / 8;
+            lanes = g_sq_lanes;
+            if (want > lanes) lanes = want > KECCAK_MAX_OUT_LANES ? KECCAK_MAX_OUT_LANES : (unsigned)want;
+        }
+        if (hw_try(c->mode, c->buf, c->len, c->cache, lanes) == 0)
+            c->cache_len = dig ? dig : (size_t)lanes * 8;
+        else
+            switch_to_sw(c);
+    }
+
+    if (!c->use_sw) {
+        size_t n = c->cache_len - c->served;
+        if (n > len) n = len;
+        memcpy(out, c->cache + c->served, n);
+        c->served += n; out += n; len -= n;
+        if (!len) return;
+        /* cache exhausted: continue the same stream in software */
+        switch_to_sw(c);
+        uint8_t skip[64];
+        size_t todo = c->served;
+        while (todo) {
+            size_t k = todo < sizeof skip ? todo : sizeof skip;
+            keccak_sw_squeeze(&c->sw, skip, k);
+            todo -= k;
+        }
+        memset(skip, 0, sizeof skip);
+    }
+    STAT_INC(sw_calls, 1);
+    keccak_sw_squeeze(&c->sw, out, len);
+    c->served += len;
+}

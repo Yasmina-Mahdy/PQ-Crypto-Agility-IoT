@@ -97,6 +97,10 @@
 #include "session-management/session_ctx.h"
 #include "session-management/protocol.h"
 #include "Crypto/include/crypto_api.h"
+#ifdef USE_KECCAK_HW
+#include "hal_keccak/oqs_sha3_hw.h"
+#endif
+#include "ca/include/ca.h"
 #include "session-management/net_utils.h"
 #include "session-management/data_channel.h"
 #include "session-management/conn_utils.h"
@@ -1275,6 +1279,48 @@ static int run_session(int conn_fd, const char *peer_ip,
                        int *handshook)
 {
     int rc = 0;
+#ifdef USE_KECCAK_HW
+    /* route liboqs SHA-3/SHAKE (ML-KEM, ML-DSA) through the FPGA; must precede any OQS_* call */
+    oqs_sha3_hw_install(KECCAK_BACKEND_AUTO);
+#endif
+    if (argc > 1) port = atoi(argv[1]);
+    signal(SIGUSR1,    handle_sigusr1);
+    signal(SIGUSR2,    handle_sigusr2);
+    signal(SIGRTMIN,   handle_sigrtmin);
+    signal(SIGRTMIN+1, handle_sigrtmin1);
+
+    printf("╔══════════════════════════════════════╗\n");
+    printf("║   GATEWAY (Local CA)  –  TCP server  ║\n");
+    printf("╚══════════════════════════════════════╝\n");
+    printf("  Listening on port %d ...\n", port);
+
+    int listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (listen_fd < 0) { perror("socket"); return 1; }
+
+    int opt = 1;
+    setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family      = AF_INET;
+    addr.sin_addr.s_addr = INADDR_ANY;
+    addr.sin_port        = htons((uint16_t)port);
+
+    if (bind(listen_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+        perror("bind"); return 1;
+    }
+    if (listen(listen_fd, BACKLOG) < 0) { perror("listen"); return 1; }
+
+    struct sockaddr_in peer_addr;
+    socklen_t peer_len = sizeof(peer_addr);
+    int conn_fd = accept(listen_fd, (struct sockaddr *)&peer_addr, &peer_len);
+    if (conn_fd < 0) { perror("accept"); return 1; }
+
+    char peer_ip[INET_ADDRSTRLEN];
+    inet_ntop(AF_INET, &peer_addr.sin_addr, peer_ip, sizeof(peer_ip));
+    printf("  Connection from %s:%u\n\n", peer_ip, ntohs(peer_addr.sin_port));
+    close(listen_fd);
+
     gw_ctx_t g;
     memset(&g, 0, sizeof(g));
     g.conn_fd = conn_fd;
