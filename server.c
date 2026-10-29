@@ -48,6 +48,9 @@
 #include "session-management/session_ctx.h"
 #include "session-management/protocol.h"
 #include "Crypto/include/crypto_api.h"
+#ifdef USE_KECCAK_HW
+#include "hal_keccak/oqs_sha3_hw.h"
+#endif
 #include "session-management/net_utils.h"
 /* ── Stub helpers ────────────────────────────────────────────────────── */
 static void stub_fill(uint8_t *buf, size_t len, uint8_t val) {
@@ -651,6 +654,10 @@ int main(int argc, char *argv[]) {
     int         port = DEFAULT_PORT;
     int         rc = 0;
 
+#ifdef USE_KECCAK_HW
+    /* route liboqs SHA-3/SHAKE (ML-KEM, ML-DSA) through the FPGA; must precede any OQS_* call */
+    oqs_sha3_hw_install(KECCAK_BACKEND_AUTO);
+#endif
     if (argc > 1) host = argv[1];
     if (argc > 2) port = atoi(argv[2]);
 
