@@ -117,6 +117,44 @@ After that, the risk engine scores every 3 seconds and prints:
 
 ---
 
+## Router Mode: Many Devices and Servers
+
+The gateway can relay between many devices (over layer 2, as their Wi-Fi AP) and many servers
+(over TCP), hop by hop. Every node has its own certificate name, which is also its address:
+
+```bash
+./ca_tool keygen --node dev1 --cn device-01        # device names start with device-
+./ca_tool keygen --node srva --cn server-a         # server names start with server-
+```
+
+Messages start with a small label inside the encryption (`session-management/route.h`): senders
+write "to: server-a", the gateway rewrites it to "from: device-01" (the name the sender's certificate
+proved, plus whether its own hop was classical or PQ) and re-encrypts towards the destination.
+
+```bash
+./server 9000 --router --console                   # on each server; /send device-01 hello, /list
+printf 'server-a 10.0.0.5:9000\n' > servers.txt
+./gateway --router --l2 wlan0 --servers servers.txt --console     # /list /send /close /dial
+```
+
+- Devices: one session each, type chosen per device by the risk engine (`--device-mode pq` requires PQ).
+  Either side can start it: the device contacts the gateway, or the gateway finds it through the AP's
+  station list (`iw dev wlan0 station dump`) and contacts it; the device always sends the first
+  handshake message.
+- Servers: at most one classical and one PQ connection per server, opened when first needed. PQ data
+  never uses the classical one; classical data uses PQ whenever PQ is up. Idle connections close
+  after a timeout that starts at 120 s (classical) or 120 s × the measured PQ / classical handshake
+  cost (PQ), doubles when a connection was closed too early, halves when it idles out repeatedly,
+  and stays within 10 s – 30 min; keep-alives every 120 s do not count as use
+  (`session-management/idle_timeout.h` has the reasoning and sources).
+- A server can only reach a device through a connection its gateway opened; `--standby` keeps the PQ
+  one open. Undeliverable messages wait in a short queue (16 messages, 30 s) and are then reported
+  back to the sender.
+
+`make test-router-e2e` runs two servers, a gateway and three devices on one machine and checks all of this.
+
+---
+
 ## Simulating Anomalies (Terminal 3)
 
 ### TX Pattern — high packet rate (triggers rekey)

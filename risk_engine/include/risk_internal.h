@@ -9,7 +9,7 @@
 #include "risk_engine.h"
 
 /* Max concurrent sessions the prototype supports (REVIEW LATER) */
-#define MAX_SESSIONS 256
+#define MAX_SESSIONS 2048   /* a router gateway: every device session plus two connections per server */
 
 /* Max length of a Linux interface name, IFNAMSIZ = 16 (REVIEW LATER) */
 #define IFACE_NAME_MAX 16

@@ -12,7 +12,7 @@
 #      foreign-CA cert, a wrong-CN cert, or a cert without its key are rejected.
 #
 # Env (set by the Makefile): CC CFLAGS CA_ENV INCLUDES SERVER_INCLUDES LIBDIRS
-#   LDFLAGS CRYPTO_SRCS RISK_SRCS TRUST_CORE_SRCS TRUST_ANCHOR_SRC TRUST_PORT_SRC TRUST_CAPI_SRCS
+#   LDFLAGS CRYPTO_SRCS RISK_SRCS TRUST_CORE_SRCS TRUST_ANCHOR_SRC TRUST_PORT_SRC TRUST_CAPI_SRCS L2_SRCS
 set -u
 
 T=build/test-e2e
@@ -25,7 +25,7 @@ has() { if grep -q "$2" "$1"; then ok "$3"; else bad "$3"; fi; }
 
 echo "== enrolling a CA, server and gateway in $T (foreign CA too, for the negative runs)"
 for pki in pki foreign; do
-    env $CA_ENV ./ca_tool init --pki-dir "$T/$pki" >/dev/null 2>&1 || { echo "ca_tool init failed"; exit 1; }
+    env $CA_ENV ./ca_tool init --pki-dir "$T/$pki" --no-passphrase </dev/null >/dev/null 2>&1 || { echo "ca_tool init failed"; exit 1; }
     for n in server gateway; do
         ./ca_tool keygen --node $n --pki-dir "$T/$pki" >/dev/null || exit 1
         env $CA_ENV ./ca_tool sign "$T/$pki/$n.csr" --pki-dir "$T/$pki" --assume-yes >/dev/null 2>&1 || exit 1
@@ -37,9 +37,9 @@ done
 
 echo "== building server and gateway with that trust baked in"
 $CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/server" -o "$T/server" server.c \
-    $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $LIBDIRS $LDFLAGS || { echo "server build failed"; exit 1; }
+    ${L2_SRCS:-} $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $LIBDIRS $LDFLAGS || { echo "server build failed"; exit 1; }
 $CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" gateway.c \
-    $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "gateway build failed"; exit 1; }
+    ${L2_SRCS:-} $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "gateway build failed"; exit 1; }
 
 echo "== 1. handshake over loopback"
 PQ_PKI_DIR="$T/pki" timeout 12 "$T/server" "$PORT" >"$T/server.log" 2>&1 &

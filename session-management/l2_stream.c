@@ -19,6 +19,7 @@ static void send_pkt(l2s_t *s, uint8_t type, uint16_t seq, const uint8_t *data, 
     if (len) memcpy(pkt + L2S_HDR_SIZE, data, len);
     /* A failed raw send is the same as a lost frame: the retransmit timer covers it. */
     (void)s->raw_send(s->ctx, pkt, L2S_HDR_SIZE + len);
+    s->last_tx_ms = s->now_ms(s->ctx);
 }
 
 void l2s_init(l2s_t *s,
@@ -31,6 +32,8 @@ void l2s_init(l2s_t *s,
     s->ctx      = ctx;
     s->epoch    = epoch;
 }
+
+void l2s_set_passive(l2s_t *s, int on) { s->passive = on; }
 
 void l2s_hello(l2s_t *s)
 {
@@ -115,6 +118,7 @@ void l2s_input(l2s_t *s, const uint8_t *pkt, size_t len)
     } else if (epoch != s->peer_epoch) {
         peer_restarted(s, epoch);
     }
+    s->last_rx_ms = s->now_ms(s->ctx);
 
     switch (type) {
     case L2S_HELLO:
@@ -161,7 +165,10 @@ void l2s_tick(l2s_t *s)
     uint32_t now = s->now_ms(s->ctx);
 
     if (!s->peer_known) {                       /* keep announcing until we hear back */
-        if (!s->hello_sent || now - s->hello_ms >= L2S_RTO_MS) l2s_hello(s);
+        if (!s->passive && (!s->hello_sent || now - s->hello_ms >= L2S_RTO_MS)) l2s_hello(s);
+    } else {
+        if (now - s->last_rx_ms >= L2S_IDLE_DEAD_MS) { s->dead = 1; return; }
+        if (now - s->last_tx_ms >= L2S_KEEPALIVE_MS) send_pkt(s, L2S_HELLO, 0, NULL, 0);
     }
 
     if (s->tx_inflight || s->tx_fin_inflight) {

@@ -38,7 +38,7 @@ echo "== building the gateway (production) and the fixture gateway"
 GWFLAGS="$CFLAGS $INCLUDES -I$T/gen -I$T/gen/gateway"
 GWSRCS="$L2_SRCS $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS"
 $CC $GWFLAGS -o "$T/gateway" gateway.c $GWSRCS $LIBDIRS $LDFLAGS || { echo "gateway build failed"; exit 1; }
-sed 's/(wire_sig_mode_t)recommended_kem,/SIG_CLASSICAL,/' gateway.c > "$T/gateway_fixture.c"
+sed 's/rec_sig = (wire_sig_mode_t)recommended_kem;/rec_sig = SIG_CLASSICAL;/' gateway.c > "$T/gateway_fixture.c"
 if cmp -s gateway.c "$T/gateway_fixture.c"; then echo "fixture sed did not match gateway.c"; exit 1; fi
 $CC $GWFLAGS -I. -o "$T/gateway_fixture" "$T/gateway_fixture.c" $GWSRCS $LIBDIRS $LDFLAGS || { echo "fixture gateway build failed"; exit 1; }
 
