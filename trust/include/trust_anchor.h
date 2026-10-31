@@ -117,14 +117,34 @@ void trust_print_cert_info(FILE *f, const char *indent, const uint8_t *cert_der,
  *   - subject CN matches expected_cn, a name or role pattern (skipped if expected_cn is NULL)
  *   - SubjectPublicKeyInfo holds a key of the right size for `mode`
  *   - the CA's signature over the TBSCertificate verifies under ca_pk
+ *   - the current time is within notBefore .. notAfter (see trust_set_clock below)
  * On success the cert's raw public key is copied to pk_out (if non-NULL).
- * Returns 0 on success, -1 on any failure (reason printed to stderr).
- * Dates are NOT checked (see README: no trusted clock on constrained nodes). */
+ * Returns 0 on success, -1 on any failure (reason printed to stderr). */
 int trust_verify_cert_with_pk(sig_mode_t mode,
                               const uint8_t *ca_pk, size_t ca_pk_len,
                               const uint8_t *cert_der, size_t cert_len,
                               const char *expected_cn,
                               uint8_t *pk_out, size_t pk_cap, size_t *pk_len_out);
+
+/* ── Certificate dates ──────────────────────────────────────────────────
+ * The clock the date check uses: sets *now (Unix seconds, UTC) and returns 0 when the time is known,
+ * returns -1 when it is not. The default reads time() and treats anything before TRUST_CLOCK_FLOOR as
+ * unknown: a board with no RTC that has not synchronised yet (an ESP32 before SNTP counts from 1970).
+ *
+ *   time known      expired (now > notAfter) or not yet valid (now < notBefore - TRUST_CLOCK_SKEW_S): rejected
+ *   time unknown    rejected, unless built with -DTRUST_CLOCK_OPTIONAL (the ESP32 component): then the
+ *                   dates are skipped with a warning, as before
+ *
+ * NULL restores the default. Tests use this to move the clock. */
+typedef int (*trust_clock_fn)(int64_t *now);
+void trust_set_clock(trust_clock_fn fn);
+
+#ifndef TRUST_CLOCK_FLOOR
+#define TRUST_CLOCK_FLOOR  1735689600   /* 2025-01-01 00:00:00 UTC: no clock before this is believed */
+#endif
+#ifndef TRUST_CLOCK_SKEW_S
+#define TRUST_CLOCK_SKEW_S 300          /* a cert issued "now" by a CA whose clock runs a little ahead */
+#endif
 
 /* ── Baked-in data (needs trust/generated/ headers at build time) ──────── */
 

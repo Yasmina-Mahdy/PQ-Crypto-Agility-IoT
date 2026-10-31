@@ -28,6 +28,9 @@ idf_component_register(
 
 # the cert comes from the flash partition, not from the firmware image
 target_compile_definitions(${COMPONENT_LIB} PUBLIC TRUST_NODE_CERT_STORE)
+# no RTC: until something sets the clock (SNTP), time() counts from 1970 and certificate dates are skipped
+# with a warning instead of rejecting every certificate; once the clock is set they are enforced
+target_compile_definitions(${COMPONENT_LIB} PRIVATE TRUST_CLOCK_OPTIONAL)
 
 # regenerate when the CA key / device identity is re-embedded
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
