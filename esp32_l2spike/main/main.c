@@ -252,7 +252,7 @@ static void run_session(int passive, uint32_t listen_ms)
         if (s_stream.rx_len > 0) {                              /* something from the gateway */
             int got = dev_recv(d, pt, sizeof(pt) - 1);
             if (got < 0) { ESP_LOGW(TAG, "bad record from the gateway - ending the session"); break; }
-            show(pt, got);
+            if (got > 0) show(pt, got);                         /* 0: a control message (e.g. a rekey) was handled */
         }
         uint32_t t = now_ms(NULL);
         if (t - last >= CONFIG_L2_SEND_INTERVAL_MS) {
@@ -260,12 +260,14 @@ static void run_session(int passive, uint32_t listen_ms)
             int k = snprintf(msg, sizeof(msg), "hello from the ESP32 #%u", n++);
             size_t len = (size_t)k;
             const uint8_t *p = (const uint8_t *)msg;
-            if (dest[0]) {
-                len = route_encode(out, sizeof(out), ROUTE_TO, dest, 0, 0, 0, msg, (size_t)k);
+            char to[ROUTE_NAME_MAX + 1];
+            route_pick_dest(dest, n - 1, to, sizeof(to));      /* a list of servers: each message to the next */
+            if (to[0]) {
+                len = route_encode(out, sizeof(out), ROUTE_TO, to, 0, 0, 0, msg, (size_t)k);
                 p = out;
             }
             if (!len || dev_send(d, p, len) != 0) { ESP_LOGW(TAG, "send failed"); break; }
-            ESP_LOGI(TAG, "sent encrypted record%s%s: %s", dest[0] ? " to " : "", dest, msg);
+            ESP_LOGI(TAG, "sent encrypted record%s%s: %s", to[0] ? " to " : "", to, msg);
             last = t;
         }
     }

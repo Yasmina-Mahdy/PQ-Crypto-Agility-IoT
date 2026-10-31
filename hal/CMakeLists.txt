@@ -6,6 +6,7 @@ add_library(hal STATIC
     hal.c
     aes_gcm_hw.c
     aes_gcm_dma.c
+    fpga_personality.c
 )
 
 target_include_directories(hal

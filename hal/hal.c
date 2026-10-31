@@ -45,7 +45,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdatomic.h>
+#include <sodium.h>
 #include "aes_gcm_dma.h"
+#include "fpga_state.h"
 
 /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
  * AXI-Lite costs ~2 us per 16-byte block (5.2 us for 16 B, 7.2 us for 17..32 B, 9.2 us for 33..48 B), DMA stays at
@@ -63,6 +65,7 @@ static hal_dma_init_fn   g_dma_init = hal_aes_gcm_dma_init;
 enum { DMA_UNPROBED, DMA_OK, DMA_UNAVAILABLE };
 static int    g_dma_state = DMA_UNPROBED;
 static int    g_hw_failed;     /* a hardware path timed out / reported an error: SW only from now on */
+static _Atomic int g_hw_attached = 1;   /* 0 while the AES-GCM bitstream is not (known to be) loaded */
 static int    g_cfg_loaded;
 static size_t g_dma_min = HAL_DMA_MIN_BYTES_DEFAULT;
 
@@ -187,6 +190,7 @@ void hal_set_hw_backends_for_test(hal_hw_encrypt_fn axi_enc, hal_hw_decrypt_fn a
     g_dma_state = DMA_UNPROBED;     /* re-probe and re-read the environment */
     g_cfg_loaded = 0;
     g_hw_failed = 0;
+    atomic_store(&g_hw_attached, 1);
     hal_hw_lock_reset_for_test(0);  /* stand-ins touch no hardware: no lock file unless a test re-enables it */
 }
 
@@ -206,6 +210,69 @@ void hal_set_hw_backend_for_test(hal_hw_encrypt_fn enc, hal_hw_decrypt_fn dec) {
     else              hal_set_hw_backends_for_test(enc, dec, NULL, NULL, dma_unavailable_stub);
 }
 
+/* ---- bitstream switching: detach / known-answer probe (see hal.h) ---------------------------------------- */
+int hal_aes_gcm_hw_attached(void) { return atomic_load(&g_hw_attached); }
+
+void hal_aes_gcm_hw_detach_locked(void) {
+    atomic_store(&g_hw_attached, 0);
+    hal_aes_gcm_hw_unmap();
+    hal_aes_gcm_dma_unmap();
+    g_dma_state = DMA_UNPROBED;
+}
+
+/* One encrypt through a hardware path vs the software backend, same key / IV / AAD. 0 = identical. */
+static int probe_one(hal_hw_encrypt_fn hw, size_t pt_len) {
+    session_ctx_t a, b;
+    memset(&a, 0, sizeof a);
+    for (int i = 0; i < 32; i++) a.aes_key_enc[i] = (uint8_t)(0x11 * i + 3);
+    for (int i = 0; i < 12; i++) a.iv_seed_enc[i] = (uint8_t)(0xA5 ^ (i * 7));
+    a.seq_num_enc = 41;
+    a.backend = BACKEND_HW;
+    b = a;
+    uint8_t pt[256], ad[13], c1[256 + 16], c2[256 + 16];
+    for (size_t i = 0; i < pt_len; i++) pt[i] = (uint8_t)(i * 13 + 1);
+    for (size_t i = 0; i < sizeof ad; i++) ad[i] = (uint8_t)(0xC0 + i);
+    size_t l1 = 0, l2 = 0;
+    memset(c1, 0, sizeof c1);
+    if (hw(&a, pt, pt_len, ad, sizeof ad, c1, &l1) != CRYPTO_OK) return -1;
+    if (hal_aes_gcm_sw_encrypt(&b, pt, pt_len, ad, sizeof ad, c2, &l2) != CRYPTO_OK) return -1;
+    int same = l1 == l2 && memcmp(c1, c2, l1) == 0;
+    sodium_memzero(&a, sizeof a);
+    sodium_memzero(&b, sizeof b);
+    return same ? 0 : -1;
+}
+
+int hal_aes_gcm_hw_probe(void) {
+    if (fpga_state_is("aes") == 0) {                     /* the loader says another design is loaded: do not touch it */
+        atomic_store(&g_hw_attached, 0);
+        fprintf(stderr, "hal: %s says the AES-GCM design is not loaded - using the software backend\n", fpga_state_path());
+        return CRYPTO_ERR_BACKEND;
+    }
+    int lk = HAL_LOCK_BUSY_THREAD;
+    for (int i = 0; i < 1000 && lk != 0; i++) {          /* wait for a call in progress (~1 s at most) */
+        lk = hal_hw_lock_try();
+        if (lk == HAL_LOCK_UNAVAIL) break;
+        if (lk != 0) usleep(1000);
+    }
+    if (lk != 0) { fprintf(stderr, "hal: AES-GCM probe could not take the hardware lock (%d)\n", lk); return CRYPTO_ERR_BACKEND; }
+    if (!g_cfg_loaded) load_config();
+    g_dma_state = DMA_UNPROBED;
+    int rc = probe_one(g_hw_enc, 16);                   /* AXI-Lite: one block */
+    int dma = rc == 0 && g_dma_init() == CRYPTO_OK;
+    g_dma_state = dma ? DMA_OK : DMA_UNAVAILABLE;
+    if (rc == 0 && dma) rc = probe_one(g_dma_enc, 200);  /* DMA: several blocks plus a partial one */
+    if (rc == 0) {
+        g_hw_failed = 0;
+        atomic_store(&g_hw_attached, 1);
+    } else {
+        atomic_store(&g_hw_attached, 0);
+    }
+    hal_hw_unlock();
+    fprintf(stderr, "hal: AES-GCM hardware known-answer test %s%s\n", rc == 0 ? "passed" : "FAILED",
+            rc == 0 ? (dma ? " (AXI-Lite and DMA)" : " (AXI-Lite; no DMA buffer)") : " - using the software backend");
+    return rc == 0 ? CRYPTO_OK : CRYPTO_ERR_BACKEND;
+}
+
 int hal_aes_gcm_encrypt(session_ctx_t *ctx,
                          const uint8_t *pt,  size_t pt_len,
                          const uint8_t *ad,  size_t ad_len,
@@ -216,7 +283,7 @@ int hal_aes_gcm_encrypt(session_ctx_t *ctx,
     int lk = (ctx->backend == BACKEND_HW) ? hal_hw_lock_try() : -1;
     if (lk == 0) {
         int ret = CRYPTO_ERR_UNSUPPORTED, path = -1;
-        if (!g_hw_failed) {
+        if (!g_hw_failed && atomic_load(&g_hw_attached)) {
             if (want_dma(pt_len, ad_len)) {
                 ret = g_dma_enc(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out);
                 path = 2;
@@ -254,7 +321,7 @@ int hal_aes_gcm_decrypt(session_ctx_t *ctx,
     int lk = (ctx->backend == BACKEND_HW) ? hal_hw_lock_try() : -1;
     if (lk == 0) {
         int ret = CRYPTO_ERR_UNSUPPORTED, path = -1;
-        if (!g_hw_failed) {
+        if (!g_hw_failed && atomic_load(&g_hw_attached)) {
             if (want_dma(ct_len >= 16 ? ct_len - 16 : 0, ad_len)) {
                 ret = g_dma_dec(ctx, ct, ct_len, ad, ad_len, pt_out, pt_len_out);
                 path = 3;

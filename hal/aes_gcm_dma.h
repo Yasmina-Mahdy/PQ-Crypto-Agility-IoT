@@ -36,3 +36,7 @@ int hal_aes_gcm_dma_decrypt(session_ctx_t *ctx,
  * (no /dev/udmabuf0, sync_mode not 2, mapping failure). Used by hal.c to choose AXI-Lite
  * or DMA; safe to call repeatedly and from several threads. */
 int hal_aes_gcm_dma_init(void);
+
+/* Unmap the register windows and the buffer and close the descriptors; the next call sets them up
+ * again. Only with the HAL hardware lock held (hal.c: bitstream switching). */
+void hal_aes_gcm_dma_unmap(void);

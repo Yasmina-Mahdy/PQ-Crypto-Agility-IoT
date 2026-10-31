@@ -25,6 +25,7 @@
 int  keccak_hw_open(void);
 void keccak_hw_close(void);
 int  keccak_hw_is_open(void);
+int  keccak_hw_busy(void);       /* 1 while a started job has not been finished */
 
 /*
  * Hash/squeeze one message on the FPGA.

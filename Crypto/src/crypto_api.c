@@ -28,6 +28,10 @@ static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t s
     }
 }
 
+static backend_t g_default_backend = BACKEND_SW;
+
+void crypto_set_default_backend(backend_t backend) { g_default_backend = backend; }
+
 int session_init(session_ctx_t *ctx,
                  kem_mode_t kem_mode,
                  sig_mode_t sig_mode,
@@ -38,7 +42,7 @@ int session_init(session_ctx_t *ctx,
     memset(ctx, 0, sizeof(*ctx));
     ctx->kem_mode = kem_mode;
     ctx->sig_mode = sig_mode;
-    ctx->backend = BACKEND_SW;
+    ctx->backend = g_default_backend;
     memcpy(ctx->session_id, session_id, sizeof(ctx->session_id));
     return CRYPTO_OK;
 }

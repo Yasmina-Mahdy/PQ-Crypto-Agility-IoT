@@ -22,6 +22,7 @@
 #include "hal_keccak.h"
 #include "keccak_hw.h"
 #include "keccak_sw.h"
+#include "../hal/fpga_state.h"
 
 #define MAX_FAILS_BEFORE_DISABLE 3
 #define E_VERIFY (-100)              /* FPGA result differed from software (KECCAK_VERIFY=1) */
@@ -44,6 +45,7 @@ static size_t g_min_hw;
 static unsigned g_sq_lanes = 63;   /* SHAKE: minimum lanes fetched at the first squeeze (63 = 504 B) */
 static int  g_fail_run;
 static int  g_warned;
+static int  g_suspended;             /* the Keccak bitstream is not loaded (bitstream switching): never touch the FPGA */
 static hal_keccak_stats g_stats;
 
 #define STAT_INC(f, n) __atomic_add_fetch(&g_stats.f, (n), __ATOMIC_RELAXED)
@@ -85,7 +87,8 @@ static int hw_bringup(void) {
 /* While the FPGA is unusable, look again every g_retry_s seconds (bitstream loaded later, a
  * transient fault gone, ...). Only a device that passes the self-test is switched back on. */
 static void maybe_reenable(void) {
-    if (HW_OK() || !g_want_hw || !g_retry_s) return;
+    if (HW_OK() || !g_want_hw || !g_retry_s || LD(g_suspended)) return;
+    if (fpga_state_is("keccak") == 0) return;        /* the loader says another design is loaded */
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     if (ts.tv_sec - LD(g_last_probe) < (time_t)g_retry_s) return;
@@ -121,7 +124,10 @@ keccak_backend_t hal_keccak_init(keccak_backend_t req) {
     ST(g_hw_ok, 0); ST(g_fail_run, 0); ST(g_warned, 0);
     g_want_hw = req != KECCAK_BACKEND_SW;
     ST(g_last_probe, 0);
-    if (g_want_hw) {
+    if (g_want_hw && fpga_state_is("keccak") == 0) {
+        fprintf(stderr, "hal_keccak: %s says the Keccak design is not loaded - using software until it is\n",
+                fpga_state_path());
+    } else if (g_want_hw) {
         struct timespec ts;
         clock_gettime(CLOCK_MONOTONIC, &ts);
         ST(g_last_probe, ts.tv_sec);
@@ -137,6 +143,39 @@ keccak_backend_t hal_keccak_init(keccak_backend_t req) {
     }
     ST(g_backend, HW_OK() ? KECCAK_BACKEND_HW : KECCAK_BACKEND_SW);
     return LD(g_backend);
+}
+
+/* Bitstream switching (hal/fpga_personality.c). Suspend: from now on every call is served in software, the
+ * retry timer is off, a job in progress finishes (up to ~1 s), then the FPGA mapping is dropped. Resume: open
+ * and self-test the FPGA again (only once the Keccak design is loaded); KECCAK_OK = it is used again. */
+void hal_keccak_hw_suspend(void) {
+    ST(g_suspended, 1);
+    __atomic_store_n(&g_hw_ok, 0, __ATOMIC_RELAXED);
+    ST(g_backend, KECCAK_BACKEND_SW);
+    for (int i = 0; i < 1000 && keccak_hw_busy(); i++) usleep(1000);
+    pthread_mutex_lock(&g_probe_lock);               /* not while maybe_reenable is bringing it up */
+    keccak_hw_close();
+    pthread_mutex_unlock(&g_probe_lock);
+}
+
+int hal_keccak_hw_resume(void) {
+    if (!g_want_hw) { ST(g_suspended, 0); return KECCAK_E_NODEV; }
+    pthread_mutex_lock(&g_probe_lock);
+    keccak_hw_close();
+    int rc = hw_bringup();
+    if (rc == KECCAK_OK) {
+        ST(g_fail_run, 0);
+        ST(g_backend, KECCAK_BACKEND_HW);
+        __atomic_store_n(&g_hw_ok, 1, __ATOMIC_RELAXED);
+    }
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    ST(g_last_probe, ts.tv_sec);
+    ST(g_suspended, 0);
+    pthread_mutex_unlock(&g_probe_lock);
+    fprintf(stderr, "hal_keccak: %s\n", rc == KECCAK_OK ? "FPGA self-test passed - using it"
+                                                     : "FPGA self-test failed after loading the Keccak design - using software");
+    return rc;
 }
 
 void hal_keccak_shutdown(void) {
@@ -162,6 +201,7 @@ void hal_keccak_reset_stats(void) {
 
 /* Common failure handling for any FPGA attempt. */
 static void hw_failed(int rc) {
+    if (LD(g_suspended)) return;      /* a call that raced with a bitstream switch: not an FPGA fault */
     STAT_INC(hw_fail, 1);
     if (g_strict) {
         fprintf(stderr, "hal_keccak: FPGA error %d: %s\n", rc, keccak_hw_last_error());

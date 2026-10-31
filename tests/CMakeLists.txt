@@ -2,7 +2,7 @@
 set(SODIUM_A ${CMAKE_SOURCE_DIR}/extern/libsodium/src/libsodium/.libs/libsodium.a)
 set(SODIUM_INC ${CMAKE_SOURCE_DIR}/extern/libsodium/src/libsodium/include)
 
-foreach(test_name aead aead_len_cap hal_equiv hal_fallback hal_dispatch seq_exhaustion hw_oversize aead_null session_wipe)
+foreach(test_name aead aead_len_cap hal_equiv hal_fallback hal_dispatch hal_probe seq_exhaustion hw_oversize aead_null session_wipe)
     add_executable(test_${test_name} test_${test_name}.c)
     target_link_libraries(test_${test_name} PRIVATE crypto_api hal ${SODIUM_A})
     target_include_directories(test_${test_name} PRIVATE ${SODIUM_INC})
@@ -23,6 +23,18 @@ foreach(test_name e2e_loopback multi_thread failure_cases)
     add_test(NAME test_${test_name} COMMAND test_${test_name})
 endforeach()
 find_package(Threads REQUIRED)
+# Router send queue (session-management/outbox.h): order, never blocking, pause, broken peer, many producers
+add_executable(test_outbox test_outbox.c)
+target_include_directories(test_outbox PRIVATE ${CMAKE_SOURCE_DIR} ${SODIUM_INC})
+target_link_libraries(test_outbox PRIVATE ${SODIUM_A} Threads::Threads)
+add_test(NAME test_outbox COMMAND test_outbox)
+
+# FPGA bitstream switching policy and safety (hal/fpga_personality.c) against a fake FPGA
+add_executable(test_fpga_personality test_fpga_personality.c ${CMAKE_SOURCE_DIR}/hal/fpga_personality.c)
+target_include_directories(test_fpga_personality PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(test_fpga_personality PRIVATE Threads::Threads)
+add_test(NAME test_fpga_personality COMMAND test_fpga_personality)
+
 # Backend error paths against a fake register file (AES_GCM_HW_SIM: no /dev/mem)
 add_executable(test_hal_backend_sim test_hal_backend_sim.c
     ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c
@@ -86,4 +98,18 @@ if(HAVE_TSAN)
     target_link_options(test_multi_session_keccak_tsan PRIVATE -fsanitize=thread)
     target_link_libraries(test_multi_session_keccak_tsan PRIVATE OpenSSL::Crypto Threads::Threads)
     add_test(NAME test_multi_session_keccak_tsan COMMAND test_multi_session_keccak_tsan)
+
+    add_executable(test_outbox_tsan test_outbox.c)
+    target_include_directories(test_outbox_tsan PRIVATE ${CMAKE_SOURCE_DIR} ${SODIUM_INC})
+    target_compile_options(test_outbox_tsan PRIVATE -fsanitize=thread -g)
+    target_link_options(test_outbox_tsan PRIVATE -fsanitize=thread)
+    target_link_libraries(test_outbox_tsan PRIVATE ${SODIUM_A} Threads::Threads)
+    add_test(NAME test_outbox_tsan COMMAND test_outbox_tsan)
+
+    add_executable(test_fpga_personality_tsan test_fpga_personality.c ${CMAKE_SOURCE_DIR}/hal/fpga_personality.c)
+    target_include_directories(test_fpga_personality_tsan PRIVATE ${CMAKE_SOURCE_DIR})
+    target_compile_options(test_fpga_personality_tsan PRIVATE -fsanitize=thread -g)
+    target_link_options(test_fpga_personality_tsan PRIVATE -fsanitize=thread)
+    target_link_libraries(test_fpga_personality_tsan PRIVATE Threads::Threads)
+    add_test(NAME test_fpga_personality_tsan COMMAND test_fpga_personality_tsan)
 endif()

@@ -42,7 +42,8 @@ HAL_SRCS = \
     hal/hal.c \
     hal/aes_gcm_sw.c \
     hal/aes_gcm_hw.c \
-    hal/aes_gcm_dma.c
+    hal/aes_gcm_dma.c \
+    hal/fpga_personality.c
 
 CRYPTO_SRCS = \
     Crypto/src/crypto_api.c \
@@ -138,7 +139,7 @@ WOLFSSL_SRC_CACHE := $(HOME)/.cache/pq-crypto-agility-iot/wolfssl-src
 # ── Targets ───────────────────────────────────────────────────────────────────
 .PHONY: all server server_store gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim clean \
         deps deps-liboqs deps-libsodium deps-oqsprovider deps-wolfssl clean-deps \
-        run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-pq-interop test-gateway-negotiate test-wolf-mlkem test-wolf-mldsa test-pq-certs test-cert-verify-v2 test-l2-pq-messages test-router-units test-router-e2e test-kdf-kat-pq test-l2-e2e-pq test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
+        run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-pq-interop test-gateway-negotiate test-wolf-mlkem test-wolf-mldsa test-pq-certs test-cert-verify-v2 test-l2-pq-messages test-router-units test-router-e2e test-router-load bench-fpga-swap test-kdf-kat-pq test-l2-e2e-pq test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
         live-demo live-demo-list
 
 # `client` is not in `all`: it needs wolfSSL (`make deps-wolfssl`), which the
@@ -183,6 +184,11 @@ server_store: server.c client_console.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_S
 gateway: gateway.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS) \
          $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/gateway/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	$(CC) $(CFLAGS) $(INCLUDES) -I$(TRUST_GEN) -I$(TRUST_GEN)/gateway -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
+
+# Board only (run as root from the repo root): does switching the FPGA between AES-GCM and Keccak pay off?
+bench-fpga-swap: tools/bench_fpga_swap
+tools/bench_fpga_swap: tools/bench_fpga_swap.c $(CRYPTO_SRCS) $(LIBOQS_MARKER) $(SODIUM_MARKER)
+	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
 
 # Client: wolfCrypt-only trust-anchor verifier (no liboqs/libsodium/OpenSSL).
 client: client.c client_console.c $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_WOLF_SRC) \
@@ -386,6 +392,15 @@ test-router-e2e: ca_tool
 	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" \
 	TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" \
 	./scripts/test_router_e2e.sh
+
+# Many devices and servers at once through one router gateway (LOAD_DEVICES, LOAD_MESSAGES)
+test-router-load: ca_tool
+	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" WOLFSSL_ROOT="$(abspath $(WOLFSSL_SRC_CACHE))" \
+	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" \
+	CRYPTO_SRCS="$(CRYPTO_SRCS)" RISK_SRCS="$(RISK_SRCS)" \
+	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" \
+	TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" \
+	./scripts/test_router_load.sh
 
 # The PQ handshake's message sizes (5.4 KB certificates, 3.3 KB CertVerify, 2.3 KB KeyExchange; ~22 KB per run)
 # through the L2 stream under loss: fragmentation across L2 frames and the send queue (no root, no hardware).

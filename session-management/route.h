@@ -92,4 +92,25 @@ static inline const char *route_err_name(uint8_t code)
     }
 }
 
+/* Destinations as a comma-separated list ("server-a,server-b"): the name for message number `i`, in turn.
+ * Writes it to out (cap bytes) and returns out; "" if the list is empty. A device uses this to spread its
+ * messages over several servers through the same gateway session. */
+static inline const char *route_pick_dest(const char *list, unsigned i, char *out, size_t cap)
+{
+    unsigned count = 0;
+    out[0] = '\0';
+    if (!list || !*list || cap == 0) return out;
+    for (const char *p = list; *p; p++) if (*p == ',') count++;
+    count++;
+    unsigned want = i % count;
+    const char *start = list;
+    for (unsigned k = 0; k < want; k++) start = strchr(start, ',') + 1;
+    const char *end = strchr(start, ',');
+    size_t len = end ? (size_t)(end - start) : strlen(start);
+    if (len >= cap) len = cap - 1;
+    memcpy(out, start, len);
+    out[len] = '\0';
+    return out;
+}
+
 #endif /* ROUTE_H */
