@@ -283,3 +283,41 @@ and `bench_hal_lock` (header), and `tools/test_standalone` (`gcc -O0 -g -o test_
    16 B (~5.2 us), 64 B and 4096 B latencies. Do not extrapolate from the PC figure (about 0.22 us).
 **Pass criteria:** zero mismatches (no `FAIL` line, no B5/B6), zero `CRYPTO_ERR_AUTH` on valid pairs, no `CRYPTO_ERR_BACKEND`, both instances exit 0 in
 every trial, `test_standalone` passes after the kill, no wedged core. Failure of any = stop and report; do not retry blindly.
+
+## 11. Multi-session and multi-process on the real accelerators - BOARD RERUN (branch feat/multi-session; not yet run)
+
+The PC tests `test_multi_session` (AES-GCM) and `test_multi_session_keccak` use stand-in hardware. This section reruns the same
+workloads with the real accelerators. Run as root, with the bitstream and u-dma-buf set up as in sections 3 and 9. Both engines have their own lock
+file: `/run/aes_gcm_hw.lock` (AES-GCM) and `/run/keccak_hw.lock` (Keccak).
+
+**A. AES-GCM, real hardware, N = 2, 4, 8 threads.** The same test, built with `-DMS_REAL_HW` (no stand-ins, real accelerator, real lock file):
+```
+gcc -O2 -std=gnu11 -DMS_REAL_HW -Ihal -Iextern/libsodium/src/libsodium/include -o test_multi_session_hw tests/test_multi_session.c \
+    hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c extern/libsodium/src/libsodium/.libs/libsodium.a -lpthread
+sudo ./test_multi_session_hw | tee ms_aes.txt
+```
+The program runs N = 2, 4, 8 and 16 itself; keep the rows for 2, 4 and 8. Record per N: mismatches, AUTH failures, the hardware share (`axi + dma` calls out of all calls from `hal_get_stats`) and the busy fallback counts.
+A fallback to SW is expected under contention and is not a failure.
+
+**B. Keccak, real hardware, N = 2, 4, 8 threads.** Build the Keccak test without `-DKECCAK_SIM`:
+```
+gcc -O2 -std=gnu11 -Ihal_keccak -o test_multi_session_keccak_hw tests/test_multi_session_keccak.c hal_keccak/hal_keccak.c \
+    hal_keccak/keccak_hw.c hal_keccak/keccak_sw.c -lcrypto -lpthread
+sudo ./test_multi_session_keccak_hw | tee ms_keccak.txt
+```
+(The program runs N = 2, 4, 8, 16 itself; keep the N = 2, 4, 8 rows. The two-process block needs the engine to be free at start.)
+Pass: zero mismatches against OpenSSL, `hw_fail == 0`, `hw_calls + sw_calls` equal to the calls made in the exact-accounting block.
+
+**C. Two processes at once, each engine separately.**
+1. AES-GCM: `sudo ./hw_crypto_api_crosscheck --contention 31 60 > a.txt & sudo ./hw_crypto_api_crosscheck --contention 32 60 > b.txt; wait`
+   (as in section 9 step 2). Both must PASS; a `served by SW` count above 0 is expected.
+2. Keccak: the HAL-level run, two copies at once: `cd hal_keccak && make oqs OQS=../extern/liboqs/build`, then
+   `sudo ./keccak_oqs_test > k_a.txt & sudo ./keccak_oqs_test > k_b.txt; wait` (without `--expect-hw`, which would fail for a copy that is
+   served by software). Both must pass; one of them may be served by software for part or all of the run. Do not use `keccak_board_test` for this:
+   it drives the FPGA directly and never falls back.
+3. Both engines at once: one AES-GCM and one Keccak process together (different lock files, so neither should be reported busy by the other).
+4. Kill during use: `sudo pkill -9` one Keccak process mid-run, then start another: the kernel drops the flock, so it must get the engine
+   immediately (if the DMA is left mid-transfer the HAL's dirty-flag recovery resets it on the next call).
+
+**Pass criteria:** zero mismatches, zero `CRYPTO_ERR_AUTH` on valid pairs, no crash or hang, `hw_fail == 0` for Keccak, no `CRYPTO_ERR_BACKEND`
+for AES-GCM, and the hardware share per N written down. Failure of any = stop and report.

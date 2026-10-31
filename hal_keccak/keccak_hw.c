@@ -19,6 +19,16 @@
  *   KECCAK_SAFE=1                     old path: byte copies, every register written each call
  *   KECCAK_PROFILE=1                  per-phase timers, printed at close
  *   KECCAK_WIDE=0                     8-byte instead of 16-byte buffer accesses
+ *   KECCAK_LOCKFILE                   cross-process lock file (default /run/keccak_hw.lock;
+ *                                     /tmp/keccak_hw_sim.lock with -DKECCAK_SIM)
+ *   KECCAK_SIM_DELAY_US               -DKECCAK_SIM only: hold the "accelerator" this long per job,
+ *                                     so tests can make other threads/processes find it busy
+ *
+ * Sharing: the register file and the DMA buffer exist once, so one job at a time may use them.
+ * A job takes an in-process mutex (trylock) and then a non-blocking flock() on the lock file; both
+ * are held from the start of the job to its end (for keccak_hw_start/finish: until finish). A caller that
+ * finds either busy, or cannot open the lock file, gets KECCAK_E_BUSY and the HAL serves it in software.
+ * Same pattern as hal/hal.c for the AES-GCM accelerator; the two engines use separate lock files.
  */
 
 #define _GNU_SOURCE
@@ -26,65 +36,161 @@
 #include <stdlib.h>
 #include <string.h>
 #include <pthread.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/file.h>
 #include "keccak_hw.h"
 #include "keccak_regs.h"
 
 #define OUT_AREA 1024u      /* bytes reserved for results at the end of the buffer */
 
-#ifndef KECCAK_SIM
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
-#endif
 static char g_err[256];
 
 const char *keccak_hw_last_error(void) { return g_err; }
 
+/* ---- cross-process lock -------------------------------------------------------------------------------------
+ * g_lock only excludes the threads of this process. The flock() is taken second, on a descriptor opened lazily
+ * (always under g_lock) and kept for the process lifetime. It is held while a job is in flight and dropped when
+ * the job ends. flock() locks belong to the open file description, which a fork() child shares with its parent,
+ * so the child closes its copy and reopens its own. The kernel drops the lock if the holder dies. */
+#ifndef KECCAK_LOCKFILE_DEFAULT
+#ifdef KECCAK_SIM
+#define KECCAK_LOCKFILE_DEFAULT "/tmp/keccak_hw_sim.lock"
+#else
+#define KECCAK_LOCKFILE_DEFAULT "/run/keccak_hw.lock"
+#endif
+#endif
+enum { LK_UNOPENED, LK_OPEN, LK_FAILED };
+static int g_lk_state = LK_UNOPENED;
+static int g_lk_fd = -1;
+static int g_lk_held;           /* this process holds the flock (a job is in flight); protected by g_lock */
+static pthread_once_t g_atfork_once = PTHREAD_ONCE_INIT;
+
+static void lk_reset(void) {
+    if (g_lk_fd >= 0) close(g_lk_fd);
+    g_lk_fd = -1; g_lk_state = LK_UNOPENED; g_lk_held = 0;
+}
+static void atfork_child(void) {
+    /* only the forking thread survives: g_lock may have been copied in a locked state */
+    pthread_mutex_t fresh = PTHREAD_MUTEX_INITIALIZER;
+    g_lock = fresh;
+    lk_reset();                 /* closing our copy does not release the parent's lock */
+}
+static void atfork_register(void) { pthread_atfork(NULL, NULL, atfork_child); }
+
+/* Caller holds g_lock and has already checked that no job of this process is in flight (a second flock() on the
+ * same descriptor would succeed). KECCAK_OK = flock held, KECCAK_E_BUSY = held elsewhere or lock file unusable. */
+static int lk_acquire(void) {
+    if (g_lk_state == LK_UNOPENED) {
+        pthread_once(&g_atfork_once, atfork_register);
+        const char *path = getenv("KECCAK_LOCKFILE");
+        if (!path || !*path) path = KECCAK_LOCKFILE_DEFAULT;
+        g_lk_fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+        if (g_lk_fd < 0) {
+            fprintf(stderr, "hal_keccak: cannot open lock file %s (%s); the FPGA is not used, software instead\n",
+                    path, strerror(errno));
+            g_lk_state = LK_FAILED;
+        } else g_lk_state = LK_OPEN;
+    }
+    if (g_lk_state != LK_OPEN) return KECCAK_E_BUSY;
+    int r;
+    do r = flock(g_lk_fd, LOCK_EX | LOCK_NB); while (r < 0 && errno == EINTR);
+    if (r != 0) return KECCAK_E_BUSY;
+    g_lk_held = 1;
+    return KECCAK_OK;
+}
+static void lk_release(void) {
+    if (g_lk_held) { flock(g_lk_fd, LOCK_UN); g_lk_held = 0; }
+}
+
 #ifdef KECCAK_SIM
 /* ------------------------------------------------------------------ */
 /* host simulation: same contract, no hardware                          */
+/* Same locking as the real layer (mutex trylock + flock), so the HAL's busy/fallback    */
+/* paths can be tested on a PC. KECCAK_SIM_DELAY_US keeps a job "in the accelerator".    */
 /* ------------------------------------------------------------------ */
+#include <time.h>
 #include "keccak_sw.h"
 static int g_open;
-int  keccak_hw_open(void)  { g_open = 1; return KECCAK_OK; }
-void keccak_hw_close(void) { g_open = 0; }
-int  keccak_hw_is_open(void) { return g_open; }
+static int g_sim_busy;
+static unsigned g_sim_lanes;
+static unsigned long g_sim_delay_us;
+static uint8_t g_sim_out[KECCAK_MAX_OUT_BYTES];
+
+static void sim_delay(void) {
+    if (!g_sim_delay_us) return;
+    struct timespec ts = { (time_t)(g_sim_delay_us / 1000000), (long)(g_sim_delay_us % 1000000) * 1000 };
+    nanosleep(&ts, NULL);
+}
+
+int keccak_hw_open(void) {
+    pthread_mutex_lock(&g_lock);
+    const char *e = getenv("KECCAK_SIM_DELAY_US");
+    g_sim_delay_us = (e && *e) ? strtoul(e, NULL, 0) : 0;
+    g_open = 1;
+    pthread_mutex_unlock(&g_lock);
+    return KECCAK_OK;
+}
+void keccak_hw_close(void) {
+    pthread_mutex_lock(&g_lock);
+    g_open = 0; g_sim_busy = 0; lk_release();
+    pthread_mutex_unlock(&g_lock);
+}
+int  keccak_hw_is_open(void) { pthread_mutex_lock(&g_lock); int o = g_open; pthread_mutex_unlock(&g_lock); return o; }
 size_t keccak_hw_max_input(void) { return (4u << 20) - OUT_AREA; }
 uint32_t keccak_hw_reg_read(int b, unsigned o) { (void)b; (void)o; return 0; }
 void keccak_hw_reg_write(int b, unsigned o, uint32_t v) { (void)b; (void)o; (void)v; }
 void keccak_hw_dma_reset(void) {}
 uintptr_t keccak_hw_buf_phys(void) { return 0; }
 
-static int g_sim_busy;
-static unsigned g_sim_lanes;
-static uint8_t g_sim_out[KECCAK_MAX_OUT_BYTES];
-
-int keccak_hw_run(int mode, const uint8_t *in, size_t inlen,
-                  uint8_t *out, unsigned out_lanes) {
+/* Caller holds g_lock. On KECCAK_OK the flock is held and the job's result is in `dst`. */
+static int sim_start_nolock(int mode, const uint8_t *in, size_t inlen, unsigned out_lanes, uint8_t *dst) {
     if (!g_open) return KECCAK_E_NODEV;
     if (mode < 0 || mode >= KECCAK_NUM_MODES || inlen == 0 ||
         out_lanes < 1 || out_lanes > KECCAK_MAX_OUT_LANES) return KECCAK_E_ARG;
     if (inlen > keccak_hw_max_input()) return KECCAK_E_TOOBIG;
     if (g_sim_busy) return KECCAK_E_BUSY;
-    return keccak_sw_hash(mode, in, inlen, out, (size_t)out_lanes * 8) == 0
-               ? KECCAK_OK : KECCAK_E_ARG;
+    if (lk_acquire() != KECCAK_OK) return KECCAK_E_BUSY;
+    if (keccak_sw_hash(mode, in, inlen, dst, (size_t)out_lanes * 8) != 0) { lk_release(); return KECCAK_E_ARG; }
+    sim_delay();
+    return KECCAK_OK;
+}
+
+int keccak_hw_run(int mode, const uint8_t *in, size_t inlen,
+                  uint8_t *out, unsigned out_lanes) {
+    if (pthread_mutex_trylock(&g_lock) != 0) return KECCAK_E_BUSY;
+    int rc = sim_start_nolock(mode, in, inlen, out_lanes, out);
+    if (rc == KECCAK_OK) lk_release();
+    pthread_mutex_unlock(&g_lock);
+    return rc;
 }
 
 /* the "hardware" finishes instantly: the result is computed at start and held until finish */
 int keccak_hw_start(int mode, const uint8_t *in, size_t inlen, unsigned out_lanes) {
-    if (!g_open) return KECCAK_E_NODEV;
-    if (mode < 0 || mode >= KECCAK_NUM_MODES || inlen == 0 ||
-        out_lanes < 1 || out_lanes > KECCAK_MAX_OUT_LANES) return KECCAK_E_ARG;
-    if (inlen > keccak_hw_max_input()) return KECCAK_E_TOOBIG;
-    if (g_sim_busy) return KECCAK_E_BUSY;
-    if (keccak_sw_hash(mode, in, inlen, g_sim_out, (size_t)out_lanes * 8) != 0) return KECCAK_E_ARG;
-    g_sim_lanes = out_lanes; g_sim_busy = 1;
-    return KECCAK_OK;
+    if (pthread_mutex_trylock(&g_lock) != 0) return KECCAK_E_BUSY;
+    int rc = sim_start_nolock(mode, in, inlen, out_lanes, g_sim_out);
+    if (rc == KECCAK_OK) { g_sim_lanes = out_lanes; g_sim_busy = 1; }
+    pthread_mutex_unlock(&g_lock);
+    return rc;
 }
-int keccak_hw_poll(void) { return g_sim_busy ? 1 : KECCAK_E_ARG; }
+int keccak_hw_poll(void) {
+    pthread_mutex_lock(&g_lock);
+    int rc = g_sim_busy ? 1 : KECCAK_E_ARG;
+    pthread_mutex_unlock(&g_lock);
+    return rc;
+}
 int keccak_hw_finish(uint8_t *out) {
-    if (!g_sim_busy) return KECCAK_E_ARG;
-    memcpy(out, g_sim_out, (size_t)g_sim_lanes * 8);
-    g_sim_busy = 0;
-    return KECCAK_OK;
+    pthread_mutex_lock(&g_lock);
+    int rc = KECCAK_E_ARG;
+    if (g_sim_busy) {
+        memcpy(out, g_sim_out, (size_t)g_sim_lanes * 8);
+        g_sim_busy = 0; lk_release();
+        rc = KECCAK_OK;
+    }
+    pthread_mutex_unlock(&g_lock);
+    return rc;
 }
 
 #else
@@ -279,6 +385,7 @@ void keccak_hw_close(void) {
         if (g_buf) munmap(g_buf, g_bufsize);
         g_dma = g_ip = NULL; g_buf = NULL; g_open = 0; g_busy = 0;
     }
+    lk_release();
     pthread_mutex_unlock(&g_lock);
 }
 
@@ -396,11 +503,13 @@ static int run_safe(int mode, const uint8_t *in, size_t inlen,
     if (mode < 0 || mode >= KECCAK_NUM_MODES || inlen == 0 ||
         out_lanes < 1 || out_lanes > KECCAK_MAX_OUT_LANES) return KECCAK_E_ARG;
 
-    pthread_mutex_lock(&g_lock);
-    int rc;
+    if (pthread_mutex_trylock(&g_lock) != 0) return KECCAK_E_BUSY;
+    int rc, locked = 0;
     uint64_t p0 = g_prof ? now_ns() : 0, p1 = 0, p2 = 0, p3 = 0;
     if (!g_open) { rc = KECCAK_E_NODEV; goto done; }
     if (inlen > keccak_hw_max_input()) { rc = KECCAK_E_TOOBIG; goto done; }
+    if ((rc = lk_acquire()) != KECCAK_OK) goto done;       /* another process owns the accelerator */
+    locked = 1;
 
     if (g_dirty) {                       /* recover from an earlier failure */
         keccak_hw_dma_reset();
@@ -466,6 +575,7 @@ static int run_safe(int mode, const uint8_t *in, size_t inlen,
         g_pcalls++;
     }
 done:
+    if (locked) lk_release();
     pthread_mutex_unlock(&g_lock);
     return rc;
 }
@@ -485,15 +595,16 @@ done:
  * start_nolock / finish_nolock are the two halves of a call; keccak_hw_run runs both under
  * one lock hold, keccak_hw_start / keccak_hw_finish expose them for asynchronous use.
  */
-static int start_nolock(int mode, const uint8_t *in, size_t inlen,
-                        unsigned out_lanes, int prof) {
+static int start_core(int mode, const uint8_t *in, size_t inlen,
+                      unsigned out_lanes, int prof) {
+    int rc;
     if (mode < 0 || mode >= KECCAK_NUM_MODES || inlen == 0 ||
         out_lanes < 1 || out_lanes > KECCAK_MAX_OUT_LANES) return KECCAK_E_ARG;
     if (!g_open) return KECCAK_E_NODEV;
     if (inlen > keccak_hw_max_input()) return KECCAK_E_TOOBIG;
     if (g_busy) return KECCAK_E_BUSY;
+    if ((rc = lk_acquire()) != KECCAK_OK) return rc;     /* another process owns the accelerator */
 
-    int rc;
     g_job_prof = prof && g_prof;
     uint64_t p0 = g_job_prof ? now_ns() : 0;
 
@@ -545,7 +656,17 @@ static int start_nolock(int mode, const uint8_t *in, size_t inlen,
     return KECCAK_OK;
 }
 
-static int finish_nolock(uint8_t *out) {
+/* The flock taken by a successful start is dropped when the job ends, whatever the outcome. A failed start
+ * drops it too, unless it failed with E_BUSY because another job of this process still holds it. */
+static int start_nolock(int mode, const uint8_t *in, size_t inlen,
+                        unsigned out_lanes, int prof) {
+    int was_held = g_lk_held;
+    int rc = start_core(mode, in, inlen, out_lanes, prof);
+    if (rc != KECCAK_OK && !was_held) lk_release();
+    return rc;
+}
+
+static int finish_core(uint8_t *out) {
     if (!g_busy) return KECCAK_E_ARG;
     g_busy = 0;                          /* the job is over whatever happens below */
     int rc;
@@ -580,10 +701,17 @@ static int finish_nolock(uint8_t *out) {
     return KECCAK_OK;
 }
 
+static int finish_nolock(uint8_t *out) {
+    int was_busy = g_busy;
+    int rc = finish_core(out);
+    if (was_busy) lk_release();
+    return rc;
+}
+
 int keccak_hw_run(int mode, const uint8_t *in, size_t inlen,
                   uint8_t *out, unsigned out_lanes) {
     if (g_safe) return run_safe(mode, in, inlen, out, out_lanes);
-    pthread_mutex_lock(&g_lock);
+    if (pthread_mutex_trylock(&g_lock) != 0) return KECCAK_E_BUSY;
     int rc = start_nolock(mode, in, inlen, out_lanes, 1);
     if (rc == KECCAK_OK) rc = finish_nolock(out);
     pthread_mutex_unlock(&g_lock);
@@ -592,7 +720,7 @@ int keccak_hw_run(int mode, const uint8_t *in, size_t inlen,
 
 int keccak_hw_start(int mode, const uint8_t *in, size_t inlen, unsigned out_lanes) {
     if (g_safe) return KECCAK_E_BUSY;
-    pthread_mutex_lock(&g_lock);
+    if (pthread_mutex_trylock(&g_lock) != 0) return KECCAK_E_BUSY;
     int rc = start_nolock(mode, in, inlen, out_lanes, 0);
     pthread_mutex_unlock(&g_lock);
     return rc;
