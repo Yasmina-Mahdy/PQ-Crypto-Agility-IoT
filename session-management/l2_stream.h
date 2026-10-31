@@ -46,6 +46,8 @@
 #define L2S_RX_CAP      4096       /* bytes received but not yet read */
 #define L2S_RTO_MS      150        /* retransmit timeout */
 #define L2S_MAX_RETRIES 40         /* ~6 s of silence => link considered dead */
+#define L2S_KEEPALIVE_MS 1000      /* once the peer is known: a HELLO when we sent nothing for this long */
+#define L2S_IDLE_DEAD_MS 6000      /* ...and nothing at all heard from the peer for this long => dead */
 
 enum { L2S_HELLO = 1, L2S_DATA = 2, L2S_ACK = 3, L2S_FIN = 4 };
 
@@ -78,6 +80,9 @@ typedef struct l2s {
 
     uint32_t   hello_ms;        /* last HELLO sent; HELLOs repeat until the peer is heard */
     int        hello_sent;
+    int        passive;         /* l2s_set_passive(): do not announce, wait for the peer to speak first */
+    uint32_t   last_tx_ms;      /* any packet sent (keepalive timing) */
+    uint32_t   last_rx_ms;      /* any packet received from the peer (idle-dead timing) */
 
     int        dead;            /* retries exhausted */
     int        peer_reset;      /* peer restarted since the last l2s_take_reset() */
@@ -87,6 +92,10 @@ typedef struct l2s {
 void   l2s_init(l2s_t *s,
                 int (*raw_send)(void *, const uint8_t *, size_t),
                 uint32_t (*now_ms)(void *), void *ctx, uint16_t epoch);
+
+/* Passive (on != 0): l2s_tick() does not announce us; the stream waits until the peer's
+ * first packet arrives (a device listening for its gateway). Set right after l2s_init(). */
+void   l2s_set_passive(l2s_t *s, int on);
 
 /* Send a HELLO so the peer learns we exist (also re-sent by l2s_tick until
  * the first packet from the peer arrives). */
@@ -109,7 +118,9 @@ void   l2s_close(l2s_t *s);
 void   l2s_input(l2s_t *s, const uint8_t *pkt, size_t len);
 
 /* Drive retransmission and send the next segment. Call every ~20 ms and after
- * l2s_write()/l2s_input(). */
+ * l2s_write()/l2s_input(). Once the peer is known it also keeps the link alive: a HELLO
+ * after L2S_KEEPALIVE_MS without sending, and `dead` after L2S_IDLE_DEAD_MS without
+ * hearing anything, so a vanished peer is noticed even while no data is flowing. */
 void   l2s_tick(l2s_t *s);
 
 /* 1 once, after the peer restarted (new epoch). */

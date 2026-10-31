@@ -106,6 +106,33 @@ int main(void)
     for (int i = 0; i < 2000 && !C.dead; i++) { clock += 10; l2s_tick(&C); }
     CHECK(C.dead, "unanswered sender gives up (dead)");
 
+    /* Passive: a listening endpoint sends nothing until its peer speaks first. */
+    static l2s_t P, Q; static wire_t p2q, q2p;
+    p2q.clock = q2p.clock = &clock;
+    l2s_init(&P, wire_send, now_ms, &p2q, 0x5555);
+    l2s_set_passive(&P, 1);
+    for (int i = 0; i < 100; i++) { clock += 10; l2s_tick(&P); }
+    CHECK(p2q.head == p2q.tail, "passive stream stays silent while nobody has spoken");
+    l2s_init(&Q, wire_send, now_ms, &q2p, 0x6666);
+    l2s_hello(&Q);
+    pump(&Q, &q2p, &P, &p2q);
+    l2s_write(&P, hi, sizeof(hi));
+    for (int i = 0; i < 200 && Q.rx_len == 0; i++) {
+        clock += 10; l2s_tick(&P); l2s_tick(&Q); pump(&P, &p2q, &Q, &q2p);
+    }
+    n = l2s_read(&Q, out, sizeof(out));
+    CHECK(P.peer_known && n == sizeof(hi), "passive stream talks once the peer has spoken");
+
+    /* Keepalive: an idle link stays up for minutes; silence from one side kills it. */
+    for (int i = 0; i < 6000; i++) {                  /* 60 s of idle, both alive */
+        clock += 10; l2s_tick(&P); l2s_tick(&Q); pump(&P, &p2q, &Q, &q2p);
+    }
+    CHECK(!P.dead && !Q.dead, "idle link kept alive by keepalives (60 s, no data)");
+    for (int i = 0; i < 1000 && !P.dead; i++) {      /* Q vanishes: only P ticks, nothing comes back */
+        clock += 10; l2s_tick(&P); p2q.head = p2q.tail;
+    }
+    CHECK(P.dead, "silent peer declared dead without any data in flight");
+
     printf(fails ? "\nFAILED (%d)\n" : "\nALL PASSED\n", fails);
     return fails != 0;
 }

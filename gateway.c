@@ -54,6 +54,9 @@
  *            --console   (send each stdin line to the server as a record;
  *                         "/renegotiate" instead sends a HelloRequest and runs a new handshake;
  *                         "/rekey [pq|classical]" starts the short rekey)
+ *   ./gateway --router --l2 <iface | unix:OWN> --servers FILE [--console] [...]
+ *            many devices (layer 2) and many servers (TCP) at once, messages relayed hop by
+ *            hop by name -- see "Router mode" below and `./gateway --router` for the options
  *   e.g.  ./gateway 34.201.xx.xx 9000                                    (AWS server)
  *         ./gateway 127.0.0.1 9000                                       (same-machine testing)
  *         ./gateway 127.0.0.1 9000 ecg-waveform-stream firmware-push     (Phase 4 DSS demo)
@@ -93,6 +96,7 @@
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <pthread.h>
 
 #include "session-management/session_ctx.h"
 #include "session-management/protocol.h"
@@ -106,8 +110,12 @@
 #include "session-management/conn_utils.h"
 #include "session-management/l2_link.h"
 #include "session-management/gateway_negotiate.h"
+#include "session-management/route.h"
+#include "session-management/idle_timeout.h"
+#include "session-management/l2_discover.h"
 #include "trust/include/trust_anchor.h"
 #include "trust/include/cert_verify.h"
+#include "trust/include/der_min.h"
 #include "risk_engine/include/risk_engine.h"
 #ifdef RISK_V2
 #include "risk_v2/include/risk_v2.h"
@@ -123,7 +131,7 @@
 static volatile int g_fast_mode  = 0;
 static volatile int g_large_mode = 0;
 static int          g_console    = 0;   /* --console: send stdin lines as records */
-static const char  *g_peer_cn    = TRUST_CN_SERVER;   /* CN the peer's cert must carry; --l2 peers are devices (TRUST_CN_CLIENT) */
+static const char  *g_peer_cn    = TRUST_ROLE_SERVER; /* names the peer's cert may carry; --l2 peers are devices (TRUST_ROLE_DEVICE) */
 
 static void handle_sigusr1(int sig)    { (void)sig; g_fast_mode  = 1; }
 static void handle_sigusr2(int sig)    { (void)sig; g_fast_mode  = 0; }
@@ -233,6 +241,15 @@ typedef struct {
     int             rv2_on, rv2_esc_pending, rv2_in_rekey;
     uint32_t        rv2_trigger;
 #endif
+
+    /* Router mode (--router) sets these per session; zero / NULL keeps the single-peer behaviour. */
+    const char     *peer_cn;            /* names the peer's cert may carry (NULL: g_peer_cn) */
+    int             force_modes;        /* 1: use force_kem / force_sig instead of the risk engine's pick */
+    wire_kem_mode_t force_kem;
+    wire_sig_mode_t force_sig;
+    int             random_sid;         /* 1: a random session id (many sessions at once) */
+    int             boundary_set;       /* 1: trust_boundary was chosen by the caller */
+    char            peer_name[64];      /* the peer's certificate name, once verified */
 } gw_ctx_t;
 
 /* ── Risk rekey callback (called from risk engine background thread) ─────── */
@@ -441,8 +458,11 @@ static int step2_evaluate_risk(gw_ctx_t *g) {
     /* Pre-generate session_id here so risk_evaluate can register the session.
      * step3_send_server_hello reads g->sess.session_id directly, so it picks
      * up this value and passes it to session_init unchanged. */
-    for (int i = 0; i < STUB_SESSION_ID_SIZE; i++)
-        g->sess.session_id[i] = (uint8_t)(0x20 + i);
+    if (g->random_sid)
+        randombytes_buf(g->sess.session_id, STUB_SESSION_ID_SIZE);
+    else
+        for (int i = 0; i < STUB_SESSION_ID_SIZE; i++)
+            g->sess.session_id[i] = (uint8_t)(0x20 + i);
 
     const char *device_type = g->device_session_type[0] ? g->device_session_type : NULL;
     const char *server_type = g->server_session_type[0] ? g->server_session_type : NULL;
@@ -458,8 +478,13 @@ static int step2_evaluate_risk(gw_ctx_t *g) {
 
     wire_kem_mode_t kem;
     wire_sig_mode_t sig;
-    if (negotiate_modes(g, (wire_kem_mode_t)recommended_kem, (wire_sig_mode_t)recommended_kem,
-                        1, &kem, &sig) < 0)
+    wire_kem_mode_t rec_kem = (wire_kem_mode_t)recommended_kem;
+    wire_sig_mode_t rec_sig = (wire_sig_mode_t)recommended_kem;
+    if (g->force_modes) {               /* router: this connection's type is fixed by design */
+        rec_kem = g->force_kem;
+        rec_sig = g->force_sig;
+    }
+    if (negotiate_modes(g, rec_kem, rec_sig, 1, &kem, &sig) < 0)
         return -1;
     g->kem_mode = kem;
     g->sig_mode = sig;
@@ -619,11 +644,13 @@ static int step10_recv_verify_server_cert(gw_ctx_t *g) {
     log_transcript(g, "after Server certificate");
 
     log_step(11, "Verify Server certificate against baked-in CA public key  [Internal]");
-    if (trust_verify_peer_cert(g->sig_mode, msg.cert_der, msg.cert_len, g_peer_cn,
+    if (trust_verify_peer_cert(g->sig_mode, msg.cert_der, msg.cert_len, g->peer_cn ? g->peer_cn : g_peer_cn,
                                g->peer_pk, sizeof(g->peer_pk), &g->peer_pk_len) < 0) {
         log_err("Server certificate REJECTED");
         return -1;
     }
+    if (der_cert_subject_cn(msg.cert_der, msg.cert_len, g->peer_name, sizeof(g->peer_name)) < 0)
+        g->peer_name[0] = '\0';
     char fp[65];
     trust_fingerprint_hex(g->peer_pk, g->peer_pk_len, fp);
     log_info("Server certificate verified against baked-in CA public key ✓");
@@ -1408,7 +1435,7 @@ static int run_handshake(gw_ctx_t *g) {
         else
             printf("  [GW]  Session created at %lld\n", (long long)g->session_created);
     }
-    g->trust_boundary = TB2;
+    if (!g->boundary_set) g->trust_boundary = TB2;
     printf("  [GW]  Trust boundary: %s\n", g->trust_boundary == TB2 ? "Cloud" : "IoT");
 
     if (step1_recv_gateway_hello(g) < 0) return -1;
@@ -1512,6 +1539,925 @@ done:
     return rc;
 }
 
+/* ══════════════════════════════════════════════════════════════════════
+ * Router mode (--router): many devices and many servers, hop by hop
+ *
+ *   devices ══(layer 2, one session each)══ gateway ══(TCP)══ servers
+ *
+ * Every device has its own session with this gateway (its type chosen by the risk
+ * engine and what the device offers). Every server is reached over at most two
+ * connections, one fixed CLASSICAL and one fixed PQ, each carrying many devices'
+ * messages. A message starts with a route.h label: devices and servers write
+ * "to: <name>"; the gateway decrypts, rewrites it to "from: <sender>" (the name the
+ * sender's certificate proved, plus how the sender's own hop was protected) and
+ * re-encrypts on the destination's session.
+ *
+ * Server connections are opened when first needed and closed when idle
+ * (idle_timeout.h). Routing rule, towards a server:
+ *     PQ connection up                -> PQ  (classical data is upgraded, never the reverse)
+ *     PQ data, PQ connection down     -> open PQ and queue (never over classical)
+ *     classical data, PQ down         -> classical (opened if needed)
+ * A server can only reach a device through a connection this gateway opened (it sits
+ * behind NAT); --standby keeps the PQ connection to every server open for that.
+ * A message for a device that is not connected waits in a short queue while the gateway
+ * looks for it: its last known address first, else every station on the AP.
+ *
+ * One thread per session (the FPGA AES / Keccak backends lock themselves); one mutex
+ * (R.mu) guards the tables. Lock order: R.mu, then a peer's send_mu.
+ * ══════════════════════════════════════════════════════════════════════ */
+
+#define RT_MAX_SERVERS 64
+#define RT_MAX_DEVICES 1024
+#define RT_CLS 0
+#define RT_PQ  1
+
+typedef struct { uint8_t *buf; size_t len; uint64_t t; int origin_srv; char origin_dev[64]; } rt_item_t;
+typedef struct { rt_item_t *v; int n; } rt_queue_t;
+
+typedef struct {
+    gw_ctx_t        g;
+    pthread_mutex_t send_mu;
+    int             is_server, srv, type, dialed, idle_closing;
+    l2_addr_t       addr;
+    char            name[64];
+} rt_peer_t;
+
+enum { RT_DOWN, RT_CONNECTING, RT_UP };
+typedef struct {
+    int          state;
+    rt_peer_t   *peer;
+    rt_queue_t   q;
+    idle_timer_t idle;
+    int          idle_set;
+    uint64_t     last_use, last_tx, retry_at;
+    unsigned     backoff_ms;
+    unsigned     keepalives;
+} rt_conn_t;
+
+typedef struct { char name[64], host[128]; int port; rt_conn_t c[2]; } rt_server_t;
+
+typedef struct {
+    char       name[64];
+    rt_peer_t *peer;
+    l2_addr_t  addr;
+    int        has_addr;
+    int        kem, sig;
+    rt_queue_t q;
+    uint64_t   next_dial;
+} rt_device_t;
+
+static struct {
+    pthread_mutex_t mu;
+    l2_link_t   *link;
+    char         stations_cmd[512];
+    l2_addr_t    static_peers[64];
+    int          nstatic;
+    rt_server_t  srv[RT_MAX_SERVERS];
+    int          nsrv;
+    rt_device_t  dev[RT_MAX_DEVICES];
+    int          ndev;
+    uint32_t     idle_init, idle_min, idle_max, keepalive;
+    double       ratio_fixed, bench_ratio;
+    double       hs_ms[2];
+    int          hs_n[2];
+    int          qmax;
+    uint32_t     qttl, probe_ms, dial_timeout_ms;
+    int          standby;
+    int          device_mode;   /* -1: the risk engine picks each device hop; else KEM_CLASSICAL / KEM_PQ */
+} R = { .mu = PTHREAD_MUTEX_INITIALIZER, .device_mode = -1 };
+
+static const char *rt_type_name(int t) { return t == RT_PQ ? "PQ" : "classical"; }
+static const char *rt_kem_name(int k)  { return k == KEM_PQ ? "PQ" : "classical"; }
+
+static uint64_t rt_now(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
+}
+
+#define RLOG(...) do { printf("  [ROUTER] " __VA_ARGS__); printf("\n"); } while (0)
+
+static void rt_spawn(void *(*fn)(void *), void *arg)
+{
+    pthread_t th;
+    pthread_attr_t a;
+    pthread_attr_init(&a);
+    pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
+    pthread_attr_setstacksize(&a, 1024 * 1024);          /* the handshake keeps PQ messages on the stack */
+    if (pthread_create(&th, &a, fn, arg) != 0) RLOG("could not start a thread: %s", strerror(errno));
+    pthread_attr_destroy(&a);
+}
+
+static void rt_set_timeouts(int fd, uint32_t rcv_ms)
+{
+    struct timeval r = { .tv_sec = rcv_ms / 1000, .tv_usec = (rcv_ms % 1000) * 1000 };
+    struct timeval w = { .tv_sec = 10, .tv_usec = 0 };
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &r, sizeof(r));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &w, sizeof(w));
+}
+
+/* ── queues (R.mu held) ─────────────────────────────────────────────── */
+
+static void rtq_drop(rt_item_t *it) { sodium_memzero(it->buf, it->len); free(it->buf); }
+
+static int rtq_push(rt_queue_t *q, const char *for_whom, const uint8_t *buf, size_t len,
+                    int origin_srv, const char *origin_dev)
+{
+    if (R.qmax <= 0) { RLOG("no queue configured -- message for %s dropped", for_whom); return -1; }
+    if (q->n >= R.qmax) {
+        RLOG("queue for %s full (%d) -- dropped the oldest message", for_whom, R.qmax);
+        rtq_drop(&q->v[0]);
+        memmove(q->v, q->v + 1, (size_t)(q->n - 1) * sizeof(*q->v));
+        q->n--;
+    }
+    if (!q->v) q->v = calloc((size_t)R.qmax, sizeof(*q->v));
+    rt_item_t *it = q->v ? &q->v[q->n] : NULL;
+    if (!it || !(it->buf = malloc(len))) return -1;
+    memcpy(it->buf, buf, len);
+    it->len = len;
+    it->t = rt_now();
+    it->origin_srv = origin_srv;
+    snprintf(it->origin_dev, sizeof(it->origin_dev), "%s", origin_dev ? origin_dev : "");
+    q->n++;
+    return 0;
+}
+
+/* ── sending (R.mu held) ────────────────────────────────────────────── */
+
+static int rt_send(rt_peer_t *p, const uint8_t *buf, size_t len)
+{
+    pthread_mutex_lock(&p->send_mu);
+    int rc = dc_send(p->g.conn_fd, &p->g.sess, buf, len, NULL);
+    pthread_mutex_unlock(&p->send_mu);
+    if (rc < 0) shutdown(p->g.conn_fd, SHUT_RDWR);       /* its thread notices and cleans up */
+    return rc;
+}
+
+static int rt_conn_send(rt_conn_t *c, const uint8_t *buf, size_t len, int is_use)
+{
+    if (c->state != RT_UP || !c->peer) return -1;
+    uint64_t now = rt_now();
+    c->last_tx = now;
+    if (is_use) c->last_use = now;
+    return rt_send(c->peer, buf, len);
+}
+
+static size_t rt_label(uint8_t *out, uint8_t kind, const char *name, int kem, int sig, uint8_t code,
+                       const void *data, size_t n)
+{
+    return route_encode(out, DC_MAX_PLAINTEXT, kind, name, (uint8_t)kem, (uint8_t)sig, code, data, n);
+}
+
+static rt_server_t *rt_find_server(const char *name)
+{
+    for (int i = 0; i < R.nsrv; i++) if (!strcmp(R.srv[i].name, name)) return &R.srv[i];
+    return NULL;
+}
+
+static rt_device_t *rt_find_device(const char *name, int create)
+{
+    for (int i = 0; i < R.ndev; i++) if (!strcmp(R.dev[i].name, name)) return &R.dev[i];
+    if (!create || R.ndev >= RT_MAX_DEVICES) return NULL;
+    rt_device_t *d = &R.dev[R.ndev++];
+    memset(d, 0, sizeof(*d));
+    snprintf(d->name, sizeof(d->name), "%s", name);
+    return d;
+}
+
+/* Tell a device that its message could not be delivered. */
+static void rt_err_to_device(const char *dev_name, const char *dest, uint8_t code)
+{
+    rt_device_t *d = rt_find_device(dev_name, 0);
+    if (!d || !d->peer) return;
+    uint8_t lab[DC_MAX_PLAINTEXT];
+    size_t n = rt_label(lab, ROUTE_ERR, dest, 0, 0, code, NULL, 0);
+    if (n) rt_send(d->peer, lab, n);
+}
+
+static void rtq_push_and_connect(rt_server_t *s, int type, const uint8_t *buf, size_t len);
+
+/* Tell a server that its message could not be delivered: on whichever connection is up, else
+ * on a connection opened for it (the server cannot open one itself). */
+static void rt_err_to_server(int si, const char *dest, uint8_t code)
+{
+    if (si < 0 || si >= R.nsrv) return;
+    rt_server_t *s = &R.srv[si];
+    uint8_t lab[DC_MAX_PLAINTEXT];
+    size_t n = rt_label(lab, ROUTE_ERR, dest, 0, 0, code, NULL, 0);
+    if (!n) return;
+    if (rt_conn_send(&s->c[RT_PQ], lab, n, 0) == 0 || rt_conn_send(&s->c[RT_CLS], lab, n, 0) == 0) return;
+    rtq_push_and_connect(s, RT_CLS, lab, n);
+}
+
+/* ── server connections (R.mu held) ─────────────────────────────────── */
+
+static void *rt_server_thread(void *arg);
+
+static double rt_cost_ratio(void)
+{
+    if (R.ratio_fixed > 0) return R.ratio_fixed;
+    if (R.hs_n[RT_CLS] && R.hs_n[RT_PQ]) return idle_cost_ratio(R.hs_ms[RT_CLS], R.hs_ms[RT_PQ]);
+    return R.bench_ratio;
+}
+
+static void rt_connect(rt_server_t *s, int type)
+{
+    rt_conn_t *c = &s->c[type];
+    if (c->state != RT_DOWN || rt_now() < c->retry_at) return;
+    c->state = RT_CONNECTING;
+    if (c->idle_set) {
+        uint32_t before = c->idle.timeout_ms;
+        int ch = idle_on_reopen(&c->idle, rt_now());
+        if (ch > 0) RLOG("%s %s connection needed again soon after its idle close -- closed too early: "
+                         "idle timeout %.1f s -> %.1f s", s->name, rt_type_name(type),
+                         before / 1000.0, c->idle.timeout_ms / 1000.0);
+        if (ch < 0) RLOG("%s %s connection idled out twice with nothing following: "
+                         "idle timeout %.1f s -> %.1f s", s->name, rt_type_name(type),
+                         before / 1000.0, c->idle.timeout_ms / 1000.0);
+    }
+    rt_spawn(rt_server_thread, (void *)(intptr_t)(((s - R.srv) << 1) | type));
+}
+
+static void rtq_push_and_connect(rt_server_t *s, int type, const uint8_t *buf, size_t len)
+{
+    rtq_push(&s->c[type].q, s->name, buf, len, -1, NULL);
+    rt_connect(s, type);
+}
+
+/* Send one FROM-labelled message towards server s, following the routing rule. */
+static void rt_up(rt_server_t *s, const uint8_t *lab, size_t n, int origin_pq, const char *from)
+{
+    rt_conn_t *pq = &s->c[RT_PQ], *cl = &s->c[RT_CLS];
+    if (pq->state == RT_UP) {
+        if (rt_conn_send(pq, lab, n, 1) == 0)
+            RLOG("%s -> %s over the PQ connection (device hop %s%s)", from, s->name,
+                 origin_pq ? "PQ" : "classical", origin_pq ? "" : "; upgraded to PQ");
+    } else if (origin_pq) {
+        rtq_push(&pq->q, s->name, lab, n, -1, from);
+        RLOG("%s -> %s: PQ connection not up -- queued while it opens (PQ data never goes over classical)", from, s->name);
+        rt_connect(s, RT_PQ);
+    } else if (cl->state == RT_UP) {
+        if (rt_conn_send(cl, lab, n, 1) == 0)
+            RLOG("%s -> %s over the classical connection (device hop classical)", from, s->name);
+    } else {
+        rtq_push(&cl->q, s->name, lab, n, -1, from);
+        RLOG("%s -> %s: queued while the classical connection opens", from, s->name);
+        rt_connect(s, RT_CLS);
+    }
+}
+
+static void rt_flush(rt_queue_t *q, rt_conn_t *c, const char *what)
+{
+    int sent = 0;
+    for (int i = 0; i < q->n; i++) {
+        if (rt_conn_send(c, q->v[i].buf, q->v[i].len, 1) == 0) sent++;
+        rtq_drop(&q->v[i]);
+    }
+    if (q->n) RLOG("delivered %d queued message(s) %s", sent, what);
+    q->n = 0;
+}
+
+static void rt_read_loop(rt_peer_t *p);
+
+static void rt_server_failed(int si, int type, const char *why)
+{
+    pthread_mutex_lock(&R.mu);
+    rt_conn_t *c = &R.srv[si].c[type];
+    c->state = RT_DOWN;
+    c->peer = NULL;
+    c->backoff_ms = c->backoff_ms ? (c->backoff_ms * 2 > 30000 ? 30000 : c->backoff_ms * 2) : 1000;
+    c->retry_at = rt_now() + c->backoff_ms;
+    RLOG("%s %s connection: %s -- retry in %.0f s if still needed", R.srv[si].name, rt_type_name(type),
+         why, c->backoff_ms / 1000.0);
+    pthread_mutex_unlock(&R.mu);
+}
+
+static void *rt_server_thread(void *arg)
+{
+    int si = (int)((intptr_t)arg >> 1), type = (int)((intptr_t)arg & 1);
+    char name[64], host[128];
+    int port;
+    pthread_mutex_lock(&R.mu);
+    snprintf(name, sizeof(name), "%s", R.srv[si].name);
+    snprintf(host, sizeof(host), "%s", R.srv[si].host);
+    port = R.srv[si].port;
+    pthread_mutex_unlock(&R.mu);
+
+    RLOG("opening the %s connection to %s (%s:%d)", rt_type_name(type), name, host, port);
+    int fd = conn_dial(host, port);
+    if (fd < 0) { rt_server_failed(si, type, "could not connect"); return NULL; }
+
+    rt_peer_t *p = calloc(1, sizeof(*p));
+    if (!p) { close(fd); rt_server_failed(si, type, "out of memory"); return NULL; }
+    pthread_mutex_init(&p->send_mu, NULL);
+    p->is_server = 1; p->srv = si; p->type = type;
+    snprintf(p->name, sizeof(p->name), "%s", name);
+    gw_ctx_t *g = &p->g;
+    g->conn_fd = fd;
+    g->state = GW_STATE_WAIT_GATEWAY_HELLO;
+    g->peer_cn = TRUST_ROLE_SERVER;
+    g->force_modes = 1;
+    g->force_kem = type == RT_PQ ? KEM_PQ : KEM_CLASSICAL;
+    g->force_sig = type == RT_PQ ? SIG_PQ : SIG_CLASSICAL;
+    g->random_sid = 1;
+    g->boundary_set = 1;
+    g->trust_boundary = TB2;
+    snprintf(g->device_id, sizeof(g->device_id), "server-%.56s", name);
+    snprintf(g->device_ip, sizeof(g->device_ip), "%.15s", host);
+
+    rt_set_timeouts(fd, 20000);
+    uint64_t t0 = rt_now();
+    int rc = run_handshake(g);
+    double hs_ms = (double)(rt_now() - t0);
+    if (rc == 0 && strcmp(g->peer_name, name) != 0) {
+        RLOG("%s:%d presented the certificate of '%s', not '%s' -- refusing", host, port, g->peer_name, name);
+        rc = -1;
+    }
+    if (rc < 0) {
+        risk_session_close(g->sess.session_id);
+        session_destroy(&g->sess);
+        close(fd);
+        free(p);
+        rt_server_failed(si, type, "handshake failed");
+        return NULL;
+    }
+    rt_set_timeouts(fd, 0);
+
+    pthread_mutex_lock(&R.mu);
+    rt_server_t *s = &R.srv[si];
+    rt_conn_t *c = &s->c[type];
+    R.hs_ms[type] = R.hs_n[type] ? 0.7 * R.hs_ms[type] + 0.3 * hs_ms : hs_ms;
+    R.hs_n[type]++;
+    c->state = RT_UP;
+    c->peer = p;
+    c->backoff_ms = 0;
+    c->last_use = c->last_tx = rt_now();
+    if (!c->idle_set) {
+        double ratio = type == RT_PQ ? rt_cost_ratio() : 1.0;
+        idle_init(&c->idle, R.idle_init, ratio, R.idle_min, R.idle_max);
+        c->idle_set = 1;
+        if (type == RT_PQ)
+            RLOG("%s PQ connection up (handshake %.0f ms) -- idle timeout %.1f s (%.1f s x %.2f handshake-cost ratio)",
+                 name, hs_ms, c->idle.timeout_ms / 1000.0, R.idle_init / 1000.0, ratio);
+        else
+            RLOG("%s classical connection up (handshake %.0f ms) -- idle timeout %.1f s",
+                 name, hs_ms, c->idle.timeout_ms / 1000.0);
+    } else {
+        RLOG("%s %s connection up again (handshake %.0f ms) -- idle timeout %.1f s",
+             name, rt_type_name(type), hs_ms, c->idle.timeout_ms / 1000.0);
+    }
+    rt_flush(&c->q, c, "to the server");
+    if (type == RT_PQ) rt_flush(&s->c[RT_CLS].q, c, "(classical, upgraded) over the new PQ connection");
+    pthread_mutex_unlock(&R.mu);
+
+    rt_read_loop(p);
+
+    pthread_mutex_lock(&R.mu);
+    c->state = RT_DOWN;
+    c->peer = NULL;
+    if (p->idle_closing) {
+        c->retry_at = 0;
+    } else {
+        RLOG("%s %s connection lost", name, rt_type_name(type));
+        c->backoff_ms = 1000;
+        c->retry_at = rt_now() + c->backoff_ms;
+    }
+    pthread_mutex_unlock(&R.mu);
+
+    risk_session_close(g->sess.session_id);
+    session_destroy(&g->sess);
+    close(fd);
+    pthread_mutex_destroy(&p->send_mu);
+    free(p);
+    return NULL;
+}
+
+/* ── devices ────────────────────────────────────────────────────────── */
+
+static void *rt_device_thread(void *arg)
+{
+    rt_peer_t *p = arg;
+    gw_ctx_t *g = &p->g;
+    char where[128];
+    l2_format_addr(&p->addr, where, sizeof(where));
+    g->state = GW_STATE_WAIT_GATEWAY_HELLO;
+    g->peer_cn = TRUST_ROLE_DEVICE;
+    g->random_sid = 1;
+    g->boundary_set = 1;
+    g->trust_boundary = TB1;
+    if (R.device_mode >= 0) {                  /* --device-mode: a fixed type for every device hop */
+        g->force_modes = 1;
+        g->force_kem = R.device_mode == KEM_PQ ? KEM_PQ : KEM_CLASSICAL;
+        g->force_sig = R.device_mode == KEM_PQ ? SIG_PQ : SIG_CLASSICAL;
+    }
+    snprintf(g->device_id, sizeof(g->device_id), "device@%.56s", where);
+    snprintf(g->device_ip, sizeof(g->device_ip), "l2");
+
+    rt_set_timeouts(g->conn_fd, p->dialed ? R.dial_timeout_ms : 20000);
+    if (run_handshake(g) < 0 || !g->peer_name[0]) {
+        RLOG("%s %s", where, p->dialed ? "did not answer / handshake failed (not one of our devices?)"
+                                       : "handshake failed");
+        risk_session_close(g->sess.session_id);
+        session_destroy(&g->sess);
+        close(g->conn_fd);
+        pthread_mutex_destroy(&p->send_mu);
+        free(p);
+        return NULL;
+    }
+    rt_set_timeouts(g->conn_fd, 0);
+    snprintf(p->name, sizeof(p->name), "%s", g->peer_name);
+
+    pthread_mutex_lock(&R.mu);
+    rt_device_t *d = rt_find_device(p->name, 1);
+    if (d) {
+        if (d->peer && d->peer != p) shutdown(d->peer->g.conn_fd, SHUT_RDWR);   /* its new session replaces the old */
+        d->peer = p;
+        d->addr = p->addr;
+        d->has_addr = 1;
+        d->kem = (int)g->kem_mode;
+        d->sig = (int)g->sig_mode;
+        int online = 0;
+        for (int i = 0; i < R.ndev; i++) if (R.dev[i].peer) online++;
+        RLOG("device %s connected from %s (%s) -- KEM=%s SIG=%s -- %d device(s) online", p->name, where,
+             p->dialed ? "we contacted it" : "it contacted us", rt_kem_name(d->kem),
+             d->sig == SIG_PQ ? "PQ" : "classical", online);
+        int sent = 0;
+        for (int i = 0; i < d->q.n; i++) {
+            if (rt_send(p, d->q.v[i].buf, d->q.v[i].len) == 0) sent++;
+            rtq_drop(&d->q.v[i]);
+        }
+        if (d->q.n) RLOG("delivered %d queued message(s) to %s", sent, p->name);
+        d->q.n = 0;
+    }
+    pthread_mutex_unlock(&R.mu);
+
+    if (d) rt_read_loop(p);
+
+    pthread_mutex_lock(&R.mu);
+    if (d && d->peer == p) {
+        d->peer = NULL;
+        RLOG("device %s disconnected", p->name);
+    }
+    pthread_mutex_unlock(&R.mu);
+
+    risk_session_close(g->sess.session_id);
+    session_destroy(&g->sess);
+    close(g->conn_fd);
+    pthread_mutex_destroy(&p->send_mu);
+    free(p);
+    return NULL;
+}
+
+static void rt_start_device(int fd, const l2_addr_t *addr, int dialed)
+{
+    rt_peer_t *p = calloc(1, sizeof(*p));
+    if (!p) { close(fd); return; }
+    pthread_mutex_init(&p->send_mu, NULL);
+    p->g.conn_fd = fd;
+    p->addr = *addr;
+    p->dialed = dialed;
+    rt_spawn(rt_device_thread, p);
+}
+
+static void *rt_accept_thread(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        l2_addr_t a;
+        int fd = l2_accept_from(R.link, -1, &a);
+        if (fd < 0) { usleep(100 * 1000); continue; }
+        rt_start_device(fd, &a, 0);
+    }
+    return NULL;
+}
+
+/* ── routing a received message (R.mu held) ─────────────────────────── */
+
+static void rt_from_device(rt_peer_t *p, const route_msg_t *m)
+{
+    rt_device_t *d = rt_find_device(p->name, 0);
+    if (!d || m->kind == ROUTE_KEEPALIVE) return;
+    if (m->kind != ROUTE_TO) {
+        RLOG("dropped: device %s sent a '%s' label -- only the gateway writes 'from' (spoofing attempt?)",
+             p->name, m->kind == ROUTE_FROM ? "from" : "error");
+        return;
+    }
+    if (!strcmp(m->name, trust_node_cn())) {
+        RLOG("%s -> this gateway: %.*s", p->name, (int)m->data_len, (const char *)m->data);
+        return;
+    }
+    rt_server_t *s = rt_find_server(m->name);
+    if (!s) {
+        RLOG("%s -> %s: no such node -- told the sender", p->name, m->name);
+        rt_err_to_device(p->name, m->name, ROUTE_ERR_NO_SUCH_NODE);
+        return;
+    }
+    uint8_t lab[DC_MAX_PLAINTEXT];
+    size_t n = rt_label(lab, ROUTE_FROM, p->name, d->kem, d->sig, 0, m->data, m->data_len);
+    if (!n) { RLOG("%s -> %s: message too large for a label -- dropped", p->name, m->name); return; }
+    rt_up(s, lab, n, d->kem == KEM_PQ, p->name);
+}
+
+static void rt_from_server(rt_peer_t *p, const route_msg_t *m)
+{
+    rt_server_t *s = &R.srv[p->srv];
+    rt_conn_t *c = &s->c[p->type];
+    if (m->kind == ROUTE_KEEPALIVE) return;                      /* keep-alives are not use */
+    if (m->kind != ROUTE_TO) {
+        RLOG("dropped: server %s sent a '%s' label", s->name, m->kind == ROUTE_FROM ? "from" : "error");
+        return;
+    }
+    c->last_use = rt_now();
+    if (!strcmp(m->name, trust_node_cn())) {                    /* for this gateway itself */
+        RLOG("%s -> this gateway: %.*s", s->name, (int)m->data_len, (const char *)m->data);
+        return;
+    }
+    rt_device_t *d = rt_find_device(m->name, 1);
+    if (!d) { rt_err_to_server(p->srv, m->name, ROUTE_ERR_NO_SUCH_NODE); return; }
+    int pq = p->type == RT_PQ;
+    uint8_t lab[DC_MAX_PLAINTEXT];
+    size_t n = rt_label(lab, ROUTE_FROM, s->name, pq ? KEM_PQ : KEM_CLASSICAL, pq ? SIG_PQ : SIG_CLASSICAL,
+                        0, m->data, m->data_len);
+    if (!n) { RLOG("%s -> %s: message too large for a label -- dropped", s->name, m->name); return; }
+    if (d->peer) {
+        if (rt_send(d->peer, lab, n) == 0)
+            RLOG("%s -> %s (arrived on the %s connection; device hop %s)", s->name, m->name,
+                 rt_type_name(p->type), rt_kem_name(d->kem));
+    } else {
+        rtq_push(&d->q, m->name, lab, n, p->srv, NULL);
+        RLOG("%s -> %s: device not connected -- queued; looking for it", s->name, m->name);
+        d->next_dial = 0;
+    }
+}
+
+static void rt_read_loop(rt_peer_t *p)
+{
+    int fd = p->g.conn_fd;
+    for (;;) {
+        uint8_t    buf[DC_MAX_RECORD];
+        msg_type_t type;
+        size_t     len;
+        if (net_recv_frame(fd, &type, buf, sizeof(buf), &len) < 0) return;
+        if (type == MSG_REKEY_REQUEST) {                         /* rekeying is out of scope here */
+            msg_rekey_ack_t no = { .accepted = 0x00 };
+            pthread_mutex_lock(&p->send_mu);
+            (void)NET_SEND(fd, MSG_REKEY_ACK, &no);
+            pthread_mutex_unlock(&p->send_mu);
+            continue;
+        }
+        if (type == MSG_HELLO_REQUEST) continue;
+        if (type != MSG_ENCRYPTED_PAYLOAD) {
+            RLOG("%s: unexpected message 0x%02X -- closing", p->name, (unsigned)type);
+            return;
+        }
+        uint8_t pt[DC_MAX_PLAINTEXT + 1];
+        size_t  n;
+        if (dc_open(&p->g.sess, buf, len, pt, sizeof(pt), &n, NULL) < 0) {
+            RLOG("%s: a record failed to decrypt (forged / replayed) -- closing", p->name);
+            return;
+        }
+        route_msg_t m;
+        if (route_decode(pt, n, &m) < 0) {
+            RLOG("%s: message without an address label -- dropped", p->name);
+            continue;
+        }
+        pthread_mutex_lock(&R.mu);
+        if (p->is_server) rt_from_server(p, &m);
+        else              rt_from_device(p, &m);
+        pthread_mutex_unlock(&R.mu);
+    }
+}
+
+/* ── housekeeping: idle timeouts, keep-alives, queues, finding devices ── */
+
+static void rt_expire(rt_queue_t *q, const char *dest, int to_device)
+{
+    uint64_t now = rt_now();
+    int kept = 0;
+    for (int i = 0; i < q->n; i++) {
+        if (now - q->v[i].t < R.qttl) { q->v[kept++] = q->v[i]; continue; }
+        RLOG("a message for %s waited %.0f s -- dropped, sender told", dest, R.qttl / 1000.0);
+        if (to_device) rt_err_to_server(q->v[i].origin_srv, dest, ROUTE_ERR_UNREACHABLE);
+        else           rt_err_to_device(q->v[i].origin_dev, dest, ROUTE_ERR_UNREACHABLE);
+        rtq_drop(&q->v[i]);
+    }
+    q->n = kept;
+}
+
+/* Returns how many addresses were put in dial[] and whether a station scan is wanted. */
+static int rt_tick(l2_addr_t *dial, int max_dial, int *want_scan)
+{
+    int nd = 0;
+    *want_scan = 0;
+    pthread_mutex_lock(&R.mu);
+    uint64_t now = rt_now();
+    for (int i = 0; i < R.nsrv; i++) {
+        rt_server_t *s = &R.srv[i];
+        for (int t = 0; t < 2; t++) {
+            rt_conn_t *c = &s->c[t];
+            if (c->state == RT_UP && c->peer) {
+                int pinned = R.standby && t == RT_PQ;
+                if (!pinned && idle_expired(&c->idle, c->last_use, now)) {
+                    RLOG("%s %s connection idle %.1f s >= timeout %.1f s -- closing (idle timeout; %u keep-alive(s) "
+                         "sent meanwhile did not count as use)", s->name, rt_type_name(t),
+                         (now - c->last_use) / 1000.0, c->idle.timeout_ms / 1000.0, c->keepalives);
+                    idle_on_idle_close(&c->idle, now);
+                    c->peer->idle_closing = 1;
+                    c->keepalives = 0;
+                    shutdown(c->peer->g.conn_fd, SHUT_RDWR);
+                } else if (now - c->last_tx >= R.keepalive) {
+                    uint8_t lab[16];
+                    size_t n = rt_label(lab, ROUTE_KEEPALIVE, NULL, 0, 0, 0, NULL, 0);
+                    if (rt_conn_send(c, lab, n, 0) == 0) {
+                        c->keepalives++;
+                        RLOG("keep-alive -> %s (%s connection)", s->name, rt_type_name(t));
+                    }
+                }
+            }
+            if (c->state == RT_DOWN && (c->q.n > 0 || (R.standby && t == RT_PQ)) && now >= c->retry_at)
+                rt_connect(s, t);
+            rt_expire(&c->q, s->name, 0);
+        }
+    }
+    for (int i = 0; i < R.ndev; i++) {
+        rt_device_t *d = &R.dev[i];
+        rt_expire(&d->q, d->name, 1);
+        if (d->q.n && !d->peer && now >= d->next_dial) {
+            if (d->has_addr && nd < max_dial) dial[nd++] = d->addr;
+            else *want_scan = 1;
+            d->next_dial = now + R.probe_ms;
+        }
+    }
+    pthread_mutex_unlock(&R.mu);
+    return nd;
+}
+
+/* Contact one station; the device answers by starting the handshake. */
+static void rt_dial(const l2_addr_t *a)
+{
+    int fd = l2_dial_addr(R.link, a);
+    if (fd < 0) return;                       /* already in session (or mid-handshake) */
+    char s[128];
+    l2_format_addr(a, s, sizeof(s));
+    RLOG("contacting %s", s);
+    rt_start_device(fd, a, 1);
+}
+
+/* Contact every station on the AP (and every --l2-peers address). */
+static void rt_scan(void)
+{
+    l2_addr_t st[256];
+    int n = 0;
+    for (int i = 0; i < R.nstatic && n < 256; i++) st[n++] = R.static_peers[i];
+    if (R.stations_cmd[0]) {
+        int k = l2_discover_stations(R.stations_cmd, st + n, 256 - n);
+        if (k > 0) n += k;
+    }
+    RLOG("looking for devices: %d station(s) to try", n);
+    for (int i = 0; i < n; i++) rt_dial(&st[i]);
+}
+
+/* ── console ────────────────────────────────────────────────────────── */
+
+static void rt_list(void)
+{
+    pthread_mutex_lock(&R.mu);
+    uint64_t now = rt_now();
+    printf("  ┌─ servers ─────────────────────────────────────────\n");
+    for (int i = 0; i < R.nsrv; i++)
+        for (int t = 0; t < 2; t++) {
+            rt_conn_t *c = &R.srv[i].c[t];
+            printf("  │  %-16s %-9s %-10s", R.srv[i].name, rt_type_name(t),
+                   c->state == RT_UP ? "up" : c->state == RT_CONNECTING ? "connecting" : "down");
+            if (c->idle_set) printf(" idle timeout %.1f s", c->idle.timeout_ms / 1000.0);
+            if (c->state == RT_UP) printf(", idle for %.1f s", (now - c->last_use) / 1000.0);
+            printf(", queue %d\n", c->q.n);
+        }
+    printf("  ├─ devices ─────────────────────────────────────────\n");
+    for (int i = 0; i < R.ndev; i++) {
+        rt_device_t *d = &R.dev[i];
+        char a[128] = "?";
+        if (d->has_addr) l2_format_addr(&d->addr, a, sizeof(a));
+        printf("  │  %-16s %-8s KEM=%-9s %s, queue %d\n", d->name, d->peer ? "online" : "offline",
+               d->peer ? rt_kem_name(d->kem) : "-", a, d->q.n);
+    }
+    printf("  └───────────────────────────────────────────────────\n");
+    pthread_mutex_unlock(&R.mu);
+}
+
+static void rt_console_line(char *line)
+{
+    if (!strncmp(line, "/list", 5)) { rt_list(); return; }
+    if (!strncmp(line, "/dial", 5)) { rt_scan(); return; }
+    if (!strncmp(line, "/close ", 7)) {
+        const char *name = line + 7;
+        pthread_mutex_lock(&R.mu);
+        rt_device_t *d = rt_find_device(name, 0);
+        rt_server_t *s = rt_find_server(name);
+        if (d && d->peer) shutdown(d->peer->g.conn_fd, SHUT_RDWR);
+        if (s) for (int t = 0; t < 2; t++) if (s->c[t].peer) shutdown(s->c[t].peer->g.conn_fd, SHUT_RDWR);
+        if (!(d && d->peer) && !s) RLOG("/close: nothing open called %s", name);
+        pthread_mutex_unlock(&R.mu);
+        return;
+    }
+    if (!strncmp(line, "/send ", 6)) {
+        char *name = line + 6, *text = strchr(name, ' ');
+        if (!text) { RLOG("usage: /send NAME TEXT"); return; }
+        *text++ = '\0';
+        const char *me = trust_node_cn();
+        uint8_t lab[DC_MAX_PLAINTEXT];
+        pthread_mutex_lock(&R.mu);
+        rt_server_t *s = rt_find_server(name);
+        rt_device_t *d = s ? NULL : rt_find_device(name, 0);
+        if (s) {
+            size_t n = rt_label(lab, ROUTE_FROM, me, KEM_PQ, SIG_PQ, 0, text, strlen(text));
+            if (n) rt_up(s, lab, n, 1, me);
+        } else if (d && d->peer) {
+            size_t n = rt_label(lab, ROUTE_FROM, me, KEM_PQ, SIG_PQ, 0, text, strlen(text));
+            if (n && rt_send(d->peer, lab, n) == 0) RLOG("%s -> %s", me, name);
+        } else {
+            RLOG("/send: %s is neither a configured server nor a connected device", name);
+        }
+        pthread_mutex_unlock(&R.mu);
+        return;
+    }
+    RLOG("commands: /list  /send NAME TEXT  /close NAME  /dial");
+}
+
+/* ── setup ──────────────────────────────────────────────────────────── */
+
+static int rt_load_servers(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    if (!f) { fprintf(stderr, "  [ROUTER] cannot open %s: %s\n", path, strerror(errno)); return -1; }
+    char line[512];
+    while (fgets(line, sizeof(line), f)) {
+        char name[64], hp[200];
+        if (line[0] == '#' || sscanf(line, "%63s %199s", name, hp) != 2) continue;
+        char *colon = strrchr(hp, ':');
+        if (!colon || R.nsrv >= RT_MAX_SERVERS) { fprintf(stderr, "  [ROUTER] bad line in %s: %s", path, line); continue; }
+        *colon = '\0';
+        rt_server_t *s = &R.srv[R.nsrv++];
+        memset(s, 0, sizeof(*s));
+        snprintf(s->name, sizeof(s->name), "%s", name);
+        snprintf(s->host, sizeof(s->host), "%.127s", hp);
+        s->port = atoi(colon + 1);
+    }
+    fclose(f);
+    return 0;
+}
+
+/* Handshake crypto cost on this machine (KEM + one signature + its check), per mode, in ms. */
+static double rt_bench_ms(int mode)
+{
+    session_ctx_t sess;
+    uint8_t sid[STUB_SESSION_ID_SIZE] = {0};
+    if (session_init(&sess, (kem_mode_t)mode, (sig_mode_t)mode, sid) != CRYPTO_OK) return 0;
+    static uint8_t pk[STUB_PK_SIZE], sk[STUB_SK_SIZE], ct[STUB_CT_SIZE], ss[STUB_SHARED_SIZE], ss2[STUB_SHARED_SIZE];
+    uint8_t th[32];
+    memset(th, 7, sizeof(th));
+    msg_cert_verify_t cv;
+    uint64_t t0 = rt_now();
+    struct timespec a, b;
+    clock_gettime(CLOCK_MONOTONIC, &a);
+    const int N = 10;
+    for (int i = 0; i < N; i++) {
+        kem_keypair(&sess, pk, sk);
+        kem_encapsulate(&sess, pk, ct, ss);
+        kem_decapsulate(&sess, ct, sk, ss2);
+        cert_verify_make(&sess, "bench", th, g_identity[mode].sk, &cv);
+        cert_verify_check(&sess, "bench", th, g_identity[mode].pk, &cv);
+    }
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    (void)t0;
+    session_destroy(&sess);
+    return ((b.tv_sec - a.tv_sec) * 1e3 + (b.tv_nsec - a.tv_nsec) / 1e6) / N;
+}
+
+static uint32_t rt_secs(const char *v) { return (uint32_t)(atof(v) * 1000.0); }
+
+static int router_main(int argc, char *argv[])
+{
+    const char *l2_spec = NULL, *servers = NULL;
+    R.idle_init = IDLE_DEFAULT_INIT_MS;
+    R.idle_min  = IDLE_DEFAULT_MIN_MS;
+    R.idle_max  = IDLE_DEFAULT_MAX_MS;
+    R.keepalive = IDLE_DEFAULT_KEEPALIVE_MS;
+    R.qmax = 16;
+    R.qttl = 30000;
+    R.probe_ms = 2000;
+    R.dial_timeout_ms = 3000;
+    int console = 0, have_cmd = 0;
+
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
+        if      (!strcmp(a, "--router"))  continue;
+        else if (!strcmp(a, "--console")) console = 1;
+        else if (!strcmp(a, "--standby")) R.standby = 1;
+        else if (!v) { fprintf(stderr, "option %s needs a value\n", a); return 2; }
+        else if (!strcmp(a, "--l2"))              { l2_spec = v; i++; }
+        else if (!strcmp(a, "--servers"))         { servers = v; i++; }
+        else if (!strcmp(a, "--l2-stations-cmd")) { snprintf(R.stations_cmd, sizeof(R.stations_cmd), "%s", v); have_cmd = 1; i++; }
+        else if (!strcmp(a, "--l2-peers")) {
+            char buf[2048];
+            snprintf(buf, sizeof(buf), "%s", v);
+            for (char *t = strtok(buf, ","); t && R.nstatic < 64; t = strtok(NULL, ","))
+                if (l2_parse_addr(t, &R.static_peers[R.nstatic]) == 0) R.nstatic++;
+            i++;
+        }
+        else if (!strcmp(a, "--idle-init"))    { R.idle_init = rt_secs(v); i++; }
+        else if (!strcmp(a, "--idle-min"))     { R.idle_min = rt_secs(v); i++; }
+        else if (!strcmp(a, "--idle-max"))     { R.idle_max = rt_secs(v); i++; }
+        else if (!strcmp(a, "--keepalive"))    { R.keepalive = rt_secs(v); i++; }
+        else if (!strcmp(a, "--pq-ratio"))     { R.ratio_fixed = atof(v); i++; }
+        else if (!strcmp(a, "--queue"))        { R.qmax = atoi(v); i++; }
+        else if (!strcmp(a, "--queue-ttl"))    { R.qttl = rt_secs(v); i++; }
+        else if (!strcmp(a, "--probe"))        { R.probe_ms = rt_secs(v); i++; }
+        else if (!strcmp(a, "--dial-timeout")) { R.dial_timeout_ms = rt_secs(v); i++; }
+        else if (!strcmp(a, "--device-mode")) {
+            if      (!strcmp(v, "pq"))        R.device_mode = KEM_PQ;
+            else if (!strcmp(v, "classical")) R.device_mode = KEM_CLASSICAL;
+            else if (!strcmp(v, "risk"))      R.device_mode = -1;
+            else { fprintf(stderr, "--device-mode pq | classical | risk\n"); return 2; }
+            i++;
+        }
+        else { fprintf(stderr, "unknown router option %s\n", a); return 2; }
+    }
+    if (!l2_spec) {
+        fprintf(stderr, "usage: gateway --router --l2 <iface | unix:OWN> [--servers FILE] [--console] [--standby]\n"
+                        "         [--l2-stations-cmd CMD] [--l2-peers ADDR,...] [--idle-init S] [--idle-min S]\n"
+                        "         [--idle-max S] [--keepalive S] [--pq-ratio R] [--queue N] [--queue-ttl S]\n"
+                        "         [--probe S] [--dial-timeout S] [--device-mode pq|classical|risk]\n");
+        return 2;
+    }
+    if (!have_cmd && strncmp(l2_spec, "unix:", 5) != 0)
+        snprintf(R.stations_cmd, sizeof(R.stations_cmd), "iw dev %s station dump 2>/dev/null", l2_spec);
+    if (servers && rt_load_servers(servers) < 0) return 1;
+    if (R.idle_min > R.idle_max) R.idle_min = R.idle_max;
+
+    printf("╔══════════════════════════════════════╗\n");
+    printf("║   GATEWAY  –  router                 ║\n");
+    printf("╚══════════════════════════════════════╝\n");
+    signal(SIGPIPE, SIG_IGN);
+    if (gw_load_all_identities() < 0) return 1;
+    trust_set_trace(stdout);
+    if (getenv("PQ_LOG_BRIEF")) trust_set_dump(0);
+
+    const char *risk_config_path = getenv("PQ_RISK_CONFIG");
+    if (!risk_config_path || !risk_config_path[0]) risk_config_path = "risk_engine/config/risk_config.json";
+    if (risk_engine_init(risk_config_path) != 0) { log_err("risk_engine_init failed"); return 1; }
+    risk_mode_t modes[] = {CRYPTO_MODE_CLASSICAL, CRYPTO_MODE_PQ};
+    risk_set_available_modes(modes, 2);
+    if (risk_engine_start() != 0) { log_err("risk_engine_start failed"); return 1; }
+
+    if (R.ratio_fixed <= 0) {
+        double cls = rt_bench_ms(SIG_CLASSICAL), pq = rt_bench_ms(SIG_PQ);
+        R.bench_ratio = idle_cost_ratio(cls, pq);
+        RLOG("handshake crypto on this machine: classical %.3f ms, PQ %.3f ms -> PQ idle timeout = %.2f x classical "
+             "(replaced by measured handshake times once both kinds have run)", cls, pq, R.bench_ratio);
+    } else {
+        RLOG("PQ idle timeout = %.2f x classical (--pq-ratio)", R.ratio_fixed);
+    }
+    RLOG("idle timeout: start %.1f s, floor %.1f s, cap %.1f s; keep-alive every %.1f s; queue %d x %.0f s",
+         R.idle_init / 1000.0, R.idle_min / 1000.0, R.idle_max / 1000.0, R.keepalive / 1000.0, R.qmax, R.qttl / 1000.0);
+    RLOG("device hops: %s", R.device_mode < 0 ? "chosen per device by the risk engine"
+                            : R.device_mode == KEM_PQ ? "PQ required (--device-mode pq)" : "classical (--device-mode classical)");
+    for (int i = 0; i < R.nsrv; i++)
+        RLOG("server %s at %s:%d (connections opened when first needed%s)", R.srv[i].name, R.srv[i].host,
+             R.srv[i].port, R.standby ? "; PQ kept open: --standby" : "");
+
+    R.link = l2_open(l2_spec);
+    if (!R.link) return 1;
+    rt_spawn(rt_accept_thread, NULL);
+    RLOG("listening for devices on %s", l2_spec);
+
+    int console_open = console;
+    for (;;) {
+        struct pollfd p = { .fd = STDIN_FILENO, .events = POLLIN };
+        int pr = poll(&p, console_open ? 1 : 0, 200);
+        if (pr > 0 && (p.revents & (POLLIN | POLLHUP))) {
+            char line[DC_MAX_PLAINTEXT];
+            ssize_t n = read(STDIN_FILENO, line, sizeof(line) - 1);
+            if (n <= 0) console_open = 0;
+            else {
+                line[n] = '\0';
+                for (char *t = strtok(line, "\n"); t; t = strtok(NULL, "\n")) {
+                    size_t k = strlen(t);
+                    while (k && (t[k - 1] == '\r' || t[k - 1] == ' ')) t[--k] = '\0';
+                    if (k) rt_console_line(t);
+                }
+            }
+        }
+        l2_addr_t dial[64];
+        int want_scan = 0;
+        int nd = rt_tick(dial, 64, &want_scan);
+        for (int i = 0; i < nd; i++) rt_dial(&dial[i]);
+        if (want_scan) rt_scan();
+    }
+    return 0;
+}
+
 /*
  * Usage:
  *   gateway <server_ip> [port] [device_session_type] [server_session_type]   (dial the server — default)
@@ -1541,13 +2487,15 @@ int main(int argc, char *argv[]) {
     oqs_sha3_hw_install(KECCAK_BACKEND_AUTO);
 #endif
     setvbuf(stdout, NULL, _IOLBF, 0);   /* logs stay live when redirected to a file / pipe */
+    for (int i = 1; i < argc; i++)
+        if (!strcmp(argv[i], "--router")) return router_main(argc, argv);
 
     /* Pull the options out; what is left is the positional list. */
     const char *pos[8];
     int npos = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--listen") && i + 1 < argc) listen_port = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--l2") && i + 1 < argc) { l2_spec = argv[++i]; g_peer_cn = TRUST_CN_CLIENT; }
+        else if (!strcmp(argv[i], "--l2") && i + 1 < argc) { l2_spec = argv[++i]; g_peer_cn = TRUST_ROLE_DEVICE; }
         else if (!strcmp(argv[i], "--reconnect"))          reconnect = 1;
         else if (!strcmp(argv[i], "--console"))            g_console = 1;
 #ifdef RISK_V2

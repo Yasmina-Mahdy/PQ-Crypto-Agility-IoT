@@ -20,6 +20,34 @@ menu "PQ-IoT device handshake"
             PQ-recommended session a device needs BOTH this and DEVICE_PQ_KEM. ML-DSA-65 signing needs about
             9 KB of stack and 22 KB of heap on the PC proxy: size the task stack accordingly.
 
+    config L2_DEST_NAME
+        string "Server to address messages to (empty = plain records, no routing)"
+        default ""
+        help
+            With a name (for example "server-a"), every message the device sends carries a route.h
+            "to" label, the gateway relays it to that server, and replies from servers ("from: ...")
+            are printed. Empty keeps the original unlabelled records, for a gateway in single-peer mode.
+
+    config L2_GATEWAY_MAC
+        string "Gateway MAC (empty = the AP the device joined)"
+        default ""
+        help
+            The device only talks to its gateway. By default that is the access point it is associated
+            with (its BSSID). Set this (aa:bb:cc:dd:ee:ff) if the gateway's raw socket is bound to an
+            interface whose MAC differs from the BSSID the AP announces.
+
+    config L2_LISTEN_S
+        int "Seconds to stay reachable (listening) between attempts to contact the gateway"
+        default 60
+        help
+            After a session ends, or when the gateway did not answer, the device listens this long so
+            the gateway can contact it, then tries to contact the gateway itself again. Wi-Fi power
+            save keeps listening cheap; the device still starts the handshake either way.
+
+    config L2_SEND_INTERVAL_MS
+        int "Milliseconds between the device's demo messages"
+        default 3000
+
     config PQ_BENCH
         bool "Run the PQ measurement harness (timings, stack, heap)"
         default n

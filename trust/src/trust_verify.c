@@ -152,6 +152,24 @@ static int reject(const char *why)
 /* One numbered line of the narration; a no-op when tracing is off. */
 #define TRACE(...) do { if (g_trace) fprintf(g_trace, __VA_ARGS__); } while (0)
 
+int trust_cn_matches(const char *cn, const char *pattern)
+{
+    if (!cn || !pattern) return 0;
+    size_t cn_len = strlen(cn);
+    const char *p = pattern;
+    for (;;) {
+        const char *bar = strchr(p, '|');
+        size_t n = bar ? (size_t)(bar - p) : strlen(p);
+        if (n > 0 && p[n - 1] == '*') {
+            if (cn_len >= n - 1 && strncmp(cn, p, n - 1) == 0 && cn_len > n - 1) return 1;
+        } else if (n == cn_len && strncmp(cn, p, n) == 0) {
+            return 1;
+        }
+        if (!bar) return 0;
+        p = bar + 1;
+    }
+}
+
 static int fail(const char *why)
 {
     TRACE("    └─ REJECTED\n");
@@ -191,7 +209,7 @@ int trust_verify_cert_with_pk(sig_mode_t mode,
     TRACE("    │  2. issuer     : ✓ CN=%s — the CA this node trusts\n", cn);
 
     if (expected_cn) {
-        if (der_cert_subject_cn(cert_der, cert_len, cn, sizeof(cn)) < 0 || strcmp(cn, expected_cn) != 0) {
+        if (der_cert_subject_cn(cert_der, cert_len, cn, sizeof(cn)) < 0 || !trust_cn_matches(cn, expected_cn)) {
             TRACE("    │  3. subject    : ✗ CN=%s, expected CN=%s\n",
                   der_cert_subject_cn(cert_der, cert_len, cn, sizeof(cn)) == 0 ? cn : "(unreadable)", expected_cn);
             fprintf(stderr, "  [trust] cert rejected: subject CN is not '%s'\n", expected_cn);

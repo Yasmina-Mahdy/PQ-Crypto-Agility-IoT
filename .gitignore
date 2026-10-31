@@ -52,6 +52,12 @@ esp32/managed_components/
 esp32/dependencies.lock
 esp32/build-secure*/
 
+# ESP-IDF project (esp32_l2spike/): per-profile build dirs and generated sdkconfigs
+esp32_l2spike/build_*/
+esp32_l2spike/sdkconfig
+esp32_l2spike/sdkconfig_*
+esp32_l2spike/sdkconfig.old
+
 # Secure Boot signing keys live outside the repo (~/.pq-iot/); never commit one by accident
 *.pem
 secure_boot_*

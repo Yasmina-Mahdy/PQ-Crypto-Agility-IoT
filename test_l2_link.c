@@ -1,7 +1,8 @@
 /*
  * test_l2_link.c -- the pump: two l2_link endpoints (AF_UNIX datagram backend,
  * no root) give each side an ordinary stream fd. Checks bulk transfer in both
- * directions and a clean EOF when one side closes.
+ * directions and a clean EOF when one side closes; then one gateway link with several
+ * devices at once, and the gateway dialling a listening device by its address.
  */
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -9,6 +10,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include "session-management/l2_link.h"
 
@@ -36,6 +38,73 @@ static void *acceptor(void *arg)
     server_ok = (r == N && w == N && read(fd, &c, 1) == 0);   /* EOF once the dialer closes */
     close(fd);
     return NULL;
+}
+
+/* read exactly n bytes, giving up after 5 s */
+static int read_all(int fd, void *buf, size_t n)
+{
+    size_t r = 0;
+    while (r < n) {
+        struct pollfd p = { .fd = fd, .events = POLLIN };
+        if (poll(&p, 1, 5000) <= 0) return -1;
+        ssize_t k = read(fd, (char *)buf + r, n - r);
+        if (k <= 0) return -1;
+        r += (size_t)k;
+    }
+    return 0;
+}
+
+/* One gateway link ("unix:G", no default peer) and three devices. Two devices dial in at
+ * once; the gateway accepts both, learns their addresses and talks to each separately. The
+ * third device only listens; the gateway reaches it with l2_dial_addr(). */
+static void multi_peer(void)
+{
+    const char *pg = "/tmp/l2test_g.sock", *p1 = "/tmp/l2test_d1.sock",
+               *p2 = "/tmp/l2test_d2.sock", *p3 = "/tmp/l2test_d3.sock";
+    char sg[128], s1[256], s2[256], s3[128];
+    snprintf(sg, sizeof sg, "unix:%s", pg);
+    snprintf(s1, sizeof s1, "unix:%s,%s", p1, pg);
+    snprintf(s2, sizeof s2, "unix:%s,%s", p2, pg);
+    snprintf(s3, sizeof s3, "unix:%s", p3);
+    l2_link_t *G = l2_open(sg), *D1 = l2_open(s1), *D2 = l2_open(s2), *D3 = l2_open(s3);
+    if (!G || !D1 || !D2 || !D3) { printf("FAIL: open (multi)\n"); fails++; return; }
+
+    int f1 = l2_dial(D1), f2 = l2_dial(D2);
+    write(f1, "one", 3);
+    write(f2, "two", 3);
+    l2_addr_t a, b;
+    int g1 = l2_accept_from(G, 5000, &a), g2 = l2_accept_from(G, 5000, &b);
+    char x[4] = {0}, y[4] = {0};
+    int ok = g1 >= 0 && g2 >= 0 && read_all(g1, x, 3) == 0 && read_all(g2, y, 3) == 0;
+    CHECK(ok && l2_session_count(G) == 2, "gateway link holds two device sessions at once");
+    int addr_ok = ok && ((!strcmp(a.path, p1) && !strcmp(x, "one") && !strcmp(b.path, p2) && !strcmp(y, "two")) ||
+                         (!strcmp(a.path, p2) && !strcmp(x, "two") && !strcmp(b.path, p1) && !strcmp(y, "one")));
+    CHECK(addr_ok, "each session carries its own device's bytes and address");
+
+    write(g1, "back-1", 6);
+    write(g2, "back-2", 6);
+    char r1[7] = {0}, r2[7] = {0};
+    int dev_one_is_g1 = !strcmp(x, "one");
+    ok = read_all(f1, r1, 6) == 0 && read_all(f2, r2, 6) == 0 &&
+         !strcmp(r1, dev_one_is_g1 ? "back-1" : "back-2") && !strcmp(r2, dev_one_is_g1 ? "back-2" : "back-1");
+    CHECK(ok, "replies reach the right device");
+
+    l2_addr_t t;
+    CHECK(l2_parse_addr(p3, &t) == 0 && l2_dial_addr(G, &a) < 0, "dialling a device already in session is refused");
+    int g3 = l2_dial_addr(G, &t);
+    int d3 = l2_accept(D3, 5000);                     /* the listening device sees the gateway's HELLO */
+    char z[6] = {0};
+    ok = g3 >= 0 && d3 >= 0 && write(d3, "hello", 5) == 5 && read_all(g3, z, 5) == 0 && !strcmp(z, "hello");
+    CHECK(ok, "gateway dials a listening device by its address");
+
+    char mac_s[32];
+    l2_addr_t m;
+    CHECK(l2_parse_addr("aa:bb:cc:00:11:22", &m) == 0 && (l2_format_addr(&m, mac_s, sizeof mac_s), !strcmp(mac_s, "aa:bb:cc:00:11:22")),
+          "MAC addresses parse and print");
+
+    close(f1); close(f2); close(g1); close(g2); close(g3); close(d3);
+    l2_close(D1); l2_close(D2); l2_close(D3); l2_close(G);
+    unlink(pg); unlink(p1); unlink(p2); unlink(p3);
 }
 
 int main(void)
@@ -74,6 +143,9 @@ int main(void)
 
     l2_close(LA); l2_close(LB);
     unlink(pa); unlink(pb);
+
+    multi_peer();
+
     printf(fails ? "\nFAILED (%d)\n" : "\nALL PASSED\n", fails);
     return fails != 0;
 }

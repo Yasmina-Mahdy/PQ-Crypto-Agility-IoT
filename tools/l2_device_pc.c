@@ -1,9 +1,22 @@
 /*
  * l2_device_pc -- the ESP32's handshake client (session-management/device_session.c, wolfCrypt
- * only) running on a PC, dialing a gateway over the layer-2 link. Used by `make test-l2-device`
+ * only) running on a PC, over the layer-2 link. Used by `make test-l2-e2e` / `test-router-e2e`
  * to prove the device code interoperates with the real gateway before it goes on the board.
  *
- *   ./l2_device_pc <iface | unix:OWN,PEER> [messages]
+ *   ./l2_device_pc <iface | unix:OWN,PEER | unix:OWN> [messages] [options]
+ *
+ * With no options it dials the gateway, sends `messages` plain records and exits (the original
+ * behaviour). Options:
+ *   --listen          wait for the gateway to contact us instead of dialling (an idle device
+ *                     that is always reachable); the device still starts the handshake
+ *   --loop            when a session ends, go back to dialling / listening (until killed)
+ *   --to NAME         address every message to NAME (a server); replies are printed
+ *   --count N         messages to send (same as the positional number)
+ *   --interval MS     between messages (default 200)
+ *   --stay S          keep receiving S seconds after the last message (default 0; 3 with --to)
+ *   --text T          message text (default "hello from the device"); "#<n>" is appended
+ *   --spoof-from NAME also send one message labelled FROM NAME (the gateway must refuse it)
+ *   --gw ADDR         with --listen: accept a session only from this gateway address
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,9 +24,11 @@
 #include <unistd.h>
 #include <poll.h>
 #include <errno.h>
+#include <time.h>
 
 #include "session-management/device_session.h"
 #include "session-management/l2_link.h"
+#include "session-management/route.h"
 #include "trust/include/trust_anchor.h"
 
 static int fd_write(void *io, const uint8_t *b, size_t n)
@@ -39,34 +54,154 @@ static int fd_read(void *io, uint8_t *b, size_t n)
 
 static void say(void *io, const char *m) { (void)io; printf("  [DEV] %s\n", m); }
 
-int main(int argc, char **argv)
+static long now_ms(void)
 {
-    if (argc < 2) { fprintf(stderr, "usage: %s <iface | unix:OWN,PEER> [messages]\n", argv[0]); return 2; }
-    int count = argc > 2 ? atoi(argv[2]) : 3;
-    setvbuf(stdout, NULL, _IOLBF, 0);
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (long)t.tv_sec * 1000L + t.tv_nsec / 1000000L;
+}
 
-    l2_link_t *l = l2_open(argv[1]);
-    if (!l) return 1;
-    int fd = l2_dial(l);
-    if (fd < 0) return 1;
+static const char *mode_name(int kem) { return kem == KEM_PQ ? "PQ" : "classical"; }
 
+static struct {
+    int         listen, loop, count, interval_ms, stay_s;
+    const char *to, *text, *spoof;
+    l2_addr_t   gw;
+    int         gw_set;
+} o = { .count = 3, .interval_ms = 200, .stay_s = -1, .text = "hello from the device" };
+
+/* Print one received record. */
+static void show(const uint8_t *pt, int len)
+{
+    route_msg_t m;
+    if (route_decode(pt, (size_t)len, &m) == 0) {
+        if (m.kind == ROUTE_FROM)
+            printf("  [DEV] <- from %s (%s hop at the sender): %.*s\n", m.name, mode_name(m.kem),
+                   (int)m.data_len, (const char *)m.data);
+        else if (m.kind == ROUTE_ERR)
+            printf("  [DEV] <- gateway: cannot deliver to %s -- %s\n", m.name, route_err_name(m.code));
+        return;                                         /* keep-alives: nothing to show */
+    }
+    printf("  [DEV] <- %.*s\n", len, (const char *)pt);
+}
+
+static int send_msg(dev_session_t *d, uint8_t kind, const char *name, const char *text)
+{
+    uint8_t buf[1500];
+    size_t n;
+    if (name) {
+        n = route_encode(buf, sizeof buf, kind, name, 0, 0, 0, text, strlen(text));
+        if (!n) return -1;
+    } else {
+        n = strlen(text);
+        memcpy(buf, text, n);
+    }
+    return dev_send(d, buf, n);
+}
+
+/* One session: handshake, the messages, then receive until --stay runs out. 0 = ran to the end. */
+static int run_session(int fd)
+{
     dev_io_t io = { .write = fd_write, .read = fd_read, .log = say, .io = &fd };
     dev_session_t *d = dev_new(&io);
     if (!d) return 1;
 
     int rc = dev_handshake(d);
-    if (rc) { printf("  [DEV] handshake FAILED: %s\n", dev_strerror(rc)); return 1; }
+    if (rc) { printf("  [DEV] handshake FAILED: %s\n", dev_strerror(rc)); dev_free(d); return 1; }
+    int kem, sig;
+    dev_modes(d, &kem, &sig);
+    printf("  [DEV] session up: KEM=%s SIG=%s\n", mode_name(kem), sig == SIG_PQ ? "PQ" : "classical");
 
-    for (int i = 0; i < count; i++) {
-        char msg[64];
-        int k = snprintf(msg, sizeof(msg), "hello from the device #%d", i);
-        if (dev_send(d, (uint8_t *)msg, (size_t)k) != 0) { printf("  [DEV] send failed\n"); return 1; }
-        printf("  [DEV] sent encrypted record: %s\n", msg);
-        usleep(200 * 1000);
+    if (o.spoof) {
+        char t[96];
+        snprintf(t, sizeof t, "spoofed message claiming to be %s", o.spoof);
+        if (send_msg(d, ROUTE_FROM, o.spoof, t) == 0) printf("  [DEV] sent a message labelled FROM %s\n", o.spoof);
+    }
+
+    int stay = o.stay_s >= 0 ? o.stay_s : (o.to ? 3 : 0);
+    int sent = 0, result = 0;
+    long next_send = now_ms(), stay_until = 0;
+    for (;;) {
+        long now = now_ms();
+        if (sent < o.count && now >= next_send) {
+            char msg[256];
+            snprintf(msg, sizeof msg, "%s #%d", o.text, sent);
+            if (send_msg(d, ROUTE_TO, o.to, msg) != 0) { printf("  [DEV] send failed\n"); result = 1; break; }
+            if (o.to) printf("  [DEV] sent to %s: %s\n", o.to, msg);
+            else      printf("  [DEV] sent encrypted record: %s\n", msg);
+            sent++;
+            next_send = now + o.interval_ms;
+            if (sent == o.count) stay_until = now + stay * 1000L;
+        }
+        if (sent == o.count && now >= stay_until && !o.loop) break;
+
+        long wait = sent < o.count ? next_send - now : (o.loop ? 1000 : stay_until - now);
+        if (wait < 0) wait = 0;
+        struct pollfd p = { .fd = fd, .events = POLLIN };
+        if (poll(&p, 1, (int)wait) <= 0) continue;
+        uint8_t pt[1501];
+        int n = dev_recv(d, pt, sizeof pt - 1);
+        if (n < 0) { printf("  [DEV] session closed by the gateway\n"); result = 2; break; }
+        show(pt, n);
     }
     dev_free(d);
-    close(fd);
-    sleep(1);
+    return result;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 2) {
+        fprintf(stderr, "usage: %s <iface | unix:OWN,PEER | unix:OWN> [messages] [--listen] [--loop] [--to NAME]\n"
+                        "       [--count N] [--interval MS] [--stay S] [--text T] [--spoof-from NAME] [--gw ADDR]\n", argv[0]);
+        return 2;
+    }
+    for (int i = 2; i < argc; i++) {
+        const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
+        if      (!strcmp(a, "--listen")) o.listen = 1;
+        else if (!strcmp(a, "--loop"))   o.loop = 1;
+        else if (!strcmp(a, "--to") && v)         { o.to = v; i++; }
+        else if (!strcmp(a, "--count") && v)      { o.count = atoi(v); i++; }
+        else if (!strcmp(a, "--interval") && v)   { o.interval_ms = atoi(v); i++; }
+        else if (!strcmp(a, "--stay") && v)       { o.stay_s = atoi(v); i++; }
+        else if (!strcmp(a, "--text") && v)       { o.text = v; i++; }
+        else if (!strcmp(a, "--spoof-from") && v) { o.spoof = v; i++; }
+        else if (!strcmp(a, "--gw") && v) {
+            if (l2_parse_addr(v, &o.gw) < 0) { fprintf(stderr, "bad --gw address '%s'\n", v); return 2; }
+            o.gw_set = 1; i++;
+        }
+        else if (a[0] != '-') o.count = atoi(a);
+        else { fprintf(stderr, "unknown option %s\n", a); return 2; }
+    }
+    setvbuf(stdout, NULL, _IOLBF, 0);
+
+    l2_link_t *l = l2_open(argv[1]);
+    if (!l) return 1;
+    printf("  [DEV] %s, name %s\n", o.listen ? "listening for the gateway" : "dialling the gateway", trust_node_cn());
+
+    int rc;
+    do {
+        int fd;
+        if (o.listen) {
+            l2_addr_t from;
+            fd = l2_accept_from(l, -1, &from);
+            if (fd >= 0 && o.gw_set && !l2_addr_equal(&from, &o.gw)) {
+                char s[128];
+                l2_format_addr(&from, s, sizeof s);
+                printf("  [DEV] ignoring a session from %s (not our gateway)\n", s);
+                close(fd);
+                rc = 1;
+                continue;
+            }
+            if (fd >= 0) printf("  [DEV] the gateway contacted us -- starting the handshake\n");
+        } else {
+            fd = l2_dial(l);
+        }
+        if (fd < 0) { rc = 1; break; }
+        rc = run_session(fd);
+        close(fd);
+        if (o.loop) usleep(200 * 1000);
+    } while (o.loop);
+
     l2_close(l);
-    return 0;
+    return rc == 2 ? 3 : rc;
 }
