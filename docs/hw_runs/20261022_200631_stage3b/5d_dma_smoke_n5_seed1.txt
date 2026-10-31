@@ -1,0 +1,13 @@
+### 5d_dma_smoke_n5_seed1: /tmp/hw_check_build/hal_hw_test 5 1 --no-lite
+hal_hw_test: N=5 seed=1 (replay: hal_hw_test 5 1)
+libsodium: not probed (build with -DHAVE_SODIUM -lsodium)
+[DMA] NIST TC13/TC14
+throughput (encrypt, no AAD):
+  OpenSSL (software)          16 B :      2.14 MB/s       7.5 us/op
+  HW DMA                      16 B :      2.82 MB/s       5.7 us/op
+  OpenSSL (software)        1024 B :    104.62 MB/s       9.8 us/op
+  HW DMA                    1024 B :     85.62 MB/s      12.0 us/op
+  OpenSSL (software)       65536 B :    515.03 MB/s     127.2 us/op
+  HW DMA                   65536 B :    155.45 MB/s     421.6 us/op
+RESULT [DMA]: 28 pass, 0 fail
+exit=0

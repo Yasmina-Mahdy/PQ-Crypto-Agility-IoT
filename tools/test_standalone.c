@@ -23,6 +23,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <endian.h>
+#include "../hal/hal_flock.h"
 
 #define AES_GCM_BASE    0xA0000000UL
 #define MAP_SIZE        0x1000
@@ -56,6 +57,7 @@ static int poll_status(volatile uint32_t *regs, uint32_t bit) {
 }
 
 int main(void) {
+    take_hw_lock();
     /* NIST TC14 — all-zero key eliminates byte order as a variable */
     static const uint8_t key[32] = {0};
     static const uint8_t pt[16]  = {0};
