@@ -15,6 +15,7 @@
 #include <sodium.h>
 #include "hal.h"
 #include "aes_gcm_dma.h"
+#include "../hal/hal_flock.h"
 
 static int fails;
 #define SHOW(label, got, want) do { int g_ = (got); printf("  %-62s -> %d (%s)  %s\n", label, g_, \
@@ -65,6 +66,7 @@ static void tamper_tests(const char *name, enc_fn enc, dec_fn dec) {
 }
 
 int main(void) {
+    take_hw_lock();
     if (sodium_init() < 0) return 2;
     printf("=== hw_error_paths (DMA buffer %s) ===\n", "see sysfs: /sys/class/u-dma-buf/udmabuf0/size");
 
@@ -102,7 +104,7 @@ int main(void) {
 
     printf("\n[AXI-Lite] oversize request (limit 2^32-2 blocks = ~64 GiB; refused before any register access)\n");
     session_ctx_t a; ctx_init(&a, 0);
-    SHOW("encrypt pt_len = 2^40 (small valid pointer)", hal_aes_gcm_hw_encrypt(&a, small, (size_t)1 << 40, NULL, 0, sct, &sl), CRYPTO_ERR_INVALID);
+    SHOW("encrypt pt_len = 2^40 (small valid pointer)", hal_aes_gcm_hw_encrypt(&a, small, (size_t)1 << 40, NULL, 0, sct, &sl), CRYPTO_ERR_UNSUPPORTED);
     CHECK("... seq_num_enc unchanged", a.seq_num_enc == 0);
     c0 = a;
     SHOW("NEXT operation: encrypt 16 B", hal_aes_gcm_hw_encrypt(&a, small, 16, NULL, 0, sct, &sl), CRYPTO_OK);

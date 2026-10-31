@@ -14,6 +14,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <endian.h>
+#include "../hal/hal_flock.h"
 
 #define AES_GCM_BASE    0xA0000000UL
 #define MAP_SIZE        0x1000
@@ -47,6 +48,7 @@ static int poll_status(volatile uint32_t *regs, uint32_t bit) {
 }
 
 int main(void) {
+    take_hw_lock();
     /* Non-zero key matching hal_hw_test Test 2 */
     uint8_t key[32];
     for (int i = 0; i < 32; i++) key[i] = (uint8_t)(i + 1);

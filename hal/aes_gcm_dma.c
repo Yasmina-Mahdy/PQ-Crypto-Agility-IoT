@@ -21,6 +21,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <time.h>
+#include <stdatomic.h>
 #include "hal.h"
 #include "aes_gcm_regs.h"
 #include "aes_gcm_dma.h"
@@ -74,6 +75,8 @@ typedef struct {
     uint8_t  *buf;                    /* CPU view of the DMA buffer */
     uint64_t  buf_phys;               /* bus address of the DMA buffer */
     size_t    buf_size;
+    int       cached;                 /* buffer mapped cacheable: explicit cache maintenance needed */
+    int       fd_sync_cpu, fd_sync_dev;   /* sysfs sync_for_cpu / sync_for_device (cached mode) */
 } dma_dev_t;
 
 #ifdef AES_GCM_HW_SIM
@@ -88,6 +91,8 @@ static int dev_open(dma_dev_t *d) {
     return aes_gcm_sim_dma_buffer(&d->buf, &d->buf_phys, &d->buf_size) ? CRYPTO_ERR_BACKEND : CRYPTO_OK;
 }
 static void dev_close(dma_dev_t *d) { (void)d; }
+static int dev_sync_for_device(dma_dev_t *d, size_t off, size_t len) { (void)d; (void)off; (void)len; return CRYPTO_OK; }
+static int dev_sync_for_cpu(dma_dev_t *d, size_t off, size_t len)    { (void)d; (void)off; (void)len; return CRYPTO_OK; }
 static void     gcm_wr(dma_dev_t *d, unsigned long r, uint32_t v) { (void)d; aes_gcm_sim_write((uint32_t)(r - AES_GCM_BASE), v); }
 static uint32_t gcm_rd(dma_dev_t *d, unsigned long r) { (void)d; return aes_gcm_sim_read((uint32_t)(r - AES_GCM_BASE)); }
 static void     dma_wr(dma_dev_t *d, uint32_t off, uint32_t v) { (void)d; aes_gcm_sim_dma_write(off, v); }
@@ -119,6 +124,16 @@ static int read_sysfs_u64(const char *attr, uint64_t *out) {
  * (read from sysfs once) and the /dev/<udmabuf> descriptor. Initialisation
  * is lazy and thread-safe; a failed attempt is not cached, so the next call
  * retries. If u-dma-buf is reloaded while a process runs, restart it. */
+/* Cached buffer mode (opt-in, default OFF): AES_GCM_DMA_CACHED=1. The buffer is then opened WITHOUT
+ * O_SYNC (cacheable mapping, fast copy-out) and the HAL does the cache maintenance through the
+ * u-dma-buf sync_for_device / sync_for_cpu attributes. Needs sync_mode 0, 1 or 2 (all cached without O_SYNC
+ * per the u-dma-buf v5.6.0 README) and, on arm64, quirk-mmap enabled in the module. NOT validated without the
+ * board - see docs/stage2_bringup_plan.md. */
+static int cached_requested(void) {
+    const char *e = getenv("AES_GCM_DMA_CACHED");
+    return e && e[0] == '1' && e[1] == '\0';
+}
+
 static dma_dev_t       g_dev;
 static int             g_dev_ready;        /* guarded by g_dev_lock, published via g_dev_ready_a */
 static _Atomic int     g_dev_ready_a;
@@ -135,13 +150,15 @@ static int dev_init_locked(void) {
      * Mode 1 maps it as Device memory, where glibc's memset (DC ZVA) and unaligned memcpy fault
      * with SIGBUS; mode 0 keeps the CPU cache on and this backend does no cache maintenance;
      * mode 3 is untested. Refuse to run in any other mode, before touching any device. */
-    if (read_sysfs_u64("sync_mode", &smode) || smode != 2) {
+    const int cached = cached_requested();
+    /* write-combine mode (default): sync_mode must be 2. cached mode: 0, 1 or 2 (mapping is cacheable without O_SYNC). */
+    if (read_sysfs_u64("sync_mode", &smode) || (cached ? smode > 2 : smode != 2)) {
         static _Atomic int warned;
         if (!atomic_exchange(&warned, 1))
-            fprintf(stderr, "aes_gcm_dma: /sys/class/u-dma-buf/%s/sync_mode is %s, it must be 2 (write-combine): "
+            fprintf(stderr, "aes_gcm_dma: /sys/class/u-dma-buf/%s/sync_mode is %s, it must be %s: "
                             "run  echo 2 > /sys/class/u-dma-buf/%s/sync_mode  (see docs/stage2_bringup_plan.md)\n",
                     AES_GCM_UDMABUF, read_sysfs_u64("sync_mode", &smode) ? "unreadable" : (smode == 0 ? "0" : smode == 1 ? "1" : smode == 3 ? "3" : "unsupported"),
-                    AES_GCM_UDMABUF);
+                    cached ? "0, 1 or 2 (AES_GCM_DMA_CACHED=1)" : "2 (write-combine)", AES_GCM_UDMABUF);
         return CRYPTO_ERR_BACKEND;
     }
 
@@ -153,7 +170,24 @@ static int dev_init_locked(void) {
 
     char path[64];
     snprintf(path, sizeof path, "/dev/%s", AES_GCM_UDMABUF);
-    int bfd = open(path, O_RDWR | O_SYNC);            /* O_SYNC: uncached mapping */
+    int bfd = open(path, O_RDWR | (cached ? 0 : O_SYNC));   /* O_SYNC: uncached (write-combine) mapping */
+    int fcpu = -1, fdev = -1;
+    if (cached) {
+        char sp[128];
+        snprintf(sp, sizeof sp, "/sys/class/u-dma-buf/%s/sync_for_cpu", AES_GCM_UDMABUF);
+        fcpu = open(sp, O_WRONLY);
+        snprintf(sp, sizeof sp, "/sys/class/u-dma-buf/%s/sync_for_device", AES_GCM_UDMABUF);
+        fdev = open(sp, O_WRONLY);
+        if (fcpu < 0 || fdev < 0) {
+            fprintf(stderr, "aes_gcm_dma: AES_GCM_DMA_CACHED=1 but sync_for_cpu/sync_for_device cannot be opened\n");
+            if (fcpu >= 0) close(fcpu);
+            if (fdev >= 0) close(fdev);
+            if (bfd >= 0) close(bfd);
+            if (g != MAP_FAILED) munmap(g, 0x1000);
+            if (m != MAP_FAILED) munmap(m, 0x1000);
+            return CRYPTO_ERR_BACKEND;
+        }
+    }
     void *b = (bfd < 0) ? MAP_FAILED
             : mmap(NULL, (size_t)size, PROT_READ | PROT_WRITE, MAP_SHARED, bfd, 0);
 
@@ -162,8 +196,11 @@ static int dev_init_locked(void) {
         if (m != MAP_FAILED) munmap(m, 0x1000);
         if (b != MAP_FAILED) munmap(b, (size_t)size);
         if (bfd >= 0) close(bfd);
+        if (fcpu >= 0) close(fcpu);
+        if (fdev >= 0) close(fdev);
         return CRYPTO_ERR_BACKEND;
     }
+    g_dev.cached = cached; g_dev.fd_sync_cpu = fcpu; g_dev.fd_sync_dev = fdev;
     g_buf_fd = bfd;                                   /* kept open */
     g_dev.gcm = g; g_dev.dma = m; g_dev.buf = b; g_dev.buf_phys = phys; g_dev.buf_size = (size_t)size;
     return CRYPTO_OK;
@@ -184,6 +221,26 @@ static int dev_open(dma_dev_t *d) {
     return CRYPTO_OK;
 }
 static void dev_close(dma_dev_t *d) { (void)d; }      /* mappings are kept */
+
+/* Cache maintenance for the cached mode (no-op in write-combine mode). The u-dma-buf sync_for_*
+ * attribute takes one combined value: "0x" offset(32) | size(31:4) direction(3:2) trigger(0).
+ * Directions: 0 bidirectional, 1 to device, 2 from device. The range is widened to whole 64-byte lines. */
+static int dev_sync(int fd, size_t buf_size, size_t off, size_t len, unsigned dir) {
+    size_t end = (off + len + 63) & ~(size_t)63;
+    if (end > buf_size) end = buf_size;
+    off &= ~(size_t)63;
+    char t[32];
+    int n = snprintf(t, sizeof t, "0x%08X%08X", (uint32_t)off, (uint32_t)(((end - off) & 0xFFFFFFF0u) | (dir << 2) | 1u));
+    return pwrite(fd, t, (size_t)n, 0) == n ? CRYPTO_OK : CRYPTO_ERR_BACKEND;
+}
+/* CPU wrote [off, off+len): flush it (and any stale dirty line in the range) before the device uses it */
+static int dev_sync_for_device(dma_dev_t *d, size_t off, size_t len) {
+    return d->cached ? dev_sync(d->fd_sync_dev, d->buf_size, off, len, 0) : CRYPTO_OK;
+}
+/* device wrote [off, off+len): invalidate the CPU cache before reading it */
+static int dev_sync_for_cpu(dma_dev_t *d, size_t off, size_t len) {
+    return d->cached ? dev_sync(d->fd_sync_cpu, d->buf_size, off, len, 2) : CRYPTO_OK;
+}
 static void     gcm_wr(dma_dev_t *d, unsigned long r, uint32_t v) { d->gcm[(r - AES_GCM_BASE) / 4] = v; }
 static uint32_t gcm_rd(dma_dev_t *d, unsigned long r) { return d->gcm[(r - AES_GCM_BASE) / 4]; }
 static void     dma_wr(dma_dev_t *d, uint32_t off, uint32_t v) { d->dma[off / 4] = v; }
@@ -257,6 +314,10 @@ static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], in
     if (len)     memcpy(d->buf + PAD16(aad_len), in, len);
     uint64_t in_pa = d->buf_phys, out_pa = d->buf_phys + out_off;
 
+    /* cached mode: flush the input, and any dirty line left in the output area by an earlier
+     * operation's wipe, so nothing is written back over the device's output later */
+    if (dev_sync_for_device(d, 0, out_off + out_len) != CRYPTO_OK) return CRYPTO_ERR_BACKEND;
+
     /* 1. arm S2MM first so no output beat waits on an unarmed channel */
     dma_wr(d, DMA_S2MM_DMACR, DMACR_RS);
     dma_wr(d, DMA_S2MM_DA, (uint32_t)out_pa);
@@ -287,22 +348,34 @@ static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], in
     if (dma_wait(d, DMA_S2MM_DMASR) != CRYPTO_OK) goto fail;
     if (in_len && dma_wait(d, DMA_MM2S_DMASR) != CRYPTO_OK) goto fail;
     if (gcm_rd(d, AES_REG_STATUS) & AES_STATUS_ERR) goto fail;
+    if (dev_sync_for_cpu(d, out_off, out_len) != CRYPTO_OK) goto fail;   /* invalidate before reading the output */
 
     *out_blocks = d->buf + out_off;
     return CRYPTO_OK;
 
 fail:
-    if (dma_recover(d) != CRYPTO_OK)
-        fprintf(stderr, "aes_gcm_dma: DMA soft reset did not complete after a timeout; "
-                        "the DMA may be stuck (reload the bitstream / module)\n");
+    /* The operation failed either way (CRYPTO_ERR_BACKEND); a reset that does not complete is
+     * reported once because the next operation may then fail too. */
+    if (dma_recover(d) != CRYPTO_OK) {
+        static _Atomic int warned;
+        if (!atomic_exchange(&warned, 1))
+            fprintf(stderr, "aes_gcm_dma: DMA soft reset did not complete after an error; the engine may be stuck\n");
+    }
     return CRYPTO_ERR_BACKEND;
+}
+
+int hal_aes_gcm_dma_init(void) {
+    dma_dev_t d;
+    int ret = dev_open(&d);
+    if (ret == CRYPTO_OK) dev_close(&d);
+    return ret;
 }
 
 int hal_aes_gcm_dma_encrypt(session_ctx_t *ctx,
                             const uint8_t *pt,  size_t pt_len,
                             const uint8_t *ad,  size_t ad_len,
                             uint8_t *ct_out,   size_t *ct_len_out) {
-    if ((ad_len && !ad) || (pt_len && !pt)) return CRYPTO_ERR_INVALID;
+    if (!ctx || !ct_out || !ct_len_out || (ad_len && !ad) || (pt_len && !pt)) return CRYPTO_ERR_INVALID;
     /* The IV is built from seq_num: never wrap it. The last value (UINT64_MAX) is never used,
      * so the counter cannot return to 0 and repeat an IV under the same key. The session must be re-keyed. */
     if (ctx->seq_num_enc == UINT64_MAX) return CRYPTO_ERR_INVALID;
@@ -330,8 +403,9 @@ int hal_aes_gcm_dma_decrypt(session_ctx_t *ctx,
                             const uint8_t *ct,  size_t ct_len,
                             const uint8_t *ad,  size_t ad_len,
                             uint8_t *pt_out,   size_t *pt_len_out) {
-    if (ct_len < TAG_BYTES || (ad_len && !ad)) return CRYPTO_ERR_INVALID;
+    if (!ctx || !ct || !pt_len_out || ct_len < TAG_BYTES || (ad_len && !ad)) return CRYPTO_ERR_INVALID;
     size_t pt_len = ct_len - TAG_BYTES;
+    if (pt_len && !pt_out) return CRYPTO_ERR_INVALID;
     dma_dev_t d;
     int ret = dev_open(&d);
     if (ret != CRYPTO_OK) return ret;
