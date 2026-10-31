@@ -1,0 +1,92 @@
+#ifndef RV2_ENGINE_H
+#define RV2_ENGINE_H
+/* Risk v2 session engine (Phase 3): sessions, streams, session mode, escalation decisions, decision log.
+ * The engine DECIDES; the gateway EXECUTES the key exchange and then calls rv2_escalation_done().
+ * Thread-safe: one internal mutex, held only for short pure computation (never across an escalation). */
+#include <stdint.h>
+#include "rv2_registry.h"
+#include "rv2_wear.h"
+
+typedef struct rv2_engine rv2_engine;
+typedef void (*rv2_log_fn)(void *ctx, const char *line);   /* called under the engine lock: keep it quick */
+
+/* IF-4. Called by the engine, OUTSIDE its lock, exactly once per session when it goes Classical -> PQ.
+ * Runs the gateway's key exchange; return 0 on success, non-zero on failure. May call back into the engine. */
+typedef int (*rv2_escalate_fn)(void *ctx, uint64_t session_id, uint32_t trigger_stream_id, const char *reason);
+
+typedef struct {
+    const char *policy_path, *registry_path;   /* NULL/unreadable/invalid -> engine starts "undecided" (NFR-6) */
+    int test_mode;                             /* allow fixture:true registry entries */
+    rv2_clock clock;                           /* zeroed -> system clock */
+    rv2_manifest_verifier verifier;
+    rv2_log_fn log; void *log_ctx;
+    rv2_escalate_fn escalate; void *escalate_ctx;   /* optional; if NULL the gateway drives rv2_escalation_done() itself */
+} rv2_engine_cfg;
+
+/* NULL only on out-of-memory. err (optional) receives the reason the engine is undecided. */
+rv2_engine *rv2_engine_create(const rv2_engine_cfg *cfg, char *err, size_t errlen);
+void rv2_engine_destroy(rv2_engine *e);
+int  rv2_engine_decidable(const rv2_engine *e);   /* 1 if both policy and registry are loaded */
+
+typedef enum { RV2_ACT_NONE, RV2_ACT_ESCALATE, RV2_ACT_REFUSE } rv2_action_kind;
+typedef struct {
+    rv2_action_kind action;
+    rv2_reason reason;            /* when action == REFUSE */
+    rv2_mode stream_mode;
+    rv2_mode session_mode;        /* target mode: PQ while an escalation is in flight */
+    int data_allowed;             /* 1 only if the session currently runs at >= stream_mode */
+    int alert;
+} rv2_open_result;
+
+typedef struct { uint32_t stream_id; const char *stream_type; } rv2_decl;
+#define RV2_MAX_DECL 16
+typedef struct {
+    const rv2_manifest *manifest; const char *presented_cert_serial;
+    int device_pq, upstream_pq;   /* can the device-gateway / gateway-server peer do PQ? (IF-5 decision side) */
+    int start_pq;                 /* the connection already runs PQ (negotiated at connect): committed mode starts PQ, no escalation needed */
+    const rv2_decl *decls; size_t n_decls;   /* streams declared at open set the starting mode (no escalation) */
+} rv2_session_req;
+typedef struct {
+    rv2_reason reason;            /* RV2_OK, or manifest_invalid / manifest_expired (no session created) */
+    uint64_t session_id; rv2_mode session_mode;
+    rv2_open_result streams[RV2_MAX_DECL];
+} rv2_session_result;
+int rv2_open_session(rv2_engine *e, const rv2_session_req *req, rv2_session_result *res);   /* IF-1 */
+
+/* IF-2. opener = RV2_INIT_DEVICE or RV2_INIT_SERVER. */
+int rv2_open_stream(rv2_engine *e, uint64_t sid, uint32_t stream_id, const char *type, rv2_initiator opener, rv2_open_result *res);
+/* IF-3. Never lowers the session mode. */
+int rv2_close_stream(rv2_engine *e, uint64_t sid, uint32_t stream_id);
+int rv2_close_session(rv2_engine *e, uint64_t sid);
+/* Gateway reports the escalation outcome. ok: session becomes PQ. !ok: waiting PQ streams are closed (refused). Returns 0 or -1. */
+int rv2_escalation_done(rv2_engine *e, uint64_t sid, int ok);
+int rv2_stream_data_allowed(rv2_engine *e, uint64_t sid, uint32_t stream_id);   /* 1/0, -1 unknown */
+int rv2_session_mode(rv2_engine *e, uint64_t sid, rv2_mode *committed);          /* committed mode; 0 or -1 */
+
+/* Re-evaluation events (tick, reload): the gateway must act on them. */
+typedef enum { RV2_EV_ESCALATE, RV2_EV_STREAM_CLOSED } rv2_ev_kind;
+/* handled=1: the escalate callback already ran and succeeded. With a callback, a failed escalation is reported as STREAM_CLOSED/escalation_failed. */
+typedef struct { rv2_ev_kind kind; uint64_t session_id; uint32_t stream_id; char reason[24]; rv2_reason refuse; int handled; } rv2_event;
+/* Calendar tick (host calls it every policy calendar_tick_hours). Returns events written (<= cap), -1 on error. */
+int rv2_tick(rv2_engine *e, rv2_event *ev, size_t cap);
+/* IF-6. NULL path = keep current. Both files are validated before either is applied. Returns events written, -1 on error (old stays active). */
+int rv2_reload(rv2_engine *e, const char *policy_path, const char *registry_path, rv2_event *ev, size_t cap, char *err, size_t errlen);
+
+/* IF-7 */
+typedef struct {
+    char stream_type[64]; rv2_horizon horizon; rv2_reversibility reversibility; rv2_aggregation aggregation;
+    int entry_version; char registry_version[64];
+    rv2_eval eval; int undecided; rv2_mode stream_mode; char reason[24];
+} rv2_explanation;
+int rv2_query_stream(rv2_engine *e, uint64_t sid, uint32_t stream_id, rv2_explanation *out);
+uint64_t rv2_alert_count(rv2_engine *e);
+
+/* IF-5: capability report. Hop = which peer. Never lowers a committed session mode; a later stream that needs PQ is refused. */
+typedef enum { RV2_HOP_DEVICE, RV2_HOP_UPSTREAM } rv2_hop;
+int rv2_set_capability(rv2_engine *e, uint64_t sid, rv2_hop hop, int can_pq);
+
+/* FR-13 / IF-8: wear accounting for the session's current key. Never changes the session mode. */
+typedef struct { rv2_wear_state state; uint64_t bytes, records; int fresh_exchange; /* policy flag D-5: 1 = run a fresh exchange, 0 = derive only */ } rv2_wear_report;
+int rv2_account_traffic(rv2_engine *e, uint64_t sid, uint64_t bytes, uint64_t records, rv2_wear_report *out);
+int rv2_notify_rekeyed(rv2_engine *e, uint64_t sid);   /* IF-8: resets the counters */
+#endif

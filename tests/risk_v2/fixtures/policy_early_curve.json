@@ -1,0 +1,13 @@
+{
+  "policy_version": "early-curve-fixture",
+  "curve_epoch": "2026-10-29",
+  "arrival_curve": [[0,0],[5,0.30],[10,0.60],[15,0.80],[20,0.90],[30,0.95],[50,0.99]],
+  "horizon_years": {"ephemeral": 0.02, "short-term": 1, "long-term": 10, "permanent": 50},
+  "q": {"low": 0.50, "moderate": 0.20, "high": 0.05},
+  "y_years": 0,
+  "saturation_threshold": 0.99,
+  "calendar_tick_hours": 24,
+  "wear": {"bytes_limit": 4294967296, "records_limit": 1048576},
+  "wear_rekey_fresh_exchange": false,
+  "_notes": "PLACEHOLDER: every number here is an unsigned-off policy choice (decisions D-2, D-3). Curve anchored to a published survey only at 10 and 15 years (UNVERIFIED in detail); q values are policy choices, not fitted."
+}
