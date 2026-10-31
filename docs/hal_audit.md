@@ -1,0 +1,159 @@
+# HAL audit (hal/*.c) — 2026-10-22
+
+Scope: `hal/hal.c`, `aes_gcm_sw.c`, `aes_gcm_hw.c`, `aes_gcm_dma.c` at the state after commit `446117a`
+(line numbers refer to that state). Method: reading, the PC test suite, and the board runs in
+`docs/hw_runs/`. Findings marked *unverified* have not been confirmed on hardware.
+
+Fixed in this pass (one clear bug): **F1** below. Everything else needs a decision.
+
+## Findings
+
+| # | Sev | Where | Finding | Status |
+|---|---|---|---|---|
+| F1 | Medium | `aes_gcm_dma.c` decrypt, ~L305-325 | After a part-way failure (timeout / DMA or core error) the output area of the DMA buffer could keep unauthenticated plaintext until the next operation; the wipe only ran after a completed transfer. | **Fixed** (`2b6df50`) |
+| F2 | **High** (*unverified cause*) | `aes_gcm_dma.c:224-226, 281-282, 313, 317-318, 324` | `memset`/`memcpy` on the u-dma-buf mapping opened with `O_SYNC`. With u-dma-buf `sync_mode` = 1 (board default, `dma_coherent` = 0) that mapping is uncached Device memory on arm64, where glibc's `memset` (DC ZVA, unaligned overlapping stores) and `memcpy` (overlapping unaligned loads/stores for sizes that are not a multiple of 8/16) raise an alignment fault = **SIGBUS**. This matches the observed crash of `hal_hw_test 5 1 --no-lite` (SIGBUS, no output). The alternative cause is a bus error when touching the AXI DMA registers at `0xA0010000` (DMA in reset / no response). A `gdb -batch -ex run -ex bt -ex 'x/i $pc'` on the identical command distinguishes them (PC in `memcpy`/`memset` vs in `dma_wr`/`dma_rd`). | **Confirmed by gdb** (`__memset_zva64`, `dc zva`, address inside the `/dev/udmabuf0` mapping). **Mitigated**: `echo 2 > .../sync_mode` (write-combine), and the HAL now refuses to initialise the DMA backend unless `sync_mode` is 2. The code still uses `memset`/`memcpy` on that mapping; a volatile aligned copy helper would remove the dependency on the mode (not done). |
+| F3 | Medium | `aes_gcm_sw.c:32,45` `aes_gcm_hw.c:221,227` `aes_gcm_dma.c:~270,284` | `seq_num_*` is read for the IV and incremented afterwards without atomicity. Two threads using the **same** `session_ctx_t` can build the same IV for two different plaintexts = AES-GCM nonce reuse (key recovery risk). The new mutex in `hal.c` protects the accelerator, not the session. | **Documented**: contract is one thread per `session_ctx_t` (comment above `aead_encrypt` in `Crypto/include/crypto_api.h` and section below). No lock added; `session_ctx_t` is unchanged. |
+| F4 | Low | `aes_gcm_sw.c:45,67` `aes_gcm_hw.c:227,258` `aes_gcm_dma.c:284,315` | `seq_num` (uint64) wraps silently at 2^64: the IV would repeat for the same key. Unreachable in practice (2^64 packets) but there is no check; with `iv_seed` XOR seq the IVs are unique for 0 ≤ seq < 2^64. | **Fixed**: encrypt returns `CRYPTO_ERR_INVALID` at `seq_num_enc == UINT64_MAX` in all three backends (test_seq_exhaustion). Decrypt side (`seq_num_dec`) not changed. |
+| F5 | Low | `aes_gcm_hw.c` `wait_status`, `hal_aes_gcm_hw_encrypt` | `wait_status` spins up to 1,000,000 register reads (~0.2 s) with no sleep and maps timeout and `STATUS.ERR` to the same `CRYPTO_ERR_BACKEND`; the AXI-Lite path has no recovery step after a timeout. | **Partly fixed** (clean error path only): on timeout/ERR the encrypt now wipes the partial output (decrypt already did), leaves `seq_num_enc`/`*ct_len_out` untouched and `CTRL` at 0; tested in `test_hal_backend_sim`. **Option 4 implemented** (decision taken): after `CRYPTO_ERR_BACKEND` from any hardware path `hal.c` marks the hardware failed for the rest of the process, logs once, and serves that call and all later ones with SW (the failed call leaves seq_num untouched and its output wiped, so the SW retry is safe). No accelerator reset, no RTL. Test: `test_hal_backend_sim`. |
+| F6 | Low | `aes_gcm_dma.c:196-203,205-208` | `dma_wait` polls up to 10,000,000 reads (~2 s); `dma_recover` waits at most 1000 reads for the reset bit and ignores a timeout; the GCM core is not reset on failure. | **Fixed**: `dma_recover` returns a status; a reset that does not complete is logged once and the call returns `CRYPTO_ERR_BACKEND` (it already did for the timeout itself). The GCM core is still not reset on failure (see F5 recovery options). |
+| F7 | Low | `aes_gcm_hw.c:217,235-237`, `aes_gcm_dma.c:~296`, `aes_gcm_sw.c` | No NULL checks for `ct_out`/`pt_out`/length out-pointers (encrypt checks `pt`/`ad` only; decrypt does not check `pt_out` for `pt_len>0`). `memset(pt_out, 0, 0)` with a NULL `pt_out` (`aes_gcm_hw.c:245,253`) is formally undefined. The libsodium path had the same contract. | **Fixed**: all backends return `CRYPTO_ERR_INVALID` for NULL `ctx`, `ct_out`, `ct_len_out`, `pt_len_out`, `ct`, and for NULL `pt_out` when there is plaintext (`test_hal_backend_sim`). |
+| F8 | Low | `aes_gcm_hw.c` vs `hal.c` | The AXI-Lite backend returned `CRYPTO_ERR_INVALID` for a too-long message (> (2^32-2)*16 B), so `hal.c`'s "unsupported -> SW" fallback (it falls back ONLY on `CRYPTO_ERR_UNSUPPORTED`) never triggered. | **Fixed**: now `CRYPTO_ERR_UNSUPPORTED` (DMA already used it); test in `test_hal_backend_sim`. Note: the SW fallback for such a length is libsodium's, which calls `sodium_misuse()` (abort) above 2^36-32 B, so an oversize request through `hal.c` would abort; `aead_encrypt`/`aead_decrypt` now reject such lengths with `CRYPTO_ERR_INVALID` first (`AEAD_MAX_PLAINTEXT_BYTES`, `test_aead_len_cap`). |
+| F9 | Low | `hal.c` | `hal.c` only dispatched the AXI-Lite HW backend; `hal_aes_gcm_dma_*` was called only from `hal_hw_test`. The AXI-Lite and DMA backends share one register file and are not mutually excluded when called directly. | **Fixed** (see "BACKEND_HW dispatch policy" below). Direct calls to the backend functions (benchmarks, `hal_hw_test`) still bypass the lock. |
+| F10 | Low | `crypto_api.c` `aead_encrypt` | Behaviour change from the rewire: a failing SW encrypt now returns the HAL's `CRYPTO_ERR_GENERAL`; the old code returned `CRYPTO_ERR_AUTH` (a wrong code for an encrypt). No test or caller depends on it. | Informational |
+| F11 | Info | `crypto_api.c:21` | `build_nonce()` is unused (was already unused before the rewire; `-Wunused-function` under the Makefile flags). | Not touched |
+
+## Specific checks requested
+
+**IV/nonce reuse per key.** `iv = iv_seed[0..3] ‖ (iv_seed[4..11] XOR seq_num_LE)`; `seq_num_*` is incremented only after a
+successful operation, so a failed call (timeout, bad tag, UNSUPPORTED) reuses the same seq for the next attempt but never
+emits a different ciphertext under the same (key, IV) unless the caller changes the plaintext between a failed and a
+retried encrypt, in which case the failed attempt's output was discarded. HW → SW fallback in `hal.c` happens before any
+increment, so no double use. Enc and dec use different fields (`*_enc` vs `*_dec`); the HAL does not check that
+`aes_key_enc != aes_key_dec` or that the two `iv_seed`s differ (session management derives them from different KDF labels). Remaining
+risks: F3 (concurrent use of one ctx), F4 (wrap), and copying a `session_ctx_t` by value (two copies advance independently → IV reuse).
+
+**Constant-time tag comparison.** Yes in all three backends: `aes_gcm_hw.c:251` and `aes_gcm_dma.c:309` accumulate `diff |= a[i] ^ b[i]`
+over all 16 bytes with no early exit; the SW backend relies on libsodium's constant-time check.
+
+**Plaintext wipe on a bad tag.** AXI-Lite: `aes_gcm_hw.c:245,253` wipe `pt_out` on error and on mismatch (plaintext is written to
+`pt_out` block by block before the tag is known, then wiped; a concurrent reader of that buffer could observe it). DMA: plaintext is
+copied to `pt_out` only after the tag matches (`aes_gcm_dma.c:313`); on mismatch the input and output areas of the DMA buffer are
+wiped (`:317-318`); after F1 also on a part-way failure (`:324`). The accelerator's key registers keep the last key until the next `INIT`
+(no clear command in the register map).
+
+**Who can open `/dev/mem` and `/dev/udmabuf0`** (board `kria`): `/dev/mem` is `crw-r----- root:kmem` (group has read only, the HAL
+opens `O_RDWR`) and the kernel additionally requires `CAP_SYS_RAWIO`; `/dev/udmabuf0` is `crw------- root:root`. So only root
+(or a process with those capabilities and DAC override) can use the HW or DMA backend; `ubuntu` is in `sudo` but not in `kmem`. The in-tree
+`/dev/udmabuf` (`root:kvm`, `rw`) is a different device and is not used. Consequences: any root process can drive the accelerator or read the DMA
+buffer (plaintext of the last operation until wiped); a gateway using the HW path must run privileged, or get narrower access via
+a udev rule / dedicated UIO device (design decision).
+
+**Leftovers of `reload_bitstream()`.** None: no `system()`, `fpga_manager`, `/lib/firmware`, `bootgen`, `usleep` or inline barrier remains in `hal/`.
+
+**Partial blocks / enc-dec fields / register ordering.** Partial last AAD/data blocks: `feed_blocks` (`aes_gcm_hw.c:161-178`) passes `n & 0xF`
+(0 = 16) in BLKCFG; verified on hardware (808/808 incl. edge lengths) and in co-simulation. `*_enc` fields used for encrypt, `*_dec` for decrypt in all
+three backends. Register accesses go through a `volatile` pointer to a Device-mapped page, so they are neither reordered by the compiler
+nor by the CPU; no barrier is used or needed on the tested path.
+
+## Concurrency of the cached mappings (change A2)
+`aes_gcm_hw.c:83-107` and `aes_gcm_dma.c:119-165`: double-checked initialisation under a mutex with a release store / acquire load of the
+publication flag; the data published (`g_regs` / `g_dev`) is written before the release store and never modified afterwards, so readers
+after the acquire load need no lock. A failed first attempt is not cached (retried next call). Mappings are never unmapped (process
+lifetime); a forked child shares them; if u-dma-buf is reloaded the process must restart. ThreadSanitizer is clean on the part that can run
+on a PC (`hal.c` locking in `test_hal_fallback`); the `/dev/mem` initialisation itself can only run on the board.
+
+## Multi-process use of the accelerator (finding, and the cross-process lock)
+**Finding (board, two `tests/hw_crypto_api_crosscheck` instances at once, 15 simultaneous trials):** 8 passed; 13 hit `CRYPTO_ERR_BACKEND`;
+8 silently produced HW ciphertext that differed from software; 1 got `CRYPTO_ERR_AUTH` on a valid pair; afterwards the core was wedged
+(`test_standalone` timed out on STATUS) until the bitstream was reloaded. Cause: the F3/A2 mutex lives in one process's memory, while the
+register file and the 1 MiB DMA buffer are shared by every process, so a second process interleaved its key/nonce/data writes with the
+first one's. The silent wrong ciphertext is the worst outcome.
+
+**Lock semantics (`hal.c`, `hal_hw_lock_try()` / `hal_hw_unlock()`):**
+- Order: in-process `pthread_mutex_trylock`, then `flock(fd, LOCK_EX|LOCK_NB)` on `/run/aes_gcm_hw.lock` (env `AES_GCM_LOCKFILE` overrides;
+  mode 0600, `O_CREAT|O_RDWR|O_CLOEXEC`). Both are needed: a `flock` on the shared descriptor does not exclude threads. Released in reverse
+  order on every exit path, after the whole hardware call (key and nonce writes, data, DMA buffer use, copy-out, buffer clear).
+- Never blocks. Busy mutex, a lock held by another process, or a lock file that cannot be opened/locked: the call is served by the SW
+  backend (correct output, `seq_num` advanced once, counted in `sw_fallback_*`). Busy-by-thread is `hw_busy_fallbacks`; busy-by-process or
+  lock-file-unusable is the new `xproc_busy_fallbacks` (both are subsets of `sw_fallback_*`). A cannot-open failure is logged once to stderr.
+  Consequence: a non-root process without a writable `/run/aes_gcm_hw.lock` and without `AES_GCM_LOCKFILE` silently runs BACKEND_HW on SW
+  (it could not open `/dev/mem` anyway).
+- The descriptor is opened lazily on the first BACKEND_HW call (under the mutex, so thread-safe) and kept for the process lifetime.
+- The kernel drops a `flock` when its holder dies, including `kill -9`: a killed holder cannot leave the lock stuck. (It can still leave
+  the *core* in a mid-operation state; there is no accelerator reset, see F5.)
+- `fork()`: a child shares the parent's open file description and therefore the same lock. A `pthread_atfork` child handler closes the
+  child's descriptor, re-initialises the mutex (it may have been copied locked) and the child reopens its own on first use.
+- `session_ctx_t`, return codes and `seq_num` handling are unchanged. The test hooks (`hal_set_hw_backends_for_test`) switch the flock off
+  because their stand-ins touch no hardware; `hal_hw_lock_reset_for_test(1)` switches it back on.
+- Raw-register tools (`test_standalone`, `diag_nonzero`, `hw_error_paths`, `hal_hw_test`, `bench_dma_phases`) take the same flock through
+  `hal/hal_flock.h` (`take_hw_lock()`, exit status 2 if another process holds it). `bench_hw_backends` calls the backends directly and does not.
+- Tests: `tests/test_hal_xproc.c` (fork()ed processes against a fake accelerator in shared memory; `test_hal_xproc_nolock` is the same
+  test with the lock compiled out and is registered `WILL_FAIL`, which proves it detects interleaving), board-only contention mode in
+  `tests/hw_crypto_api_crosscheck.c`.
+- Cost: see `bench/bench_hal_lock.c` (PC: about 0.22 us per lock+unlock pair; board number not yet measured).
+
+## Threading contract (F3)
+- A `session_ctx_t` is used by **one thread at a time**. `aead_encrypt`/`hal_aes_gcm_encrypt` read `seq_num_enc` to build the IV and
+  increment it afterwards (same for `seq_num_dec` on decrypt); this read-modify-write is not atomic, so two threads on the same context can
+  encrypt two different messages with the same IV under the same key (AES-GCM nonce reuse breaks confidentiality and authenticity).
+- Different sessions can be used from different threads concurrently; the SW backend keeps no global state.
+- The mutex in `hal.c` serialises the **accelerator** (a busy call is served by the SW backend). It does not protect a session.
+- `session_ctx_t` is deliberately not extended with a lock. If a session must be shared, the caller serialises access to it.
+- Copying a `session_ctx_t` by value creates two independent counters starting at the same value: do not use both copies.
+
+
+## BACKEND_HW dispatch policy (F9)
+
+`hal_aes_gcm_encrypt/decrypt` with `ctx->backend == BACKEND_HW`:
+
+1. `pthread_mutex_trylock(g_hw_lock)`. If it is held (accelerator busy) the call is served by SW, as before.
+   **One** mutex covers both hardware paths, which is required because AXI-Lite and DMA drive the same register file
+   (KEY, NONCE, CTRL, STATUS ...): the DMA backend programs the same registers over AXI-Lite and then streams data.
+2. Under the lock, `total = pt_len + aad_len` (decrypt: `ct_len - 16 + aad_len`).
+   `total < threshold` selects AXI-Lite; `total >= threshold` selects DMA.
+   Threshold = `HAL_DMA_MIN_BYTES_DEFAULT` (**17**, `hal.c`), overridable with the environment variable
+   `AES_GCM_DMA_MIN_BYTES` (decimal/hex/octal integer, read once at the first BACKEND_HW call; `0` = always DMA; invalid values are
+   ignored with a one-line stderr message). Basis: the stage-3b fits (AXI-Lite 3.1 us + 123 ns/B, DMA 5.5 us + 6.3 ns/B) cross at about 20 B. **Direct measurement (board, stage 3b, `docs/hw_runs/20261022_220638_hd_part2/part3_threshold_*.txt`, median of 200 interleaved calls): AXI-Lite 5.23 us at 16 B, 7.2 us for 17..32 B, 9.15 us for 33..48 B (about 2 us per extra 16-byte block); DMA 5.75 us flat. AXI-Lite is faster only at 16 B (and below), DMA from 17 B on, so the default is 17** (it was 32, a rounded choice that cost up to 1.45 us on 17..31 B requests); the env override stays.
+3. DMA unavailable: the first DMA use probes `hal_aes_gcm_dma_init()` (sysfs `phys_addr`/`size`, `sync_mode == 2`, `/dev/mem` and
+   `/dev/udmabuf0` mappings). On failure `hal.c` logs `hal: DMA backend unavailable (code N), ...` **once** (the backend itself also
+   prints its own sync_mode hint once) and uses AXI-Lite for all sizes for the rest of the process. The result is cached, so no per-call retry cost;
+   restart the process after fixing the board setup.
+4. DMA returns `CRYPTO_ERR_UNSUPPORTED` (message does not fit the 1 MiB buffer): the call is retried on AXI-Lite; if that also returns
+   `UNSUPPORTED` the SW backend serves it. Any other DMA/AXI-Lite error (`CRYPTO_ERR_BACKEND`, `AUTH`, `INVALID`) is returned as is, with no
+   retry on another path (as before for AXI-Lite). Return codes and the per-call `seq_num` handling are unchanged (it is advanced only by the
+   path that succeeds).
+
+**Lazy initialisation with both backends.** AXI-Lite (`g_regs`, `g_regs_lock`) and DMA (`g_dev`, `g_dev_lock`, `g_buf_fd`) each use their own
+double-checked, release/acquire lazy initialisation with a mutex, a failed attempt is not cached inside the backend, and they map the same
+physical page independently (two separate `mmap`s of `AES_GCM_BASE`, which is harmless). Through `hal.c` both initialise under `g_hw_lock`,
+so they never run concurrently; called directly and concurrently they still do not share any mutable state. No lock-order issue: neither
+init takes the other's lock, and `g_hw_lock` is outermost.
+
+Tests: `tests/test_hal_dispatch.c` (stand-ins for both paths through `hal_set_hw_backends_for_test`, no hardware).
+
+
+## F5 recovery options (proposal - not implemented)
+
+What exists today (`hal/aes_gcm_regs.h`, `docs/aes_gcm_regs_h.patch`): `CTRL` is write-only with five command bits - `INIT` (bit 0), `NEXT` (1),
+`DONE` (2), `DECRYPT` (3, only meaningful with INIT) and `STREAM` (4); commands act on a rising edge and are **queued until the core can take
+them**. `STATUS` has `READY` (0, = !BUSY), `VALID` (1), `TAG_READY` (2), `TAG_OK` (3, reserved), `BUSY` (4) and `ERR` (5, "NEXT/DONE without
+INIT"). There is **no reset or abort bit** in `CTRL`, and no documented way to clear `ERR` other than a new `INIT` (assumed, not verified in RTL).
+The AXI DMA has its own soft reset (`DMACR.RESET`, used by `dma_recover`), but that resets only the DMA engine, not the GCM core.
+
+Why a timeout can persist: a core that never raises `VALID`/`TAG_READY` (e.g. stream-mode command left pending, or a wedged FSM) also never clears
+`BUSY`; since commands are *queued until the core can take them*, a recovery `INIT` may itself just queue behind the stuck command.
+
+Options:
+1. **Do nothing in software (current).** Return `CRYPTO_ERR_BACKEND` and rely on the next call's `INIT` to restart the core. Zero risk, but
+   unverified: needs a board test that wedges the core on purpose and checks that the next INIT recovers it.
+2. **Retry once after a recovery `INIT`:** write KEY/NONCE (any values), `CTRL = INIT`, `CTRL = 0`, wait `BUSY == 0` with a bounded poll; success means
+   the core was recoverable. Needs the RTL confirmation that `INIT` aborts any in-flight command and clears `ERR`/`BUSY` (read `gcm.v` /
+   the AXI wrapper), and a board test. Cheap, no RTL change.
+3. **Add a soft-reset bit to the RTL** (for example `CTRL[5] = SOFT_RESET`, clearing the FSM, `BUSY`, `ERR`, `VALID`, `TAG_READY` and the queued
+   command). Cleanest, but is an RTL + bitstream change (stage 4) and a `regs.h` change; the HAL would then reset on every timeout and mark the
+   backend failed (fall back to SW) if `BUSY` does not clear.
+4. **Latch the backend as failed** after a timeout (stop using HW for the process, SW only) - no accelerator interaction needed, trades
+   throughput for safety. Can be combined with 1 or 2.
+
+Recommendation: 4 now (small, HAL-only), 2 only after reading the RTL for what `INIT` does mid-operation, 3 if the board shows that a wedged
+core does not recover. **Decision needed.**

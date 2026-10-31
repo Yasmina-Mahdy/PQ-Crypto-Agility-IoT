@@ -1,0 +1,5 @@
+git 250fc04 feat/hal-rewire
+bitstream gcm_stage3b_pipe.bit sha256 8af29de4f4d173af305d2ff579394f78ee00e20be7381c603bf46464fa17e332
+fpga state: operating
+sync_mode: 2
+Thu Oct 22 20:06:44 UTC 2026

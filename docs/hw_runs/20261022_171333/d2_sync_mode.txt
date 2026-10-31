@@ -1,0 +1,5 @@
+# D2 2026-10-22T17:14:07Z
+sync_mode BEFORE: 1   (dma_coherent=0, quirk_mmap_mode=2)
+$ echo 2 > /sys/class/u-dma-buf/udmabuf0/sync_mode
+write rc=0
+sync_mode AFTER : 2

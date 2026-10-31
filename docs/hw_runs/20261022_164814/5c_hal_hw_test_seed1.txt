@@ -1,0 +1,12 @@
+hal_hw_test: N=200 seed=1 (replay: hal_hw_test 200 1)
+libsodium: not probed (build with -DHAVE_SODIUM -lsodium)
+[AXI-Lite] NIST TC13/TC14
+throughput (encrypt, no AAD):
+  OpenSSL (software)          16 B :      2.13 MB/s       7.5 us/op
+  HW AXI-Lite                 16 B :      2.20 MB/s       7.3 us/op
+  OpenSSL (software)        1024 B :    103.71 MB/s       9.9 us/op
+  HW AXI-Lite               1024 B :      5.83 MB/s     175.6 us/op
+  OpenSSL (software)       65536 B :    508.09 MB/s     129.0 us/op
+  HW AXI-Lite              65536 B :      5.96 MB/s   10988.7 us/op
+RESULT [AXI-Lite]: 808 pass, 0 fail
+exit=0

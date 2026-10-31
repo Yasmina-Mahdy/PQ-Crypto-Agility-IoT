@@ -1,0 +1,24 @@
+=== AES-256-GCM encrypt, no AAD (fixed key, seq_num increments per call) ===
+
+bytes    | SW OpenSSL               | SW libsodium             | HW AXI-Lite              | HW DMA                  
+16       |      7.57 us     2.11 MB/s |      0.69 us    23.34 MB/s |      7.30 us     2.19 MB/s |      7.90 us     2.03 MB/s
+64       |      7.82 us     8.18 MB/s |      0.82 us    77.87 MB/s |     15.33 us     4.18 MB/s |     11.23 us     5.70 MB/s
+256      |      8.25 us    31.04 MB/s |      1.27 us   202.01 MB/s |     47.32 us     5.41 MB/s |     25.09 us    10.20 MB/s
+1024     |      9.86 us   103.84 MB/s |      2.89 us   354.65 MB/s |    175.40 us     5.84 MB/s |     80.14 us    12.78 MB/s
+4096     |     15.39 us   266.10 MB/s |      9.40 us   435.91 MB/s |    688.17 us     5.95 MB/s |    301.14 us    13.60 MB/s
+65536    |    125.72 us   521.27 MB/s |    145.06 us   451.79 MB/s |  10942.78 us     5.99 MB/s |   4720.97 us    13.88 MB/s
+
+Least-squares fit  latency = fixed + slope*bytes  (6 sizes) and two-point fit (16 B, 65536 B):
+  SW OpenSSL    LSQ: fixed     7.81 us, slope     1.80 ns/B (  555.7 MB/s)   2-point: fixed     7.54 us, slope     1.80 ns/B
+  SW libsodium  LSQ: fixed     0.61 us, slope     2.20 ns/B (  453.7 MB/s)   2-point: fixed     0.65 us, slope     2.20 ns/B
+  HW AXI-Lite   LSQ: fixed     4.58 us, slope   166.90 ns/B (    6.0 MB/s)   2-point: fixed     4.63 us, slope   166.90 ns/B
+  HW DMA        LSQ: fixed     6.61 us, slope    71.94 ns/B (   13.9 MB/s)   2-point: fixed     6.75 us, slope    71.93 ns/B
+
+DMA vs AXI-Lite (lower latency wins):
+      16 B: AXI-Lite      7.30 us, DMA      7.90 us -> AXI-Lite faster (1.08x)
+      64 B: AXI-Lite     15.33 us, DMA     11.23 us -> DMA faster (1.36x)
+     256 B: AXI-Lite     47.32 us, DMA     25.09 us -> DMA faster (1.89x)
+    1024 B: AXI-Lite    175.40 us, DMA     80.14 us -> DMA faster (2.19x)
+    4096 B: AXI-Lite    688.17 us, DMA    301.14 us -> DMA faster (2.29x)
+   65536 B: AXI-Lite  10942.78 us, DMA   4720.97 us -> DMA faster (2.32x)
+exit=0

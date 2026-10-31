@@ -1,0 +1,13 @@
+# Bitstream manifest — copies only; originals in ~/Downloads/bringup_stage{1,2}/ are untouched
+# stage identified from the .xsa: stage1 = gcm_axi_v1_0 @0xA0000000 only; stage2 adds axi_dma @0xA0010000
+# stage  filename  sha256  source
+stage1 gcm_stage1_mmio.bit 6755c5caaf2d60cbb697489f23af58e2d320190e4d0ce957f2b868d8a03bd827  ~/Downloads/bringup_stage1/gcm_bd_wrapper.bit  (LOAD)
+stage2 gcm_stage2_dma.bit  e10854f555645f779ddf5f0df131bad47ad718e20cd0ffa5c61e959618faa30a  ~/Downloads/bringup_stage2/gcm_bd_wrapper.bit  (DO NOT LOAD yet)
+
+# Loaded 2026-10-22 on KR260 (ubuntu@192.168.0.145), run 20261022_155550
+# bit2bin_stage1.bif: all: { [destination_device=pl] gcm_stage1_mmio.bit }
+# bootgen -image bit2bin_stage1.bif -arch zynqmp -o gcm_stage1_bootgen.bin -w on
+# gcm_stage1_bootgen.bin sha256 4232a03193a4d04de0b0515a516a0e02b23403061902f80d4e62acc068d4bd7f (copied to /lib/firmware/)
+# fpga0 state after load: operating
+# .bit/.bin files are NOT committed; sha256 above identify them.
+2026-10-22T20:05Z gcm_stage3b_pipe.bit sha256=8af29de4f4d173af305d2ff579394f78ee00e20be7381c603bf46464fa17e332 ; gcm_stage3b_bootgen.bin sha256=539c7ce925e953afa21b93edf439fee81d6519e4be7c195dc986e6a7949e902f (stage 3b pipelined core; files not in git)
