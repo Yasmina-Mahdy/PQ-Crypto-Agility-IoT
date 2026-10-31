@@ -62,6 +62,26 @@ int hal_aes_gcm_hw_decrypt(session_ctx_t *ctx,
                              uint8_t *pt_out,   size_t *pt_len_out);
 
 /* ================================================================
+ * Bitstream switching (hal/fpga_personality.c). The AES-GCM and Keccak designs are separate
+ * bitstreams at overlapping addresses: AES-GCM register writes while the Keccak design is loaded
+ * would program its DMA engine. So the AES hardware is used only while it is "attached":
+ *   hal_aes_gcm_hw_detach_locked()  stop using it and drop every mapping. The caller holds the
+ *                                   hardware lock (hal_hw_lock_try), so no call is using it; from
+ *                                   then on BACKEND_HW calls are served in software.
+ *   hal_aes_gcm_hw_probe()          known-answer test: both hardware paths (AXI-Lite and, when the
+ *                                   DMA buffer exists, DMA) must produce what the software backend
+ *                                   produces. CRYPTO_OK attaches the hardware (and clears an earlier
+ *                                   hardware failure); anything else leaves it detached. Takes the
+ *                                   hardware lock itself (waits up to ~1 s for it).
+ *   hal_aes_gcm_hw_attached()       1 while BACKEND_HW calls may use the hardware.
+ * A process that never calls these keeps the old behaviour (attached from the start).
+ * ================================================================ */
+void hal_aes_gcm_hw_detach_locked(void);
+int  hal_aes_gcm_hw_probe(void);
+int  hal_aes_gcm_hw_attached(void);
+void hal_aes_gcm_hw_unmap(void);         /* aes_gcm_hw.c: drop the AXI-Lite mapping (lock held) */
+
+/* ================================================================
  * Test hook (unit tests only).
  * hal.c serialises the hardware backend with a mutex: when it is already in use
  * the call falls back to the SW backend instead of waiting. This hook lets a test

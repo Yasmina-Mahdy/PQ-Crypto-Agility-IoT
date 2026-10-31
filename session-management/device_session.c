@@ -152,69 +152,12 @@ static void tr_hash(dev_session_t *d, uint8_t out[32])
 
 /* ── the handshake ───────────────────────────────────────────────────────── */
 
-int dev_handshake(dev_session_t *d)
+/* Steps 6-13c: KEM exchange, session keys, certificates both ways, CertVerify both ways. Shared by the
+ * handshake and by a rekey (which keeps the transcript and the hello nonces, like gateway.c / server.c). */
+static int dev_kex_auth(dev_session_t *d)
 {
     int rc;
-    wc_InitSha256(&d->transcript);
-
-    /* The KEM and signature modes are chosen by the gateway's proposal (step 3), from the sets we advertise.
-     * A build that offers only Ed25519 loads its identity up front, as before; a build that also offers
-     * ML-DSA-65 loads the identity of whichever mode is proposed. */
-    d->kem_mode = KEM_CLASSICAL;
-    d->sig_mode = SIG_CLASSICAL;
-#if !(defined(CONFIG_DEVICE_PQ_SIG) || defined(DEVICE_PQ_SIG))
-    if ((rc = load_identity(d, SIG_CLASSICAL))) return rc;
-#endif
-
-    /* 1. GatewayHello (we advertise DEV_KEM_CAPS and DEV_SIG_CAPS) */
-    msg_gateway_hello_t hello;
-    memset(&hello, 0, sizeof(hello));
-    hello.version = PROTO_VERSION;
-    hello.supported_kem = DEV_KEM_CAPS;
-    hello.supported_sig = DEV_SIG_CAPS;
-    if (generate_nonce(d->nonce_peer) != CRYPTO_OK) return DEV_ERR_CRYPTO;
-    memcpy(hello.nonce, d->nonce_peer, NONCE_SIZE);
-    if ((rc = send_frame(d, MSG_GATEWAY_HELLO, &hello, sizeof(hello)))) return rc;
-    tr_update(d, MSG_GATEWAY_HELLO, &hello, sizeof(hello));
-    logf_(d, "step 1: GatewayHello sent");
-
-    /* 3. ServerHello */
-    msg_server_hello_t sh;
     size_t n = 0;
-    if ((rc = recv_expect(d, MSG_SERVER_HELLO, &sh, sizeof(sh), &n))) return rc;
-    if (n != sizeof(sh)) return DEV_ERR_PROTO;
-    /* accept the proposed modes only if we offered them */
-    {
-        uint8_t need = (sh.proposed_kem == KEM_PQ) ? WIRE_KEM_CAP_PQ
-                     : (sh.proposed_kem == KEM_CLASSICAL) ? WIRE_KEM_CAP_CLASSICAL : 0;
-        if (!(DEV_KEM_CAPS & need)) {
-            logf_(d, "gateway proposed a KEM mode we did not offer - aborting");
-            return DEV_ERR_MODE;
-        }
-        uint8_t need_sig = (sh.proposed_sig == SIG_PQ) ? WIRE_SIG_CAP_PQ
-                         : (sh.proposed_sig == SIG_CLASSICAL) ? WIRE_SIG_CAP_CLASSICAL : 0;
-        if (!(DEV_SIG_CAPS & need_sig)) {
-            logf_(d, "gateway proposed a signature mode we did not offer - aborting");
-            return DEV_ERR_MODE;
-        }
-    }
-    d->kem_mode = (kem_mode_t)sh.proposed_kem;
-    d->sig_mode = (sig_mode_t)sh.proposed_sig;
-    memcpy(d->nonce_gw, sh.nonce, NONCE_SIZE);
-    tr_update(d, MSG_SERVER_HELLO, &sh, sizeof(sh));
-    if (session_init(&d->sess, d->kem_mode, d->sig_mode, sh.session_id) != CRYPTO_OK) return DEV_ERR_CRYPTO;
-    logf_(d, d->kem_mode == KEM_PQ ? "step 3: ServerHello received (KEM: ML-KEM-768)"
-                                   : "step 3: ServerHello received (KEM: X25519)");
-    logf_(d, d->sig_mode == SIG_PQ ? "step 3: signatures: ML-DSA-65" : "step 3: signatures: Ed25519");
-#if defined(CONFIG_DEVICE_PQ_SIG) || defined(DEVICE_PQ_SIG)
-    if ((rc = load_identity(d, d->sig_mode))) return rc;
-#endif
-
-    /* 4. ConfirmMode: echo exactly what was proposed */
-    msg_confirm_mode_t cm = { .kem_mode = d->kem_mode, .sig_mode = d->sig_mode };
-    if ((rc = send_frame(d, MSG_CONFIRM_MODE, &cm, sizeof(cm)))) return rc;
-    tr_update(d, MSG_CONFIRM_MODE, &cm, sizeof(cm));
-
     /* 6. KeyExchange: our public key */
     msg_key_exchange_t *kx = (msg_key_exchange_t *)d->buf;
     /* the KeyExchange message is a fixed-size struct on the wire; what changes with the mode is how much of
@@ -289,8 +232,84 @@ int dev_handshake(dev_session_t *d)
     }
     tr_update(d, MSG_CERT_VERIFY, cv, n);
     logf_(d, "step 13c: gateway proved possession of its certificate's key");
+    return 0;
+}
+
+/* 1 if this build offered the KEM / signature mode (DEV_KEM_CAPS / DEV_SIG_CAPS). */
+static int dev_offers(int kem, int sig)
+{
+    uint8_t k = kem == KEM_PQ ? WIRE_KEM_CAP_PQ : kem == KEM_CLASSICAL ? WIRE_KEM_CAP_CLASSICAL : 0;
+    uint8_t g = sig == SIG_PQ ? WIRE_SIG_CAP_PQ : sig == SIG_CLASSICAL ? WIRE_SIG_CAP_CLASSICAL : 0;
+    return (DEV_KEM_CAPS & k) && (DEV_SIG_CAPS & g);
+}
+
+int dev_handshake(dev_session_t *d)
+{
+    int rc;
+    wc_InitSha256(&d->transcript);
+
+    /* The KEM and signature modes are chosen by the gateway's proposal (step 3), from the sets we advertise.
+     * A build that offers only Ed25519 loads its identity up front, as before; a build that also offers
+     * ML-DSA-65 loads the identity of whichever mode is proposed. */
+    d->kem_mode = KEM_CLASSICAL;
+    d->sig_mode = SIG_CLASSICAL;
+#if !(defined(CONFIG_DEVICE_PQ_SIG) || defined(DEVICE_PQ_SIG))
+    if ((rc = load_identity(d, SIG_CLASSICAL))) return rc;
+#endif
+
+    /* 1. GatewayHello (we advertise DEV_KEM_CAPS and DEV_SIG_CAPS) */
+    msg_gateway_hello_t hello;
+    memset(&hello, 0, sizeof(hello));
+    hello.version = PROTO_VERSION;
+    hello.supported_kem = DEV_KEM_CAPS;
+    hello.supported_sig = DEV_SIG_CAPS;
+    if (generate_nonce(d->nonce_peer) != CRYPTO_OK) return DEV_ERR_CRYPTO;
+    memcpy(hello.nonce, d->nonce_peer, NONCE_SIZE);
+    if ((rc = send_frame(d, MSG_GATEWAY_HELLO, &hello, sizeof(hello)))) return rc;
+    tr_update(d, MSG_GATEWAY_HELLO, &hello, sizeof(hello));
+    logf_(d, "step 1: GatewayHello sent");
+
+    /* 3. ServerHello */
+    msg_server_hello_t sh;
+    size_t n = 0;
+    if ((rc = recv_expect(d, MSG_SERVER_HELLO, &sh, sizeof(sh), &n))) return rc;
+    if (n != sizeof(sh)) return DEV_ERR_PROTO;
+    /* accept the proposed modes only if we offered them */
+    {
+        uint8_t need = (sh.proposed_kem == KEM_PQ) ? WIRE_KEM_CAP_PQ
+                     : (sh.proposed_kem == KEM_CLASSICAL) ? WIRE_KEM_CAP_CLASSICAL : 0;
+        if (!(DEV_KEM_CAPS & need)) {
+            logf_(d, "gateway proposed a KEM mode we did not offer - aborting");
+            return DEV_ERR_MODE;
+        }
+        uint8_t need_sig = (sh.proposed_sig == SIG_PQ) ? WIRE_SIG_CAP_PQ
+                         : (sh.proposed_sig == SIG_CLASSICAL) ? WIRE_SIG_CAP_CLASSICAL : 0;
+        if (!(DEV_SIG_CAPS & need_sig)) {
+            logf_(d, "gateway proposed a signature mode we did not offer - aborting");
+            return DEV_ERR_MODE;
+        }
+    }
+    d->kem_mode = (kem_mode_t)sh.proposed_kem;
+    d->sig_mode = (sig_mode_t)sh.proposed_sig;
+    memcpy(d->nonce_gw, sh.nonce, NONCE_SIZE);
+    tr_update(d, MSG_SERVER_HELLO, &sh, sizeof(sh));
+    if (session_init(&d->sess, d->kem_mode, d->sig_mode, sh.session_id) != CRYPTO_OK) return DEV_ERR_CRYPTO;
+    logf_(d, d->kem_mode == KEM_PQ ? "step 3: ServerHello received (KEM: ML-KEM-768)"
+                                   : "step 3: ServerHello received (KEM: X25519)");
+    logf_(d, d->sig_mode == SIG_PQ ? "step 3: signatures: ML-DSA-65" : "step 3: signatures: Ed25519");
+#if defined(CONFIG_DEVICE_PQ_SIG) || defined(DEVICE_PQ_SIG)
+    if ((rc = load_identity(d, d->sig_mode))) return rc;
+#endif
+
+    /* 4. ConfirmMode: echo exactly what was proposed */
+    msg_confirm_mode_t cm = { .kem_mode = d->kem_mode, .sig_mode = d->sig_mode };
+    if ((rc = send_frame(d, MSG_CONFIRM_MODE, &cm, sizeof(cm)))) return rc;
+    tr_update(d, MSG_CONFIRM_MODE, &cm, sizeof(cm));
+
+    if ((rc = dev_kex_auth(d))) return rc;
 
     /* 14. Finished: ours, then theirs */
+    uint8_t th[32];
     msg_finished_t fin;
     tr_hash(d, th);
     if (hmac_sha256(d->sess.aes_key_enc, 32, th, 32, fin.hmac) != CRYPTO_OK) return DEV_ERR_CRYPTO;
@@ -310,6 +329,39 @@ int dev_handshake(dev_session_t *d)
     d->sess.seq_num_dec = 0;
     d->established = 1;
     logf_(d, "HANDSHAKE COMPLETE");
+    return 0;
+}
+
+/* ── rekey, asked for by the gateway (opt 7.*) ────────────────────────────── */
+
+/* The gateway's REKEY_REQUEST: ACK, then the KEM exchange and both authentications again in the new modes
+ * (transcript and hello nonces carry on, as in gateway.c / server.c), then REKEY_DONE. Both record counters
+ * restart at 0 under the new keys. A mode this build did not offer is refused (ACK accepted=0) and the
+ * session carries on unchanged. 0 = carried on (rekeyed or refused), else an error: the session is over. */
+static int dev_rekey(dev_session_t *d, const msg_rekey_request_t *req)
+{
+    if (!dev_offers(req->new_kem_mode, req->new_sig_mode)) {
+        msg_rekey_ack_t no = { .accepted = 0 };
+        logf_(d, "rekey refused: the gateway asked for a mode this device does not offer");
+        return send_frame(d, MSG_REKEY_ACK, &no, sizeof(no)) ? -1 : 0;
+    }
+    msg_rekey_ack_t ack = { .accepted = 1 };
+    if (send_frame(d, MSG_REKEY_ACK, &ack, sizeof(ack))) return -1;
+    if (session_rekey(&d->sess, (kem_mode_t)req->new_kem_mode, (sig_mode_t)req->new_sig_mode) != CRYPTO_OK) return -1;
+    d->established = 0;
+    d->kem_mode = (kem_mode_t)req->new_kem_mode;
+#if defined(CONFIG_DEVICE_PQ_SIG) || defined(DEVICE_PQ_SIG)
+    if ((sig_mode_t)req->new_sig_mode != d->sig_mode && load_identity(d, (sig_mode_t)req->new_sig_mode)) return -1;
+#endif
+    d->sig_mode = (sig_mode_t)req->new_sig_mode;
+    if (dev_kex_auth(d)) { logf_(d, "rekey FAILED"); return -1; }
+    msg_rekey_done_t done = { .active = 1 };
+    if (send_frame(d, MSG_REKEY_DONE, &done, sizeof(done))) return -1;
+    d->sess.seq_num_enc = 0;
+    d->sess.seq_num_dec = 0;
+    d->established = 1;
+    logf_(d, d->kem_mode == KEM_PQ ? (d->sig_mode == SIG_PQ ? "REKEYED: KEM=PQ SIG=PQ" : "REKEYED: KEM=PQ SIG=classical")
+                                   : (d->sig_mode == SIG_PQ ? "REKEYED: KEM=classical SIG=PQ" : "REKEYED: KEM=classical SIG=classical"));
     return 0;
 }
 
@@ -348,24 +400,30 @@ int dev_recv(dev_session_t *d, uint8_t *pt, size_t cap)
         size_t n;
         if (recv_frame(d, &type, d->buf, BUF_SIZE, &n) != 0) return -1;
         if (type == MSG_ENCRYPTED_PAYLOAD) {
-            if (n < REC_HDR + STUB_TAG_SIZE) return -1;
+            if (n < REC_HDR + STUB_TAG_SIZE) { logf_(d, "malformed record"); return -1; }
             uint64_t seq = get64(d->buf);
             uint32_t ct = get32(d->buf + 8);
-            if ((size_t)ct + REC_HDR != n || ct < STUB_TAG_SIZE || ct - STUB_TAG_SIZE > cap) return -1;
-            if (seq != d->sess.seq_num_dec) return -1;               /* replay / reorder */
+            if ((size_t)ct + REC_HDR != n || ct < STUB_TAG_SIZE || ct - STUB_TAG_SIZE > cap) { logf_(d, "malformed record"); return -1; }
+            if (seq != d->sess.seq_num_dec) { logf_(d, "record out of order (replay?)"); return -1; }
             uint8_t ad[9];
             ad[0] = MSG_ENCRYPTED_PAYLOAD;
             put64(ad + 1, seq);
             size_t out = 0;
-            if (aead_decrypt(&d->sess, d->buf + REC_HDR, ct, pt, &out, ad, sizeof(ad)) != CRYPTO_OK) return -1;
+            if (aead_decrypt(&d->sess, d->buf + REC_HDR, ct, pt, &out, ad, sizeof(ad)) != CRYPTO_OK) {
+                logf_(d, "record failed to decrypt (forged, or keys out of step)");
+                return -1;
+            }
             return (int)out;
         }
-        if (type == MSG_REKEY_REQUEST) {                  /* not supported yet: refuse politely */
-            msg_rekey_ack_t no = { .accepted = 0 };
-            send_frame(d, MSG_REKEY_ACK, &no, sizeof(no));
-            continue;
+        if (type == MSG_REKEY_REQUEST) {
+            if (n != sizeof(msg_rekey_request_t)) { logf_(d, "malformed rekey request"); return -1; }
+            msg_rekey_request_t req;
+            memcpy(&req, d->buf, sizeof(req));
+            if (dev_rekey(d, &req) != 0) return -1;     /* keys may be half switched: the session is over */
+            return 0;                                   /* back to the caller: it may have records to send */
         }
-        /* HELLO_REQUEST, errors, anything else: ignore */
+        /* HELLO_REQUEST, errors, anything else: ignored */
+        return 0;
     }
 }
 

@@ -55,6 +55,10 @@ typedef struct {
 /* Returns the backend actually in use (HW or SW). Safe to call repeatedly. */
 keccak_backend_t hal_keccak_init(keccak_backend_t requested);
 void             hal_keccak_shutdown(void);
+/* Bitstream switching (hal/fpga_personality.c): stop using the FPGA (calls go to software; a job in
+ * progress finishes first) / open and self-test it again once the Keccak design is loaded. */
+void             hal_keccak_hw_suspend(void);
+int              hal_keccak_hw_resume(void);   /* KECCAK_OK = FPGA in use again */
 keccak_backend_t hal_keccak_backend(void);
 void             hal_keccak_get_stats(hal_keccak_stats *s);
 void             hal_keccak_reset_stats(void);
