@@ -1,0 +1,28 @@
+{
+  "policy_version": "2026-10-30-literature-fit",
+  "curve_epoch": "2026-10-30",
+  "arrival_curve": [[0,0.0],[1,0.0129],[2,0.048],[3,0.1019],[5,0.236],[7,0.3711],[10,0.5411],[12,0.6292],[15,0.7295],[20,0.8364],[25,0.8978],[30,0.9342],[40,0.9704],[50,0.9855]],
+  "horizon_years": {"ephemeral": 0.02, "short-term": 1, "long-term": 10, "permanent": 50},
+  "q": {"low": 0.50, "moderate": 0.20, "high": 0.05},
+  "y_years": 0,
+  "saturation_threshold": 0.99,
+  "calendar_tick_hours": 24,
+  "wear": {"bytes_limit": 4294967296, "records_limit": 1048576, "request_fraction": 0.9},
+  "wear_rekey_fresh_exchange": false,
+  "_arrival_model": {
+    "source": "Mosca & Piani, Quantum Threat Timeline Report 2025 (GRI / evolutionQ, dated 9 Mar 2026; 26 experts). CRQC = factor RSA-2048 in <24h. P(within 10y)=28-49%, P(within 15y)=51-70%.",
+    "reading": "optimistic: F(10)=0.49, F(15)=0.70 (upper ends of the report's ranges; chosen because wrongly staying classical costs more than wrongly going PQ)",
+    "family": "lognormal, T = years since survey close, ln T ~ Normal(mu, sigma); exactly identified by the two anchors",
+    "params": {"mu": 2.3211, "sigma": 0.7379},
+    "median_years_since_survey": 10.19,
+    "survey_offset_years_ASSUMED": 1.0,
+    "conditioning": "arrival_curve[s] = (F(s+d)-F(d))/(1-F(d)), d = survey_offset: P(CRQC within s years of curve_epoch | none yet). t=0 is curve_epoch.",
+    "alternative_readings_lognormal": {
+      "pessimistic": {"mu": 2.6913, "sigma": 0.667},
+      "midpoint": {"mu": 2.5148, "sigma": 0.7257},
+      "optimistic": {"mu": 2.3211, "sigma": 0.7379}
+    },
+    "knot_interpolation": "linear between knots; checked to give the same decisions as the exact CDF"
+  },
+  "_notes": "Anchors verified against GRI 2025. Family, optimistic reading and survey_offset are modelling assumptions. UNCHANGED policy choices pending sign-off (D-2, D-3): q, horizon_years except long-term=10, y_years, saturation_threshold, wear.request_fraction, calendar_tick_hours."
+}

@@ -109,6 +109,11 @@
 #include "trust/include/trust_anchor.h"
 #include "trust/include/cert_verify.h"
 #include "risk_engine/include/risk_engine.h"
+#ifdef RISK_V2
+#include "risk_v2/include/risk_v2.h"
+#include "risk_v2/include/rv2_wire.h"
+#include "risk_v2/optional/manifest_verify_cryptoapi.h"
+#endif
 
 /* ── Anomaly simulation flags ─────────────────────────────────────────── */
 /* SIGUSR1  / SIGUSR2    → high TX rate on/off  (50 pps vs 1 pps)         */
@@ -223,6 +228,11 @@ typedef struct {
 
     int             conn_fd;
     gw_state_t      state;
+#ifdef RISK_V2
+    rv2_wire        rv2w;               /* Risk v2 stream layer */
+    int             rv2_on, rv2_esc_pending, rv2_in_rekey;
+    uint32_t        rv2_trigger;
+#endif
 } gw_ctx_t;
 
 /* ── Risk rekey callback (called from risk engine background thread) ─────── */
@@ -758,7 +768,62 @@ static int step15_send_finished(gw_ctx_t *g) {
  * Data phase
  * ══════════════════════════════════════════════════════════════════════ */
 
+#ifdef RISK_V2
+/* ══════════════════════════════════════════════════════════════════════
+ * Risk v2 stream layer (Phase 5a) — compiled ONLY with -DRISK_V2, on both ends.
+ * Wire: stream_id (4 B LE) is the first thing inside each encrypted record's plaintext; stream 0 carries
+ * OPEN/CLOSE/ACCEPT/REFUSE. Frames, AD, keys and the handshake are untouched. Logic lives in risk_v2/src/wire.
+ * ══════════════════════════════════════════════════════════════════════ */
+static long now_ms(void);
+
+static int rv2_gw_flush(gw_ctx_t *g) {
+    for (size_t i = 0; i < rv2_wire_out_count(&g->rv2w); i++) {
+        size_t n; const uint8_t *o = rv2_wire_out_get(&g->rv2w, i, &n);
+        if (dc_send(g->conn_fd, &g->sess, o, n, NULL) < 0) { rv2_wire_out_clear(&g->rv2w); return -1; }
+    }
+    rv2_wire_out_clear(&g->rv2w);
+    return 0;
+}
+
+/* The wire layer asks for an escalation; it runs from data_loop (rv2_gw_step), never nested inside a record handler. */
+static int rv2_gw_escalate_cb(void *ctx, uint32_t trigger) {
+    gw_ctx_t *g = ctx;
+    g->rv2_esc_pending = 1;
+    g->rv2_trigger     = trigger;
+    return 2;
+}
+
+static int rv2_gw_send_data(gw_ctx_t *g, const char *s, size_t n) {
+    uint32_t id = rv2_wire_first_open(&g->rv2w);
+    if (!id) return 0;                                   /* no stream open: send nothing */
+    uint8_t rec[DC_MAX_PLAINTEXT];
+    if (n > sizeof(rec) - 4) n = sizeof(rec) - 4;
+    size_t rl = rv2_wire_put_record(rec, sizeof(rec), id, (const uint8_t *)s, n);
+    uint64_t seq;
+    if (!rl || dc_send(g->conn_fd, &g->sess, rec, rl, &seq) < 0) { log_err("send on stream failed"); return -1; }
+    printf("\n  [GW] → Sent on stream %u (seq=%llu, %zu B): \"%.*s%s\"\n", id, (unsigned long long)seq, n,
+           (int)(n > 40 ? 40 : n), s, n > 40 ? "…" : "");
+    return 0;
+}
+
+static int rv2_gw_deliver(gw_ctx_t *g, const uint8_t *pt, size_t len, uint64_t seq) {
+    uint32_t id = 0; const uint8_t *d = NULL; size_t dl = 0;
+    rv2_wire_verdict v = rv2_wire_on_plaintext(&g->rv2w, pt, len, (uint64_t)now_ms(), &id, &d, &dl);
+    if (v == RV2_WIRE_DELIVER)
+        printf("  [GW] ← stream %u (seq=%llu): \"%.*s\"\n", id, (unsigned long long)seq, (int)dl, (const char *)d);
+    else if (v == RV2_WIRE_DROP)
+        printf("  [GW] ← record on a stream that is not open — dropped (seq=%llu)\n", (unsigned long long)seq);
+    /* While our own rekey runs the peer is not reading data: replies stay queued and go out afterwards. */
+    if (!g->rv2_in_rekey && rv2_gw_flush(g) < 0) return -1;
+    if (v == RV2_WIRE_FATAL) { log_err("RISK_V2: stream-layer protocol violation — closing"); return -1; }
+    return 0;
+}
+#endif
+
 static int send_encrypted_payload(gw_ctx_t *g, const char *plaintext_str, size_t pt_len) {
+#ifdef RISK_V2
+    if (g->rv2_on) return rv2_gw_send_data(g, plaintext_str, pt_len);
+#endif
     uint64_t seq;
     if (dc_send(g->conn_fd, &g->sess, (const uint8_t *)plaintext_str, pt_len, &seq) < 0) {
         log_err("send_encrypted_payload failed");
@@ -782,6 +847,9 @@ static int deliver_payload(gw_ctx_t *g, const uint8_t *frame, size_t len) {
     if (rc == DC_ERR_MALFORMED) { log_err("malformed encrypted record — closing");               return -1; }
     if (rc < 0)                 { log_err("aead_decrypt failed");                                return -1; }
     g->rx_seq = g->sess.seq_num_dec;
+#ifdef RISK_V2
+    if (g->rv2_on) return rv2_gw_deliver(g, plaintext, pt_len, seq);
+#endif
     printf("  [GW] ← Received encrypted payload (seq=%llu): \"%s\"\n",
            (unsigned long long)seq, plaintext);
     return 0;
@@ -971,6 +1039,101 @@ static int maybe_trigger_risk_rekey(gw_ctx_t *g) {
     log_info("Risk engine triggered rekey");
     return request_rekey(g, new_kem, new_sig, 0x01);
 }
+
+#ifdef RISK_V2
+/* ── Risk v2: configuration, session begin/end, escalation step ───────────── */
+static const char *g_rv2_policy = "risk_v2/config/policy.json";
+static const char *g_rv2_registry = "risk_v2/config/registry/medical_catalogue.json";
+static const char *g_rv2_manifest = NULL, *g_rv2_issuer_pk = NULL, *g_rv2_cert_serial = NULL;
+static rv2_engine *g_rv2_eng = NULL;
+static rv2_cryptoapi_verifier_ctx g_rv2_vctx;
+
+static void rv2_gw_log(void *ctx, const char *line) { (void)ctx; printf("  [RV2] %s\n", line); }
+
+static int rv2_load_issuer_pk(const char *path) {
+    char hex[80] = {0};
+    FILE *f = fopen(path, "r");
+    if (!f) return -1;
+    size_t n = fread(hex, 1, sizeof(hex) - 1, f);
+    fclose(f);
+    if (n < 64) return -1;
+    for (int i = 0; i < 32; i++) {
+        unsigned v;
+        char b[3] = { hex[2 * i], hex[2 * i + 1], 0 };
+        if (sscanf(b, "%2x", &v) != 1) return -1;
+        g_rv2_vctx.issuer_pk[i] = (uint8_t)v;
+    }
+    return 0;
+}
+
+/* Fail closed: a RISK_V2 gateway without a verifiable manifest does not run a data phase. */
+static int rv2_gw_begin(gw_ctx_t *g) {
+    if (!g_rv2_manifest || !g_rv2_issuer_pk || !g_rv2_cert_serial) {
+        log_err("RISK_V2 build needs --risk-v2-manifest, --risk-v2-issuer-pk and --risk-v2-cert-serial — closing");
+        return -1;
+    }
+    if (!g_rv2_eng) {
+        if (rv2_load_issuer_pk(g_rv2_issuer_pk) < 0) { log_err("RISK_V2: cannot read issuer public key (64 hex chars)"); return -1; }
+        rv2_engine_cfg c;
+        memset(&c, 0, sizeof(c));
+        c.policy_path = g_rv2_policy; c.registry_path = g_rv2_registry;
+        c.verifier.verify = rv2_cryptoapi_verify; c.verifier.ctx = &g_rv2_vctx;
+        c.log = rv2_gw_log;
+        char err[200];
+        g_rv2_eng = rv2_engine_create(&c, err, sizeof(err));
+        if (!g_rv2_eng) { log_err("RISK_V2: engine create failed"); return -1; }
+        if (!rv2_engine_decidable(g_rv2_eng)) log_err("RISK_V2: policy/registry unusable — engine runs undecided (every stream is treated as PQ-required)");
+    }
+    char *mtxt;
+    rv2_manifest m;
+    char err[200];
+    if (rv2_read_file(g_rv2_manifest, &mtxt, NULL) < 0) { log_err("RISK_V2: cannot read manifest"); return -1; }
+    int pr = rv2_manifest_parse(mtxt, &m, err, sizeof(err));
+    free(mtxt);
+    if (pr < 0) { log_err(err); return -1; }
+    int pq_ok = (g->peer_kem_caps & WIRE_KEM_CAP_PQ) != 0;
+    rv2_session_req rq;
+    memset(&rq, 0, sizeof(rq));
+    rq.manifest = &m; rq.presented_cert_serial = g_rv2_cert_serial;
+    rq.device_pq = pq_ok; rq.upstream_pq = pq_ok;       /* 5a: one hop exists in this process; the other hop is the relay (5b) */
+    rq.start_pq = (g->kem_mode == KEM_PQ);
+    rv2_session_result res;
+    if (rv2_open_session(g_rv2_eng, &rq, &res) < 0 || res.reason != RV2_OK) {
+        log_err("RISK_V2: manifest rejected — closing");
+        return -1;
+    }
+    rv2_wire_init(&g->rv2w, g_rv2_eng, res.session_id,
+                  strcmp(g_peer_cn, TRUST_CN_CLIENT) == 0 ? RV2_PEER_DEVICE : RV2_PEER_SERVER, rv2_gw_escalate_cb, g);
+    g->rv2_on = 1;
+    log_info("RISK_V2 stream layer active");
+    return 0;
+}
+
+static void rv2_gw_end(gw_ctx_t *g) {
+    if (g->rv2_on) { rv2_wire_close(&g->rv2w); g->rv2_on = 0; }
+}
+
+static int rv2_gw_step(gw_ctx_t *g) {
+    if (!g->rv2_on) return 0;
+    if (g->rv2_esc_pending) {
+        g->rv2_esc_pending = 0;
+        g->rv2_in_rekey = 1;
+        log_info("RISK_V2: a stream needs PQ — escalating through the existing rekey flow");
+        int rr = request_rekey(g, KEM_PQ, g->sig_mode, 0x03);     /* signature mode unchanged: no certificate change */
+        g->rv2_in_rekey = 0;
+        rv2_wire_escalation_finished(&g->rv2w, rr == 0, (uint64_t)now_ms());
+        if (rr < 0) {                                              /* failure rule: close; keys may be mid-switch, send nothing */
+            rv2_wire_out_clear(&g->rv2w);
+            log_err("RISK_V2: escalation failed — closing the session");
+            return -1;
+        }
+        if (rv2_gw_flush(g) < 0) return -1;
+    }
+    if (rv2_wire_poll(&g->rv2w, (uint64_t)now_ms()) > 0 && rv2_gw_flush(g) < 0) return -1;
+    if (g->rv2w.fatal) { (void)rv2_gw_flush(g); return -1; }
+    return 0;
+}
+#endif
 
 /*
  * Steps 3-15 of the handshake: everything after the Gateway has chosen the
@@ -1186,6 +1349,9 @@ static int data_loop(gw_ctx_t *g) {
         }
 
         if (maybe_trigger_risk_rekey(g) < 0) return -1;
+#ifdef RISK_V2
+        if (rv2_gw_step(g) < 0) return -1;
+#endif
 
         if (now_ms() - last_send_ms >= interval_ms) {
             round++;
@@ -1328,11 +1494,17 @@ static int run_session(int conn_fd, const char *peer_ip,
     }
     *handshook = 1;
 
+#ifdef RISK_V2
+    if (rv2_gw_begin(&g) < 0) { rc = 1; goto done; }
+#endif
     if (data_loop(&g) < 0) {
         log_err("Data loop error"); rc = 1;
     }
 
 done:
+#ifdef RISK_V2
+    rv2_gw_end(&g);
+#endif
     risk_session_close(g.sess.session_id);
     session_destroy(&g.sess);
     close(conn_fd);
@@ -1378,6 +1550,13 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--l2") && i + 1 < argc) { l2_spec = argv[++i]; g_peer_cn = TRUST_CN_CLIENT; }
         else if (!strcmp(argv[i], "--reconnect"))          reconnect = 1;
         else if (!strcmp(argv[i], "--console"))            g_console = 1;
+#ifdef RISK_V2
+        else if (!strcmp(argv[i], "--risk-v2-policy") && i + 1 < argc)      g_rv2_policy = argv[++i];
+        else if (!strcmp(argv[i], "--risk-v2-registry") && i + 1 < argc)    g_rv2_registry = argv[++i];
+        else if (!strcmp(argv[i], "--risk-v2-manifest") && i + 1 < argc)    g_rv2_manifest = argv[++i];
+        else if (!strcmp(argv[i], "--risk-v2-issuer-pk") && i + 1 < argc)   g_rv2_issuer_pk = argv[++i];
+        else if (!strcmp(argv[i], "--risk-v2-cert-serial") && i + 1 < argc) g_rv2_cert_serial = argv[++i];
+#endif
         else if (npos < 8)                                 pos[npos++] = argv[i];
     }
     int p = 0;
