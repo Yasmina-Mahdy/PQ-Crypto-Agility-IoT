@@ -1,14 +1,11 @@
-#include <string.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <oqs/oqs.h>
 #include <sodium.h>
-
-#include "../include/crypto_api.h"
+#include <string.h>
+#include "crypto_api.h"
 #include "session-management/session_ctx.h"
-
-/*
- * NOTE: These implementations are minimal stubs to restore linkability.
- * They provide deterministic, non-cryptographic placeholders for sign/verify
- * and use libsodium's ChaCha20-Poly1305 AEAD for packet protection.
- */
+#include "hal/hal.h"
 
 static int ensure_sodium_init(void) {
     static int initialized = 0;
@@ -90,18 +87,23 @@ int hmac_sha256(const uint8_t *key, size_t key_len,
 
 int sig_keygen(session_ctx_t *ctx,
                uint8_t *pk,
-               uint8_t *sk) {
-    const size_t stub_len = 32;
-    if (!ctx || !pk || !sk) {
+               uint8_t *sk)
+{
+    if (ctx->sig_mode == SIG_CLASSICAL) {
+        crypto_sign_keypair(pk, sk);
+        return CRYPTO_OK;
+    }
+    else if (ctx->sig_mode == SIG_PQ) {
+        OQS_SIG *sig = OQS_SIG_new("ML-DSA-65");
+        if (!sig)
+            return CRYPTO_ERR_BACKEND;
+        int rc = OQS_SIG_keypair(sig, pk, sk);
+        OQS_SIG_free(sig);
+        return (rc == OQS_SUCCESS) ? CRYPTO_OK : CRYPTO_ERR_GENERAL;
+    }
+    else {
         return CRYPTO_ERR_INVALID;
     }
-    if (ensure_sodium_init() != CRYPTO_OK) {
-        return CRYPTO_ERR_GENERAL;
-    }
-
-    randombytes_buf(pk, stub_len);
-    randombytes_buf(sk, stub_len);
-    return CRYPTO_OK;
 }
 
 int sign(session_ctx_t *ctx,
@@ -109,39 +111,40 @@ int sign(session_ctx_t *ctx,
          size_t msg_len,
          uint8_t *sk,
          uint8_t *signature_out,
-         size_t *signature_len_out) {
-    uint8_t h1[crypto_hash_sha256_BYTES];
-    uint8_t h2[crypto_hash_sha256_BYTES];
-    uint8_t domain;
+         size_t *signature_len_out)
+{
+    int error_check;
+    unsigned long long siglen_ull = 0;
 
-    (void)ctx;
-    (void)sk;
+    if(ctx->sig_mode == SIG_PQ){
 
-    if (!message || !signature_out || !signature_len_out) {
+        OQS_SIG *sig = OQS_SIG_new("ML-DSA-65");
+
+        if(sig == NULL)
+            return CRYPTO_ERR_BACKEND;
+
+        error_check = OQS_SIG_sign(sig, signature_out, signature_len_out, message, msg_len, sk);
+        OQS_SIG_free(sig);
+
+        if(error_check == OQS_SUCCESS)
+            return CRYPTO_OK;
+        else
+            return CRYPTO_ERR_GENERAL;
+    }
+    else if(ctx->sig_mode == SIG_CLASSICAL){
+        error_check = crypto_sign_detached(signature_out, &siglen_ull, message, msg_len, sk);
+
+        if(error_check == 0){
+            if (signature_len_out) *signature_len_out = (size_t)siglen_ull;
+            return CRYPTO_OK;
+        }
+        else
+            return CRYPTO_ERR_GENERAL;
+    }
+    else{
         return CRYPTO_ERR_INVALID;
     }
-    if (ensure_sodium_init() != CRYPTO_OK) {
-        return CRYPTO_ERR_GENERAL;
-    }
-
-    domain = 0x00;
-    crypto_hash_sha256_state st1;
-    crypto_hash_sha256_init(&st1);
-    crypto_hash_sha256_update(&st1, &domain, 1);
-    crypto_hash_sha256_update(&st1, message, msg_len);
-    crypto_hash_sha256_final(&st1, h1);
-
-    domain = 0x01;
-    crypto_hash_sha256_state st2;
-    crypto_hash_sha256_init(&st2);
-    crypto_hash_sha256_update(&st2, &domain, 1);
-    crypto_hash_sha256_update(&st2, message, msg_len);
-    crypto_hash_sha256_final(&st2, h2);
-
-    memcpy(signature_out, h1, sizeof(h1));
-    memcpy(signature_out + sizeof(h1), h2, sizeof(h2));
-    *signature_len_out = sizeof(h1) + sizeof(h2);
-    return CRYPTO_OK;
+ 
 }
 
 int verify(session_ctx_t *ctx,
@@ -149,60 +152,61 @@ int verify(session_ctx_t *ctx,
            size_t msg_len,
            uint8_t *pk,
            uint8_t *signature,
-           size_t signature_len) {
-    uint8_t expected[crypto_hash_sha256_BYTES * 2];
-    size_t expected_len = sizeof(expected);
+           size_t signature_len)
+{
+     int error_check;
 
-    (void)ctx;
-    (void)pk;
+    if(ctx->sig_mode == SIG_PQ){
 
-    if (!message || !signature) {
+    OQS_SIG *sig = OQS_SIG_new("ML-DSA-65");
+
+    if(sig == NULL)
+        return CRYPTO_ERR_BACKEND;
+
+    error_check = OQS_SIG_verify(sig, message, msg_len, signature, signature_len, pk);
+    OQS_SIG_free(sig);
+
+    if(error_check == OQS_SUCCESS)
+        return CRYPTO_OK;
+    else
+        return CRYPTO_ERR_AUTH;
+    }
+    else if(ctx->sig_mode == SIG_CLASSICAL){
+        error_check = crypto_sign_verify_detached(signature, message, msg_len, pk);
+
+        if(error_check == 0)
+            return CRYPTO_OK;
+        else
+            return CRYPTO_ERR_AUTH;
+
+    }
+    else{
         return CRYPTO_ERR_INVALID;
     }
-    if (signature_len != expected_len) {
-        return CRYPTO_ERR_AUTH;
-    }
-
-    if (sign(ctx, message, msg_len, NULL, expected, &expected_len) != CRYPTO_OK) {
-        return CRYPTO_ERR_GENERAL;
-    }
-
-    if (sodium_memcmp(expected, signature, expected_len) != 0) {
-        return CRYPTO_ERR_AUTH;
-    }
-    return CRYPTO_OK;
+ 
 }
 
+/*
+ * AEAD goes through the HAL: hal_aes_gcm_encrypt/decrypt route to the SW
+ * (libsodium) or HW backend according to ctx->backend (BACKEND_SW by default).
+ * IV construction is unchanged and lives in the HAL backends:
+ *   iv[0..3]  = iv_seed[0..3]
+ *   iv[4..11] = iv_seed[4..11] XOR seq_num (little-endian)
+ * Encrypt uses the _enc fields of the context, decrypt the _dec fields;
+ * seq_num_enc/seq_num_dec advance on success only.
+ */
 int aead_encrypt(session_ctx_t *ctx,
                  uint8_t *plaintext,
                  size_t plaintext_len,
                  uint8_t *ciphertext_out,
                  size_t *ciphertext_len_out,
                  uint8_t *ad,
-                 size_t ad_len) {
-    unsigned long long clen = 0;
-    uint8_t nonce[12];
-
-    if (!ctx || !plaintext || !ciphertext_out || !ciphertext_len_out) {
-        return CRYPTO_ERR_INVALID;
-    }
-    if (ensure_sodium_init() != CRYPTO_OK) {
-        return CRYPTO_ERR_GENERAL;
-    }
-
-    build_nonce(nonce, ctx->iv_seed_enc, ctx->seq_num_enc);
-
-    if (crypto_aead_chacha20poly1305_ietf_encrypt(
-            ciphertext_out, &clen,
-            plaintext, (unsigned long long)plaintext_len,
-            ad, (unsigned long long)ad_len, NULL,
-            nonce, ctx->aes_key_enc) != 0) {
-        return CRYPTO_ERR_GENERAL;
-    }
-
-    ctx->seq_num_enc++;
-    *ciphertext_len_out = (size_t)clen;
-    return CRYPTO_OK;
+                 size_t ad_len)
+{
+    /* before any backend: libsodium aborts the process (sodium_misuse) above this length */
+    if ((uint64_t)plaintext_len > AEAD_MAX_PLAINTEXT_BYTES) return CRYPTO_ERR_INVALID;
+    return hal_aes_gcm_encrypt(ctx, plaintext, plaintext_len, ad, ad_len,
+                               ciphertext_out, ciphertext_len_out);
 }
 
 int aead_decrypt(session_ctx_t *ctx,
@@ -211,29 +215,9 @@ int aead_decrypt(session_ctx_t *ctx,
                  uint8_t *plaintext_out,
                  size_t *plaintext_len_out,
                  uint8_t *ad,
-                 size_t ad_len) {
-    unsigned long long mlen = 0;
-    uint8_t nonce[12];
-
-    if (!ctx || !ciphertext || !plaintext_out || !plaintext_len_out) {
-        return CRYPTO_ERR_INVALID;
-    }
-    if (ensure_sodium_init() != CRYPTO_OK) {
-        return CRYPTO_ERR_GENERAL;
-    }
-
-    build_nonce(nonce, ctx->iv_seed_dec, ctx->seq_num_dec);
-
-    if (crypto_aead_chacha20poly1305_ietf_decrypt(
-            plaintext_out, &mlen,
-            NULL,
-            ciphertext, (unsigned long long)ciphertext_len,
-            ad, (unsigned long long)ad_len,
-            nonce, ctx->aes_key_dec) != 0) {
-        return CRYPTO_ERR_AUTH;
-    }
-
-    ctx->seq_num_dec++;
-    *plaintext_len_out = (size_t)mlen;
-    return CRYPTO_OK;
+                 size_t ad_len)
+{
+    if ((uint64_t)ciphertext_len > AEAD_MAX_PLAINTEXT_BYTES + 16) return CRYPTO_ERR_INVALID;
+    return hal_aes_gcm_decrypt(ctx, ciphertext, ciphertext_len, ad, ad_len,
+                               plaintext_out, plaintext_len_out);
 }

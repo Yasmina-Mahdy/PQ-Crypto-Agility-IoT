@@ -1,0 +1,5 @@
+[    3.691496] of-fpga-region fpga-region: FPGA Region probed
+[   39.341411] OF: overlay: WARNING: memory leak will occur if overlay removed, property: /fpga-region/firmware-name
+[   39.351791] OF: overlay: WARNING: memory leak will occur if overlay removed, property: /fpga-region/resets
+[11056.021783] fpga_manager fpga0: writing gcm_stage1_bootgen.bin to Xilinx ZynqMP FPGA Manager
+fpga state: operating

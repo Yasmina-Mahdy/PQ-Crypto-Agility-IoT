@@ -1,0 +1,5 @@
+### threshold=default(32) seed=2
+hw_crypto_api_crosscheck: seed=2 AES_GCM_DMA_MIN_BYTES=(unset) (effective threshold 32)
+PASS: 1 round(s), 21 lengths x 7 AAD sizes, 3654 checks
+per-path counts (calls served): AXI-Lite enc 20 dec 94 | DMA enc 127 dec 634 | SW fallback enc 0 dec 0 (busy 0) | BACKEND_SW enc 147 dec 294
+exit=0

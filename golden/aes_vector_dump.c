@@ -5,10 +5,13 @@
  * Usage: ./aes_vector_dump > vectors.txt
  *        then send vectors.txt to Person B.
  *
- * Three sections:
+ * Sections:
  *   1. ECB vector (FIPS 197 C.3)     — Person B uses for Phase 1 testbench debug
- *   2. GCM TC13 (empty PT/AAD)       — isolates tag path, no GHASH complexity
- *   3. GCM TC14 (16-byte zero PT)    — adds one GHASH block
+ *   2. GCM cases from gcm_cases.h, in order of growing complexity:
+ *        TC13 (empty PT/AAD), TC14 (one block), single block with non-zero key,
+ *        AAD only / AAD + data, multi-block (incl. NIST TC15), partial blocks
+ *        (incl. NIST TC16 with AAD), long AAD, board key/IV.
+ *      Each is cross-checked against libsodium: make verify
  */
 
 #include <stdio.h>
@@ -16,6 +19,7 @@
 #include <stdint.h>
 #include "aes256_ecb.h"
 #include "aes256_gcm.h"
+#include "gcm_cases.h"
 
 static void print_hex(const char *label, const uint8_t *data, size_t len) {
     printf("%s: ", label);
@@ -54,54 +58,29 @@ int main(void) {
     }
 
     /* ================================================================
-     * 2. AES-256-GCM TC13 — NIST SP 800-38D
-     * Key=0, IV=0, PT=empty, AAD=empty.
-     * Tag only — no ciphertext. Isolates the tag path.
+     * 2.. AES-256-GCM cases from gcm_cases.h (NIST TC13-TC16 plus empty PT,
+     * single block, AAD, multi-block, partial block, long AAD, non-zero keys).
+     * Same line format for every case:  KEY / IV / PT / AAD / CT / TAG,
+     * followed by "# Expected" lines where a NIST value exists.
+     * Each case is checked against libsodium by verify_vs_libsodium.
      * ================================================================ */
-    {
-        printf("# AES-256-GCM TC13 — NIST SP 800-38D (empty PT, empty AAD)\n");
+    for (size_t n = 0; n < N_GCM_CASES; n++) {
+        const gcm_case_t *c = &GCM_CASES[n];
+        uint8_t key[32], iv[12], aad[CASE_MAX], pt[CASE_MAX], ct[CASE_MAX + 1], tag[16];
+        size_t aad_len, pt_len;
+        expand_case(c, key, iv, aad, &aad_len, pt, &pt_len);
+        AES256_GCM_encrypt(key, iv, aad_len ? aad : NULL, aad_len,
+                           pt_len ? pt : NULL, pt_len, ct, tag);
 
-        static const uint8_t key[32] = {0};
-        static const uint8_t iv[12]  = {0};
-
-        uint8_t ct[1];
-        uint8_t tag[16];
-        AES256_GCM_encrypt(key, iv, NULL, 0, NULL, 0, ct, tag);
-
+        printf("# %s  [%s]  (AAD %zu B, PT %zu B)\n", c->title, c->name, aad_len, pt_len);
         print_hex("KEY", key, 32);
         print_hex("IV ", iv,  12);
-        printf("PT : (empty)\n");
-        printf("AAD: (empty)\n");
-        printf("CT : (empty)\n");
+        if (pt_len)  print_hex("PT ", pt,  pt_len);  else printf("PT : (empty)\n");
+        if (aad_len) print_hex("AAD", aad, aad_len); else printf("AAD: (empty)\n");
+        if (pt_len)  print_hex("CT ", ct,  pt_len);  else printf("CT : (empty)\n");
         print_hex("TAG", tag, 16);
-        printf("# Expected TAG: 530f8afbc74536b9a963b4f1c4cb738b\n");
-        printf("\n");
-    }
-
-    /* ================================================================
-     * 3. AES-256-GCM TC14 — NIST SP 800-38D
-     * Key=0, IV=0, PT=16 zero bytes, AAD=empty.
-     * One block of ciphertext + tag. Exercises one GHASH block.
-     * ================================================================ */
-    {
-        printf("# AES-256-GCM TC14 — NIST SP 800-38D (16-byte zero PT, empty AAD)\n");
-
-        static const uint8_t key[32] = {0};
-        static const uint8_t iv[12]  = {0};
-        static const uint8_t pt[16]  = {0};
-
-        uint8_t ct[16];
-        uint8_t tag[16];
-        AES256_GCM_encrypt(key, iv, NULL, 0, pt, 16, ct, tag);
-
-        print_hex("KEY", key, 32);
-        print_hex("IV ", iv,  12);
-        print_hex("PT ", pt,  16);
-        printf("AAD: (empty)\n");
-        print_hex("CT ", ct,  16);
-        print_hex("TAG", tag, 16);
-        printf("# Expected CT:  cea7403d4d606b6e074ec5d3baf39d18\n");
-        printf("# Expected TAG: d0d1c8a799996bf0265b98b5d48ab919\n");
+        if (c->exp_ct  && c->exp_ct[0]) printf("# Expected CT:  %s\n", c->exp_ct);
+        if (c->exp_tag)                 printf("# Expected TAG: %s\n", c->exp_tag);
         printf("\n");
     }
 

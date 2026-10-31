@@ -1,0 +1,77 @@
+# hw_check 20261022_171445 on kria (aarch64), git 376232b feat/hal-rewire
+# hal_hw_test runs: 20, vectors per run: 200, extra args: ''
+
+== test_standalone x3 ==
+test_standalone run 1: PASS
+    === Standalone AES-256-GCM Register Test (NIST TC14) ===
+    
+    INIT done (key schedule complete)
+    NEXT done (ciphertext ready)
+    DONE done (tag ready)
+    
+    === Results ===
+    CT  got : cea7403d4d606b6e074ec5d3baf39d18
+    CT  want: cea7403d4d606b6e074ec5d3baf39d18
+    TAG got : d0d1c8a799996bf0265b98b5d48ab919
+    TAG want: d0d1c8a799996bf0265b98b5d48ab919
+    
+    PASS: CT and TAG both match NIST TC14
+    RTL is correct. Byte order is correct. Ready for HAL test.
+test_standalone run 2: PASS
+    === Standalone AES-256-GCM Register Test (NIST TC14) ===
+    
+    INIT done (key schedule complete)
+    NEXT done (ciphertext ready)
+    DONE done (tag ready)
+    
+    === Results ===
+    CT  got : cea7403d4d606b6e074ec5d3baf39d18
+    CT  want: cea7403d4d606b6e074ec5d3baf39d18
+    TAG got : d0d1c8a799996bf0265b98b5d48ab919
+    TAG want: d0d1c8a799996bf0265b98b5d48ab919
+    
+    PASS: CT and TAG both match NIST TC14
+    RTL is correct. Byte order is correct. Ready for HAL test.
+test_standalone run 3: PASS
+    === Standalone AES-256-GCM Register Test (NIST TC14) ===
+    
+    INIT done (key schedule complete)
+    NEXT done (ciphertext ready)
+    DONE done (tag ready)
+    
+    === Results ===
+    CT  got : cea7403d4d606b6e074ec5d3baf39d18
+    CT  want: cea7403d4d606b6e074ec5d3baf39d18
+    TAG got : d0d1c8a799996bf0265b98b5d48ab919
+    TAG want: d0d1c8a799996bf0265b98b5d48ab919
+    
+    PASS: CT and TAG both match NIST TC14
+    RTL is correct. Byte order is correct. Ready for HAL test.
+
+== hal_hw_test x20 ==
+hal_hw_test run 1 (seed 1): PASS
+hal_hw_test run 2 (seed 2): PASS
+hal_hw_test run 3 (seed 3): PASS
+hal_hw_test run 4 (seed 4): PASS
+hal_hw_test run 5 (seed 5): PASS
+hal_hw_test run 6 (seed 6): PASS
+hal_hw_test run 7 (seed 7): PASS
+hal_hw_test run 8 (seed 8): PASS
+hal_hw_test run 9 (seed 9): PASS
+hal_hw_test run 10 (seed 10): PASS
+hal_hw_test run 11 (seed 11): PASS
+hal_hw_test run 12 (seed 12): PASS
+hal_hw_test run 13 (seed 13): PASS
+hal_hw_test run 14 (seed 14): PASS
+hal_hw_test run 15 (seed 15): PASS
+hal_hw_test run 16 (seed 16): PASS
+hal_hw_test run 17 (seed 17): PASS
+hal_hw_test run 18 (seed 18): PASS
+hal_hw_test run 19 (seed 19): PASS
+hal_hw_test run 20 (seed 20): PASS
+
+== summary ==
+test_standalone: 3 / 3 passed
+hal_hw_test:     20 / 20 passed
+log: /home/ubuntu/PQ-Crypto-Agility-IoT/docs/hw_check_20261022_171445.txt
+script exit=0

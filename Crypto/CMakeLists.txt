@@ -28,6 +28,9 @@ target_link_libraries(crypto_api
     PRIVATE ${CMAKE_SOURCE_DIR}/extern/libsodium/src/libsodium/.libs/libsodium.a
 )
 
+# AES-256-GCM goes through the hardware abstraction layer (SW libsodium / HW FPGA backends)
+target_link_libraries(crypto_api PUBLIC hal)
+
 # OpenSSL — transitive dep of liboqs
 find_package(OpenSSL REQUIRED)
 target_link_libraries(crypto_api PUBLIC OpenSSL::Crypto)

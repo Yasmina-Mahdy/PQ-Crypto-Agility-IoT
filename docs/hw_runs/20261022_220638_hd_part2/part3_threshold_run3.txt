@@ -1,0 +1,14 @@
+# AXI-Lite vs DMA, single-call latency, median of 200 calls (interleaved), us
+total_B  split      | AXI-Lite   DMA        | DMA-AXI    faster
+16       pt only    |       5.23       5.74 |      +0.51 AXI-Lite
+24       pt only    |       7.18       5.73 |      -1.45 DMA
+32       pt only    |       7.18       5.75 |      -1.43 DMA
+40       pt only    |       9.17       6.11 |      -3.06 DMA
+48       pt only    |       9.14       6.12 |      -3.02 DMA
+64       pt only    |      11.09       5.80 |      -5.29 DMA
+16       aad16+pt   |       4.29       5.29 |      +1.00 AXI-Lite
+24       aad16+pt   |       6.28       5.74 |      -0.54 DMA
+32       aad16+pt   |       6.27       5.76 |      -0.51 DMA
+40       aad16+pt   |       8.22       5.75 |      -2.47 DMA
+48       aad16+pt   |       8.22       5.75 |      -2.47 DMA
+64       aad16+pt   |      10.18       5.79 |      -4.39 DMA

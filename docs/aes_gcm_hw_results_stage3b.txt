@@ -1,0 +1,143 @@
+# AES-256-GCM hardware results on KR260, STAGE 3b (pipelined core) -- 2026-10-22
+Board kria (192.168.0.145), kernel 6.8.0-1035-xilinx, git 250fc04 feat/hal-rewire, HAL unchanged from stage 2.
+Bitstream: gcm_stage3b_pipe.bit sha256 8af29de4f4d173af305d2ff579394f78ee00e20be7381c603bf46464fa17e332
+  (bootgen -> gcm_stage3b_bootgen.bin sha256 539c7ce925e953afa21b93edf439fee81d6519e4be7c195dc986e6a7949e902f, loaded via fpga_manager, state: operating)
+u-dma-buf v5.6.0, udmabuf0 1048576 B at 0x43a00000, sync_mode=2.  Stage-2 file (not modified): docs/aes_gcm_hw_results.txt
+Raw outputs: docs/hw_runs/20261022_200631_stage3b/
+
+Commands (on the board, from the repo root, as root; binaries built as in tools/run_hw_checks.sh, bench/*.c headers):
+  SOD=extern/libsodium/src/libsodium
+  gcc -O2 -Wall -o bench_hw_backends bench/bench_hw_backends.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c -Ihal -I$SOD/include $SOD/.libs/libsodium.a -lcrypto -lpthread -lm
+  gcc -O2 -Wall -o bench_dma_phases bench/bench_dma_phases.c -Ihal -I$SOD/include -lpthread
+  sudo ./bench_hw_backends   (run twice; fixed key, no AAD, no seeds: data pattern pt[i]=i*7+3, iterations per bench_hw_backends.c iters_for())
+  sudo ./bench_dma_phases    (run twice; 30 runs per size, median)
+Correctness tests (seeds 1,2 etc.): see the other files in the run directory.
+
+## Test summary (stage 3b)
+  5a test_standalone (NIST TC14)            PASS first op, no reload
+  5b diag_nonzero x3, no reload             identical; CT badb2c7ee2937730444ceb3ba6db45e8  TAG 17b288b21f2656fb5ac09115a1eb8936
+  5c hal_hw_test 200 {1,2} --no-dma         808/808, 808/808
+  5d DMA smoke (5 1 --no-lite)              28/28;  hal_hw_test 200 {1,2} (AXI-Lite + DMA)  808/808 each backend, both seeds
+  5e run_hw_checks.sh 20 (DMA on)           test_standalone 3/3, hal_hw_test 20/20
+  5f hw_error_paths                         ALL AS EXPECTED, 0 unexpected
+  5f soak: run_hw_checks.sh 113, HW_TEST_N=2000, DMA on   3/3 and 113/113 (20:07:52-20:12:44 UTC, 4 m 52 s)
+
+## Benchmark, run 1 (stage 3b)
+=== AES-256-GCM encrypt, no AAD (fixed key, seq_num increments per call) ===
+
+bytes    | SW OpenSSL               | SW libsodium             | HW AXI-Lite              | HW DMA                  
+16       |      7.49 us     2.14 MB/s |      0.69 us    23.24 MB/s |      5.17 us     3.10 MB/s |      5.71 us     2.80 MB/s
+64       |      7.75 us     8.26 MB/s |      0.82 us    77.80 MB/s |     11.06 us     5.79 MB/s |      5.76 us    11.11 MB/s
+256      |      8.18 us    31.28 MB/s |      1.27 us   201.96 MB/s |     34.68 us     7.38 MB/s |      7.20 us    35.58 MB/s
+1024     |      9.83 us   104.13 MB/s |      2.88 us   355.84 MB/s |    129.13 us     7.93 MB/s |     11.96 us    85.59 MB/s
+4096     |     15.35 us   266.80 MB/s |      9.41 us   435.29 MB/s |    506.86 us     8.08 MB/s |     31.27 us   130.97 MB/s
+65536    |    125.36 us   522.79 MB/s |    143.45 us   456.87 MB/s |   8065.61 us     8.13 MB/s |    419.78 us   156.12 MB/s
+
+Least-squares fit  latency = fixed + slope*bytes  (6 sizes) and two-point fit (16 B, 65536 B):
+  SW OpenSSL    LSQ: fixed     7.76 us, slope     1.79 ns/B (  557.2 MB/s)   2-point: fixed     7.46 us, slope     1.80 ns/B
+  SW libsodium  LSQ: fixed     0.64 us, slope     2.18 ns/B (  458.9 MB/s)   2-point: fixed     0.65 us, slope     2.18 ns/B
+  HW AXI-Lite   LSQ: fixed     3.14 us, slope   123.02 ns/B (    8.1 MB/s)   2-point: fixed     3.20 us, slope   123.02 ns/B
+  HW DMA        LSQ: fixed     5.49 us, slope     6.32 ns/B (  158.2 MB/s)   2-point: fixed     5.61 us, slope     6.32 ns/B
+
+DMA vs AXI-Lite (lower latency wins):
+      16 B: AXI-Lite      5.17 us, DMA      5.71 us -> AXI-Lite faster (1.11x)
+      64 B: AXI-Lite     11.06 us, DMA      5.76 us -> DMA faster (1.92x)
+     256 B: AXI-Lite     34.68 us, DMA      7.20 us -> DMA faster (4.82x)
+    1024 B: AXI-Lite    129.13 us, DMA     11.96 us -> DMA faster (10.79x)
+    4096 B: AXI-Lite    506.86 us, DMA     31.27 us -> DMA faster (16.21x)
+   65536 B: AXI-Lite   8065.61 us, DMA    419.78 us -> DMA faster (19.21x)
+
+## Benchmark, run 2 (stage 3b)
+=== AES-256-GCM encrypt, no AAD (fixed key, seq_num increments per call) ===
+
+bytes    | SW OpenSSL               | SW libsodium             | HW AXI-Lite              | HW DMA                  
+16       |      7.52 us     2.13 MB/s |      0.69 us    23.27 MB/s |      5.17 us     3.10 MB/s |      5.72 us     2.80 MB/s
+64       |      7.78 us     8.23 MB/s |      0.82 us    77.88 MB/s |     11.06 us     5.78 MB/s |      5.75 us    11.13 MB/s
+256      |      8.23 us    31.12 MB/s |      1.27 us   201.31 MB/s |     34.65 us     7.39 MB/s |      7.21 us    35.50 MB/s
+1024     |      9.83 us   104.15 MB/s |      2.88 us   354.98 MB/s |    129.02 us     7.94 MB/s |     11.97 us    85.51 MB/s
+4096     |     15.32 us   267.32 MB/s |      9.42 us   434.78 MB/s |    506.59 us     8.09 MB/s |     31.24 us   131.13 MB/s
+65536    |    125.08 us   523.96 MB/s |    143.43 us   456.91 MB/s |   8064.99 us     8.13 MB/s |    420.29 us   155.93 MB/s
+
+Least-squares fit  latency = fixed + slope*bytes  (6 sizes) and two-point fit (16 B, 65536 B):
+  SW OpenSSL    LSQ: fixed     7.78 us, slope     1.79 ns/B (  558.6 MB/s)   2-point: fixed     7.49 us, slope     1.79 ns/B
+  SW libsodium  LSQ: fixed     0.64 us, slope     2.18 ns/B (  459.0 MB/s)   2-point: fixed     0.65 us, slope     2.18 ns/B
+  HW AXI-Lite   LSQ: fixed     3.07 us, slope   123.01 ns/B (    8.1 MB/s)   2-point: fixed     3.20 us, slope   123.01 ns/B
+  HW DMA        LSQ: fixed     5.47 us, slope     6.33 ns/B (  158.0 MB/s)   2-point: fixed     5.62 us, slope     6.33 ns/B
+
+DMA vs AXI-Lite (lower latency wins):
+      16 B: AXI-Lite      5.17 us, DMA      5.72 us -> AXI-Lite faster (1.11x)
+      64 B: AXI-Lite     11.06 us, DMA      5.75 us -> DMA faster (1.92x)
+     256 B: AXI-Lite     34.65 us, DMA      7.21 us -> DMA faster (4.80x)
+    1024 B: AXI-Lite    129.02 us, DMA     11.97 us -> DMA faster (10.77x)
+    4096 B: AXI-Lite    506.59 us, DMA     31.24 us -> DMA faster (16.22x)
+   65536 B: AXI-Lite   8064.99 us, DMA    420.29 us -> DMA faster (19.19x)
+
+## Run-to-run difference, benchmark 1 vs 2 (latency columns: OpenSSL, libsodium, AXI-Lite, DMA)
+      16 B: 0.40%  0.00%  0.00%  0.18%
+      64 B: 0.39%  0.00%  0.00%  0.17%
+     256 B: 0.61%  0.00%  0.09%  0.14%
+    1024 B: 0.00%  0.00%  0.09%  0.08%
+    4096 B: 0.20%  0.11%  0.05%  0.10%
+   65536 B: 0.22%  0.01%  0.01%  0.12%
+  max latency difference 0.61% -> none over 2%
+  Fit parameters: only the AXI-Lite LSQ fixed term differs by more than 2% between runs (3.14 vs 3.07 us, 2.2%); it is a 6-point intercept of a 3 us value, the 2-point fixed term is identical (3.20 us) and slopes agree to 0.01%.
+
+## Stage 3b vs stage 2 (stage-2 numbers from docs/aes_gcm_hw_results.txt; 3b = mean of runs 1 and 2)
+bytes    | AXI-Lite us: stage2 -> 3b (speedup) | DMA us: stage2 -> 3b (speedup)    
+16       |      7.30 ->      5.17  ( 1.41x)    |      7.90 ->      5.71  ( 1.38x)
+64       |     15.33 ->     11.06  ( 1.39x)    |     11.23 ->      5.75  ( 1.95x)
+256      |     47.32 ->     34.66  ( 1.37x)    |     25.09 ->      7.21  ( 3.48x)
+1024     |    175.40 ->    129.07  ( 1.36x)    |     80.14 ->     11.96  ( 6.70x)
+4096     |    688.17 ->    506.73  ( 1.36x)    |    301.14 ->     31.25  ( 9.63x)
+65536    |  10942.78 ->   8065.30  ( 1.36x)    |   4720.97 ->    420.03  (11.24x)
+
+Fits (LSQ, 6 sizes):        fixed us / slope ns/B (MB/s)
+  HW AXI-Lite  stage 2:  4.58 / 166.9 (6.0)      stage 3b:  3.07-3.14 / 123.0 (8.1)
+  HW DMA       stage 2:  6.61 /  71.9 (13.9)     stage 3b:  5.47-5.49 /   6.32 (158.2)
+  (SW libsodium 0.64 / 2.18 ns/B = 459 MB/s and SW OpenSSL 7.8 / 1.79 ns/B = 558 MB/s unchanged.)
+DMA 3b vs software at 65536 B: libsodium 143.4 us, OpenSSL 125.2 us, DMA 3b 420 us -> software is still 2.9-3.4x faster per call.
+At 16 B DMA is 5.7 us vs libsodium 0.69 us. DMA 3b beats SW OpenSSL (per-call context) at 64 B (5.76 vs 7.75 us, 1.35x) and 256 B (7.20 vs 8.18 us, 1.14x);
+from 1024 B OpenSSL is faster (9.83 us vs 11.96 us). DMA 3b never beats SW libsodium at the measured sizes.
+
+## DMA phase profile, run 1 (stage 3b)
+=== DMA encrypt phase timing (median of 30 runs, us), no AAD ===
+buffer 1048576 B at phys 0x43a00000
+
+phase                      |      1024 B  share |      4096 B  share |     65536 B  share
+(1) copy in + zero pad     |        0.39     3% |        1.32     4% |       21.18     5%
+(2) arm DMA + config       |        2.08    17% |        2.08     7% |        2.08     0%
+(3) wait for IOC           |        3.87    32% |        5.62    18% |       44.37    11%
+(4) copy out + tag         |        5.59    46% |       21.20    69% |      340.13    82%
+(5) clear buffer           |        0.18     1% |        0.53     2% |        7.91     2%
+total (median per run)     |       12.10  100% |       30.76  100% |      417.18  100%
+
+E2: hardware throughput implied by phase (3) alone (bytes / wait time, MM2S+S2MM complete):
+    1024 B: wait      3.87 us ->    264.6 MB/s   (3.8 ns/B); whole op     84.6 MB/s (11.8 ns/B)
+    4096 B: wait      5.62 us ->    728.8 MB/s   (1.4 ns/B); whole op    133.2 MB/s (7.5 ns/B)
+   65536 B: wait     44.37 us ->   1477.0 MB/s   (0.7 ns/B); whole op    157.1 MB/s (6.4 ns/B)
+
+64 KiB: wait 44 us (11%), CPU-side copy/clear/config 371 us (89%)
+
+## DMA phase profile, run 2 (stage 3b)
+=== DMA encrypt phase timing (median of 30 runs, us), no AAD ===
+buffer 1048576 B at phys 0x43a00000
+
+phase                      |      1024 B  share |      4096 B  share |     65536 B  share
+(1) copy in + zero pad     |        0.39     3% |        1.32     4% |       21.27     5%
+(2) arm DMA + config       |        2.08    17% |        2.08     7% |        2.09     0%
+(3) wait for IOC           |        3.87    32% |        5.62    18% |       44.38    11%
+(4) copy out + tag         |        5.59    46% |       21.24    69% |      340.25    81%
+(5) clear buffer           |        0.18     1% |        0.53     2% |        7.91     2%
+total (median per run)     |       12.11  100% |       30.80  100% |      418.73  100%
+
+E2: hardware throughput implied by phase (3) alone (bytes / wait time, MM2S+S2MM complete):
+    1024 B: wait      3.87 us ->    264.6 MB/s   (3.8 ns/B); whole op     84.6 MB/s (11.8 ns/B)
+    4096 B: wait      5.62 us ->    728.8 MB/s   (1.4 ns/B); whole op    133.0 MB/s (7.5 ns/B)
+   65536 B: wait     44.38 us ->   1476.9 MB/s   (0.7 ns/B); whole op    156.5 MB/s (6.4 ns/B)
+
+64 KiB: wait 44 us (11%), CPU-side copy/clear/config 372 us (89%)
+
+Stage 2 for comparison (docs/hw_runs/20261022_173843/dma_phases.txt): wait for IOC 71.6 / 275.1 / 4345.7 us (89/91/92 %) at 1024/4096/65536 B;
+copy-out 5.6 / 21.5 / 340.1 us.  Stage 3b: wait 3.87 / 5.62 / 44.4 us (32/18/11 %); copy-out 5.59 / 21.2 / 340.1-340.3 us (46/69/82 %).
+Verdict: the accelerator wait fell ~98 % and the bottleneck is now the CPU copy-out from the u-dma-buf mapping (write-combine, uncached reads, ~5.2 ns/B,
+82 % of a 64 KiB op); the wait is only 11 % and copy-in/clear/config are small. Phase times repeat between the two runs within 0.5 %.
