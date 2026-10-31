@@ -207,9 +207,13 @@ int der_cert_serial(const uint8_t *der, size_t der_len,
     return 0;
 }
 
-/* UTCTime YYMMDDHHMMSSZ / GeneralizedTime YYYYMMDDHHMMSSZ -> "YYYY-MM-DD HH:MM:SS UTC" */
-static int format_time(uint8_t tag, const uint8_t *t, size_t n, char *out, size_t cap)
+typedef struct { int year, mon, day, hour, min, sec; } der_time_t;
+
+/* UTCTime YYMMDDHHMMSSZ / GeneralizedTime YYYYMMDDHHMMSSZ (RFC 5280 4.1.2.5: UTC, seconds, no fractions).
+ * Rejects anything else, including impossible dates (month 13, 31 April, 29 February of a non-leap year). */
+static int parse_time(uint8_t tag, const uint8_t *t, size_t n, der_time_t *out)
 {
+    static const int MDAYS[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
     size_t year_digits = (tag == 0x17) ? 2 : (tag == 0x18) ? 4 : 0;
     if (!year_digits || n != year_digits + 11 || t[n - 1] != 'Z') return -1;
     for (size_t i = 0; i + 1 < n; i++)
@@ -217,16 +221,30 @@ static int format_time(uint8_t tag, const uint8_t *t, size_t n, char *out, size_
     int d[14], k = 0;
     for (size_t i = 0; i + 1 < n; i++) d[k++] = t[i] - '0';
     int year = (year_digits == 2) ? d[0] * 10 + d[1] : d[0] * 1000 + d[1] * 100 + d[2] * 10 + d[3];
-    if (year_digits == 2) year += (year < 50) ? 2000 : 1900;
+    if (year_digits == 2) year += (year < 50) ? 2000 : 1900;     /* RFC 5280: YY >= 50 is 19YY */
     const int *r = d + year_digits;
-    int n_out = snprintf(out, cap, "%04d-%02d-%02d %02d:%02d:%02d UTC", year,
-                         r[0] * 10 + r[1], r[2] * 10 + r[3], r[4] * 10 + r[5],
-                         r[6] * 10 + r[7], r[8] * 10 + r[9]);
-    return (n_out < 0 || (size_t)n_out >= cap) ? -1 : 0;
+    der_time_t tm = { year, r[0] * 10 + r[1], r[2] * 10 + r[3], r[4] * 10 + r[5], r[6] * 10 + r[7], r[8] * 10 + r[9] };
+    int leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    if (tm.mon < 1 || tm.mon > 12 || tm.day < 1 || tm.day > MDAYS[tm.mon - 1] + (tm.mon == 2 && leap) ||
+        tm.hour > 23 || tm.min > 59 || tm.sec > 59) return -1;
+    *out = tm;
+    return 0;
 }
 
-int der_cert_validity(const uint8_t *der, size_t der_len,
-                      char *not_before, size_t nb_cap, char *not_after, size_t na_cap)
+/* Seconds since 1970-01-01 00:00:00 UTC (proleptic Gregorian, no leap seconds, like time()). */
+static int64_t time_to_epoch(const der_time_t *t)
+{
+    int64_t y = t->year - (t->mon <= 2);
+    int64_t era = (y >= 0 ? y : y - 399) / 400;
+    int64_t yoe = y - era * 400;
+    int64_t doy = (153 * (t->mon + (t->mon > 2 ? -3 : 9)) + 2) / 5 + t->day - 1;
+    int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    int64_t days = era * 146097 + doe - 719468;
+    return days * 86400 + t->hour * 3600 + t->min * 60 + t->sec;
+}
+
+/* Validity ::= SEQUENCE { notBefore Time, notAfter Time } */
+static int read_validity(const uint8_t *der, size_t der_len, der_time_t *nb, der_time_t *na)
 {
     tbs_view_t v;
     if (tbs_walk(der, der_len, &v) < 0) return -1;
@@ -235,10 +253,32 @@ int der_cert_validity(const uint8_t *der, size_t der_len,
     const uint8_t *val;
     size_t val_len;
     uint8_t tag;
-    if (der_read_tlv(p, end, &tag, &val, &val_len, &next) < 0 ||
-        format_time(tag, val, val_len, not_before, nb_cap) < 0) return -1;
-    if (der_read_tlv(next, end, &tag, &val, &val_len, &p) < 0 ||
-        format_time(tag, val, val_len, not_after, na_cap) < 0) return -1;
+    if (der_read_tlv(p, end, &tag, &val, &val_len, &next) < 0 || parse_time(tag, val, val_len, nb) < 0) return -1;
+    if (der_read_tlv(next, end, &tag, &val, &val_len, &p) < 0 || parse_time(tag, val, val_len, na) < 0) return -1;
+    return (p == end) ? 0 : -1;
+}
+
+static int format_time(const der_time_t *t, char *out, size_t cap)
+{
+    int n_out = snprintf(out, cap, "%04d-%02d-%02d %02d:%02d:%02d UTC",
+                         t->year, t->mon, t->day, t->hour, t->min, t->sec);
+    return (n_out < 0 || (size_t)n_out >= cap) ? -1 : 0;
+}
+
+int der_cert_validity(const uint8_t *der, size_t der_len,
+                      char *not_before, size_t nb_cap, char *not_after, size_t na_cap)
+{
+    der_time_t nb, na;
+    if (read_validity(der, der_len, &nb, &na) < 0) return -1;
+    return (format_time(&nb, not_before, nb_cap) < 0 || format_time(&na, not_after, na_cap) < 0) ? -1 : 0;
+}
+
+int der_cert_validity_epoch(const uint8_t *der, size_t der_len, int64_t *not_before, int64_t *not_after)
+{
+    der_time_t nb, na;
+    if (read_validity(der, der_len, &nb, &na) < 0) return -1;
+    *not_before = time_to_epoch(&nb);
+    *not_after = time_to_epoch(&na);
     return 0;
 }
 

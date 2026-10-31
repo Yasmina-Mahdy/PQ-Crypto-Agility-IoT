@@ -12,10 +12,15 @@
  *                  be this mode's algorithm: single-bit changes and whole replacement algorithm ids are rejected
  *   wrong algorithm a PQ cert under classical mode and a classical cert under PQ mode, a CA key of the wrong
  *                  length: all rejected
+ *   dates          expired (one second past notAfter) and not yet valid (beyond the clock-skew allowance) are
+ *                  rejected, the exact boundaries accepted; an unset clock rejects; the parsed dates agree with
+ *                  timegm(); impossible dates (month 13, 30 February) do not parse
  */
+#define _DEFAULT_SOURCE          /* timegm() */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "Crypto/include/crypto_api.h"
 #include "session-management/protocol.h"
 #include "trust/include/trust_anchor.h"
@@ -33,6 +38,27 @@ static int slurp(const char *dir, const char *name, uint8_t *buf, size_t cap, si
     *len = fread(buf, 1, cap, f);
     fclose(f);
     return *len ? 0 : -1;
+}
+
+/* the clock the verifier sees: a fixed time, or "not set" */
+static int64_t g_now;
+static int clock_fixed(int64_t *now) { *now = g_now; return 0; }
+static int clock_unset(int64_t *now) { (void)now; return -1; }
+
+/* "YYYY-MM-DD HH:MM:SS UTC" -> Unix time, with the C library (independent of der_min.c) */
+static int64_t libc_epoch(const char *s)
+{
+    struct tm tm = {0};
+    if (sscanf(s, "%d-%d-%d %d:%d:%d", &tm.tm_year, &tm.tm_mon, &tm.tm_mday, &tm.tm_hour, &tm.tm_min, &tm.tm_sec) != 6) return -1;
+    tm.tm_year -= 1900; tm.tm_mon -= 1;
+    return (int64_t)timegm(&tm);
+}
+
+/* offset of the first UTCTime (tag 0x17, length 13) in the cert, i.e. notBefore's value; -1 if none */
+static long find_utctime(const uint8_t *c, size_t n)
+{
+    for (size_t i = 0; i + 15 <= n; i++) if (c[i] == 0x17 && c[i + 1] == 13) return (long)i + 2;
+    return -1;
 }
 
 static int check(sig_mode_t m, const uint8_t *capk, size_t calen, const uint8_t *cert, size_t clen, const char *cn)
@@ -144,6 +170,40 @@ int main(int argc, char **argv)
         CHECK("rejects a truncated cert", check(m, capk[i], calen[i], cert[i], clen[i] - 10, NULL) != 0);
         CHECK("rejects an empty cert", check(m, capk[i], calen[i], cert[i], 0, NULL) != 0);
         CHECK("rejects a CA key of the wrong length", check(m, capk[i], calen[i] - 1, cert[i], clen[i], NULL) != 0);
+
+        /* dates */
+        int64_t nb = 0, na = 0;
+        char snb[40], sna[40];
+        CHECK("validity dates parse", der_cert_validity_epoch(cert[i], clen[i], &nb, &na) == 0 &&
+                                      der_cert_validity(cert[i], clen[i], snb, sizeof snb, sna, sizeof sna) == 0);
+        CHECK("parsed dates agree with timegm()", nb == libc_epoch(snb) && na == libc_epoch(sna));
+        CHECK("notAfter is after notBefore", na > nb);
+        CHECK("accepted with the real clock (freshly issued)", check(m, capk[i], calen[i], cert[i], clen[i], NULL) == 0);
+        trust_set_clock(clock_fixed);
+        g_now = na;                              CHECK("accepted at exactly notAfter", check(m, capk[i], calen[i], cert[i], clen[i], NULL) == 0);
+        g_now = na + 1;                          CHECK("rejected one second after notAfter (expired)", check(m, capk[i], calen[i], cert[i], clen[i], NULL) != 0);
+        g_now = na + 400LL * 86400;              CHECK("rejected a year after expiry", check(m, capk[i], calen[i], cert[i], clen[i], NULL) != 0);
+        g_now = nb - TRUST_CLOCK_SKEW_S;         CHECK("accepted at notBefore minus the skew allowance", check(m, capk[i], calen[i], cert[i], clen[i], NULL) == 0);
+        g_now = nb - TRUST_CLOCK_SKEW_S - 1;     CHECK("rejected before notBefore minus the skew allowance (not yet valid)", check(m, capk[i], calen[i], cert[i], clen[i], NULL) != 0);
+        trust_set_clock(clock_unset);
+        CHECK("rejected when the clock is not set (strict build)", check(m, capk[i], calen[i], cert[i], clen[i], NULL) != 0);
+        trust_set_clock(NULL);
+        CHECK("accepted again with the default clock", check(m, capk[i], calen[i], cert[i], clen[i], NULL) == 0);
+
+        long off = find_utctime(cert[i], clen[i]);
+        int64_t x, y;
+        CHECK("found notBefore as a UTCTime", off > 0);
+        if (off > 0) {
+            memcpy(bad, cert[i], clen[i]);
+            memcpy(bad + off + 2, "13", 2);      /* YYMMDD: month 13 */
+            CHECK("month 13 does not parse", der_cert_validity_epoch(bad, clen[i], &x, &y) != 0);
+            memcpy(bad, cert[i], clen[i]);
+            memcpy(bad + off + 2, "0230", 4);    /* 30 February */
+            CHECK("30 February does not parse", der_cert_validity_epoch(bad, clen[i], &x, &y) != 0);
+            memcpy(bad, cert[i], clen[i]);
+            bad[off + 12] = 'X';                 /* no trailing Z */
+            CHECK("a time without the Z does not parse", der_cert_validity_epoch(bad, clen[i], &x, &y) != 0);
+        }
     }
 
     puts("== wrong algorithm");

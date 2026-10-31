@@ -53,6 +53,10 @@ int der_cert_serial(const uint8_t *der, size_t der_len,
 int der_cert_validity(const uint8_t *der, size_t der_len,
                       char *not_before, size_t nb_cap, char *not_after, size_t na_cap);
 
+/* The same two dates as Unix time (seconds since 1970-01-01 UTC). Security-relevant: the certificate
+ * check enforces them. Fails on a malformed or impossible date. */
+int der_cert_validity_epoch(const uint8_t *der, size_t der_len, int64_t *not_before, int64_t *not_after);
+
 /* OID content bytes of the cert's outer signatureAlgorithm / of the
  * SubjectPublicKeyInfo algorithm. */
 int der_cert_sig_oid(const uint8_t *der, size_t der_len,

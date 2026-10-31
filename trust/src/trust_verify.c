@@ -7,12 +7,25 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "trust/include/der_min.h"
 #include "trust/include/trust_anchor.h"
 
 static FILE *g_trace = NULL;
 static int   g_dump  = 1;
+
+static int default_clock(int64_t *now)
+{
+    time_t t = time(NULL);
+    if (t == (time_t)-1 || (int64_t)t < TRUST_CLOCK_FLOOR) return -1;
+    *now = (int64_t)t;
+    return 0;
+}
+
+static trust_clock_fn g_clock = default_clock;
+
+void trust_set_clock(trust_clock_fn fn) { g_clock = fn ? fn : default_clock; }
 
 void  trust_set_trace(FILE *f) { g_trace = f; }
 FILE *trust_trace_file(void)   { return g_trace; }
@@ -109,7 +122,7 @@ void trust_print_cert_info(FILE *f, const char *indent, const uint8_t *der, size
     if (der_cert_subject_cn(der, len, buf, sizeof(buf)) == 0)
         fprintf(f, "%s%-14s: CN=%s\n", indent, "subject", buf);
     if (der_cert_validity(der, len, buf, sizeof(buf), buf2, sizeof(buf2)) == 0)
-        fprintf(f, "%s%-14s: %s  ->  %s   (dates are NOT enforced)\n", indent, "validity", buf, buf2);
+        fprintf(f, "%s%-14s: %s  ->  %s\n", indent, "validity", buf, buf2);
     if (der_cert_sig_oid(der, len, &p, &n) == 0) {
         alg_string(p, n, buf, sizeof(buf));
         fprintf(f, "%s%-14s: %s\n", indent, "signed with", buf);
@@ -260,10 +273,32 @@ int trust_verify_cert_with_pk(sig_mode_t mode,
     TRACE("    │  5. CA signature: ✓ %s, %zu-byte signature over the %zu-byte TBS verifies under the CA key\n",
           alg, sig_len, tbs_len);
 
-    if (g_trace) {
+    /* Dates come after the CA signature, so they are only read from a certificate the CA really issued. */
+    {
         char nb[40], na[40];
-        if (der_cert_validity(cert_der, cert_len, nb, sizeof(nb), na, sizeof(na)) == 0)
-            TRACE("    │  6. validity   : %s -> %s (not enforced: no trusted clock)\n", nb, na);
+        int64_t t_nb, t_na, now;
+        if (der_cert_validity_epoch(cert_der, cert_len, &t_nb, &t_na) < 0 ||
+            der_cert_validity(cert_der, cert_len, nb, sizeof(nb), na, sizeof(na)) < 0 || t_na < t_nb) {
+            TRACE("    │  6. validity   : ✗ missing, malformed or impossible dates\n");
+            return fail("certificate validity dates are malformed");
+        }
+        if (g_clock(&now) < 0) {
+#ifdef TRUST_CLOCK_OPTIONAL
+            TRACE("    │  6. validity   : %s -> %s (NOT checked: this node's clock is not set)\n", nb, na);
+#else
+            TRACE("    │  6. validity   : %s -> %s, ✗ this node's clock is not set, so expiry cannot be checked\n", nb, na);
+            return fail("system clock not set (before 2025): cannot check certificate dates");
+#endif
+        } else if (now > t_na) {
+            TRACE("    │  6. validity   : ✗ EXPIRED %s (now %lld s past notAfter)\n", na, (long long)(now - t_na));
+            return fail("certificate has expired");
+        } else if (now < t_nb - TRUST_CLOCK_SKEW_S) {
+            TRACE("    │  6. validity   : ✗ NOT YET VALID until %s (%lld s from now)\n", nb, (long long)(t_nb - now));
+            return fail("certificate is not yet valid");
+        } else {
+            TRACE("    │  6. validity   : ✓ %s -> %s, now inside (%lld days left)\n", nb, na,
+                  (long long)((t_na - now) / 86400));
+        }
     }
 
     if (pk_out) {
