@@ -14,6 +14,10 @@
  *                        (auto = try FPGA, silently fall back to software)
  *   KECCAK_BACKEND_HW    FPGA, falls back to SW per call on error
  *   KECCAK_BACKEND_SW    software only
+ * Sharing: one job at a time uses the FPGA. A thread's mutex plus a cross-process flock on
+ * /run/keccak_hw.lock (env KECCAK_LOCKFILE) cover each job; if either is taken, or the lock file cannot be
+ * opened, the call is served in software (counted in hw_busy). The AES-GCM accelerator has its own lock file.
+ * A hal_keccak_ctx / hal_keccak_job must be used by one thread at a time.
  * Other env switches:
  *   KECCAK_STRICT=1        any FPGA error prints the register dump and abort()s
  *                          (use this while bringing the board up - no silent fallback)
@@ -45,6 +49,7 @@ typedef struct {
     unsigned long hw_bytes_in;
     unsigned long hw_fail;      /* FPGA attempts that failed (then fell back) */
     unsigned long sw_calls;     /* operations done in software */
+    unsigned long hw_busy;      /* FPGA attempts skipped because another thread/process was using it (served by software; subset of sw_calls) */
 } hal_keccak_stats;
 
 /* Returns the backend actually in use (HW or SW). Safe to call repeatedly. */

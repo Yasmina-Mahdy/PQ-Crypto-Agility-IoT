@@ -37,3 +37,46 @@ foreach(variant "" _nolock)
 endforeach()
 target_compile_definitions(test_hal_xproc_nolock PRIVATE HAL_NO_XPROC_LOCK)
 set_tests_properties(test_hal_xproc_nolock PROPERTIES WILL_FAIL TRUE)
+
+# ---- multi-session: many threads/sessions on the shared accelerators (SW + stand-in HW; no /dev/mem) ----------
+# AES-GCM: N = 2, 4, 8, 16 threads, each its own session; checked against libsodium.
+add_executable(test_multi_session test_multi_session.c)
+target_link_libraries(test_multi_session PRIVATE hal ${SODIUM_A} Threads::Threads)
+target_include_directories(test_multi_session PRIVATE ${SODIUM_INC})
+add_test(NAME test_multi_session COMMAND test_multi_session)
+
+# Keccak: host simulation (-DKECCAK_SIM keeps the real mutex + flock), checked against OpenSSL's SHA-3/SHAKE.
+find_package(OpenSSL REQUIRED)
+set(KECCAK_DIR ${CMAKE_SOURCE_DIR}/hal_keccak)
+set(KECCAK_SIM_SRCS ${KECCAK_DIR}/hal_keccak.c ${KECCAK_DIR}/keccak_hw.c ${KECCAK_DIR}/keccak_sw.c)
+add_executable(test_multi_session_keccak test_multi_session_keccak.c ${KECCAK_SIM_SRCS})
+target_compile_definitions(test_multi_session_keccak PRIVATE KECCAK_SIM)
+target_include_directories(test_multi_session_keccak PRIVATE ${KECCAK_DIR})
+target_link_libraries(test_multi_session_keccak PRIVATE OpenSSL::Crypto Threads::Threads)
+add_test(NAME test_multi_session_keccak COMMAND test_multi_session_keccak)
+
+# The same two tests under ThreadSanitizer (any data race fails the test). Skipped when the compiler has no TSan.
+include(CheckCSourceCompiles)
+set(CMAKE_REQUIRED_FLAGS "-fsanitize=thread")
+set(CMAKE_REQUIRED_LIBRARIES "-fsanitize=thread")
+check_c_source_compiles("int main(void){return 0;}" HAVE_TSAN)
+unset(CMAKE_REQUIRED_FLAGS)
+unset(CMAKE_REQUIRED_LIBRARIES)
+if(HAVE_TSAN)
+    add_executable(test_multi_session_tsan test_multi_session.c
+        ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c
+        ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c)
+    target_include_directories(test_multi_session_tsan PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
+    target_compile_options(test_multi_session_tsan PRIVATE -fsanitize=thread -g)
+    target_link_options(test_multi_session_tsan PRIVATE -fsanitize=thread)
+    target_link_libraries(test_multi_session_tsan PRIVATE ${SODIUM_A} Threads::Threads)
+    add_test(NAME test_multi_session_tsan COMMAND test_multi_session_tsan)
+
+    add_executable(test_multi_session_keccak_tsan test_multi_session_keccak.c ${KECCAK_SIM_SRCS})
+    target_compile_definitions(test_multi_session_keccak_tsan PRIVATE KECCAK_SIM)
+    target_include_directories(test_multi_session_keccak_tsan PRIVATE ${KECCAK_DIR})
+    target_compile_options(test_multi_session_keccak_tsan PRIVATE -fsanitize=thread -g)
+    target_link_options(test_multi_session_keccak_tsan PRIVATE -fsanitize=thread)
+    target_link_libraries(test_multi_session_keccak_tsan PRIVATE OpenSSL::Crypto Threads::Threads)
+    add_test(NAME test_multi_session_keccak_tsan COMMAND test_multi_session_keccak_tsan)
+endif()
