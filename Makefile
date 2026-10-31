@@ -531,3 +531,21 @@ live-demo: server gateway ca_tool
 
 live-demo-list:
 	./scripts/live_demo.sh --list
+
+# ── Risk v2 stream layer (Phase 5a) ───────────────────────────────────────────
+# ADDITIVE: nothing above this line is changed, so `make server gateway` build exactly as before. These two
+# targets add -DRISK_V2 (stream_id inside the encrypted record plaintext; both ends must be built this way)
+# and link risk_v2/ (see risk_v2/include/rv2_wire.h). Clean with: rm -f gateway_v2 server_v2
+RISKV2_LIB_SRCS = $(wildcard risk_v2/src/*/*.c)
+
+gateway_v2: gateway.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS) \
+            $(RISKV2_LIB_SRCS) risk_v2/optional/manifest_verify_cryptoapi.c \
+            $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/gateway/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
+	$(CC) $(CFLAGS) -DRISK_V2 $(INCLUDES) -I./risk_v2/include -I./risk_v2/optional -I$(TRUST_GEN) -I$(TRUST_GEN)/gateway -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
+
+server_v2: server.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) \
+           $(RISKV2_LIB_SRCS) \
+           $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/server/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
+	$(CC) $(CFLAGS) -DRISK_V2 $(SERVER_INCLUDES) -I./risk_v2/include -I$(TRUST_GEN) -I$(TRUST_GEN)/server -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
+
+.PHONY: gateway_v2 server_v2

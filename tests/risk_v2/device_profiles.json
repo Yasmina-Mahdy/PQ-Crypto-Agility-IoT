@@ -1,0 +1,193 @@
+[
+ {
+  "name": "Room sensor",
+  "device_class": "room-sensor",
+  "declared": [
+   "device-heartbeat"
+  ],
+  "steps": [
+   {
+    "t": 10,
+    "who": "device",
+    "open": "ambient-environment-reading",
+    "expect_action": "none"
+   },
+   {
+    "t": 20,
+    "who": "device",
+    "open": "time-sync",
+    "expect_action": "none"
+   },
+   {
+    "t": 30,
+    "who": "device",
+    "open": "battery-sensor-diagnostics",
+    "expect_action": "none"
+   }
+  ],
+  "expect_initial_mode": "classical",
+  "expect_escalations": 0,
+  "expect_final_mode": "classical"
+ },
+ {
+  "name": "Asset tag",
+  "device_class": "asset-tag",
+  "declared": [
+   "device-heartbeat"
+  ],
+  "steps": [
+   {
+    "t": 5,
+    "who": "device",
+    "open": "equipment-asset-scan",
+    "expect_action": "none"
+   }
+  ],
+  "expect_initial_mode": "classical",
+  "expect_escalations": 0,
+  "expect_final_mode": "classical"
+ },
+ {
+  "name": "Fridge sensor",
+  "device_class": "fridge-sensor",
+  "declared": [
+   "device-heartbeat",
+   "cold-chain-temperature-log"
+  ],
+  "steps": [],
+  "expect_initial_mode": "pq",
+  "expect_escalations": 0,
+  "expect_final_mode": "pq"
+ },
+ {
+  "name": "Bedside monitor",
+  "device_class": "bedside-monitor",
+  "declared": [
+   "device-heartbeat",
+   "device-config",
+   "physiological-alarm"
+  ],
+  "steps": [
+   {
+    "t": 60,
+    "who": "device",
+    "open": "ecg-waveform-stream",
+    "expect_action": "escalate"
+   }
+  ],
+  "expect_initial_mode": "classical",
+  "expect_escalations": 1,
+  "expect_final_mode": "pq"
+ },
+ {
+  "name": "Infusion pump",
+  "device_class": "infusion-pump",
+  "declared": [
+   "device-heartbeat"
+  ],
+  "steps": [
+   {
+    "t": 10,
+    "who": "server",
+    "open": "drug-library-update",
+    "expect_action": "none"
+   },
+   {
+    "t": 20,
+    "who": "device",
+    "open": "infusion-pump-status",
+    "expect_action": "escalate"
+   }
+  ],
+  "expect_initial_mode": "classical",
+  "expect_escalations": 1,
+  "expect_final_mode": "pq"
+ },
+ {
+  "name": "Wearable CGM",
+  "device_class": "wearable-cgm",
+  "declared": [
+   "device-heartbeat",
+   "cgm-glucose-stream"
+  ],
+  "steps": [],
+  "expect_initial_mode": "pq",
+  "expect_escalations": 0,
+  "expect_final_mode": "pq"
+ },
+ {
+  "name": "Imaging modality",
+  "device_class": "imaging-modality",
+  "declared": [
+   "device-registration"
+  ],
+  "steps": [
+   {
+    "t": 30,
+    "who": "device",
+    "open": "imaging-upload",
+    "expect_action": "escalate"
+   }
+  ],
+  "expect_initial_mode": "classical",
+  "expect_escalations": 1,
+  "expect_final_mode": "pq"
+ },
+ {
+  "name": "Sequencer",
+  "device_class": "sequencer",
+  "declared": [
+   "qc-calibration-result"
+  ],
+  "steps": [
+   {
+    "t": 30,
+    "who": "device",
+    "open": "genomic-sequence-upload",
+    "expect_action": "escalate"
+   }
+  ],
+  "expect_initial_mode": "classical",
+  "expect_escalations": 1,
+  "expect_final_mode": "pq"
+ },
+ {
+  "name": "Server push",
+  "device_class": "infusion-pump",
+  "declared": [
+   "device-heartbeat"
+  ],
+  "steps": [
+   {
+    "t": 30,
+    "who": "server",
+    "open": "firmware-image-download",
+    "expect_action": "escalate"
+   }
+  ],
+  "expect_initial_mode": "classical",
+  "expect_escalations": 1,
+  "expect_final_mode": "pq"
+ },
+ {
+  "name": "Telehealth cart",
+  "device_class": "telehealth-cart",
+  "declared": [
+   "device-heartbeat"
+  ],
+  "steps": [
+   {
+    "t": 30,
+    "who": [
+     "device",
+     "server"
+    ],
+    "open": "telehealth-session-audio",
+    "expect_action": "escalate"
+   }
+  ],
+  "expect_initial_mode": "classical",
+  "expect_escalations": 1,
+  "expect_final_mode": "pq"
+ }
+]
