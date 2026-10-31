@@ -12,7 +12,7 @@ Fixed in this pass (one clear bug): **F1** below. Everything else needs a decisi
 |---|---|---|---|---|
 | F1 | Medium | `aes_gcm_dma.c` decrypt, ~L305-325 | After a part-way failure (timeout / DMA or core error) the output area of the DMA buffer could keep unauthenticated plaintext until the next operation; the wipe only ran after a completed transfer. | **Fixed** (`2b6df50`) |
 | F2 | **High** (*unverified cause*) | `aes_gcm_dma.c:224-226, 281-282, 313, 317-318, 324` | `memset`/`memcpy` on the u-dma-buf mapping opened with `O_SYNC`. With u-dma-buf `sync_mode` = 1 (board default, `dma_coherent` = 0) that mapping is uncached Device memory on arm64, where glibc's `memset` (DC ZVA, unaligned overlapping stores) and `memcpy` (overlapping unaligned loads/stores for sizes that are not a multiple of 8/16) raise an alignment fault = **SIGBUS**. This matches the observed crash of `hal_hw_test 5 1 --no-lite` (SIGBUS, no output). The alternative cause is a bus error when touching the AXI DMA registers at `0xA0010000` (DMA in reset / no response). A `gdb -batch -ex run -ex bt -ex 'x/i $pc'` on the identical command distinguishes them (PC in `memcpy`/`memset` vs in `dma_wr`/`dma_rd`). | **Confirmed by gdb** (`__memset_zva64`, `dc zva`, address inside the `/dev/udmabuf0` mapping). **Mitigated**: `echo 2 > .../sync_mode` (write-combine), and the HAL now refuses to initialise the DMA backend unless `sync_mode` is 2. The code still uses `memset`/`memcpy` on that mapping; a volatile aligned copy helper would remove the dependency on the mode (not done). |
-| F3 | Medium | `aes_gcm_sw.c:32,45` `aes_gcm_hw.c:221,227` `aes_gcm_dma.c:~270,284` | `seq_num_*` is read for the IV and incremented afterwards without atomicity. Two threads using the **same** `session_ctx_t` can build the same IV for two different plaintexts = AES-GCM nonce reuse (key recovery risk). The new mutex in `hal.c` protects the accelerator, not the session. | **Documented**: contract is one thread per `session_ctx_t` (comment above `aead_encrypt` in `Crypto/include/crypto_api.h` and section below). No lock added; `session_ctx_t` is unchanged. |
+| F3 | Medium | `aes_gcm_sw.c:32,45` `aes_gcm_hw.c:221,227` `aes_gcm_dma.c:~270,284` | `seq_num_*` is read for the IV and incremented afterwards without atomicity. Two threads using the **same** `session_ctx_t` can build the same IV for two different plaintexts = AES-GCM nonce reuse (key recovery risk). The new mutex in `hal.c` protects the accelerator, not the session. | **Resolved by contract**: one thread per `session_ctx_t`, which does both encrypt and decrypt for it; different sessions on different threads. Confirmed by Team C. Written in `Crypto/include/crypto_api.h` (above `aead_encrypt`) and in the section below. No lock added; `session_ctx_t` is unchanged. Exercised by `tests/test_multi_session.c` (N = 2, 4, 8, 16 threads, plain and ThreadSanitizer). |
 | F4 | Low | `aes_gcm_sw.c:45,67` `aes_gcm_hw.c:227,258` `aes_gcm_dma.c:284,315` | `seq_num` (uint64) wraps silently at 2^64: the IV would repeat for the same key. Unreachable in practice (2^64 packets) but there is no check; with `iv_seed` XOR seq the IVs are unique for 0 ≤ seq < 2^64. | **Fixed**: encrypt returns `CRYPTO_ERR_INVALID` at `seq_num_enc == UINT64_MAX` in all three backends (test_seq_exhaustion). Decrypt side (`seq_num_dec`) not changed. |
 | F5 | Low | `aes_gcm_hw.c` `wait_status`, `hal_aes_gcm_hw_encrypt` | `wait_status` spins up to 1,000,000 register reads (~0.2 s) with no sleep and maps timeout and `STATUS.ERR` to the same `CRYPTO_ERR_BACKEND`; the AXI-Lite path has no recovery step after a timeout. | **Partly fixed** (clean error path only): on timeout/ERR the encrypt now wipes the partial output (decrypt already did), leaves `seq_num_enc`/`*ct_len_out` untouched and `CTRL` at 0; tested in `test_hal_backend_sim`. **Option 4 implemented** (decision taken): after `CRYPTO_ERR_BACKEND` from any hardware path `hal.c` marks the hardware failed for the rest of the process, logs once, and serves that call and all later ones with SW (the failed call leaves seq_num untouched and its output wiped, so the SW retry is safe). No accelerator reset, no RTL. Test: `test_hal_backend_sim`. |
 | F6 | Low | `aes_gcm_dma.c:196-203,205-208` | `dma_wait` polls up to 10,000,000 reads (~2 s); `dma_recover` waits at most 1000 reads for the reset bit and ignores a timeout; the GCM core is not reset on failure. | **Fixed**: `dma_recover` returns a status; a reset that does not complete is logged once and the call returns `CRYPTO_ERR_BACKEND` (it already did for the timeout itself). The GCM core is still not reset on failure (see F5 recovery options). |
@@ -100,6 +100,32 @@ first one's. The silent wrong ciphertext is the worst outcome.
 - The mutex in `hal.c` serialises the **accelerator** (a busy call is served by the SW backend). It does not protect a session.
 - `session_ctx_t` is deliberately not extended with a lock. If a session must be shared, the caller serialises access to it.
 - Copying a `session_ctx_t` by value creates two independent counters starting at the same value: do not use both copies.
+- **Confirmed by Team C:** each session is used by exactly one thread, which does both encrypt and decrypt for it. F3 is therefore
+  resolved by this contract (no code change was needed).
+- Test: `tests/test_multi_session.c` runs N = 2, 4, 8, 16 threads, one session each, mixed encrypt/decrypt of 0, 1, 16, 17 and 4096 byte
+  messages with 0 or 20 bytes of AAD, on the SW backend and on BACKEND_HW with stand-in hardware paths (so the mutex, flock and SW fallback run).
+  It checks every result against libsodium, that no AUTH failure occurs on a valid pair, that no (key, IV) pair repeats within a session,
+  that `hw + fallback + sw` in `hal_get_stats` equals the number of calls, and that two calls are never inside the accelerator together.
+  It also reports the hardware share per N. A fallback to SW is expected under contention and is not a failure.
+
+## Keccak accelerator: sharing between threads and processes (multi-session)
+The Keccak engine is a separate accelerator (own AXI DMA, own buffer, `hal_keccak/`). It was audited together with AES-GCM:
+- Before: `keccak_hw.c` had one in-process `pthread_mutex_t` (blocking). Nothing excluded a second **process**: two processes would
+  each map `/dev/mem` and `/dev/udmabuf0` and drive the same DMA engine and buffer. `hal_keccak.c` also kept shared plain variables
+  (`g_fail_run`, `g_warned`, `g_backend`, `g_last_probe`) that several threads write.
+- Now: same pattern as `hal.c`, with **its own lock file** `/run/keccak_hw.lock` (env `KECCAK_LOCKFILE`). A job takes the mutex with
+  `pthread_mutex_trylock` and then a non-blocking `flock`, both held from the start of the job to its end (for `keccak_hw_start` /
+  `keccak_hw_finish`: until finish). Busy, or a lock file that cannot be opened, returns `KECCAK_E_BUSY`, which the HAL serves in software
+  (it is not counted as an FPGA failure). The flock is dropped in a `fork()` child and reopened (as in `hal.c`), and by the kernel if the holder dies.
+  The AES-GCM and Keccak locks are independent, so the two engines can run at the same time.
+- The shared variables in `hal_keccak.c` are now accessed atomically; `hal_keccak_stats` gained `hw_busy` (calls that were served by software because
+  the engine was in use by another thread/process); `hal_keccak_get_stats` reads the counters atomically.
+- Contract (same as sessions): a `hal_keccak_ctx` or `hal_keccak_job` is used by one thread at a time; `hal_keccak_init` is called before concurrent use.
+- A process that starts while another process holds the engine for longer than the start-up self-test waits (about 0.2 s) starts in software and
+  tries the FPGA again after `KECCAK_RETRY_SEC` (default 5 s).
+- Test: `tests/test_multi_session_keccak.c` (host simulation, `-DKECCAK_SIM` keeps the real mutex + flock and holds the "engine" `KECCAK_SIM_DELAY_US`
+  per job): N = 2, 4, 8, 16 threads of one-shot, async and incremental hashing, checked against OpenSSL; exact `hw + sw == calls` accounting; and two
+  real processes (B is served in software while A has a job in flight, and uses the engine once A is done).
 
 
 ## BACKEND_HW dispatch policy (F9)

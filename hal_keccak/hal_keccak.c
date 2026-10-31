@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 #include <pthread.h>
 #include "hal_keccak.h"
 #include "keccak_hw.h"
@@ -25,14 +26,19 @@
 #define MAX_FAILS_BEFORE_DISABLE 3
 #define E_VERIFY (-100)              /* FPGA result differed from software (KECCAK_VERIFY=1) */
 
+/* Shared by every thread that calls the HAL: all accessed with __atomic builtins (relaxed is enough, they are
+ * independent flags/counters). Settings read from the environment (g_strict ... g_sq_lanes) are written only by
+ * hal_keccak_init(), which must not run concurrently with other HAL calls. */
 static keccak_backend_t g_backend = KECCAK_BACKEND_SW;
 static int  g_hw_ok;                 /* FPGA usable right now */
 static int  g_want_hw;               /* FPGA requested: software is only the fallback while it is unusable */
 static int  g_verify;                /* KECCAK_VERIFY=1: cross-check every FPGA result with software */
 static unsigned g_retry_s = 5;       /* seconds between attempts to bring a dead FPGA back (0 = never) */
-static time_t g_last_probe;
+static time_t g_last_probe;           /* atomic: read outside g_probe_lock, written inside it */
 static pthread_mutex_t g_probe_lock = PTHREAD_MUTEX_INITIALIZER;
 #define HW_OK() __atomic_load_n(&g_hw_ok, __ATOMIC_RELAXED)
+#define LD(v)    __atomic_load_n(&(v), __ATOMIC_RELAXED)
+#define ST(v, x) __atomic_store_n(&(v), (x), __ATOMIC_RELAXED)
 static int  g_strict;
 static size_t g_min_hw;
 static unsigned g_sq_lanes = 63;   /* SHAKE: minimum lanes fetched at the first squeeze (63 = 504 B) */
@@ -58,7 +64,10 @@ static int hw_selftest(void) {
     uint8_t msg[40], hw[KECCAK_MAX_OUT_BYTES], sw[KECCAK_MAX_OUT_BYTES];
     for (unsigned i = 0; i < sizeof msg; i++) msg[i] = (uint8_t)(i * 7 + 3);
     for (unsigned i = 0; i < sizeof t / sizeof *t; i++) {
-        int rc = keccak_hw_run(t[i].mode, msg, t[i].len, hw, t[i].lanes);
+        int rc;
+        /* another thread/process may be using the accelerator right now: wait a little, it is not a fault */
+        for (int tries = 0; (rc = keccak_hw_run(t[i].mode, msg, t[i].len, hw, t[i].lanes)) == KECCAK_E_BUSY && tries < 200; tries++)
+            usleep(1000);
         if (rc != KECCAK_OK) return rc;
         keccak_sw_hash(t[i].mode, msg, t[i].len, sw, (size_t)t[i].lanes * 8);
         if (memcmp(hw, sw, (size_t)t[i].lanes * 8)) return E_VERIFY;
@@ -79,13 +88,13 @@ static void maybe_reenable(void) {
     if (HW_OK() || !g_want_hw || !g_retry_s) return;
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    if (ts.tv_sec - g_last_probe < (time_t)g_retry_s) return;
+    if (ts.tv_sec - LD(g_last_probe) < (time_t)g_retry_s) return;
     if (pthread_mutex_trylock(&g_probe_lock) != 0) return;
-    g_last_probe = ts.tv_sec;
+    ST(g_last_probe, ts.tv_sec);
     keccak_hw_close();
     if (hw_bringup() == KECCAK_OK) {
-        g_fail_run = 0;
-        g_backend = KECCAK_BACKEND_HW;
+        ST(g_fail_run, 0);
+        ST(g_backend, KECCAK_BACKEND_HW);
         __atomic_store_n(&g_hw_ok, 1, __ATOMIC_RELAXED);
         fprintf(stderr, "hal_keccak: FPGA available again - using it\n");
     }
@@ -109,37 +118,47 @@ keccak_backend_t hal_keccak_init(keccak_backend_t req) {
         if (e && !strcmp(e, "sw")) req = KECCAK_BACKEND_SW;
         else if (e && !strcmp(e, "hw")) req = KECCAK_BACKEND_HW;
     }
-    g_hw_ok = 0; g_fail_run = 0; g_warned = 0;
+    ST(g_hw_ok, 0); ST(g_fail_run, 0); ST(g_warned, 0);
     g_want_hw = req != KECCAK_BACKEND_SW;
-    g_last_probe = 0;
+    ST(g_last_probe, 0);
     if (g_want_hw) {
         struct timespec ts;
         clock_gettime(CLOCK_MONOTONIC, &ts);
-        g_last_probe = ts.tv_sec;
+        ST(g_last_probe, ts.tv_sec);
         int rc = hw_bringup();
-        if (rc == KECCAK_OK) g_hw_ok = 1;
+        if (rc == KECCAK_OK) ST(g_hw_ok, 1);
         else {
             fprintf(stderr, "hal_keccak: FPGA unavailable (%d): %s - using software%s\n", rc,
-                    rc == E_VERIFY ? "self-test failed (wrong FPGA output)" : keccak_hw_last_error(),
+                    rc == E_VERIFY ? "self-test failed (wrong FPGA output)" :
+                    rc == KECCAK_E_BUSY ? "in use by another process (or lock file unusable)" : keccak_hw_last_error(),
                     g_retry_s ? ", will retry" : "");
             if (g_strict) abort();
         }
     }
-    g_backend = g_hw_ok ? KECCAK_BACKEND_HW : KECCAK_BACKEND_SW;
-    return g_backend;
+    ST(g_backend, HW_OK() ? KECCAK_BACKEND_HW : KECCAK_BACKEND_SW);
+    return LD(g_backend);
 }
 
 void hal_keccak_shutdown(void) {
     g_want_hw = 0;
     keccak_hw_close();
-    g_hw_ok = 0;
-    g_backend = KECCAK_BACKEND_SW;
+    ST(g_hw_ok, 0);
+    ST(g_backend, KECCAK_BACKEND_SW);
 }
 
-keccak_backend_t hal_keccak_backend(void) { return g_backend; }
+keccak_backend_t hal_keccak_backend(void) { return LD(g_backend); }
 
-void hal_keccak_get_stats(hal_keccak_stats *s) { *s = g_stats; }
-void hal_keccak_reset_stats(void) { memset(&g_stats, 0, sizeof g_stats); }
+void hal_keccak_get_stats(hal_keccak_stats *s) {
+    s->hw_calls     = LD(g_stats.hw_calls);
+    s->hw_bytes_in  = LD(g_stats.hw_bytes_in);
+    s->hw_fail      = LD(g_stats.hw_fail);
+    s->sw_calls     = LD(g_stats.sw_calls);
+    s->hw_busy      = LD(g_stats.hw_busy);
+}
+void hal_keccak_reset_stats(void) {
+    ST(g_stats.hw_calls, 0); ST(g_stats.hw_bytes_in, 0); ST(g_stats.hw_fail, 0);
+    ST(g_stats.sw_calls, 0); ST(g_stats.hw_busy, 0);
+}
 
 /* Common failure handling for any FPGA attempt. */
 static void hw_failed(int rc) {
@@ -148,15 +167,15 @@ static void hw_failed(int rc) {
         fprintf(stderr, "hal_keccak: FPGA error %d: %s\n", rc, keccak_hw_last_error());
         abort();
     }
-    if (!g_warned) {
-        g_warned = 1;
+    if (!__atomic_exchange_n(&g_warned, 1, __ATOMIC_RELAXED)) {
         fprintf(stderr, "hal_keccak: FPGA error %d (%s) - falling back to software\n",
                 rc, keccak_hw_last_error());
     }
-    if (++g_fail_run >= MAX_FAILS_BEFORE_DISABLE) {
+    int run = __atomic_add_fetch(&g_fail_run, 1, __ATOMIC_RELAXED);
+    if (run >= MAX_FAILS_BEFORE_DISABLE) {
         __atomic_store_n(&g_hw_ok, 0, __ATOMIC_RELAXED);
-        g_backend = KECCAK_BACKEND_SW;
-        fprintf(stderr, "hal_keccak: FPGA disabled after %d consecutive failures%s\n", g_fail_run,
+        ST(g_backend, KECCAK_BACKEND_SW);
+        fprintf(stderr, "hal_keccak: FPGA disabled after %d consecutive failures%s\n", run,
                 g_retry_s ? " (will retry)" : "");
     }
 }
@@ -168,7 +187,7 @@ static int hw_try(int mode, const uint8_t *in, size_t inlen, uint8_t *out, unsig
         lanes < 1 || lanes > KECCAK_MAX_OUT_LANES)
         return -1;
     int rc = keccak_hw_run(mode, in, inlen, out, lanes);
-    if (rc == KECCAK_E_BUSY) return -1;       /* an async job owns the FPGA: not a failure */
+    if (rc == KECCAK_E_BUSY) { STAT_INC(hw_busy, 1); return -1; }   /* FPGA in use by another thread/process: not a failure */
     if (rc == KECCAK_OK && g_verify) {        /* KECCAK_VERIFY=1: never hand out an unchecked result */
         uint8_t ref[KECCAK_MAX_OUT_BYTES];
         keccak_sw_hash(mode, in, inlen, ref, (size_t)lanes * 8);
@@ -178,7 +197,7 @@ static int hw_try(int mode, const uint8_t *in, size_t inlen, uint8_t *out, unsig
         }
     }
     if (rc != KECCAK_OK) { hw_failed(rc); return -1; }
-    g_fail_run = 0;
+    ST(g_fail_run, 0);
     STAT_INC(hw_calls, 1);
     STAT_INC(hw_bytes_in, inlen);
     return 0;
@@ -217,7 +236,8 @@ int hal_keccak_submit(hal_keccak_job *j, int mode, const uint8_t *in, size_t inl
         lanes <= KECCAK_MAX_OUT_LANES) {
         int rc = keccak_hw_start(mode, in, inlen, (unsigned)lanes);
         if (rc == KECCAK_OK) { j->hw = 1; return 0; }
-        if (rc != KECCAK_E_BUSY) hw_failed(rc);
+        if (rc == KECCAK_E_BUSY) STAT_INC(hw_busy, 1);
+        else hw_failed(rc);
     }
     STAT_INC(sw_calls, 1);                    /* software now: the job is complete on return */
     return keccak_sw_hash(mode, in, inlen, out, outlen);
@@ -234,7 +254,7 @@ int hal_keccak_wait(hal_keccak_job *j) {
     int rc = keccak_hw_finish(j->tmp);
     if (rc == KECCAK_OK) {
         memcpy(j->out, j->tmp, j->outlen);
-        g_fail_run = 0;
+        ST(g_fail_run, 0);
         STAT_INC(hw_calls, 1);
         STAT_INC(hw_bytes_in, j->inlen);
         return 0;
