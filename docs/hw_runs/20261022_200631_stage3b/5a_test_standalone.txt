@@ -1,0 +1,16 @@
+### 5a test_standalone
+=== Standalone AES-256-GCM Register Test (NIST TC14) ===
+
+INIT done (key schedule complete)
+NEXT done (ciphertext ready)
+DONE done (tag ready)
+
+=== Results ===
+CT  got : cea7403d4d606b6e074ec5d3baf39d18
+CT  want: cea7403d4d606b6e074ec5d3baf39d18
+TAG got : d0d1c8a799996bf0265b98b5d48ab919
+TAG want: d0d1c8a799996bf0265b98b5d48ab919
+
+PASS: CT and TAG both match NIST TC14
+RTL is correct. Byte order is correct. Ready for HAL test.
+exit=0

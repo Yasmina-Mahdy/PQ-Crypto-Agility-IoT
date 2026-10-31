@@ -354,7 +354,16 @@ int verify(session_ctx_t *ctx,
  * concurrently. The hardware backend is serialised inside the HAL (a busy accelerator is served by the SW
  * backend), which protects the accelerator, not the session. session_ctx_t has no lock field by design;
  * if a session is shared between threads the caller must serialise it. See docs/hal_audit.md (F3).
+ *
+ * CONTRACT (confirmed by Team C): each session is used by exactly ONE thread, and that thread does both
+ * encrypt and decrypt for it. Different sessions run on different threads. Under this contract no session
+ * state is shared between threads, so aead_encrypt/aead_decrypt need no locking of their own.
+ * tests/test_multi_session.c (N = 2, 4, 8, 16 threads, also under ThreadSanitizer) exercises exactly this.
  */
+
+/* Largest plaintext one AEAD call accepts: (2^32 - 2) AES-GCM blocks of 16 bytes (the limit for a 96-bit IV, and
+ * libsodium's own maximum, above which libsodium aborts the process). Larger requests return CRYPTO_ERR_INVALID. */
+#define AEAD_MAX_PLAINTEXT_BYTES ((((uint64_t)1 << 32) - 2) * 16)
 
 /*
  * aead_encrypt — encrypt and authenticate a packet

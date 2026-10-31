@@ -119,6 +119,13 @@ cat /sys/class/u-dma-buf/udmabuf0/sync_mode          # must print 2
   step shows up as a clear error instead of a crash.
 - Rollback: `echo 1 | sudo tee .../sync_mode`.
 
+### Quick reload after a reboot (exact lines; details in `docs/board_reload.md`)
+```
+sudo insmod ~/stage2/udmabuf/u-dma-buf.ko udmabuf0=1048576
+echo 2 | sudo tee /sys/class/u-dma-buf/udmabuf0/sync_mode      # Step 3b; cat it, must print 2
+```
+then load the bitstream (stage 3b: `echo gcm_stage3b_bootgen.bin | sudo tee /sys/class/fpga_manager/fpga0/firmware`, state must be `operating`) and run `test_standalone` first.
+
 ### Step 4 — Optional read-only check of HP0 width ⚠ (ask first)
 
 `docs/BOARD_BRINGUP.md` §3.6 says HP0 is `AFIFM2` at `0xFD380000` (`RDCTRL` +0x00, `WRCTRL` +0x14, bits[1:0] = 0 means
@@ -178,7 +185,13 @@ not retry blindly; roll back (reload stage 1, `rmmod`).
   (about 48.5 µs) is mostly this software overhead, not bus traffic. The DMA benchmark will carry the same overhead
   (larger), so small-message DMA numbers will look poor for reasons unrelated to the hardware. A persistent mapping
   (open once) is a HAL code change and is **not** part of this plan; ask before doing it.
-- The HAL has no locking; do not run two processes using the accelerator at once.
+- `hal.c` serialises the accelerator inside ONE process (a trylock covering both AXI-Lite and DMA; a busy call is served by SW); it does
+  not protect against two processes using the accelerator at once.
+- Through `crypto_api` (`hal_aes_gcm_*`) `BACKEND_HW` now chooses the path by message size: `pt_len + aad_len` below
+  `AES_GCM_DMA_MIN_BYTES` (default 17; measured crossover on the board, stage 3b: AXI-Lite is faster at 16 B and below, DMA from 17 B) uses AXI-Lite, otherwise DMA; if DMA cannot initialise (no `/dev/udmabuf0`, `sync_mode` != 2,
+  mapping failure) it falls back to AXI-Lite and then SW, logging the reason once on stderr. To tune the crossover use
+  `AES_GCM_DMA_MIN_BYTES=<bytes>` (no rebuild) and then change `HAL_DMA_MIN_BYTES_DEFAULT` in `hal/hal.c`. To force one path for a
+  measurement use `AES_GCM_DMA_MIN_BYTES=0` (always DMA) or a huge value (always AXI-Lite). See `docs/hal_audit.md`, "BACKEND_HW dispatch policy".
 - Buffer is 1 MiB: messages above about 512 KiB return `CRYPTO_ERR_UNSUPPORTED` (-5) by design.
 
 ## 5. What could make the board unbootable, and why this plan avoids it
@@ -207,3 +220,104 @@ not retry blindly; roll back (reload stage 1, `rmmod`).
 2. Whether to do the optional AFI read (step 4) and, if so, install a `devmem` tool (`busybox` / `devmem2`).
 3. Whether to change the HAL to open and map once (separate commit) before the DMA benchmark.
 4. Buffer size (1 MiB proposed) and whether the module should be made persistent later (separate plan).
+
+## 8. Cached DMA buffer mode (A1) - BOARD TEST PLAN (not validated; default OFF)
+
+**Why.** Stage-3b DMA phase profile (`docs/aes_gcm_hw_results_stage3b.txt`): at 64 KiB the wait for IOC is 44 us (11 %), copy-out from the
+write-combine mapping is 340 us (82 %, about 5.2 ns/B because reads of a non-cacheable mapping are uncached). A cacheable mapping makes the CPU copy-out
+a cached read.
+
+**What was implemented** (`hal/aes_gcm_dma.c`): `AES_GCM_DMA_CACHED=1` in the environment (read once at DMA init; anything else = off) makes the
+backend
+- open `/dev/udmabuf0` **without `O_SYNC`** (cacheable mapping),
+- accept `sync_mode` 0, 1 or 2 (per the u-dma-buf v5.6.0 README all of them map cached without `O_SYNC`; the board's current value 2 therefore works unchanged);
+  the default mode still requires exactly 2,
+- keep `sync_for_cpu` and `sync_for_device` open and write the combined value `0x<offset:8 hex><size|direction<<2|1:8 hex>` with `pwrite`:
+  **before arming the DMA** `sync_for_device` over `[0, out_off+out_len)` with direction 0 (bidirectional: flushes the input just written and any dirty line
+  left in the output area by the previous operation's wipe), **after IOC and the STATUS check** `sync_for_cpu` over the output area with direction 2 (from device = invalidate),
+- fail the operation (`CRYPTO_ERR_BACKEND`) if a sync write fails or the sysfs files cannot be opened (a warning is printed once).
+Ranges are widened to 64-byte lines and clamped to the buffer.
+
+**Known risks to check first.** (1) The README says that on ARM/ARM64 a cacheable mmap of the buffer "is only possible if quirk-mmap is enabled"; if it is not,
+the kernel may still map it uncached and cached mode shows **no speed-up** (not a correctness problem). Look at the module parameter / `dmesg` after `insmod`.
+(2) If the device tree marks the DMA `dma-coherent`, the sync writes do nothing (fine). (3) The sync-write layout was taken from the README example, not from the module source.
+
+**Test steps** (board, after the stage-3b bitstream and `insmod` are loaded as in sections 3/5; `sync_mode` can stay 2; build as in the stage-3b results header):
+1. Baseline, default mode, record: `sudo ./bench_hw_backends` (twice) and `sudo ./bench_dma_phases` (twice). These are the numbers in `docs/aes_gcm_hw_results_stage3b.txt`
+   (DMA 64 KiB 420 us; phase (4) 340 us).
+2. Correctness, cached mode: `sudo AES_GCM_DMA_CACHED=1 ./hal_hw_test 200 1 --no-lite`, then seed 2, then `sudo AES_GCM_DMA_CACHED=1 ./hal_hw_test 200 {1,2}` (both backends).
+   **Pass:** the same 808/808 result as in stage 3b for every run, no SIGBUS, no kernel message with `Oops`/`SError`. Any mismatch = stop (cache maintenance wrong).
+   Also `sudo AES_GCM_DMA_CACHED=1 ./hw_error_paths` (expect ALL AS EXPECTED) and `AES_GCM_DMA_CACHED=1 run_hw_checks.sh 113` with `HW_TEST_N=2000` for the soak.
+3. Stale-data stress (what a missing flush/invalidate would show): run the soak in step 2 and additionally `hal_hw_test` with sizes that are not multiples of 64 and
+   back-to-back encrypt/decrypt of different sizes (the existing `hal_hw_test` already randomises sizes); any single-bit difference from the SW result is a failure.
+4. Performance, cached mode: repeat `sudo AES_GCM_DMA_CACHED=1 ./bench_hw_backends` (twice) and `./bench_dma_phases` (twice; note: `bench_dma_phases` has its own
+   mapping code - it must be given the same cached open and sync calls, or measure through `bench_hw_backends`, which uses the HAL backend).
+   **Expected if it works:** phase (4) copy-out at 64 KiB drops from 340 us towards the memcpy speed of cached memory (about 10-30 us) and the whole op towards
+   about 130-170 us (wait 44 us + copy-in 21 us + sync costs); 1 KiB/4 KiB change little. **Compare** each size's DMA row and its LSQ fit (fixed us, ns/B) with step 1; the sync
+   writes add a fixed cost of a few us per call (two sysfs writes), so a small-message regression is expected - this is what the 17 B/`AES_GCM_DMA_MIN_BYTES`
+   threshold and a per-size choice should absorb.
+5. **Decision rule.** Adopt (or raise the threshold for the cached mode) only if step 2 passes completely AND the 64 KiB DMA latency improves by more than 25 % AND
+   no size above the threshold is slower by more than 10 %. Otherwise leave it OFF and keep write-combine.
+6. Rollback: unset the variable; nothing on the board changes (no sysfs setting is modified by cached mode).
+
+## 9. Cross-process lock - BOARD RERUN (branch feat/hal-lock; not yet run)
+Why: Part 5c showed two processes corrupting each other's accelerator use (see `docs/hal_audit.md`, "Multi-process use"). `hal.c` now holds an
+`flock` on `/run/aes_gcm_hw.lock` for the whole hardware call and serves contended calls from SW. Preconditions: stage-2 bitstream loaded,
+u-dma-buf loaded with `sync_mode=2` (volatile, redo after a reboot, see "Quick reload"), build `hw_crypto_api_crosscheck` as in its header
+and `bench_hal_lock` (header), and `tools/test_standalone` (`gcc -O0 -g -o test_standalone tools/test_standalone.c -lm`). Run everything as root.
+
+1. Single instance sanity (default mode must be unchanged): `sudo ./hw_crypto_api_crosscheck 1` -> PASS, SW fallback counts 0.
+2. Two instances, 60 s, contention mode:
+   `sudo ./hw_crypto_api_crosscheck --contention 11 60 > xc_a.txt & sudo ./hw_crypto_api_crosscheck --contention 12 60 > xc_b.txt; wait`
+   Both must print PASS and a `contention: N BACKEND_HW call(s) served by SW ...` line. N > 0 is expected.
+3. 15 simultaneous trials (the Part 5c scenario), each trial being two instances started together:
+   `for t in $(seq 1 15); do sudo ./hw_crypto_api_crosscheck --contention $t & sudo ./hw_crypto_api_crosscheck --contention $((t+100)); wait; done 2>&1 | tee xc_trials.txt`
+   (exit codes: capture `$?` of both; or `grep -c FAIL xc_trials.txt`).
+4. Kill during use: start `sudo ./hw_crypto_api_crosscheck --contention 21 120 &`, then `sudo pkill -9 -f hw_crypto_api_crosscheck` after ~10 s,
+   then immediately `sudo ./test_standalone` (it takes the same lock; a stale lock would make it print "accelerator in use"), and `sudo ./hw_crypto_api_crosscheck 1`.
+   Note: killing a process mid-operation can leave the core mid-operation (no reset exists, F5). If `test_standalone` fails with a STATUS
+   timeout here while the lock is free, record it: that is a core issue, not a lock issue; reload the bitstream before continuing.
+5. Overhead: `sudo ./bench_hw_backends` calls the backends directly and therefore does NOT pass through `hal.c`; its 16/64/4096 B rows (compare with
+   `docs/hw_runs/*part3_threshold_*`) must be unchanged and are the baseline. The lock cost per BACKEND_HW call is then
+   `AES_GCM_LOCKFILE=/run/aes_gcm_hw.lock ./bench_hal_lock` (ns per lock+unlock pair, on the board's CPU, tmpfs `/run`); report it next to the
+   16 B (~5.2 us), 64 B and 4096 B latencies. Do not extrapolate from the PC figure (about 0.22 us).
+**Pass criteria:** zero mismatches (no `FAIL` line, no B5/B6), zero `CRYPTO_ERR_AUTH` on valid pairs, no `CRYPTO_ERR_BACKEND`, both instances exit 0 in
+every trial, `test_standalone` passes after the kill, no wedged core. Failure of any = stop and report; do not retry blindly.
+
+## 11. Multi-session and multi-process on the real accelerators - BOARD RERUN (branch feat/multi-session; not yet run)
+
+The PC tests `test_multi_session` (AES-GCM) and `test_multi_session_keccak` use stand-in hardware. This section reruns the same
+workloads with the real accelerators. Run as root, with the bitstream and u-dma-buf set up as in sections 3 and 9. Both engines have their own lock
+file: `/run/aes_gcm_hw.lock` (AES-GCM) and `/run/keccak_hw.lock` (Keccak).
+
+**A. AES-GCM, real hardware, N = 2, 4, 8 threads.** The same test, built with `-DMS_REAL_HW` (no stand-ins, real accelerator, real lock file):
+```
+gcc -O2 -std=gnu11 -DMS_REAL_HW -Ihal -Iextern/libsodium/src/libsodium/include -o test_multi_session_hw tests/test_multi_session.c \
+    hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c extern/libsodium/src/libsodium/.libs/libsodium.a -lpthread
+sudo ./test_multi_session_hw | tee ms_aes.txt
+```
+The program runs N = 2, 4, 8 and 16 itself; keep the rows for 2, 4 and 8. Record per N: mismatches, AUTH failures, the hardware share (`axi + dma` calls out of all calls from `hal_get_stats`) and the busy fallback counts.
+A fallback to SW is expected under contention and is not a failure.
+
+**B. Keccak, real hardware, N = 2, 4, 8 threads.** Build the Keccak test without `-DKECCAK_SIM`:
+```
+gcc -O2 -std=gnu11 -Ihal_keccak -o test_multi_session_keccak_hw tests/test_multi_session_keccak.c hal_keccak/hal_keccak.c \
+    hal_keccak/keccak_hw.c hal_keccak/keccak_sw.c -lcrypto -lpthread
+sudo ./test_multi_session_keccak_hw | tee ms_keccak.txt
+```
+(The program runs N = 2, 4, 8, 16 itself; keep the N = 2, 4, 8 rows. The two-process block needs the engine to be free at start.)
+Pass: zero mismatches against OpenSSL, `hw_fail == 0`, `hw_calls + sw_calls` equal to the calls made in the exact-accounting block.
+
+**C. Two processes at once, each engine separately.**
+1. AES-GCM: `sudo ./hw_crypto_api_crosscheck --contention 31 60 > a.txt & sudo ./hw_crypto_api_crosscheck --contention 32 60 > b.txt; wait`
+   (as in section 9 step 2). Both must PASS; a `served by SW` count above 0 is expected.
+2. Keccak: the HAL-level run, two copies at once: `cd hal_keccak && make oqs OQS=../extern/liboqs/build`, then
+   `sudo ./keccak_oqs_test > k_a.txt & sudo ./keccak_oqs_test > k_b.txt; wait` (without `--expect-hw`, which would fail for a copy that is
+   served by software). Both must pass; one of them may be served by software for part or all of the run. Do not use `keccak_board_test` for this:
+   it drives the FPGA directly and never falls back.
+3. Both engines at once: one AES-GCM and one Keccak process together (different lock files, so neither should be reported busy by the other).
+4. Kill during use: `sudo pkill -9` one Keccak process mid-run, then start another: the kernel drops the flock, so it must get the engine
+   immediately (if the DMA is left mid-transfer the HAL's dirty-flag recovery resets it on the next call).
+
+**Pass criteria:** zero mismatches, zero `CRYPTO_ERR_AUTH` on valid pairs, no crash or hang, `hw_fail == 0` for Keccak, no `CRYPTO_ERR_BACKEND`
+for AES-GCM, and the hardware share per N written down. Failure of any = stop and report.

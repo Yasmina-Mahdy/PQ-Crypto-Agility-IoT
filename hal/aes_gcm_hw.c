@@ -223,9 +223,9 @@ int hal_aes_gcm_hw_encrypt(session_ctx_t *ctx,
                              const uint8_t *pt,  size_t pt_len,
                              const uint8_t *ad,  size_t ad_len,
                              uint8_t *ct_out,   size_t *ct_len_out) {
-    if ((ad_len && !ad) || (pt_len && !pt))
-        return CRYPTO_ERR_INVALID;
-    /* Too long for the accelerator: hal.c serves this call with the SW backend (F8) */
+    if (!ctx || !ct_out || !ct_len_out) return CRYPTO_ERR_INVALID;
+    if ((ad_len && !ad) || (pt_len && !pt)) return CRYPTO_ERR_INVALID;
+    /* UNSUPPORTED (not INVALID): hal.c falls back to SW only on this code */
     if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;
     /* The IV is built from seq_num: never wrap it. The last value (UINT64_MAX) is never used,
      * so the counter cannot return to 0 and repeat an IV under the same key. The session must be re-keyed. */
@@ -235,7 +235,12 @@ int hal_aes_gcm_hw_encrypt(session_ctx_t *ctx,
     build_iv(ctx->iv_seed_enc, ctx->seq_num_enc, iv);
 
     int ret = hw_gcm(ctx->aes_key_enc, iv, 0, ad, ad_len, pt, pt_len, ct_out, ct_out + pt_len);
-    if (ret != CRYPTO_OK) return ret;
+    if (ret != CRYPTO_OK) {
+        /* timeout / core error: blocks written so far are partial output, never leave them.
+         * seq_num_enc and *ct_len_out are untouched, so the caller can retry with the same IV. */
+        memset(ct_out, 0, pt_len + TAG_BYTES);
+        return ret;
+    }
 
     *ct_len_out = pt_len + TAG_BYTES;  /* matches libsodium output format */
     ctx->seq_num_enc++;
@@ -246,11 +251,10 @@ int hal_aes_gcm_hw_decrypt(session_ctx_t *ctx,
                              const uint8_t *ct,  size_t ct_len,
                              const uint8_t *ad,  size_t ad_len,
                              uint8_t *pt_out,   size_t *pt_len_out) {
-    if (ct_len < TAG_BYTES) return CRYPTO_ERR_INVALID;
+    if (!ctx || !ct || !pt_len_out || ct_len < TAG_BYTES) return CRYPTO_ERR_INVALID;
     size_t pt_len = ct_len - TAG_BYTES;
-    if (ad_len && !ad) return CRYPTO_ERR_INVALID;
-    /* Too long for the accelerator: hal.c serves this call with the SW backend (F8) */
-    if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;
+    if ((ad_len && !ad) || (pt_len && !pt_out)) return CRYPTO_ERR_INVALID;
+    if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;   /* hal.c falls back to SW */
 
     uint8_t expected_tag[TAG_BYTES], computed_tag[TAG_BYTES], iv[12];
     memcpy(expected_tag, ct + pt_len, TAG_BYTES);   /* before pt_out may overwrite ct */
