@@ -1,0 +1,1 @@
+stage2 sha of loaded bin: 569f3123b9bb80acab4c4b0b9fc437403ddafa2255c10aa6088a69c1b2eef75d   state=operating

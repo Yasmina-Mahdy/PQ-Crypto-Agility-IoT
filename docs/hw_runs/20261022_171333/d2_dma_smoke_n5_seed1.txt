@@ -1,0 +1,12 @@
+hal_hw_test: N=5 seed=1 (replay: hal_hw_test 5 1)
+libsodium: not probed (build with -DHAVE_SODIUM -lsodium)
+[DMA] NIST TC13/TC14
+throughput (encrypt, no AAD):
+  OpenSSL (software)          16 B :      2.13 MB/s       7.5 us/op
+  HW DMA                      16 B :      2.02 MB/s       7.9 us/op
+  OpenSSL (software)        1024 B :    103.91 MB/s       9.9 us/op
+  HW DMA                    1024 B :     12.78 MB/s      80.1 us/op
+  OpenSSL (software)       65536 B :    514.98 MB/s     127.3 us/op
+  HW DMA                   65536 B :     13.87 MB/s    4724.6 us/op
+RESULT [DMA]: 28 pass, 0 fail
+exit=0

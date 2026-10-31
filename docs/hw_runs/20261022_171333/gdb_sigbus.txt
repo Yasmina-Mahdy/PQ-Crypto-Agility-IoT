@@ -1,0 +1,90 @@
+# D1 gdb run, 2026-10-22T17:13:33Z, stage 2 loaded, sync_mode=1
+# sudo gdb -batch -ex run -ex bt -ex 'x/i $pc' -ex 'info registers' -ex siginfo ... --args /tmp/hw_check_build/hal_hw_test 5 1 --no-lite
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/aarch64-linux-gnu/libthread_db.so.1".
+
+Program received signal SIGBUS, Bus error.
+__memset_zva64 () at ../sysdeps/aarch64/multiarch/../memset.S:126
+warning: 126	../sysdeps/aarch64/multiarch/../memset.S: No such file or directory
+#0  __memset_zva64 () at ../sysdeps/aarch64/multiarch/../memset.S:126
+#1  0x0000aaaaaaaa2f3c in dma_gcm ()
+#2  0x0000aaaaaaaa3250 in hal_aes_gcm_dma_encrypt ()
+#3  0x0000aaaaaaaa1de8 in check_vector ()
+#4  0x0000aaaaaaaa15ec in main ()
+=> 0xfffff7a22e80 <__memset_zva64+256>:	dc	zva, x3
+   0xfffff7a22e74 <__memset_zva64+244>:	sub	x2, x4, x3
+   0xfffff7a22e78 <__memset_zva64+248>:	sub	x2, x2, #0x100
+   0xfffff7a22e7c <__memset_zva64+252>:	add	x3, x3, #0x80
+=> 0xfffff7a22e80 <__memset_zva64+256>:	dc	zva, x3
+   0xfffff7a22e84 <__memset_zva64+260>:	add	x3, x3, #0x40
+   0xfffff7a22e88 <__memset_zva64+264>:	subs	x2, x2, #0x40
+$1 = {si_signo = 7, si_errno = 0, si_code = 1, _sifields = {_pad = {-142081920, 65535, 0 <repeats 26 times>}, _kill = {si_pid = -142081920, si_uid = 65535}, _timer = {si_tid = -142081920, si_overrun = 65535, si_sigval = {sival_int = 0, sival_ptr = 0x0}}, _rt = {si_pid = -142081920, si_uid = 65535, si_sigval = {sival_int = 0, sival_ptr = 0x0}}, _sigchld = {si_pid = -142081920, si_uid = 65535, si_status = 0, si_utime = 0, si_stime = 0}, _sigfault = {si_addr = 0xfffff7880080}, _sigpoll = {si_band = 281474834628736, si_fd = 0}, _sigsys = {_call_addr = 0xfffff7880080, _syscall = 0, _arch = 0}}}
+$2 = 0xfffff7880080
+x0             0xfffff7880000      281474834628608
+x1             0x0                 0
+x2             0x30                48
+x3             0xfffff7880080      281474834628736
+x4             0xfffff7880130      281474834628912
+x5             0x2f                47
+x6             0xffffffffea18      281474976705048
+x7             0x3ffffff           67108863
+x8             0x16f               367
+x9             0xc                 12
+x10            0x17fd8             98264
+x11            0x0                 0
+x12            0x10                16
+x13            0x0                 0
+x14            0x0                 0
+x15            0x0                 0
+x16            0xaaaaaaabffb0      187649984561072
+x17            0xfffff7a22d80      281474836344192
+x18            0x0                 0
+x19            0xffffffffe3c8      281474976703432
+x20            0xffffffffe2e0      281474976703200
+x21            0x110               272
+x22            0x100               256
+x23            0x0                 0
+x24            0x2f                47
+x25            0x130               304
+x26            0x30                48
+x27            0x140               320
+x28            0xffffffffe308      281474976703240
+x29            0xffffffffe250      281474976703056
+x30            0xaaaaaaaa2f3c      187649984442172
+sp             0xffffffffe250      0xffffffffe250
+pc             0xfffff7a22e80      0xfffff7a22e80 <__memset_zva64+256>
+cpsr           0x60000000          [ EL=0 BTYPE=0 C Z ]
+fpsr           0x0                 [ ]
+fpcr           0x0                 [ Len=0 Stride=0 RMode=0 ]
+tpidr          0xfffff7fee760      0xfffff7fee760
+tpidr2         0x0                 0x0
+process 22937
+Mapped address spaces:
+
+          Start Addr           End Addr       Size     Offset  Perms  objfile
+      0xaaaaaaaa0000     0xaaaaaaaa4000     0x4000        0x0  r-xp   /tmp/hw_check_build/hal_hw_test
+      0xaaaaaaabf000     0xaaaaaaac0000     0x1000     0xf000  r--p   /tmp/hw_check_build/hal_hw_test
+      0xaaaaaaac0000     0xaaaaaaac1000     0x1000    0x10000  rw-p   /tmp/hw_check_build/hal_hw_test
+      0xaaaaaaac1000     0xaaaaaab02000    0x41000        0x0  rw-p   [heap]
+      0xfffff7880000     0xfffff7980000   0x100000        0x0  rw-s   /dev/udmabuf0
+      0xfffff7980000     0xfffff7b1a000   0x19a000        0x0  r-xp   /usr/lib/aarch64-linux-gnu/libc.so.6
+      0xfffff7b1a000     0xfffff7b2d000    0x13000   0x19a000  ---p   /usr/lib/aarch64-linux-gnu/libc.so.6
+      0xfffff7b2d000     0xfffff7b30000     0x3000   0x19d000  r--p   /usr/lib/aarch64-linux-gnu/libc.so.6
+      0xfffff7b30000     0xfffff7b32000     0x2000   0x1a0000  rw-p   /usr/lib/aarch64-linux-gnu/libc.so.6
+      0xfffff7b32000     0xfffff7b3e000     0xc000        0x0  rw-p   
+      0xfffff7b40000     0xfffff7f48000   0x408000        0x0  r-xp   /usr/lib/aarch64-linux-gnu/libcrypto.so.3
+      0xfffff7f48000     0xfffff7f5a000    0x12000   0x408000  ---p   /usr/lib/aarch64-linux-gnu/libcrypto.so.3
+      0xfffff7f5a000     0xfffff7fb0000    0x56000   0x40a000  r--p   /usr/lib/aarch64-linux-gnu/libcrypto.so.3
+      0xfffff7fb0000     0xfffff7fb3000     0x3000   0x460000  rw-p   /usr/lib/aarch64-linux-gnu/libcrypto.so.3
+      0xfffff7fb3000     0xfffff7fb6000     0x3000        0x0  rw-p   
+      0xfffff7fbe000     0xfffff7fe5000    0x27000        0x0  r-xp   /usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1
+      0xfffff7fee000     0xfffff7ff0000     0x2000        0x0  rw-p   
+      0xfffff7ff5000     0xfffff7ff6000     0x1000 0xa0010000  rw-s   /dev/mem
+      0xfffff7ff6000     0xfffff7ff7000     0x1000 0xa0000000  rw-s   /dev/mem
+      0xfffff7ff7000     0xfffff7ff9000     0x2000        0x0  rw-p   
+      0xfffff7ff9000     0xfffff7ffb000     0x2000        0x0  r--p   [vvar]
+      0xfffff7ffb000     0xfffff7ffc000     0x1000        0x0  r-xp   [vdso]
+      0xfffff7ffc000     0xfffff7ffe000     0x2000    0x2e000  r--p   /usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1
+      0xfffff7ffe000     0xfffff8000000     0x2000    0x30000  rw-p   /usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1
+      0xfffffffdf000    0x1000000000000    0x21000        0x0  rw-p   [stack]
+# gdb exit=0

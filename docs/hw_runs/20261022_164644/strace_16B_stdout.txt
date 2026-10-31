@@ -1,0 +1,5 @@
+### MARK cold encrypt begin
+### MARK cold encrypt end
+### MARK warm encrypt begin
+### MARK warm encrypt end
+rc=0/0  cold 733.1 us  warm 713.9 us  (under strace if traced)

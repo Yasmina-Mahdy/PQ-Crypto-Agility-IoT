@@ -1,0 +1,35 @@
+# The portable trust module + client console, compiled from the repo's own
+# sources (no copies): trust/, client_console.c. Platform port: trust_port_esp32.c —
+# the device generates its own keys and keeps them, plus the certificate the CA
+# issues, in the "pq_keys" flash partition (esp32/partitions.csv). Only the CA
+# public key and the device's name/CN are compiled in (TRUST_NODE_CERT_STORE).
+get_filename_component(REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+set(GEN "${REPO_ROOT}/trust/generated")
+
+if(NOT EXISTS "${GEN}/ca_pk.h" OR NOT EXISTS "${GEN}/client/node_id.h")
+    message(FATAL_ERROR
+        "Missing ${GEN}/ca_pk.h or ${GEN}/client/node_id.h.\n"
+        "Write them on the PC, in the repo root (needs only the CA public key):\n"
+        "  ./ca_tool init                              # once, if you have no CA yet\n"
+        "  ./ca_tool embed --node client --ca-only")
+endif()
+
+idf_component_register(
+    SRCS "${REPO_ROOT}/client_console.c"
+         "${REPO_ROOT}/trust/src/der_min.c"
+         "${REPO_ROOT}/trust/src/trust_verify.c"
+         "${REPO_ROOT}/trust/src/trust_anchor.c"
+         "${REPO_ROOT}/trust/src/trust_backend_wolfssl.c"
+         "${REPO_ROOT}/trust/src/csr.c"
+         "${REPO_ROOT}/trust/src/codec.c"
+         "trust_port_esp32.c"
+    INCLUDE_DIRS "${REPO_ROOT}" "${GEN}" "${GEN}/client"
+    REQUIRES wolfcrypt_min esp_partition esp_hw_support esp_rom efuse bootloader_support)
+
+# the cert comes from the flash partition, not from the firmware image
+target_compile_definitions(${COMPONENT_LIB} PUBLIC TRUST_NODE_CERT_STORE)
+
+# regenerate when the CA key / device identity is re-embedded
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${GEN}/ca_pk.h" "${GEN}/client/node_id.h")
+target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error)

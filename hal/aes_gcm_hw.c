@@ -1,46 +1,151 @@
 /*
  * hal/aes_gcm_hw.c
- * HW backend — real register sequence for AES-GCM accelerator.
+ * HW backend — register sequence for the AES-GCM accelerator.
  *
- * Register map: hal/aes_gcm_regs.h
- * Byte order:   HAL swaps (htobe32 on writes, be32toh on reads).
- *               RTL passes through. See docs/byte_order_decision.md.
+ * Register map and operation sequence: hal/aes_gcm_regs.h
+ * Byte order:   register words are big-endian (byte 0 in bits 31:24),
+ *               RTL passes through.
  *
- * IV construction matches crypto_api.c:
+ * IV construction matches crypto_api.c and aes_gcm_sw.c:
  *   iv[0..3]  = iv_seed unchanged
  *   iv[4..11] = iv_seed XOR seq_num (little-endian)
  *
  * Output format matches libsodium: ct_out = ciphertext || 16-byte tag
- *   ct_len_out = pt_len + 16
  *
- * TODO Day 7 before running:
- *   1. Update AES_GCM_BASE in aes_gcm_regs.h from Vivado Address Editor
- *   2. Confirm STATUS_VALID (bit 1) is correct poll bit after CTRL_NEXT
- *      — Person B's testbench used STATUS_DONE (bit 0) for everything,
- *        but regs.h defines READY=bit0, VALID=bit1. Verify with Person B.
- *   3. Confirm RTL handles decrypt (feeds CT, outputs PT + computed tag)
- *      with no mode bit needed.
+ * Full GCM in HW: any AAD length, any message length (AES-256, 96-bit IV,
+ * 128-bit tag). Messages are fed as 16-byte blocks over AXI-Lite; the last
+ * AAD block and the last data block may be partial.
+ *
+ * Verified in RTL co-simulation: hw/aes_gcm/cosim (build with
+ * -DAES_GCM_HW_SIM, register accesses go to the simulated AXI bus).
  */
 
-#include <sys/mman.h>
-#include <fcntl.h>
-#include <unistd.h>
 #include <string.h>
-#include <endian.h>
 #include "hal.h"
 #include "aes_gcm_regs.h"
 
-#define POLL_TIMEOUT 1000000
+/* Bits added by the RTL fix (STATUS never stale, decrypt). Pending the
+ * aes_gcm_regs.h update (docs/aes_gcm_regs_h.patch); these guards become
+ * no-ops once the header defines them. */
+#ifndef AES_CTRL_DECRYPT
+#define AES_CTRL_DECRYPT        (1u << 3)   /* with INIT: 1 = decrypt */
+#endif
+#ifndef AES_STATUS_TAG_READY
+#define AES_STATUS_TAG_READY    (1u << 2)   /* TAG0-3 valid for last DONE */
+#endif
+#ifndef AES_STATUS_BUSY
+#define AES_STATUS_BUSY         (1u << 4)   /* command pending/in progress */
+#endif
+#ifndef AES_STATUS_ERR
+#define AES_STATUS_ERR          (1u << 5)   /* NEXT/DONE without INIT */
+#endif
+#ifndef AES_REG_BLKCFG
+#define AES_REG_BLKCFG          (AES_GCM_BASE + 0x68)  /* next block: [3:0] bytes (0=16), [8] AAD */
+#define AES_BLKCFG_AAD          (1u << 8)
+#endif
 
-static int hal_hw_mmap(void **base_out) {
-    int fd = open("/dev/mem", O_RDWR | O_SYNC);
-    if (fd < 0) return CRYPTO_ERR_BACKEND;
-    void *base = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE,
-                      MAP_SHARED, fd, AES_GCM_BASE);
-    close(fd);
-    if (base == MAP_FAILED) return CRYPTO_ERR_BACKEND;
-    *base_out = base;
+#define POLL_TIMEOUT 1000000
+#define BLOCK_BYTES  16
+#define TAG_BYTES    16
+/* GCM limit for a 96-bit IV: 2^32 - 2 counter blocks */
+#define GCM_MAX_MSG_BYTES ((((uint64_t)1 << 32) - 2) * BLOCK_BYTES)
+
+/* ----------------------------------------------------------------
+ * Register access
+ * ---------------------------------------------------------------- */
+#ifdef AES_GCM_HW_SIM
+/* Provided by the co-simulation harness (offset = byte offset from base). */
+uint32_t aes_gcm_sim_read(uint32_t offset);
+void     aes_gcm_sim_write(uint32_t offset, uint32_t value);
+
+typedef int hw_dev_t;
+static int  hw_open(hw_dev_t *dev)  { *dev = 0; return CRYPTO_OK; }
+static void hw_close(hw_dev_t *dev) { (void)dev; }
+static void wr(hw_dev_t *dev, unsigned long reg, uint32_t v)
+{ (void)dev; aes_gcm_sim_write((uint32_t)(reg - AES_GCM_BASE), v); }
+static uint32_t rd(hw_dev_t *dev, unsigned long reg)
+{ (void)dev; return aes_gcm_sim_read((uint32_t)(reg - AES_GCM_BASE)); }
+
+#else
+#include <sys/mman.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <pthread.h>
+#include <stdatomic.h>
+
+typedef volatile uint32_t *hw_dev_t;
+
+/* The register window is opened and mapped once, on first use, and stays
+ * mapped for the life of the process (open/mmap/close/munmap per call cost
+ * ~40 us, about 80% of a 16-byte encrypt on the KR260). Initialisation is
+ * lazy and thread-safe (double-checked, release/acquire); a failed attempt
+ * is not cached, so the next call retries. */
+static _Atomic(volatile uint32_t *) g_regs;
+static pthread_mutex_t g_regs_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static int hw_open(hw_dev_t *dev) {
+    volatile uint32_t *r = atomic_load_explicit(&g_regs, memory_order_acquire);
+    if (!r) {
+        pthread_mutex_lock(&g_regs_lock);
+        r = atomic_load_explicit(&g_regs, memory_order_relaxed);
+        if (!r) {
+            int fd = open("/dev/mem", O_RDWR | O_SYNC);
+            if (fd < 0) {
+                pthread_mutex_unlock(&g_regs_lock);
+                return CRYPTO_ERR_BACKEND;
+            }
+            void *base = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE,
+                              MAP_SHARED, fd, AES_GCM_BASE);
+            close(fd);
+            if (base == MAP_FAILED) {
+                pthread_mutex_unlock(&g_regs_lock);
+                return CRYPTO_ERR_BACKEND;
+            }
+            r = (volatile uint32_t *)base;
+            atomic_store_explicit(&g_regs, r, memory_order_release);
+        }
+        pthread_mutex_unlock(&g_regs_lock);
+    }
+    *dev = r;
     return CRYPTO_OK;
+}
+static void hw_close(hw_dev_t *dev) { (void)dev; }   /* mapping is kept */
+/* /dev/mem + O_SYNC maps as Device memory: accesses to the same device are
+ * not reordered, so no explicit barrier is needed between them. */
+static void wr(hw_dev_t *dev, unsigned long reg, uint32_t v)
+{ (*dev)[(reg - AES_GCM_BASE) / 4] = v; }
+static uint32_t rd(hw_dev_t *dev, unsigned long reg)
+{ return (*dev)[(reg - AES_GCM_BASE) / 4]; }
+#endif
+
+/* bytes -> big-endian register words and back */
+static void write_words(hw_dev_t *dev, unsigned long reg0, const uint8_t *b, int n) {
+    for (int i = 0; i < n; i++, b += 4)
+        wr(dev, reg0 + 4u * i, ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) |
+                               ((uint32_t)b[2] << 8)  |  (uint32_t)b[3]);
+}
+
+static void read_words(hw_dev_t *dev, unsigned long reg0, uint8_t *b, int n) {
+    for (int i = 0; i < n; i++, b += 4) {
+        uint32_t w = rd(dev, reg0 + 4u * i);
+        b[0] = (uint8_t)(w >> 24); b[1] = (uint8_t)(w >> 16);
+        b[2] = (uint8_t)(w >> 8);  b[3] = (uint8_t)w;
+    }
+}
+
+/* Wait until STATUS has all bits of 'mask' set (want_set) or clear. */
+static int wait_status(hw_dev_t *dev, uint32_t mask, int want_set) {
+    for (long t = 0; t < POLL_TIMEOUT; t++) {
+        uint32_t s = rd(dev, AES_REG_STATUS);
+        if (s & AES_STATUS_ERR) return CRYPTO_ERR_BACKEND;
+        if (want_set ? ((s & mask) == mask) : ((s & mask) == 0)) return CRYPTO_OK;
+    }
+    return CRYPTO_ERR_BACKEND;
+}
+
+static void command(hw_dev_t *dev, uint32_t cmd) {
+    wr(dev, AES_REG_CTRL, cmd);
+    wr(dev, AES_REG_CTRL, 0);    /* next command needs a new rising edge */
 }
 
 /* Build per-packet IV: iv_seed XOR seq_num into bytes 4-11 */
@@ -50,109 +155,85 @@ static void build_iv(const uint8_t *iv_seed, uint64_t seq_num, uint8_t iv[12]) {
         iv[4 + i] ^= ((seq_num >> (i * 8)) & 0xFF);
 }
 
-/* Write key, trigger key schedule, write IV.
- * Common setup for both encrypt and decrypt. */
-static int hw_init_session(volatile uint32_t *regs,
-                             const uint8_t *key,
-                             const uint8_t *iv_seed,
-                             uint64_t seq_num) {
-    /* Step 1: Write 256-bit key — 8 words, MSB first */
-    for (int i = 0; i < 8; i++) {
-        uint32_t word;
-        memcpy(&word, key + i * 4, 4);
-        regs[(AES_REG_KEY0 - AES_GCM_BASE) / 4 + i] = htobe32(word);
-    }
+/* Feed len bytes as consecutive blocks. AAD blocks (aad != 0) only update
+ * GHASH; data blocks return their output in out (may alias in). Only the
+ * last block may be partial: the RTL zero-pads it for GHASH and masks it. */
+static int feed_blocks(hw_dev_t *dev, int aad, const uint8_t *in, size_t len, uint8_t *out) {
+    for (size_t off = 0; off < len; off += BLOCK_BYTES) {
+        size_t n = (len - off < BLOCK_BYTES) ? (len - off) : BLOCK_BYTES;
+        uint8_t blk[BLOCK_BYTES] = {0};
+        memcpy(blk, in + off, n);
 
-    /* Step 2: Trigger key schedule + H computation */
-    regs[(AES_REG_CTRL - AES_GCM_BASE) / 4] = AES_CTRL_INIT;
-    int timeout = 0;
-    while (!(regs[(AES_REG_STATUS - AES_GCM_BASE) / 4] & AES_STATUS_READY)) {
-        if (++timeout > POLL_TIMEOUT) return CRYPTO_ERR_BACKEND;
-    }
-    regs[(AES_REG_CTRL - AES_GCM_BASE) / 4] = 0;
+        write_words(dev, AES_REG_BLOCK0, blk, 4);
+        /* BLKCFG: valid bytes (16 -> 0) and AAD flag, sampled with NEXT */
+        wr(dev, AES_REG_BLKCFG, (uint32_t)(n & 0xF) | (aad ? AES_BLKCFG_AAD : 0));
+        command(dev, AES_CTRL_NEXT);
+        int ret = wait_status(dev, AES_STATUS_VALID, 1);
+        if (ret != CRYPTO_OK) return ret;
 
-    /* Step 3: Write IV (NONCE registers) */
-    uint8_t iv[12];
-    build_iv(iv_seed, seq_num, iv);
-    for (int i = 0; i < 3; i++) {
-        uint32_t word;
-        memcpy(&word, iv + i * 4, 4);
-        regs[(AES_REG_NONCE0 - AES_GCM_BASE) / 4 + i] = htobe32(word);
+        if (!aad) {
+            read_words(dev, AES_REG_BLOCK0, blk, 4);
+            memcpy(out + off, blk, n);
+        }
     }
-    /* NONCE3 = 0x00000001 always — J0 counter for 96-bit IV, value is symmetric,
-     * no byte swap needed */
-    regs[(AES_REG_NONCE3 - AES_GCM_BASE) / 4] = 0x00000001;
-
     return CRYPTO_OK;
+}
+
+/* One complete GCM operation. in = PT (encrypt) or CT (decrypt), out = the
+ * other one (len bytes, may alias in); tag = tag computed over AAD and CT. */
+static int hw_gcm(const uint8_t key[32], const uint8_t iv[12], int decrypt,
+                  const uint8_t *aad, size_t aad_len,
+                  const uint8_t *in, size_t len, uint8_t *out, uint8_t tag[TAG_BYTES]) {
+    hw_dev_t dev;
+    int ret = hw_open(&dev);
+    if (ret != CRYPTO_OK) return ret;
+
+    /* INIT latches KEY, NONCE and the direction - write them first */
+    write_words(&dev, AES_REG_KEY0, key, 8);
+    write_words(&dev, AES_REG_NONCE0, iv, 3);
+    wr(&dev, AES_REG_NONCE3, 0x00000001);  /* J0 counter for a 96-bit IV */
+
+    command(&dev, AES_CTRL_INIT | (decrypt ? AES_CTRL_DECRYPT : 0));
+    ret = wait_status(&dev, AES_STATUS_BUSY, 0);           /* key schedule + H */
+
+    /* GCM order: all AAD blocks, then all data blocks, then the tag */
+    if (ret == CRYPTO_OK) ret = feed_blocks(&dev, 1, aad, aad_len, NULL);
+    if (ret == CRYPTO_OK) ret = feed_blocks(&dev, 0, in, len, out);
+    if (ret == CRYPTO_OK) {
+        command(&dev, AES_CTRL_DONE);
+        ret = wait_status(&dev, AES_STATUS_TAG_READY, 1);
+    }
+    if (ret == CRYPTO_OK)
+        read_words(&dev, AES_REG_TAG0, tag, 4);
+
+    hw_close(&dev);
+    return ret;
 }
 
 int hal_aes_gcm_hw_encrypt(session_ctx_t *ctx,
                              const uint8_t *pt,  size_t pt_len,
                              const uint8_t *ad,  size_t ad_len,
                              uint8_t *ct_out,   size_t *ct_len_out) {
-    /* AAD not yet supported — no AAD registers in current RTL */
-    (void)ad; (void)ad_len;
+    if (!ctx || !ct_out || !ct_len_out) return CRYPTO_ERR_INVALID;
+    if ((ad_len && !ad) || (pt_len && !pt)) return CRYPTO_ERR_INVALID;
+    /* UNSUPPORTED (not INVALID): hal.c falls back to SW only on this code */
+    if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;
+    /* The IV is built from seq_num: never wrap it. The last value (UINT64_MAX) is never used,
+     * so the counter cannot return to 0 and repeat an IV under the same key. The session must be re-keyed. */
+    if (ctx->seq_num_enc == UINT64_MAX) return CRYPTO_ERR_INVALID;
 
-    void *base;
-    if (hal_hw_mmap(&base) != CRYPTO_OK) return CRYPTO_ERR_BACKEND;
-    volatile uint32_t *regs = (volatile uint32_t *)base;
+    uint8_t iv[12];
+    build_iv(ctx->iv_seed_enc, ctx->seq_num_enc, iv);
 
-    /* Key schedule + IV */
-    if (hw_init_session(regs, ctx->aes_key_enc,
-                         ctx->iv_seed_enc, ctx->seq_num_enc) != CRYPTO_OK) {
-        munmap(base, 0x1000);
-        return CRYPTO_ERR_BACKEND;
+    int ret = hw_gcm(ctx->aes_key_enc, iv, 0, ad, ad_len, pt, pt_len, ct_out, ct_out + pt_len);
+    if (ret != CRYPTO_OK) {
+        /* timeout / core error: blocks written so far are partial output, never leave them.
+         * seq_num_enc and *ct_len_out are untouched, so the caller can retry with the same IV. */
+        memset(ct_out, 0, pt_len + TAG_BYTES);
+        return ret;
     }
 
-    /* Step 4: Encrypt each 16-byte block */
-    size_t n_blocks = (pt_len + 15) / 16;
-    for (size_t b = 0; b < n_blocks; b++) {
-        /* Pad last block with zeros */
-        uint8_t din[16] = {0};
-        size_t blen = (pt_len - b * 16 < 16) ? (pt_len - b * 16) : 16;
-        memcpy(din, pt + b * 16, blen);
-
-        /* Write plaintext to BLOCK registers */
-        for (int i = 0; i < 4; i++) {
-            uint32_t word;
-            memcpy(&word, din + i * 4, 4);
-            regs[(AES_REG_BLOCK0 - AES_GCM_BASE) / 4 + i] = htobe32(word);
-        }
-
-        /* Trigger encryption */
-        regs[(AES_REG_CTRL - AES_GCM_BASE) / 4] = AES_CTRL_NEXT;
-        int timeout = 0;
-        /* TODO: confirm STATUS_VALID (bit 1) vs STATUS_READY (bit 0) with Person B */
-        while (!(regs[(AES_REG_STATUS - AES_GCM_BASE) / 4] & AES_STATUS_VALID)) {
-            if (++timeout > POLL_TIMEOUT) { munmap(base, 0x1000); return CRYPTO_ERR_BACKEND; }
-        }
-        regs[(AES_REG_CTRL - AES_GCM_BASE) / 4] = 0;
-
-        /* Read ciphertext from BLOCK registers (same address, read direction) */
-        for (int i = 0; i < 4; i++) {
-            uint32_t word = regs[(AES_REG_BLOCK0 - AES_GCM_BASE) / 4 + i];
-            word = be32toh(word);
-            memcpy(ct_out + b * 16 + i * 4, &word, 4);
-        }
-    }
-
-    /* Step 5: Finalize — trigger GHASH tag computation */
-    regs[(AES_REG_CTRL - AES_GCM_BASE) / 4] = AES_CTRL_DONE;
-    int timeout = 0;
-    while (!(regs[(AES_REG_STATUS - AES_GCM_BASE) / 4] & AES_STATUS_READY)) {
-        if (++timeout > POLL_TIMEOUT) { munmap(base, 0x1000); return CRYPTO_ERR_BACKEND; }
-    }
-    regs[(AES_REG_CTRL - AES_GCM_BASE) / 4] = 0;
-
-    /* Step 6: Read 16-byte authentication tag, append after ciphertext */
-    for (int i = 0; i < 4; i++) {
-        uint32_t word = regs[(AES_REG_TAG0 - AES_GCM_BASE) / 4 + i];
-        word = be32toh(word);
-        memcpy(ct_out + pt_len + i * 4, &word, 4);
-    }
-
-    *ct_len_out = pt_len + 16;  /* matches libsodium output format */
-    munmap(base, 0x1000);
+    *ct_len_out = pt_len + TAG_BYTES;  /* matches libsodium output format */
     ctx->seq_num_enc++;
     return CRYPTO_OK;
 }
@@ -161,72 +242,28 @@ int hal_aes_gcm_hw_decrypt(session_ctx_t *ctx,
                              const uint8_t *ct,  size_t ct_len,
                              const uint8_t *ad,  size_t ad_len,
                              uint8_t *pt_out,   size_t *pt_len_out) {
-    (void)ad; (void)ad_len;
+    if (!ctx || !ct || !pt_len_out || ct_len < TAG_BYTES) return CRYPTO_ERR_INVALID;
+    size_t pt_len = ct_len - TAG_BYTES;
+    if ((ad_len && !ad) || (pt_len && !pt_out)) return CRYPTO_ERR_INVALID;
+    if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;   /* hal.c falls back to SW */
 
-    if (ct_len < 16) return CRYPTO_ERR_INVALID;
-    size_t pt_len = ct_len - 16;
-    const uint8_t *expected_tag = ct + pt_len;  /* last 16 bytes of input */
+    uint8_t expected_tag[TAG_BYTES], computed_tag[TAG_BYTES], iv[12];
+    memcpy(expected_tag, ct + pt_len, TAG_BYTES);   /* before pt_out may overwrite ct */
+    build_iv(ctx->iv_seed_dec, ctx->seq_num_dec, iv);
 
-    void *base;
-    if (hal_hw_mmap(&base) != CRYPTO_OK) return CRYPTO_ERR_BACKEND;
-    volatile uint32_t *regs = (volatile uint32_t *)base;
-
-    /* Key schedule + IV — using dec fields */
-    if (hw_init_session(regs, ctx->aes_key_dec,
-                         ctx->iv_seed_dec, ctx->seq_num_dec) != CRYPTO_OK) {
-        munmap(base, 0x1000);
-        return CRYPTO_ERR_BACKEND;
+    int ret = hw_gcm(ctx->aes_key_dec, iv, 1, ad, ad_len, ct, pt_len, pt_out, computed_tag);
+    if (ret != CRYPTO_OK) {
+        memset(pt_out, 0, pt_len);
+        return ret;
     }
-
-    /* Feed ciphertext blocks, get plaintext blocks back */
-    size_t n_blocks = (pt_len + 15) / 16;
-    for (size_t b = 0; b < n_blocks; b++) {
-        uint8_t din[16] = {0};
-        size_t blen = (pt_len - b * 16 < 16) ? (pt_len - b * 16) : 16;
-        memcpy(din, ct + b * 16, blen);
-
-        for (int i = 0; i < 4; i++) {
-            uint32_t word;
-            memcpy(&word, din + i * 4, 4);
-            regs[(AES_REG_BLOCK0 - AES_GCM_BASE) / 4 + i] = htobe32(word);
-        }
-
-        regs[(AES_REG_CTRL - AES_GCM_BASE) / 4] = AES_CTRL_NEXT;
-        int timeout = 0;
-        while (!(regs[(AES_REG_STATUS - AES_GCM_BASE) / 4] & AES_STATUS_VALID)) {
-            if (++timeout > POLL_TIMEOUT) { munmap(base, 0x1000); return CRYPTO_ERR_BACKEND; }
-        }
-        regs[(AES_REG_CTRL - AES_GCM_BASE) / 4] = 0;
-
-        for (int i = 0; i < 4; i++) {
-            uint32_t word = regs[(AES_REG_BLOCK0 - AES_GCM_BASE) / 4 + i];
-            word = be32toh(word);
-            memcpy(pt_out + b * 16 + i * 4, &word, 4);
-        }
-    }
-
-    /* Finalize — RTL computes GHASH tag over the ciphertext it received */
-    regs[(AES_REG_CTRL - AES_GCM_BASE) / 4] = AES_CTRL_DONE;
-    int timeout = 0;
-    while (!(regs[(AES_REG_STATUS - AES_GCM_BASE) / 4] & AES_STATUS_READY)) {
-        if (++timeout > POLL_TIMEOUT) { munmap(base, 0x1000); return CRYPTO_ERR_BACKEND; }
-    }
-    regs[(AES_REG_CTRL - AES_GCM_BASE) / 4] = 0;
-
-    /* Read RTL-computed tag */
-    uint8_t computed_tag[16];
-    for (int i = 0; i < 4; i++) {
-        uint32_t word = regs[(AES_REG_TAG0 - AES_GCM_BASE) / 4 + i];
-        word = be32toh(word);
-        memcpy(computed_tag + i * 4, &word, 4);
-    }
-
-    munmap(base, 0x1000);
 
     /* Constant-time tag comparison — must not short-circuit */
     uint8_t diff = 0;
-    for (int i = 0; i < 16; i++) diff |= computed_tag[i] ^ expected_tag[i];
-    if (diff != 0) return CRYPTO_ERR_AUTH;
+    for (int i = 0; i < TAG_BYTES; i++) diff |= computed_tag[i] ^ expected_tag[i];
+    if (diff != 0) {
+        memset(pt_out, 0, pt_len);     /* never release unauthenticated plaintext */
+        return CRYPTO_ERR_AUTH;
+    }
 
     *pt_len_out = pt_len;
     ctx->seq_num_dec++;
