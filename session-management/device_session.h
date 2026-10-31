@@ -40,9 +40,10 @@ int  dev_handshake(dev_session_t *d);
 
 /* Encrypted records, after a successful handshake.
  * dev_send: one MSG_ENCRYPTED_PAYLOAD record (<= 1500 bytes). 0 / -1.
- * dev_recv: waits for the next record; control messages from the gateway (rekey, hello
- *           request) are answered or skipped. Returns the plaintext length (>= 0),
- *           or -1 on error / closed. */
+ * dev_recv: reads the next frame. A record: returns its plaintext length. A control message
+ *           from the gateway (a rekey is answered in full, a hello request is skipped):
+ *           returns 0 at once, so the caller can carry on sending -- 0 means "nothing to show".
+ *           -1 on error / closed (also after a failed rekey: the keys may be half switched). */
 int  dev_send(dev_session_t *d, const uint8_t *pt, size_t len);
 int  dev_recv(dev_session_t *d, uint8_t *pt, size_t cap);
 

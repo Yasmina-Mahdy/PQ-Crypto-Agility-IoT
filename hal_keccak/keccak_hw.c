@@ -139,6 +139,7 @@ void keccak_hw_close(void) {
     pthread_mutex_unlock(&g_lock);
 }
 int  keccak_hw_is_open(void) { pthread_mutex_lock(&g_lock); int o = g_open; pthread_mutex_unlock(&g_lock); return o; }
+int  keccak_hw_busy(void) { pthread_mutex_lock(&g_lock); int b = g_sim_busy; pthread_mutex_unlock(&g_lock); return b; }
 size_t keccak_hw_max_input(void) { return (4u << 20) - OUT_AREA; }
 uint32_t keccak_hw_reg_read(int b, unsigned o) { (void)b; (void)o; return 0; }
 void keccak_hw_reg_write(int b, unsigned o, uint32_t v) { (void)b; (void)o; (void)v; }
@@ -240,6 +241,7 @@ void keccak_hw_reg_write(int block, unsigned off, uint32_t v) {
 uintptr_t keccak_hw_buf_phys(void) { return g_phys; }
 size_t keccak_hw_max_input(void) { return g_bufsize > OUT_AREA ? g_bufsize - OUT_AREA : 0; }
 int keccak_hw_is_open(void) { return g_open; }
+int keccak_hw_busy(void) { pthread_mutex_lock(&g_lock); int b = g_busy; pthread_mutex_unlock(&g_lock); return b; }
 
 static unsigned long env_ul(const char *name, unsigned long dflt) {
     const char *s = getenv(name);

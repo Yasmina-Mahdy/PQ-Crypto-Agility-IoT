@@ -97,13 +97,21 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <pthread.h>
+#include <stdatomic.h>
+#include <fcntl.h>
+#include <spawn.h>
+#include <sys/wait.h>
 
 #include "session-management/session_ctx.h"
 #include "session-management/protocol.h"
 #include "Crypto/include/crypto_api.h"
 #ifdef USE_KECCAK_HW
 #include "hal_keccak/oqs_sha3_hw.h"
+#include "hal_keccak/hal_keccak.h"
 #endif
+#include "hal/hal.h"
+#include "hal/fpga_state.h"
+#include "hal/fpga_personality.h"
 #include "ca/include/ca.h"
 #include "session-management/net_utils.h"
 #include "session-management/data_channel.h"
@@ -113,6 +121,7 @@
 #include "session-management/route.h"
 #include "session-management/idle_timeout.h"
 #include "session-management/l2_discover.h"
+#include "session-management/outbox.h"
 #include "trust/include/trust_anchor.h"
 #include "trust/include/cert_verify.h"
 #include "trust/include/der_min.h"
@@ -250,15 +259,22 @@ typedef struct {
     int             random_sid;         /* 1: a random session id (many sessions at once) */
     int             boundary_set;       /* 1: trust_boundary was chosen by the caller */
     char            peer_name[64];      /* the peer's certificate name, once verified */
+    void           *router_peer;        /* router mode: the rt_peer_t this session belongs to */
 } gw_ctx_t;
+
+static int rt_route_record(void *peer, const uint8_t *pt, size_t len);   /* router mode, below */
 
 /* ── Risk rekey callback (called from risk engine background thread) ─────── */
 static volatile int g_rekey_pending    = 0;
 static uint8_t      g_rekey_session_id[16];
 static int          g_rekey_new_mode   = 0;
 
+static int  g_router_mode;              /* router mode: each session has its own rekey request (rt_on_risk_rekey) */
+static void rt_on_risk_rekey(const uint8_t *session_id, int new_kem_mode);
+
 static void on_risk_rekey(const uint8_t *session_id, int new_kem_mode)
 {
+    if (g_router_mode) { rt_on_risk_rekey(session_id, new_kem_mode); return; }
     memcpy(g_rekey_session_id, session_id, 16);
     g_rekey_new_mode = new_kem_mode;
     g_rekey_pending  = 1;
@@ -874,6 +890,7 @@ static int deliver_payload(gw_ctx_t *g, const uint8_t *frame, size_t len) {
     if (rc == DC_ERR_MALFORMED) { log_err("malformed encrypted record — closing");               return -1; }
     if (rc < 0)                 { log_err("aead_decrypt failed");                                return -1; }
     g->rx_seq = g->sess.seq_num_dec;
+    if (g->router_peer) return rt_route_record(g->router_peer, plaintext, pt_len);   /* arrived mid-rekey */
 #ifdef RISK_V2
     if (g->rv2_on) return rv2_gw_deliver(g, plaintext, pt_len, seq);
 #endif
@@ -960,10 +977,12 @@ static int handle_rekey_request(gw_ctx_t *g, const uint8_t *req_buf, size_t req_
 
     /* sig_mode may have flipped classical↔PQ — gateway_authenticate() below
      * presents/verifies the certs and keys of the new mode. */
-    if (step6_recv_key_exchange(g) < 0) return -1;
-    if (step7_send_key_exchange(g) < 0) return -1;
-    if (step9_derive_keys(g)       < 0) return -1;
-    if (gateway_authenticate(g)    < 0) return -1;
+    int pq = g->kem_mode == KEM_PQ || g->sig_mode == SIG_PQ;
+    if (pq) fpga_pq_begin();
+    int krc = (step6_recv_key_exchange(g) < 0 || step7_send_key_exchange(g) < 0 ||
+               step9_derive_keys(g) < 0 || gateway_authenticate(g) < 0) ? -1 : 0;
+    if (pq) fpga_pq_end();
+    if (krc < 0) return -1;
 
     msg_rekey_done_t done;
     if (recv_expect(g, MSG_REKEY_DONE, &done, sizeof(done), NULL) < 0) return -1;
@@ -1040,10 +1059,12 @@ static int request_rekey(gw_ctx_t *g,
 
     /* sig_mode may have flipped classical↔PQ — gateway_authenticate() below
      * presents/verifies the certs and keys of the new mode. */
-    if (step6_recv_key_exchange(g) < 0) return -1;
-    if (step7_send_key_exchange(g) < 0) return -1;
-    if (step9_derive_keys(g)       < 0) return -1;
-    if (gateway_authenticate(g)    < 0) return -1;
+    int pq = g->kem_mode == KEM_PQ || g->sig_mode == SIG_PQ;
+    if (pq) fpga_pq_begin();
+    int krc = (step6_recv_key_exchange(g) < 0 || step7_send_key_exchange(g) < 0 ||
+               step9_derive_keys(g) < 0 || gateway_authenticate(g) < 0) ? -1 : 0;
+    if (pq) fpga_pq_end();
+    if (krc < 0) return -1;
 
     msg_rekey_done_t done;
     if (recv_expect(g, MSG_REKEY_DONE, &done, sizeof(done), NULL) < 0) return -1;
@@ -1171,11 +1192,14 @@ static int handshake_finish(gw_ctx_t *g) {
     if (step4_recv_confirm_mode(g)  < 0) return -1;
 
     /* Mode is locked now — g_identity[g->sig_mode] and the baked-in cert of
-     * that mode are the ones used for the agreed signature algorithm. */
-    if (step6_recv_key_exchange(g) < 0) return -1;
-    if (step7_send_key_exchange(g) < 0) return -1;
-    if (step9_derive_keys(g)       < 0) return -1;
-    if (gateway_authenticate(g)    < 0) return -1;
+     * that mode are the ones used for the agreed signature algorithm.
+     * A PQ exchange tells the FPGA switcher (fpga_personality.h) that Keccak would help now. */
+    int pq = g->kem_mode == KEM_PQ || g->sig_mode == SIG_PQ;
+    if (pq) fpga_pq_begin();
+    int rc = (step6_recv_key_exchange(g) < 0 || step7_send_key_exchange(g) < 0 ||
+              step9_derive_keys(g) < 0 || gateway_authenticate(g) < 0) ? -1 : 0;
+    if (pq) fpga_pq_end();
+    if (rc < 0) return -1;
     if (step14_recv_finished(g)    < 0) return -1;
     if (step15_send_finished(g)    < 0) return -1;
     return 0;
@@ -1562,8 +1586,12 @@ done:
  * A message for a device that is not connected waits in a short queue while the gateway
  * looks for it: its last known address first, else every station on the AP.
  *
- * One thread per session (the FPGA AES / Keccak backends lock themselves); one mutex
- * (R.mu) guards the tables. Lock order: R.mu, then a peer's send_mu.
+ * One thread per session reads; each session also has an outbox (outbox.h) whose own thread
+ * encrypts and writes. Routing only queues the plaintext there, so sessions encrypt in
+ * parallel (the FPGA AES / Keccak backends lock themselves) and a slow peer only fills its
+ * own outbox (full: that peer is closed). One mutex (R.mu) guards the tables; nothing under
+ * it waits for the network. Lock order: R.mu, then an outbox's lock; send_mu is taken by a
+ * session's own writers (its outbox thread, its read loop's control replies) only.
  * ══════════════════════════════════════════════════════════════════════ */
 
 #define RT_MAX_SERVERS 64
@@ -1577,6 +1605,11 @@ typedef struct { rt_item_t *v; int n; } rt_queue_t;
 typedef struct {
     gw_ctx_t        g;
     pthread_mutex_t send_mu;
+    outbox_t        out;                /* records waiting to be encrypted and sent (its own thread) */
+    int             out_full;           /* the outbox overflowed: the peer is being closed */
+    int             wake[2];            /* pipe: wakes the read loop (a rekey was asked for) */
+    _Atomic int     rekey_want;         /* 1: rekey this session to rekey_kem / rekey_sig */
+    int             rekey_kem, rekey_sig, rekey_reason;
     int             is_server, srv, type, dialed, idle_closing;
     l2_addr_t       addr;
     char            name[64];
@@ -1621,6 +1654,7 @@ static struct {
     double       hs_ms[2];
     int          hs_n[2];
     int          qmax;
+    int          outmax;        /* messages waiting in one session's outbox before it counts as stuck */
     uint32_t     qttl, probe_ms, dial_timeout_ms;
     int          standby;
     int          device_mode;   /* -1: the risk engine picks each device hop; else KEM_CLASSICAL / KEM_PQ */
@@ -1685,13 +1719,65 @@ static int rtq_push(rt_queue_t *q, const char *for_whom, const uint8_t *buf, siz
 
 /* ── sending (R.mu held) ────────────────────────────────────────────── */
 
-static int rt_send(rt_peer_t *p, const uint8_t *buf, size_t len)
+/* The outbox thread: encrypt and write one record. Runs without R.mu. */
+static int rt_peer_write(void *arg, const uint8_t *buf, size_t len)
 {
+    rt_peer_t *p = arg;
     pthread_mutex_lock(&p->send_mu);
     int rc = dc_send(p->g.conn_fd, &p->g.sess, buf, len, NULL);
     pthread_mutex_unlock(&p->send_mu);
-    if (rc < 0) shutdown(p->g.conn_fd, SHUT_RDWR);       /* its thread notices and cleans up */
+    if (rc < 0) shutdown(p->g.conn_fd, SHUT_RDWR);       /* its read loop notices and cleans up */
     return rc;
+}
+
+/* Queue a record for p (copied; sent by p's outbox thread). 0 = queued. */
+static int rt_send(rt_peer_t *p, const uint8_t *buf, size_t len)
+{
+    if (outbox_put(&p->out, buf, len) == 0) return 0;
+    if (!p->out_full) {
+        p->out_full = 1;
+        RLOG("%s is not keeping up (%d messages waiting to be sent) -- closing that connection",
+             p->name[0] ? p->name : "a peer", R.outmax);
+    }
+    shutdown(p->g.conn_fd, SHUT_RDWR);
+    return -1;
+}
+
+/* Start p's outbox and its wake-up pipe (after its handshake, before it is in the tables). */
+static int rt_peer_start_out(rt_peer_t *p)
+{
+    p->g.router_peer = p;
+    if (pipe(p->wake) == 0) {
+        for (int i = 0; i < 2; i++) {
+            fcntl(p->wake[i], F_SETFD, FD_CLOEXEC);
+            fcntl(p->wake[i], F_SETFL, O_NONBLOCK);
+        }
+        if (outbox_start(&p->out, R.outmax, rt_peer_write, p) == 0) return 0;
+        close(p->wake[0]);
+        close(p->wake[1]);
+    }
+    RLOG("%s: could not start its sender thread", p->name[0] ? p->name : "a peer");
+    return -1;
+}
+
+/* Stop p's outbox (after it left the tables, so nothing queues any more or wakes it). */
+static void rt_peer_stop_out(rt_peer_t *p)
+{
+    if (!p->out.running) return;
+    int left = outbox_stop(&p->out);
+    if (left) RLOG("%s: %d message(s) still waiting to be sent were dropped (connection closed)", p->name, left);
+    close(p->wake[0]);
+    close(p->wake[1]);
+}
+
+/* Ask p's own thread to rekey (R.mu held). Its read loop picks it up. */
+static void rt_ask_rekey(rt_peer_t *p, int kem, int sig, int reason)
+{
+    p->rekey_kem = kem;
+    p->rekey_sig = sig;
+    p->rekey_reason = reason;
+    atomic_store(&p->rekey_want, 1);
+    if (write(p->wake[1], "r", 1) < 0) { /* pipe full: a wake-up is already pending */ }
 }
 
 static int rt_conn_send(rt_conn_t *c, const uint8_t *buf, size_t len, int is_use)
@@ -1883,6 +1969,14 @@ static void *rt_server_thread(void *arg)
         return NULL;
     }
     rt_set_timeouts(fd, 0);
+    if (rt_peer_start_out(p) < 0) {
+        risk_session_close(g->sess.session_id);
+        session_destroy(&g->sess);
+        close(fd);
+        free(p);
+        rt_server_failed(si, type, "no sender thread");
+        return NULL;
+    }
 
     pthread_mutex_lock(&R.mu);
     rt_server_t *s = &R.srv[si];
@@ -1925,6 +2019,7 @@ static void *rt_server_thread(void *arg)
     }
     pthread_mutex_unlock(&R.mu);
 
+    rt_peer_stop_out(p);
     risk_session_close(g->sess.session_id);
     session_destroy(&g->sess);
     close(fd);
@@ -1967,6 +2062,14 @@ static void *rt_device_thread(void *arg)
     }
     rt_set_timeouts(g->conn_fd, 0);
     snprintf(p->name, sizeof(p->name), "%s", g->peer_name);
+    if (rt_peer_start_out(p) < 0) {
+        risk_session_close(g->sess.session_id);
+        session_destroy(&g->sess);
+        close(g->conn_fd);
+        pthread_mutex_destroy(&p->send_mu);
+        free(p);
+        return NULL;
+    }
 
     pthread_mutex_lock(&R.mu);
     rt_device_t *d = rt_find_device(p->name, 1);
@@ -2001,6 +2104,7 @@ static void *rt_device_thread(void *arg)
     }
     pthread_mutex_unlock(&R.mu);
 
+    rt_peer_stop_out(p);
     risk_session_close(g->sess.session_id);
     session_destroy(&g->sess);
     close(g->conn_fd);
@@ -2091,19 +2195,87 @@ static void rt_from_server(rt_peer_t *p, const route_msg_t *m)
     }
 }
 
+/* Route one decrypted record from p (its read loop, or deliver_payload during a rekey). 0, or -1 to close. */
+static int rt_route_record(void *peer, const uint8_t *pt, size_t n)
+{
+    rt_peer_t *p = peer;
+    route_msg_t m;
+    if (route_decode(pt, n, &m) < 0) {
+        RLOG("%s: message without an address label -- dropped", p->name);
+        return 0;
+    }
+    pthread_mutex_lock(&R.mu);
+    if (p->is_server) rt_from_server(p, &m);
+    else              rt_from_device(p, &m);
+    pthread_mutex_unlock(&R.mu);
+    return 0;
+}
+
+/* p's own thread: rekey this session (request_rekey, the same flow as a single session). Its outbox is paused
+ * meanwhile, so no record goes out under keys that are being replaced; messages for it keep queueing and go
+ * out under the new keys. Records the peer sent before it saw the request are routed as they arrive.
+ * 0 = rekeyed (or nothing to do); -1 = failed, the session must close (keys may be half switched). */
+static int rt_rekey(rt_peer_t *p, int kem, int sig, int reason)
+{
+    gw_ctx_t *g = &p->g;
+    int old_kem = g->kem_mode, old_sig = g->sig_mode;
+    uint8_t kcap = kem == KEM_PQ ? WIRE_KEM_CAP_PQ : WIRE_KEM_CAP_CLASSICAL;
+    uint8_t scap = sig == SIG_PQ ? WIRE_SIG_CAP_PQ : WIRE_SIG_CAP_CLASSICAL;
+    if (!(g->peer_kem_caps & kcap) || !(g->peer_sig_caps & scap)) {   /* request_rekey would close the session */
+        RLOG("%s: cannot rekey to KEM %s / SIG %s -- it did not offer that mode; session unchanged", p->name,
+             rt_kem_name(kem), sig == SIG_PQ ? "PQ" : "classical");
+        return 0;
+    }
+    RLOG("%s: rekeying (KEM %s -> %s, SIG %s -> %s)", p->name, rt_kem_name(old_kem), rt_kem_name(kem),
+         old_sig == SIG_PQ ? "PQ" : "classical", sig == SIG_PQ ? "PQ" : "classical");
+    uint64_t t0 = rt_now();
+    outbox_pause(&p->out);
+    pthread_mutex_lock(&p->send_mu);
+    rt_set_timeouts(g->conn_fd, 20000);                  /* a peer that stops answering must not hang us */
+    int rc = request_rekey(g, (wire_kem_mode_t)kem, (wire_sig_mode_t)sig, (uint8_t)reason);
+    rt_set_timeouts(g->conn_fd, 0);
+    pthread_mutex_unlock(&p->send_mu);
+    outbox_resume(&p->out);
+    if (rc < 0) { RLOG("%s: rekey FAILED -- closing the session", p->name); return -1; }
+    pthread_mutex_lock(&R.mu);
+    if (!p->is_server) {
+        rt_device_t *d = rt_find_device(p->name, 0);
+        if (d && d->peer == p) { d->kem = (int)g->kem_mode; d->sig = (int)g->sig_mode; }
+    }
+    pthread_mutex_unlock(&R.mu);
+    RLOG("%s: rekeyed in %llu ms -- KEM=%s SIG=%s, new keys active", p->name, (unsigned long long)(rt_now() - t0),
+         rt_kem_name(g->kem_mode), g->sig_mode == SIG_PQ ? "PQ" : "classical");
+    return 0;
+}
+
 static void rt_read_loop(rt_peer_t *p)
 {
     int fd = p->g.conn_fd;
     for (;;) {
+        struct pollfd pf[2] = { { .fd = fd, .events = POLLIN }, { .fd = p->wake[0], .events = POLLIN } };
+        if (poll(pf, 2, -1) < 0) { if (errno == EINTR) continue; return; }
+        if (pf[1].revents & POLLIN) {
+            char drain[16];
+            while (read(p->wake[0], drain, sizeof drain) > 0) {}
+            if (atomic_exchange(&p->rekey_want, 0) &&
+                rt_rekey(p, p->rekey_kem, p->rekey_sig, p->rekey_reason) < 0) return;
+        }
+        if (!(pf[0].revents & (POLLIN | POLLHUP | POLLERR))) continue;
         uint8_t    buf[DC_MAX_RECORD];
         msg_type_t type;
         size_t     len;
         if (net_recv_frame(fd, &type, buf, sizeof(buf), &len) < 0) return;
-        if (type == MSG_REKEY_REQUEST) {                         /* rekeying is out of scope here */
-            msg_rekey_ack_t no = { .accepted = 0x00 };
+        if (type == MSG_REKEY_REQUEST) {                         /* the peer asks: same flow, its side */
+            if (len != sizeof(msg_rekey_request_t)) return;
+            outbox_pause(&p->out);
             pthread_mutex_lock(&p->send_mu);
-            (void)NET_SEND(fd, MSG_REKEY_ACK, &no);
+            rt_set_timeouts(fd, 20000);
+            int rc = handle_rekey_request(&p->g, buf, len);
+            rt_set_timeouts(fd, 0);
             pthread_mutex_unlock(&p->send_mu);
+            outbox_resume(&p->out);
+            if (rc < 0) { RLOG("%s: rekey it asked for FAILED -- closing", p->name); return; }
+            RLOG("%s: rekeyed at its request -- KEM=%s", p->name, rt_kem_name(p->g.kem_mode));
             continue;
         }
         if (type == MSG_HELLO_REQUEST) continue;
@@ -2117,15 +2289,7 @@ static void rt_read_loop(rt_peer_t *p)
             RLOG("%s: a record failed to decrypt (forged / replayed) -- closing", p->name);
             return;
         }
-        route_msg_t m;
-        if (route_decode(pt, n, &m) < 0) {
-            RLOG("%s: message without an address label -- dropped", p->name);
-            continue;
-        }
-        pthread_mutex_lock(&R.mu);
-        if (p->is_server) rt_from_server(p, &m);
-        else              rt_from_device(p, &m);
-        pthread_mutex_unlock(&R.mu);
+        rt_route_record(p, pt, n);
     }
 }
 
@@ -2246,9 +2410,72 @@ static void rt_list(void)
     pthread_mutex_unlock(&R.mu);
 }
 
+/* The risk engine wants session `session_id` in another mode (its background thread). Only device hops change
+ * mode: a server connection's type is fixed (one classical, one PQ per server), so it is never re-moded. */
+static void rt_on_risk_rekey(const uint8_t *session_id, int new_kem_mode)
+{
+    int kem = map_risk_kem_mode((risk_kem_mode_t)new_kem_mode), sig = map_risk_sig_mode((risk_kem_mode_t)new_kem_mode);
+    if (R.device_mode >= 0) return;                 /* --device-mode fixes every device hop's type */
+    pthread_mutex_lock(&R.mu);
+    for (int i = 0; i < R.ndev; i++) {
+        rt_peer_t *p = R.dev[i].peer;
+        if (!p || memcmp(p->g.sess.session_id, session_id, 16) != 0) continue;
+        if ((int)p->g.kem_mode != kem || (int)p->g.sig_mode != sig) {
+            RLOG("risk engine: device %s should be %s -- asking its session to rekey", p->name, rt_kem_name(kem));
+            rt_ask_rekey(p, kem, sig, 0x01);
+        }
+        break;
+    }
+    pthread_mutex_unlock(&R.mu);
+}
+
+/* /rekey NAME [pq|classical]: a device hop (to that mode; default: same mode, fresh keys) or both connections
+ * to a server (always their own type: fresh keys). */
+static void rt_console_rekey(char *arg)
+{
+    char *mode = strchr(arg, ' ');
+    if (mode) *mode++ = '\0';
+    int want = -1;
+    if (mode && !strcmp(mode, "pq")) want = KEM_PQ;
+    else if (mode && !strcmp(mode, "classical")) want = KEM_CLASSICAL;
+    else if (mode && *mode) { RLOG("usage: /rekey NAME [pq|classical]"); return; }
+    pthread_mutex_lock(&R.mu);
+    rt_device_t *d = rt_find_device(arg, 0);
+    rt_server_t *s = rt_find_server(arg);
+    int n = 0;
+    if (d && d->peer) {
+        int k = want >= 0 ? want : (int)d->peer->g.kem_mode;
+        int g = want >= 0 ? (want == KEM_PQ ? SIG_PQ : SIG_CLASSICAL) : (int)d->peer->g.sig_mode;
+        rt_ask_rekey(d->peer, k, g, 0x02);
+        n++;
+    } else if (s) {
+        if (want >= 0) RLOG("/rekey: a server connection keeps its type -- refreshing its keys");
+        for (int t = 0; t < 2; t++)
+            if (s->c[t].state == RT_UP && s->c[t].peer) {
+                rt_ask_rekey(s->c[t].peer, (int)s->c[t].peer->g.kem_mode, (int)s->c[t].peer->g.sig_mode, 0x02);
+                n++;
+            }
+    }
+    pthread_mutex_unlock(&R.mu);
+    if (!n) RLOG("/rekey: nothing connected called %s", arg);
+}
+
+static void rt_stats(void);
+
 static void rt_console_line(char *line)
 {
     if (!strncmp(line, "/list", 5)) { rt_list(); return; }
+    if (!strncmp(line, "/stats", 6)) { rt_stats(); return; }
+    if (!strncmp(line, "/rekey ", 7)) { rt_console_rekey(line + 7); return; }
+    if (!strncmp(line, "/fpga", 5)) {
+        const char *a = line[5] == ' ' ? line + 6 : "";
+        if (!fpga_personality_active()) { RLOG("/fpga: switching is off (start with --fpga-swap)"); return; }
+        if (!strcmp(a, "aes"))         { fpga_request(FPGA_AES);    RLOG("FPGA: AES-GCM requested (manual until /fpga auto)"); }
+        else if (!strcmp(a, "keccak")) { fpga_request(FPGA_KECCAK); RLOG("FPGA: Keccak requested (manual until /fpga auto)"); }
+        else if (!strcmp(a, "auto"))   { fpga_request(FPGA_NONE);   RLOG("FPGA: automatic switching"); }
+        else rt_stats();
+        return;
+    }
     if (!strncmp(line, "/dial", 5)) { rt_scan(); return; }
     if (!strncmp(line, "/close ", 7)) {
         const char *name = line + 7;
@@ -2282,7 +2509,7 @@ static void rt_console_line(char *line)
         pthread_mutex_unlock(&R.mu);
         return;
     }
-    RLOG("commands: /list  /send NAME TEXT  /close NAME  /dial");
+    RLOG("commands: /list  /send NAME TEXT  /close NAME  /dial  /rekey NAME [pq|classical]  /stats  /fpga [aes|keccak|auto]");
 }
 
 /* ── setup ──────────────────────────────────────────────────────────── */
@@ -2335,6 +2562,117 @@ static double rt_bench_ms(int mode)
     return ((b.tv_sec - a.tv_sec) * 1e3 + (b.tv_nsec - a.tv_nsec) / 1e6) / N;
 }
 
+/* ── FPGA: AES-GCM for records, Keccak switched in for PQ handshakes (fpga_personality.h) ── */
+
+static int         g_aes_hw;                    /* --aes-hw: sessions encrypt records on the AES-GCM accelerator */
+static int         g_aes_locked;                /* gw_quiesce_aes holds the AES hardware lock */
+static const char *g_swap_cmd = "scripts/fpga_swap.sh";
+
+static int gw_quiesce_aes(void)
+{
+    for (int i = 0; i < 1000; i++) {            /* a call in progress finishes first (~1 s at most) */
+        int lk = hal_hw_lock_try();
+        if (lk == 0) { g_aes_locked = 1; hal_aes_gcm_hw_detach_locked(); return 0; }
+        if (lk == HAL_LOCK_UNAVAIL) {           /* no lock file: every hardware call already goes to software */
+            g_aes_locked = 0;
+            hal_aes_gcm_hw_detach_locked();
+            return 0;
+        }
+        usleep(1000);
+    }
+    return -1;
+}
+static void gw_release_aes(void) { if (g_aes_locked) { g_aes_locked = 0; hal_hw_unlock(); } }
+static int  gw_attach_aes(void)  { return (!g_aes_hw || hal_aes_gcm_hw_probe() == CRYPTO_OK) ? 0 : -1; }
+static void gw_suspend_keccak(void)
+{
+#ifdef USE_KECCAK_HW
+    hal_keccak_hw_suspend();
+#endif
+}
+static int gw_attach_keccak(void)
+{
+#ifdef USE_KECCAK_HW
+    return hal_keccak_hw_resume() == 0 ? 0 : -1;
+#else
+    return 0;
+#endif
+}
+
+/* Run the loader: <cmd> aes|keccak. It loads the bitstream (+ u-dma-buf setup) and records the design in
+ * the state file (fpga_state.h). 0 = exit status 0. */
+static int gw_load(fpga_design_t d)
+{
+    extern char **environ;
+    char *argv[] = { (char *)g_swap_cmd, (char *)(d == FPGA_KECCAK ? "keccak" : "aes"), NULL };
+    pid_t pid;
+    if (posix_spawn(&pid, g_swap_cmd, NULL, NULL, argv, environ) != 0) {
+        RLOG("cannot run the FPGA loader %s: %s", g_swap_cmd, strerror(errno));
+        return -1;
+    }
+    int st;
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    return (WIFEXITED(st) && WEXITSTATUS(st) == 0) ? 0 : -1;
+}
+
+/* --aes-hw / --fpga-swap set-up, before any session. */
+static int rt_fpga_setup(int fpga_swap, const char *loaded_opt, const fpga_policy_t *pol)
+{
+    int st_aes = fpga_state_is("aes"), st_kec = fpga_state_is("keccak");
+    fpga_design_t initial = st_aes == 1 ? FPGA_AES : st_kec == 1 ? FPGA_KECCAK : FPGA_NONE;
+    if (st_aes < 0 && loaded_opt) initial = !strcmp(loaded_opt, "keccak") ? FPGA_KECCAK : !strcmp(loaded_opt, "aes") ? FPGA_AES : FPGA_NONE;
+    if (st_aes < 0 && !loaded_opt && (g_aes_hw || fpga_swap))
+        RLOG("FPGA: no record of which design is loaded (%s missing): assuming none -- "
+             "run scripts/fpga_swap.sh aes, or pass --fpga-loaded aes|keccak", fpga_state_path());
+    if (g_aes_hw) crypto_set_default_backend(BACKEND_HW);   /* the HAL serves in software while detached */
+    if (initial == FPGA_AES && g_aes_hw) gw_attach_aes();
+    else if (g_aes_hw) {
+        if (hal_hw_lock_try() == 0) { hal_aes_gcm_hw_detach_locked(); hal_hw_unlock(); }
+        else hal_aes_gcm_hw_detach_locked();
+    }
+    if (initial != FPGA_KECCAK && (fpga_swap || initial == FPGA_AES)) gw_suspend_keccak();
+    RLOG("FPGA: %s loaded; records on %s; PQ handshakes' SHA-3 on %s", fpga_design_name(initial),
+         g_aes_hw && hal_aes_gcm_hw_attached() ? "the AES-GCM accelerator" : g_aes_hw ? "software until AES-GCM is loaded" : "software (no --aes-hw)",
+         initial == FPGA_KECCAK ? "the Keccak accelerator" : fpga_swap ? "Keccak once switched in" : "software");
+    if (!fpga_swap) return 0;
+    fpga_ops_t ops = { gw_quiesce_aes, gw_release_aes, gw_attach_aes, gw_suspend_keccak, gw_attach_keccak, gw_load };
+    if (fpga_personality_start(&ops, pol, initial) < 0) { RLOG("FPGA: cannot start the switcher"); return -1; }
+    RLOG("FPGA switching on (%s): AES-GCM by default, Keccak for pending PQ handshakes; at least %.1f s between "
+         "switches, back to AES-GCM %.1f s after the last one%s", g_swap_cmd, pol->dwell_ms / 1000.0, pol->grace_ms / 1000.0,
+         pol->wait_ms ? "; a PQ handshake waits for Keccak" : "");
+    return 0;
+}
+
+static void rt_stats(void)
+{
+    hal_stats_t h;
+    hal_get_stats(&h);
+    printf("  ┌─ crypto paths ────────────────────────────────────\n");
+    printf("  │  AES-GCM  on the FPGA: AXI-Lite enc %llu dec %llu, DMA enc %llu dec %llu\n",
+           (unsigned long long)h.axi_enc, (unsigned long long)h.axi_dec, (unsigned long long)h.dma_enc, (unsigned long long)h.dma_dec);
+    printf("  │           in software: %llu enc %llu dec (HW sessions: %llu, %llu of them accelerator busy in this process, "
+           "%llu elsewhere); SW sessions %llu enc %llu dec\n",
+           (unsigned long long)h.sw_fallback_enc, (unsigned long long)h.sw_fallback_dec,
+           (unsigned long long)(h.sw_fallback_enc + h.sw_fallback_dec), (unsigned long long)h.hw_busy_fallbacks,
+           (unsigned long long)h.xproc_busy_fallbacks, (unsigned long long)h.sw_enc, (unsigned long long)h.sw_dec);
+#ifdef USE_KECCAK_HW
+    hal_keccak_stats k;
+    hal_keccak_get_stats(&k);
+    printf("  │  SHA-3    on the FPGA: %lu calls (%lu bytes), %lu failed; in software %lu (%lu accelerator busy)\n",
+           k.hw_calls, k.hw_bytes_in, k.hw_fail, k.sw_calls, k.hw_busy);
+#endif
+    if (fpga_personality_active()) {
+        fpga_stats_t f;
+        fpga_get_stats(&f);
+        printf("  │  FPGA     %s%s, %d PQ handshake(s) pending; %lu switch(es) (last %.0f ms, max %.0f ms, %lu failed)\n",
+               f.switching ? "switching" : fpga_design_name(f.current), f.manual ? " (manual)" : "",
+               f.pq_pending, f.swaps, f.last_swap_ms, f.max_swap_ms, f.swap_failures);
+        printf("  │           time loaded: AES-GCM %.1f s, Keccak %.1f s, none/switching %.1f s\n",
+               f.ms_in[FPGA_AES] / 1000.0, f.ms_in[FPGA_KECCAK] / 1000.0, f.ms_in[FPGA_NONE] / 1000.0);
+    }
+    printf("  └───────────────────────────────────────────────────\n");
+}
+
 static uint32_t rt_secs(const char *v) { return (uint32_t)(atof(v) * 1000.0); }
 
 static int router_main(int argc, char *argv[])
@@ -2345,16 +2683,21 @@ static int router_main(int argc, char *argv[])
     R.idle_max  = IDLE_DEFAULT_MAX_MS;
     R.keepalive = IDLE_DEFAULT_KEEPALIVE_MS;
     R.qmax = 16;
+    R.outmax = 256;
     R.qttl = 30000;
     R.probe_ms = 2000;
     R.dial_timeout_ms = 3000;
-    int console = 0, have_cmd = 0;
+    int console = 0, have_cmd = 0, fpga_swap = 0;
+    const char *fpga_loaded = NULL;
+    fpga_policy_t fpol = { .dwell_ms = 2000, .grace_ms = 500, .wait_ms = 0 };
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
         if      (!strcmp(a, "--router"))  continue;
         else if (!strcmp(a, "--console")) console = 1;
         else if (!strcmp(a, "--standby")) R.standby = 1;
+        else if (!strcmp(a, "--aes-hw"))   g_aes_hw = 1;
+        else if (!strcmp(a, "--fpga-swap")) fpga_swap = 1;
         else if (!v) { fprintf(stderr, "option %s needs a value\n", a); return 2; }
         else if (!strcmp(a, "--l2"))              { l2_spec = v; i++; }
         else if (!strcmp(a, "--servers"))         { servers = v; i++; }
@@ -2372,6 +2715,12 @@ static int router_main(int argc, char *argv[])
         else if (!strcmp(a, "--keepalive"))    { R.keepalive = rt_secs(v); i++; }
         else if (!strcmp(a, "--pq-ratio"))     { R.ratio_fixed = atof(v); i++; }
         else if (!strcmp(a, "--queue"))        { R.qmax = atoi(v); i++; }
+        else if (!strcmp(a, "--outbox"))       { R.outmax = atoi(v) > 0 ? atoi(v) : 1; i++; }
+        else if (!strcmp(a, "--fpga-loaded"))  { fpga_loaded = v; i++; }
+        else if (!strcmp(a, "--fpga-cmd"))     { g_swap_cmd = v; i++; }
+        else if (!strcmp(a, "--fpga-dwell"))   { fpol.dwell_ms = rt_secs(v); i++; }
+        else if (!strcmp(a, "--fpga-grace"))   { fpol.grace_ms = rt_secs(v); i++; }
+        else if (!strcmp(a, "--fpga-wait"))    { fpol.wait_ms = rt_secs(v); i++; }
         else if (!strcmp(a, "--queue-ttl"))    { R.qttl = rt_secs(v); i++; }
         else if (!strcmp(a, "--probe"))        { R.probe_ms = rt_secs(v); i++; }
         else if (!strcmp(a, "--dial-timeout")) { R.dial_timeout_ms = rt_secs(v); i++; }
@@ -2387,8 +2736,10 @@ static int router_main(int argc, char *argv[])
     if (!l2_spec) {
         fprintf(stderr, "usage: gateway --router --l2 <iface | unix:OWN> [--servers FILE] [--console] [--standby]\n"
                         "         [--l2-stations-cmd CMD] [--l2-peers ADDR,...] [--idle-init S] [--idle-min S]\n"
-                        "         [--idle-max S] [--keepalive S] [--pq-ratio R] [--queue N] [--queue-ttl S]\n"
-                        "         [--probe S] [--dial-timeout S] [--device-mode pq|classical|risk]\n");
+                        "         [--idle-max S] [--keepalive S] [--pq-ratio R] [--queue N] [--queue-ttl S] [--outbox N]\n"
+                        "         [--probe S] [--dial-timeout S] [--device-mode pq|classical|risk]\n"
+                        "         [--aes-hw] [--fpga-swap] [--fpga-loaded aes|keccak] [--fpga-cmd PATH]\n"
+                        "         [--fpga-dwell S] [--fpga-grace S] [--fpga-wait S]\n");
         return 2;
     }
     if (!have_cmd && strncmp(l2_spec, "unix:", 5) != 0)
@@ -2409,7 +2760,10 @@ static int router_main(int argc, char *argv[])
     if (risk_engine_init(risk_config_path) != 0) { log_err("risk_engine_init failed"); return 1; }
     risk_mode_t modes[] = {CRYPTO_MODE_CLASSICAL, CRYPTO_MODE_PQ};
     risk_set_available_modes(modes, 2);
+    g_router_mode = 1;
+    risk_register_rekey_callback(on_risk_rekey);
     if (risk_engine_start() != 0) { log_err("risk_engine_start failed"); return 1; }
+    if ((g_aes_hw || fpga_swap) && rt_fpga_setup(fpga_swap, fpga_loaded, &fpol) < 0) return 1;
 
     if (R.ratio_fixed <= 0) {
         double cls = rt_bench_ms(SIG_CLASSICAL), pq = rt_bench_ms(SIG_PQ);

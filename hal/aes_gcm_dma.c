@@ -98,6 +98,7 @@ static uint32_t gcm_rd(dma_dev_t *d, unsigned long r) { (void)d; return aes_gcm_
 static void     dma_wr(dma_dev_t *d, uint32_t off, uint32_t v) { (void)d; aes_gcm_sim_dma_write(off, v); }
 static uint32_t dma_rd(dma_dev_t *d, uint32_t off) { (void)d; return aes_gcm_sim_dma_read(off); }
 
+void hal_aes_gcm_dma_unmap(void) { }
 #else
 #include <sys/mman.h>
 #include <fcntl.h>
@@ -221,6 +222,25 @@ static int dev_open(dma_dev_t *d) {
     return CRYPTO_OK;
 }
 static void dev_close(dma_dev_t *d) { (void)d; }      /* mappings are kept */
+
+/* Drop every mapping and descriptor (the bitstream, and with it the u-dma-buf device, is about to
+ * change). The caller holds the HAL hardware lock, so no call is using them; the next dev_open sets
+ * everything up again from sysfs. */
+void hal_aes_gcm_dma_unmap(void) {
+    pthread_mutex_lock(&g_dev_lock);
+    if (g_dev_ready) {
+        atomic_store_explicit(&g_dev_ready_a, 0, memory_order_release);
+        g_dev_ready = 0;
+        munmap((void *)g_dev.gcm, 0x1000);
+        munmap((void *)g_dev.dma, 0x1000);
+        munmap((void *)g_dev.buf, g_dev.buf_size);
+        if (g_buf_fd >= 0) close(g_buf_fd);
+        if (g_dev.cached) { close(g_dev.fd_sync_cpu); close(g_dev.fd_sync_dev); }
+        g_buf_fd = -1;
+        memset(&g_dev, 0, sizeof g_dev);
+    }
+    pthread_mutex_unlock(&g_dev_lock);
+}
 
 /* Cache maintenance for the cached mode (no-op in write-combine mode). The u-dma-buf sync_for_*
  * attribute takes one combined value: "0x" offset(32) | size(31:4) direction(3:2) trigger(0).

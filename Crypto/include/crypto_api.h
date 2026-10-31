@@ -99,6 +99,14 @@ int session_init(session_ctx_t *ctx,
                  uint8_t *session_id);
 
 /*
+ * crypto_set_default_backend — the backend session_init gives new sessions (BACKEND_SW unless
+ * changed). BACKEND_HW sends their record encryption to the AES-GCM accelerator through the HAL,
+ * which serves a call in software whenever the accelerator is busy, detached (bitstream switching)
+ * or failed, so a HW session never waits for or depends on the FPGA. Set it once at start-up.
+ */
+void crypto_set_default_backend(backend_t backend);
+
+/*
  * session_rekey — update modes and reset key material counters
  *
  * @param ctx          session context to update

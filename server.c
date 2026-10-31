@@ -97,6 +97,7 @@
 #endif
 #include "trust/include/der_min.h"
 #include "session-management/route.h"
+#include "session-management/outbox.h"
 #include <pthread.h>
 #ifdef TRUST_NODE_CERT_STORE
 #  include "client_console.h"
@@ -1045,7 +1046,10 @@ static int run_enrollment(const char *hostport, int listen_port, int interactive
  *
  * The gateway sits behind NAT, so only it can open connections: a reply with no
  * suitable connection up waits in a short queue until one appears.
- * One thread per connection; SR.mu guards the tables (then a connection's send_mu).
+ * One thread per connection reads; each connection's outbox (outbox.h) has its own thread
+ * that encrypts and writes, so routing under SR.mu only queues and never waits for the
+ * network (a full outbox closes that one connection). SR.mu guards the tables (then an
+ * outbox's lock); send_mu is taken by the connection's own writers only.
  * ════════════════════════════════════════════════════════════════════════ */
 
 #define SR_MAX_CONNS   256
@@ -1054,6 +1058,8 @@ static int run_enrollment(const char *hostport, int listen_port, int interactive
 typedef struct {
     srv_ctx_t       s;
     pthread_mutex_t send_mu;
+    outbox_t        out;                /* records waiting to be encrypted and sent (its own thread) */
+    int             out_full;
     int             pq;                 /* the type the gateway fixed for this connection */
 } sr_conn_t;
 
@@ -1072,10 +1078,10 @@ static struct {
     sr_conn_t *conns[SR_MAX_CONNS];
     sr_dev_t   dev[SR_MAX_DEVICES];
     int        ndev;
-    int        echo, qmax;
+    int        echo, qmax, outmax;
     uint32_t   qttl;
     srv_ctx_t  tmpl;                    /* the loaded identity, copied into each connection */
-} SR = { .mu = PTHREAD_MUTEX_INITIALIZER, .qmax = 16, .qttl = 30000 };
+} SR = { .mu = PTHREAD_MUTEX_INITIALIZER, .qmax = 16, .outmax = 256, .qttl = 30000 };
 
 #define SLOG(...) do { printf("  [SRV] " __VA_ARGS__); printf("\n"); } while (0)
 
@@ -1096,13 +1102,27 @@ static sr_dev_t *sr_dev(const char *name, int create)
     return d;
 }
 
-static int sr_send(sr_conn_t *c, const uint8_t *buf, size_t len)
+/* The outbox thread: encrypt and write one record (without SR.mu). */
+static int sr_write(void *arg, const uint8_t *buf, size_t len)
 {
+    sr_conn_t *c = arg;
     pthread_mutex_lock(&c->send_mu);
     int rc = dc_send(c->s.conn_fd, &c->s.sess, buf, len, NULL);
     pthread_mutex_unlock(&c->send_mu);
     if (rc < 0) shutdown(c->s.conn_fd, SHUT_RDWR);
     return rc;
+}
+
+/* Queue a record on connection c (SR.mu held). 0 = queued. */
+static int sr_send(sr_conn_t *c, const uint8_t *buf, size_t len)
+{
+    if (outbox_put(&c->out, buf, len) == 0) return 0;
+    if (!c->out_full) {
+        c->out_full = 1;
+        SLOG("gateway %s is not keeping up (%d messages waiting) -- closing that connection", c->s.peer_name, SR.outmax);
+    }
+    shutdown(c->s.conn_fd, SHUT_RDWR);
+    return -1;
 }
 
 /* The connection to use towards device d through gateway gw (SR.mu held), or NULL. */
@@ -1213,6 +1233,10 @@ static void *sr_conn_thread(void *arg)
     tv.tv_sec = 0;
     setsockopt(s->conn_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     c->pq = s->kem_mode == KEM_PQ;
+    if (outbox_start(&c->out, SR.outmax, sr_write, c) < 0) {
+        SLOG("%s: could not start its sender thread -- closing", s->peer_name);
+        goto out;
+    }
 
     int slot = -1;
     pthread_mutex_lock(&SR.mu);
@@ -1229,8 +1253,33 @@ static void *sr_conn_thread(void *arg)
         msg_type_t type;
         size_t     len;
         if (net_recv_frame(s->conn_fd, &type, buf, sizeof(buf), &len) < 0) break;
+        if (type == MSG_REKEY_REQUEST) {             /* the gateway rekeys this connection: answer with this thread */
+            if (len != sizeof(msg_rekey_request_t)) break;
+            msg_rekey_request_t rq;
+            memcpy(&rq, buf, sizeof rq);
+            if ((rq.new_kem_mode == KEM_PQ) != c->pq) {   /* a connection keeps the type the gateway fixed */
+                msg_rekey_ack_t no = { .accepted = 0 };
+                pthread_mutex_lock(&c->send_mu);
+                (void)NET_SEND(s->conn_fd, MSG_REKEY_ACK, &no);
+                pthread_mutex_unlock(&c->send_mu);
+                SLOG("gateway %s asked to change a %s connection's type -- refused", s->peer_name, c->pq ? "PQ" : "classical");
+                continue;
+            }
+            outbox_pause(&c->out);                    /* nothing goes out under keys being replaced */
+            pthread_mutex_lock(&c->send_mu);
+            struct timeval rt = { .tv_sec = 20 };     /* a gateway that stops answering must not hang us */
+            setsockopt(s->conn_fd, SOL_SOCKET, SO_RCVTIMEO, &rt, sizeof rt);
+            int rr = handle_rekey_request(s, buf, len);
+            rt.tv_sec = 0;
+            setsockopt(s->conn_fd, SOL_SOCKET, SO_RCVTIMEO, &rt, sizeof rt);
+            pthread_mutex_unlock(&c->send_mu);
+            outbox_resume(&c->out);
+            if (rr < 0) { SLOG("rekey with gateway %s FAILED -- closing", s->peer_name); break; }
+            SLOG("gateway %s %s connection rekeyed -- new keys active", s->peer_name, c->pq ? "PQ" : "classical");
+            continue;
+        }
         if (type != MSG_ENCRYPTED_PAYLOAD) {
-            if (type == MSG_REKEY_REQUEST || type == MSG_HELLO_REQUEST) continue;
+            if (type == MSG_HELLO_REQUEST) continue;
             SLOG("unexpected message 0x%02X from %s -- closing", (unsigned)type, s->peer_name);
             break;
         }
@@ -1269,7 +1318,9 @@ static void *sr_conn_thread(void *arg)
     SR.conns[slot] = NULL;
     SLOG("gateway %s %s connection closed", s->peer_name, c->pq ? "PQ" : "classical");
     pthread_mutex_unlock(&SR.mu);
-out:
+out:;
+    int left = outbox_stop(&c->out);
+    if (left) SLOG("%d message(s) for gateway %s still waiting were dropped (connection closed)", left, s->peer_name);
     session_destroy(&s->sess);
     close(s->conn_fd);
     sodium_memzero(s->id_sk, sizeof(s->id_sk));
@@ -1365,6 +1416,8 @@ static int server_router(const srv_ctx_t *identity, int port, int console)
  *                 mode" above); with --console: /send DEVICE TEXT, /list
  *   --echo        (router) answer every device message with "echo: <text>"
  *   --queue N, --queue-ttl S   (router) replies waiting for a connection (default 16, 30 s)
+ *   --outbox N    (router) records waiting to be sent on one connection before it counts as stuck
+ *                 and is closed (default 256)
  * Which side opens the TCP connection does not change the handshake: the Server
  * still sends GatewayHello first and generates the KEM key pair.
  */
@@ -1411,6 +1464,7 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--router"))    router = 1;
         else if (!strcmp(argv[i], "--echo"))      SR.echo = 1;
         else if (!strcmp(argv[i], "--queue") && i + 1 < argc)     SR.qmax = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--outbox") && i + 1 < argc)    { SR.outmax = atoi(argv[++i]); if (SR.outmax < 1) SR.outmax = 1; }
         else if (!strcmp(argv[i], "--queue-ttl") && i + 1 < argc) SR.qttl = (uint32_t)(atof(argv[++i]) * 1000.0);
         else                                      port = atoi(argv[i]);
     }

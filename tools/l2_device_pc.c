@@ -10,7 +10,8 @@
  *   --listen          wait for the gateway to contact us instead of dialling (an idle device
  *                     that is always reachable); the device still starts the handshake
  *   --loop            when a session ends, go back to dialling / listening (until killed)
- *   --to NAME         address every message to NAME (a server); replies are printed
+ *   --to NAME[,NAME]  address messages to that server (a list: each message to the next one, in turn);
+ *                     replies are printed
  *   --count N         messages to send (same as the positional number)
  *   --interval MS     between messages (default 200)
  *   --stay S          keep receiving S seconds after the last message (default 0; 3 with --to)
@@ -126,8 +127,10 @@ static int run_session(int fd)
         if (sent < o.count && now >= next_send) {
             char msg[256];
             snprintf(msg, sizeof msg, "%s #%d", o.text, sent);
-            if (send_msg(d, ROUTE_TO, o.to, msg) != 0) { printf("  [DEV] send failed\n"); result = 1; break; }
-            if (o.to) printf("  [DEV] sent to %s: %s\n", o.to, msg);
+            char dest[ROUTE_NAME_MAX + 1];
+            const char *to = o.to ? route_pick_dest(o.to, (unsigned)sent, dest, sizeof dest) : NULL;
+            if (send_msg(d, ROUTE_TO, to, msg) != 0) { printf("  [DEV] send failed\n"); result = 1; break; }
+            if (to) printf("  [DEV] sent to %s: %s\n", to, msg);
             else      printf("  [DEV] sent encrypted record: %s\n", msg);
             sent++;
             next_send = now + o.interval_ms;
@@ -142,7 +145,7 @@ static int run_session(int fd)
         uint8_t pt[1501];
         int n = dev_recv(d, pt, sizeof pt - 1);
         if (n < 0) { printf("  [DEV] session closed by the gateway\n"); result = 2; break; }
-        show(pt, n);
+        if (n > 0) show(pt, n);
     }
     dev_free(d);
     return result;
@@ -151,7 +154,7 @@ static int run_session(int fd)
 int main(int argc, char **argv)
 {
     if (argc < 2) {
-        fprintf(stderr, "usage: %s <iface | unix:OWN,PEER | unix:OWN> [messages] [--listen] [--loop] [--to NAME]\n"
+        fprintf(stderr, "usage: %s <iface | unix:OWN,PEER | unix:OWN> [messages] [--listen] [--loop] [--to NAME[,NAME...]]\n"
                         "       [--count N] [--interval MS] [--stay S] [--text T] [--spoof-from NAME] [--gw ADDR]\n", argv[0]);
         return 2;
     }

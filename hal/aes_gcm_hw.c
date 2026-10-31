@@ -63,6 +63,7 @@ void     aes_gcm_sim_write(uint32_t offset, uint32_t value);
 typedef int hw_dev_t;
 static int  hw_open(hw_dev_t *dev)  { *dev = 0; return CRYPTO_OK; }
 static void hw_close(hw_dev_t *dev) { (void)dev; }
+void hal_aes_gcm_hw_unmap(void) { }
 static void wr(hw_dev_t *dev, unsigned long reg, uint32_t v)
 { (void)dev; aes_gcm_sim_write((uint32_t)(reg - AES_GCM_BASE), v); }
 static uint32_t rd(hw_dev_t *dev, unsigned long reg)
@@ -112,6 +113,15 @@ static int hw_open(hw_dev_t *dev) {
     return CRYPTO_OK;
 }
 static void hw_close(hw_dev_t *dev) { (void)dev; }   /* mapping is kept */
+
+/* Drop the register mapping (the bitstream is about to change). The caller holds the HAL hardware
+ * lock, so no call is using it; the next hw_open maps the window again. */
+void hal_aes_gcm_hw_unmap(void) {
+    pthread_mutex_lock(&g_regs_lock);
+    volatile uint32_t *r = atomic_exchange_explicit(&g_regs, NULL, memory_order_acq_rel);
+    if (r) munmap((void *)r, 0x1000);
+    pthread_mutex_unlock(&g_regs_lock);
+}
 /* /dev/mem + O_SYNC maps as Device memory: accesses to the same device are
  * not reordered, so no explicit barrier is needed between them. */
 static void wr(hw_dev_t *dev, unsigned long reg, uint32_t v)
