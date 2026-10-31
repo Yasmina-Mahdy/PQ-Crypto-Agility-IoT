@@ -95,6 +95,9 @@
 #ifdef RISK_V2
 #include "risk_v2/include/rv2_wire.h"
 #endif
+#include "trust/include/der_min.h"
+#include "session-management/route.h"
+#include <pthread.h>
 #ifdef TRUST_NODE_CERT_STORE
 #  include "client_console.h"
 #  include "trust/port/posix/enroll_net_posix.h"
@@ -200,6 +203,8 @@ typedef struct {
     int             rv2_on, rv2_ctl;    /* stream layer active; last record was a control message */
     uint32_t        rv2_cur;            /* stream the last data record arrived on */
 #endif
+
+    char            peer_name[64];      /* the gateway's certificate name, once verified */
 } srv_ctx_t;
 
 /* ── Logging helpers ─────────────────────────────────────────────────── */
@@ -456,11 +461,13 @@ static int step12_recv_verify_gateway_cert(srv_ctx_t *s) {
     log_transcript(s, "after Gateway certificate");
 
     log_step(13, "Verify Gateway certificate against baked-in CA public key  [Internal]");
-    if (trust_verify_peer_cert(s->sig_mode, msg.cert_der, msg.cert_len, TRUST_CN_GATEWAY,
+    if (trust_verify_peer_cert(s->sig_mode, msg.cert_der, msg.cert_len, TRUST_ROLE_GATEWAY,
                                s->peer_pk, sizeof(s->peer_pk), &s->peer_pk_len) < 0) {
         log_err("Gateway certificate REJECTED");
         return -1;
     }
+    if (der_cert_subject_cn(msg.cert_der, msg.cert_len, s->peer_name, sizeof(s->peer_name)) < 0)
+        s->peer_name[0] = '\0';
     char fp[65];
     trust_fingerprint_hex(s->peer_pk, s->peer_pk_len, fp);
     log_info("Gateway certificate verified against baked-in CA public key ✓");
@@ -960,13 +967,6 @@ static int run_handshake(srv_ctx_t *s) {
 static int run_session(srv_ctx_t *s, int conn_fd, const char *peer_ip, int *handshook) {
     int rc = 0;
 
-#ifdef USE_KECCAK_HW
-    /* route liboqs SHA-3/SHAKE (ML-KEM, ML-DSA) through the FPGA; must precede any OQS_* call */
-    oqs_sha3_hw_install(KECCAK_BACKEND_AUTO);
-#endif
-    if (argc > 1) host = argv[1];
-    if (argc > 2) port = atoi(argv[2]);
-
     s->conn_fd = conn_fd;
     s->state   = SRV_STATE_SEND_GATEWAY_HELLO;
     strncpy(s->device_ip, peer_ip, sizeof(s->device_ip) - 1);
@@ -1031,6 +1031,323 @@ static int run_enrollment(const char *hostport, int listen_port, int interactive
 }
 #endif
 
+/* ════════════════════════════════════════════════════════════════════════
+ * Router mode (--router): this server talks to many devices through gateways
+ *
+ * Each gateway opens up to two connections here, one CLASSICAL and one PQ (the
+ * gateway fixes the type), and every message on them carries a route.h label:
+ * "from: <device>" (+ how that device's own hop to its gateway was protected) on the
+ * way in, "to: <device>" on the way out. Both connections from one gateway are the
+ * same peer; replies follow the gateway's rule: PQ connection if it is up, never the
+ * classical one for a device whose own hop is PQ. The server learns which gateway a
+ * device sits behind from what that device sends; a device it never heard from is
+ * addressed through every connected gateway.
+ *
+ * The gateway sits behind NAT, so only it can open connections: a reply with no
+ * suitable connection up waits in a short queue until one appears.
+ * One thread per connection; SR.mu guards the tables (then a connection's send_mu).
+ * ════════════════════════════════════════════════════════════════════════ */
+
+#define SR_MAX_CONNS   256
+#define SR_MAX_DEVICES 4096
+
+typedef struct {
+    srv_ctx_t       s;
+    pthread_mutex_t send_mu;
+    int             pq;                 /* the type the gateway fixed for this connection */
+} sr_conn_t;
+
+typedef struct { uint8_t *buf; size_t len; uint64_t t; } sr_item_t;
+
+typedef struct {
+    char       name[64];
+    char       gw[64];                  /* gateway it was last heard through ("" = never) */
+    int        kem, sig;                /* its own hop's protection, from the label */
+    sr_item_t *q;
+    int        qn;
+} sr_dev_t;
+
+static struct {
+    pthread_mutex_t mu;
+    sr_conn_t *conns[SR_MAX_CONNS];
+    sr_dev_t   dev[SR_MAX_DEVICES];
+    int        ndev;
+    int        echo, qmax;
+    uint32_t   qttl;
+    srv_ctx_t  tmpl;                    /* the loaded identity, copied into each connection */
+} SR = { .mu = PTHREAD_MUTEX_INITIALIZER, .qmax = 16, .qttl = 30000 };
+
+#define SLOG(...) do { printf("  [SRV] " __VA_ARGS__); printf("\n"); } while (0)
+
+static uint64_t sr_now(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
+}
+
+static sr_dev_t *sr_dev(const char *name, int create)
+{
+    for (int i = 0; i < SR.ndev; i++) if (!strcmp(SR.dev[i].name, name)) return &SR.dev[i];
+    if (!create || SR.ndev >= SR_MAX_DEVICES) return NULL;
+    sr_dev_t *d = &SR.dev[SR.ndev++];
+    memset(d, 0, sizeof(*d));
+    snprintf(d->name, sizeof(d->name), "%s", name);
+    return d;
+}
+
+static int sr_send(sr_conn_t *c, const uint8_t *buf, size_t len)
+{
+    pthread_mutex_lock(&c->send_mu);
+    int rc = dc_send(c->s.conn_fd, &c->s.sess, buf, len, NULL);
+    pthread_mutex_unlock(&c->send_mu);
+    if (rc < 0) shutdown(c->s.conn_fd, SHUT_RDWR);
+    return rc;
+}
+
+/* The connection to use towards device d through gateway gw (SR.mu held), or NULL. */
+static sr_conn_t *sr_pick(const char *gw, int device_pq)
+{
+    sr_conn_t *cls = NULL, *pq = NULL;
+    for (int i = 0; i < SR_MAX_CONNS; i++) {
+        sr_conn_t *c = SR.conns[i];
+        if (!c || strcmp(c->s.peer_name, gw) != 0) continue;
+        if (c->pq) pq = c; else cls = c;
+    }
+    if (pq) return pq;
+    return device_pq ? NULL : cls;
+}
+
+/* Send text to a device (SR.mu held): through its gateway, or every gateway if unknown. */
+static void sr_to_device(const char *name, const char *text, size_t len)
+{
+    uint8_t lab[DC_MAX_PLAINTEXT];
+    size_t n = route_encode(lab, sizeof(lab), ROUTE_TO, name, 0, 0, 0, text, len);
+    if (!n) { SLOG("message to %s too large -- dropped", name); return; }
+    sr_dev_t *d = sr_dev(name, 1);
+    if (!d) return;
+    if (d->gw[0]) {
+        sr_conn_t *c = sr_pick(d->gw, d->kem == KEM_PQ);
+        if (c && sr_send(c, lab, n) == 0) {
+            SLOG("-> to %s via gateway %s, %s connection: %.*s", name, d->gw, c->pq ? "PQ" : "classical", (int)len, text);
+            return;
+        }
+    } else {
+        int sent = 0;
+        char seen[SR_MAX_CONNS][64];
+        int nseen = 0;
+        for (int i = 0; i < SR_MAX_CONNS; i++) {
+            sr_conn_t *c = SR.conns[i];
+            if (!c) continue;
+            int dup = 0;
+            for (int k = 0; k < nseen; k++) if (!strcmp(seen[k], c->s.peer_name)) dup = 1;
+            if (dup) continue;
+            snprintf(seen[nseen++], 64, "%s", c->s.peer_name);
+            sr_conn_t *best = sr_pick(c->s.peer_name, 0);
+            if (best && sr_send(best, lab, n) == 0) sent++;
+        }
+        if (sent) {
+            SLOG("-> to %s (gateway not known yet: sent through %d gateway(s)): %.*s", name, sent, (int)len, text);
+            return;
+        }
+    }
+    if (SR.qmax <= 0) { SLOG("no connection towards %s -- dropped", name); return; }
+    if (!d->q) d->q = calloc((size_t)SR.qmax, sizeof(*d->q));
+    if (!d->q) return;
+    if (d->qn >= SR.qmax) { free(d->q[0].buf); memmove(d->q, d->q + 1, (size_t)(d->qn - 1) * sizeof(*d->q)); d->qn--; }
+    sr_item_t *it = &d->q[d->qn];
+    if (!(it->buf = malloc(len))) return;
+    memcpy(it->buf, text, len);
+    it->len = len;
+    it->t = sr_now();
+    d->qn++;
+    SLOG("-> to %s: no suitable connection from its gateway yet -- queued (only the gateway can open one)", name);
+}
+
+/* A connection came up: send what was waiting for devices behind its gateway (SR.mu held). */
+static void sr_flush_for(const char *gw)
+{
+    for (int i = 0; i < SR.ndev; i++) {
+        sr_dev_t *d = &SR.dev[i];
+        if (!d->qn || (d->gw[0] && strcmp(d->gw, gw) != 0)) continue;
+        if (d->gw[0] && !sr_pick(d->gw, d->kem == KEM_PQ)) continue;
+        int n = d->qn;
+        sr_item_t *items = d->q;
+        d->q = NULL; d->qn = 0;
+        for (int k = 0; k < n; k++) {
+            if (sr_now() - items[k].t < SR.qttl) sr_to_device(d->name, (const char *)items[k].buf, items[k].len);
+            free(items[k].buf);
+        }
+        free(items);
+    }
+}
+
+static void sr_expire(void)
+{
+    pthread_mutex_lock(&SR.mu);
+    uint64_t now = sr_now();
+    for (int i = 0; i < SR.ndev; i++) {
+        sr_dev_t *d = &SR.dev[i];
+        int kept = 0;
+        for (int k = 0; k < d->qn; k++) {
+            if (now - d->q[k].t < SR.qttl) { d->q[kept++] = d->q[k]; continue; }
+            SLOG("a message for %s waited %.0f s with no connection towards it -- dropped", d->name, SR.qttl / 1000.0);
+            free(d->q[k].buf);
+        }
+        d->qn = kept;
+    }
+    pthread_mutex_unlock(&SR.mu);
+}
+
+static void *sr_conn_thread(void *arg)
+{
+    sr_conn_t *c = arg;
+    srv_ctx_t *s = &c->s;
+    s->state = SRV_STATE_SEND_GATEWAY_HELLO;
+    struct timeval tv = { .tv_sec = 20, .tv_usec = 0 };
+    setsockopt(s->conn_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    if (run_handshake(s) < 0) {
+        SLOG("handshake with %s failed -- closing", s->device_ip);
+        goto out;
+    }
+    tv.tv_sec = 0;
+    setsockopt(s->conn_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    c->pq = s->kem_mode == KEM_PQ;
+
+    int slot = -1;
+    pthread_mutex_lock(&SR.mu);
+    for (int i = 0; i < SR_MAX_CONNS; i++) if (!SR.conns[i]) { SR.conns[i] = c; slot = i; break; }
+    if (slot >= 0) {
+        SLOG("gateway %s connected (%s connection, from %s)", s->peer_name, c->pq ? "PQ" : "classical", s->device_ip);
+        sr_flush_for(s->peer_name);
+    }
+    pthread_mutex_unlock(&SR.mu);
+    if (slot < 0) { SLOG("too many connections -- refusing %s", s->device_ip); goto out; }
+
+    for (;;) {
+        uint8_t    buf[DC_MAX_RECORD];
+        msg_type_t type;
+        size_t     len;
+        if (net_recv_frame(s->conn_fd, &type, buf, sizeof(buf), &len) < 0) break;
+        if (type != MSG_ENCRYPTED_PAYLOAD) {
+            if (type == MSG_REKEY_REQUEST || type == MSG_HELLO_REQUEST) continue;
+            SLOG("unexpected message 0x%02X from %s -- closing", (unsigned)type, s->peer_name);
+            break;
+        }
+        uint8_t pt[DC_MAX_PLAINTEXT + 1];
+        size_t  n;
+        if (dc_open(&s->sess, buf, len, pt, sizeof(pt), &n, NULL) < 0) {
+            SLOG("a record from %s failed to decrypt (forged / replayed) -- closing", s->peer_name);
+            break;
+        }
+        route_msg_t m;
+        if (route_decode(pt, n, &m) < 0) { SLOG("<- %s (no label): %s", s->peer_name, pt); continue; }
+        if (m.kind == ROUTE_KEEPALIVE) continue;
+        pthread_mutex_lock(&SR.mu);
+        if (m.kind == ROUTE_ERR) {
+            SLOG("<- gateway %s: cannot deliver to %s -- %s", s->peer_name, m.name, route_err_name(m.code));
+        } else if (m.kind == ROUTE_FROM) {
+            SLOG("<- from %s (device hop %s; via gateway %s, %s connection): %.*s", m.name,
+                 m.kem == KEM_PQ ? "PQ" : "classical", s->peer_name, c->pq ? "PQ" : "classical",
+                 (int)m.data_len, (const char *)m.data);
+            sr_dev_t *d = sr_dev(m.name, 1);
+            if (d) {
+                snprintf(d->gw, sizeof(d->gw), "%s", s->peer_name);
+                d->kem = m.kem;
+                d->sig = m.sig;
+            }
+            if (SR.echo) {
+                char reply[DC_MAX_PLAINTEXT];
+                int k = snprintf(reply, sizeof(reply), "echo: %.*s", (int)m.data_len, (const char *)m.data);
+                if (k > 0) sr_to_device(m.name, reply, (size_t)(k < (int)sizeof(reply) ? k : (int)sizeof(reply) - 1));
+            }
+        }
+        pthread_mutex_unlock(&SR.mu);
+    }
+
+    pthread_mutex_lock(&SR.mu);
+    SR.conns[slot] = NULL;
+    SLOG("gateway %s %s connection closed", s->peer_name, c->pq ? "PQ" : "classical");
+    pthread_mutex_unlock(&SR.mu);
+out:
+    session_destroy(&s->sess);
+    close(s->conn_fd);
+    sodium_memzero(s->id_sk, sizeof(s->id_sk));
+    pthread_mutex_destroy(&c->send_mu);
+    free(c);
+    return NULL;
+}
+
+static void sr_console_line(char *line)
+{
+    if (!strncmp(line, "/send ", 6)) {
+        char *name = line + 6, *text = strchr(name, ' ');
+        if (!text) { SLOG("usage: /send DEVICE TEXT"); return; }
+        *text++ = '\0';
+        pthread_mutex_lock(&SR.mu);
+        sr_to_device(name, text, strlen(text));
+        pthread_mutex_unlock(&SR.mu);
+    } else if (!strncmp(line, "/list", 5)) {
+        pthread_mutex_lock(&SR.mu);
+        for (int i = 0; i < SR_MAX_CONNS; i++)
+            if (SR.conns[i]) SLOG("connection: gateway %s, %s", SR.conns[i]->s.peer_name, SR.conns[i]->pq ? "PQ" : "classical");
+        for (int i = 0; i < SR.ndev; i++)
+            SLOG("device %s: via %s, device hop %s, %d queued", SR.dev[i].name, SR.dev[i].gw[0] ? SR.dev[i].gw : "(unknown)",
+                 SR.dev[i].kem == KEM_PQ ? "PQ" : "classical", SR.dev[i].qn);
+        pthread_mutex_unlock(&SR.mu);
+    } else {
+        SLOG("commands: /send DEVICE TEXT  /list");
+    }
+}
+
+static int server_router(const srv_ctx_t *identity, int port, int console)
+{
+    SR.tmpl = *identity;
+    int lfd = conn_listen(port);
+    if (lfd < 0) return 1;
+    SLOG("router mode: name %s, listening on port %d for gateways%s", trust_node_cn(), port, SR.echo ? " (echoing to devices)" : "");
+    int console_open = console;
+    for (;;) {
+        struct pollfd p[2] = { { .fd = lfd, .events = POLLIN }, { .fd = STDIN_FILENO, .events = POLLIN } };
+        int pr = poll(p, console_open ? 2 : 1, 500);
+        sr_expire();
+        if (pr <= 0) continue;
+        if (p[0].revents & POLLIN) {
+            char ip[INET_ADDRSTRLEN];
+            unsigned pport = 0;
+            int fd = conn_accept(lfd, ip, &pport);
+            if (fd >= 0) {
+                sr_conn_t *c = malloc(sizeof(*c));
+                if (!c) { close(fd); continue; }
+                memset(c, 0, sizeof(*c));
+                c->s = SR.tmpl;
+                c->s.conn_fd = fd;
+                snprintf(c->s.device_ip, sizeof(c->s.device_ip), "%s", ip);
+                pthread_mutex_init(&c->send_mu, NULL);
+                pthread_t th;
+                pthread_attr_t a;
+                pthread_attr_init(&a);
+                pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
+                pthread_attr_setstacksize(&a, 1024 * 1024);
+                if (pthread_create(&th, &a, sr_conn_thread, c) != 0) { close(fd); free(c); }
+                pthread_attr_destroy(&a);
+            }
+        }
+        if (console_open && (p[1].revents & (POLLIN | POLLHUP))) {
+            char line[DC_MAX_PLAINTEXT];
+            ssize_t n = read(STDIN_FILENO, line, sizeof(line) - 1);
+            if (n <= 0) { console_open = 0; continue; }
+            line[n] = '\0';
+            char *save = NULL;
+            for (char *t = strtok_r(line, "\n", &save); t; t = strtok_r(NULL, "\n", &save)) {
+                size_t k = strlen(t);
+                while (k && (t[k - 1] == '\r' || t[k - 1] == ' ')) t[--k] = '\0';
+                if (k) sr_console_line(t);
+            }
+        }
+    }
+}
+
 /*
  * Usage:
  *   server [port]                    listen and accept the gateway's connection (default)
@@ -1044,6 +1361,10 @@ static int run_enrollment(const char *hostport, int listen_port, int interactive
  *   --reconnect   after a session ends or fails, accept (or dial) again instead of exiting
  *   --console     send each line typed on stdin to the gateway as an encrypted record;
  *                 "/rekey [pq|classical]" instead starts the short rekey from this side
+ *   --router      many gateways at once, messages to and from devices by name (see "Router
+ *                 mode" above); with --console: /send DEVICE TEXT, /list
+ *   --echo        (router) answer every device message with "echo: <text>"
+ *   --queue N, --queue-ttl S   (router) replies waiting for a connection (default 16, 30 s)
  * Which side opens the TCP connection does not change the handshake: the Server
  * still sends GatewayHello first and generates the KEM key pair.
  */
@@ -1058,6 +1379,11 @@ int main(int argc, char *argv[]) {
     const char *enroll_addr = NULL;
     int         enroll_listen_port = 0;
     int         enroll_mode = 0;      /* 1 = --enroll / --enroll-listen, 2 = --provision */
+    int         router = 0;
+#ifdef USE_KECCAK_HW
+    /* route liboqs SHA-3/SHAKE (ML-KEM, ML-DSA) through the FPGA; must precede any OQS_* call */
+    oqs_sha3_hw_install(KECCAK_BACKEND_AUTO);
+#endif
 
     setvbuf(stdout, NULL, _IOLBF, 0);   /* logs stay live when redirected to a file / pipe */
 
@@ -1082,6 +1408,10 @@ int main(int argc, char *argv[]) {
 #ifdef RISK_V2
         else if (!strcmp(argv[i], "--open-stream") && i + 1 < argc && g_rv2_ntypes < 4) g_rv2_types[g_rv2_ntypes++] = argv[++i];
 #endif
+        else if (!strcmp(argv[i], "--router"))    router = 1;
+        else if (!strcmp(argv[i], "--echo"))      SR.echo = 1;
+        else if (!strcmp(argv[i], "--queue") && i + 1 < argc)     SR.qmax = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--queue-ttl") && i + 1 < argc) SR.qttl = (uint32_t)(atof(argv[++i]) * 1000.0);
         else                                      port = atoi(argv[i]);
     }
 #ifdef RISK_V2
@@ -1101,7 +1431,7 @@ int main(int argc, char *argv[]) {
     }
 
     printf("╔══════════════════════════════════════╗\n");
-    printf("║    SERVER  —  %-22s ║\n", l2_spec ? "layer 2 (dials)" : dial_port ? "TCP client (dials)" : "TCP server (accepts)");
+    printf("║    SERVER  —  %-22s ║\n", router ? "router (accepts)" : l2_spec ? "layer 2 (dials)" : dial_port ? "TCP client (dials)" : "TCP server (accepts)");
     printf("╚══════════════════════════════════════╝\n");
 
     /* Load this node's secret keys before doing anything else, and check
@@ -1124,6 +1454,12 @@ int main(int argc, char *argv[]) {
     printf("  Loaded Server identity (Classical + PQ); baked-in CA trust anchor ✓\n");
     trust_set_trace(stdout);   /* from here on, narrate every certificate check in the handshake log */
     if (getenv("PQ_LOG_BRIEF")) trust_set_dump(0);   /* skip the full key / PEM dumps (PQ certs are ~5.4 KB) */
+
+    if (router) {
+        int rrc = server_router(&s, port, g_console);
+        sodium_memzero(s.id_sk, sizeof(s.id_sk));
+        return rrc;
+    }
 
     int listen_fd = -1;
     if (l2_spec) {

@@ -141,7 +141,7 @@ WOLFSSL_SRC_CACHE := $(HOME)/.cache/pq-crypto-agility-iot/wolfssl-src
 # ── Targets ───────────────────────────────────────────────────────────────────
 .PHONY: all server server_store gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim clean \
         deps deps-liboqs deps-libsodium deps-oqsprovider deps-wolfssl clean-deps \
-        run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-pq-interop test-gateway-negotiate test-wolf-mlkem test-wolf-mldsa test-pq-certs test-cert-verify-v2 test-l2-pq-messages test-kdf-kat-pq test-l2-e2e-pq test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
+        run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-pq-interop test-gateway-negotiate test-wolf-mlkem test-wolf-mldsa test-pq-certs test-cert-verify-v2 test-l2-pq-messages test-router-units test-router-e2e test-kdf-kat-pq test-l2-e2e-pq test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
         live-demo live-demo-list
 
 # `client` is not in `all`: it needs wolfSSL (`make deps-wolfssl`), which the
@@ -374,6 +374,22 @@ test-l2:
 	$(CC) $(CFLAGS) -I. -o build/test_l2_link test_l2_link.c $(L2_SRCS) -lpthread
 	./build/test_l2_link
 
+# The routing label, the idle-timeout rules (with their research basis) and the AP station-list parser.
+test-router-units:
+	@mkdir -p build
+	$(CC) $(CFLAGS) -I. -o build/test_router_units tests/test_router_units.c $(L2_SRCS) -lpthread
+	./build/test_router_units
+
+# Devices <-> gateway (--router) <-> servers (--router) on this PC: names from certificates, labels,
+# the classical / PQ connections per server, idle timeouts, finding an offline device, queues.
+test-router-e2e: ca_tool
+	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" WOLFSSL_ROOT="$(abspath $(WOLFSSL_SRC_CACHE))" \
+	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" \
+	CRYPTO_SRCS="$(CRYPTO_SRCS)" RISK_SRCS="$(RISK_SRCS)" \
+	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" \
+	TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" \
+	./scripts/test_router_e2e.sh
+
 # The PQ handshake's message sizes (5.4 KB certificates, 3.3 KB CertVerify, 2.3 KB KeyExchange; ~22 KB per run)
 # through the L2 stream under loss: fragmentation across L2 frames and the send queue (no root, no hardware).
 test-l2-pq-messages:
@@ -387,7 +403,7 @@ test-esp32-port: ca_tool $(WOLFSSL_MARKER)
 # Full Gateway <-> Server handshake over loopback with certs from a scratch PKI,
 # plus negative runs (scripts/test_e2e.sh).
 test-e2e: ca_tool
-	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" \
+	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" \
 	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" \
 	CRYPTO_SRCS="$(CRYPTO_SRCS)" RISK_SRCS="$(RISK_SRCS)" \
 	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" \

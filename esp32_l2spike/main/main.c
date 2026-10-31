@@ -4,6 +4,13 @@
  * records with it, all inside EtherType 0x88B5 frames carried by the portable reliable stream
  * (session-management/l2_stream.c). No IP and no TCP are used for this traffic.
  *
+ * Either side can start a session. After joining the AP the device contacts the gateway itself;
+ * when that ends (or nobody answered) it listens quietly for CONFIG_L2_LISTEN_S seconds, so the
+ * gateway can contact it, then tries again. Whoever starts, the device sends the first handshake
+ * message. It only talks to its gateway: the AP it is associated with (its BSSID), or
+ * CONFIG_L2_GATEWAY_MAC. With CONFIG_L2_DEST_NAME set, every message is addressed to that server
+ * (session-management/route.h) and replies from servers are printed.
+ *
  * RX: esp_wifi_internal_reg_rxcb() is replaced by a filter that takes 0x88B5 frames and hands
  * everything else to the normal netif (what ESP-IDF's L2 TAP does for Ethernet, but L2 TAP has
  * no WiFi hook). TX: esp_wifi_internal_tx() sends a complete 802.3 frame.
@@ -26,11 +33,25 @@
 
 #include "l2_stream.h"
 #include "session-management/device_session.h"
+#include "session-management/route.h"
 #include "pq_bench.h"            /* no-ops unless CONFIG_PQ_BENCH */
 
 #define WIFI_SSID "KriaAP"
 #define WIFI_PASS "kria1234"
 #define ETH_HLEN  14
+
+#ifndef CONFIG_L2_GATEWAY_MAC
+#define CONFIG_L2_GATEWAY_MAC ""
+#endif
+#ifndef CONFIG_L2_DEST_NAME
+#define CONFIG_L2_DEST_NAME ""
+#endif
+#ifndef CONFIG_L2_LISTEN_S
+#define CONFIG_L2_LISTEN_S 60
+#endif
+#ifndef CONFIG_L2_SEND_INTERVAL_MS
+#define CONFIG_L2_SEND_INTERVAL_MS 3000
+#endif
 
 static const char *TAG = "l2spike";
 
@@ -40,10 +61,13 @@ static QueueHandle_t s_rxq;
 static esp_netif_t  *s_netif;
 static l2s_t         s_stream;
 static uint8_t       s_my_mac[6];
-static uint8_t       s_peer[6];
-static int           s_peer_set;
+static uint8_t       s_gw[6];             /* our gateway: the AP's BSSID, or CONFIG_L2_GATEWAY_MAC */
+static volatile int  s_gw_set;
 static volatile int  s_assoc;
+static int           s_reset;             /* the gateway restarted during this session (sticky) */
 static unsigned      s_rx_frames, s_tx_frames, s_tx_fail;
+
+static const uint8_t BCAST[6] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
 
 /* WiFi task context: keep it short. */
 static esp_err_t rx_filter(void *buffer, uint16_t len, void *eb)
@@ -51,7 +75,8 @@ static esp_err_t rx_filter(void *buffer, uint16_t len, void *eb)
     const uint8_t *p = buffer;
     if (len > ETH_HLEN && p[12] == (L2S_ETHERTYPE >> 8) && p[13] == (L2S_ETHERTYPE & 0xff)) {
         size_t n = len - ETH_HLEN;
-        if (n <= sizeof(((rxitem_t *)0)->data)) {
+        int for_us = memcmp(p, s_my_mac, 6) == 0 || memcmp(p, BCAST, 6) == 0;
+        if (for_us && n <= sizeof(((rxitem_t *)0)->data)) {
             rxitem_t it = { .len = (uint16_t)n };
             memcpy(it.src, p + 6, 6);
             memcpy(it.data, p + ETH_HLEN, n);
@@ -66,10 +91,9 @@ static esp_err_t rx_filter(void *buffer, uint16_t len, void *eb)
 static int l2_raw_send(void *ctx, const uint8_t *pkt, size_t len)
 {
     (void)ctx;
-    static const uint8_t bcast[6] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
     uint8_t frame[ETH_HLEN + L2S_HDR_SIZE + L2S_MSS];
     if (!s_assoc || len > sizeof(frame) - ETH_HLEN) return -1;
-    memcpy(frame, s_peer_set ? s_peer : bcast, 6);
+    memcpy(frame, s_gw_set ? s_gw : BCAST, 6);
     memcpy(frame + 6, s_my_mac, 6);
     frame[12] = L2S_ETHERTYPE >> 8;
     frame[13] = L2S_ETHERTYPE & 0xff;
@@ -81,23 +105,37 @@ static int l2_raw_send(void *ctx, const uint8_t *pkt, size_t len)
 
 static uint32_t now_ms(void *ctx) { (void)ctx; return (uint32_t)(esp_timer_get_time() / 1000); }
 
+static int parse_mac(const char *s, uint8_t mac[6])
+{
+    unsigned m[6];
+    if (!s || sscanf(s, "%2x:%2x:%2x:%2x:%2x:%2x", &m[0], &m[1], &m[2], &m[3], &m[4], &m[5]) != 6) return -1;
+    for (int i = 0; i < 6; i++) mac[i] = (uint8_t)m[i];
+    return 0;
+}
+
 static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
-    (void)arg; (void)data;
+    (void)arg;
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
         esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_CONNECTED) {
+        /* Our gateway is the AP we joined, unless configured otherwise. */
+        if (parse_mac(CONFIG_L2_GATEWAY_MAC, s_gw) != 0) {
+            const wifi_event_sta_connected_t *ev = data;
+            memcpy(s_gw, ev->bssid, 6);
+        }
+        s_gw_set = 1;
         /* Our filter must be (re)installed after the netif attached its own. */
         esp_wifi_internal_reg_rxcb(WIFI_IF_STA, rx_filter);
         s_assoc = 1;
-        ESP_LOGI(TAG, "associated with %s; L2 frame filter installed", WIFI_SSID);
+        ESP_LOGI(TAG, "associated with %s; gateway %02x:%02x:%02x:%02x:%02x:%02x; L2 frame filter installed",
+                 WIFI_SSID, s_gw[0], s_gw[1], s_gw[2], s_gw[3], s_gw[4], s_gw[5]);
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         s_assoc = 0;
         ESP_LOGW(TAG, "disconnected, retrying");
         esp_wifi_connect();
     }
 }
-
 
 /* ── one thread drives everything: the stream is serviced whenever the session code waits ── */
 
@@ -107,18 +145,18 @@ static void pump_once(int wait_ms)
     TickType_t w = pdMS_TO_TICKS(wait_ms);
     while (xQueueReceive(s_rxq, &it, w) == pdTRUE) {
         w = 0;
-        if (!s_peer_set) {
-            memcpy(s_peer, it.src, 6);
-            s_peer_set = 1;
-            ESP_LOGI(TAG, "gateway %02x:%02x:%02x:%02x:%02x:%02x locked", s_peer[0], s_peer[1],
-                     s_peer[2], s_peer[3], s_peer[4], s_peer[5]);
-        } else if (memcmp(it.src, s_peer, 6) != 0) {
-            continue;
-        }
+        if (!s_gw_set || memcmp(it.src, s_gw, 6) != 0) continue;     /* only our gateway */
         s_rx_frames++;
         l2s_input(&s_stream, it.data, it.len);
     }
     l2s_tick(&s_stream);
+    if (l2s_take_reset(&s_stream)) s_reset = 1;
+}
+
+/* The session is over: the link died, the gateway closed it, or the gateway restarted. */
+static int stream_gone(void)
+{
+    return s_stream.dead || s_reset || !s_assoc || (s_stream.rx_fin && s_stream.rx_len == 0);
 }
 
 static int io_write(void *io, const uint8_t *buf, size_t len)
@@ -129,7 +167,7 @@ static int io_write(void *io, const uint8_t *buf, size_t len)
         size_t n = l2s_write(&s_stream, buf, len);
         buf += n; len -= n;
         pump_once(n ? 0 : 10);
-        if (s_stream.dead || now_ms(NULL) - t0 > 20000) return -1;
+        if (stream_gone() || now_ms(NULL) - t0 > 20000) return -1;
     }
     return 0;
 }
@@ -143,24 +181,52 @@ static int io_read(void *io, uint8_t *buf, size_t len)
         buf += n; len -= n;
         if (!len) break;
         pump_once(10);
-        if (s_stream.dead || now_ms(NULL) - t0 > 20000) return -1;
+        if (stream_gone() || now_ms(NULL) - t0 > 20000) return -1;
     }
     return 0;
 }
 
 static void io_log(void *io, const char *msg) { (void)io; ESP_LOGI(TAG, "%s", msg); }
 
-static void stream_reset(void)
+static void stream_reset(int passive)
 {
     l2s_init(&s_stream, l2_raw_send, now_ms, NULL, (uint16_t)esp_random());
-    s_peer_set = 0;
+    l2s_set_passive(&s_stream, passive);
+    s_reset = 0;
     while (xQueueReceive(s_rxq, &(rxitem_t){0}, 0) == pdTRUE) {}
 }
 
-static void run_session(void)
+static void show(const uint8_t *pt, int len)
 {
-    stream_reset();
-    ESP_LOGI(TAG, "starting the handshake with the gateway ...");
+    route_msg_t m;
+    if (route_decode(pt, (size_t)len, &m) == 0) {
+        if (m.kind == ROUTE_FROM)
+            ESP_LOGI(TAG, "from %s (%s hop at the sender): %.*s", m.name, m.kem == KEM_PQ ? "PQ" : "classical",
+                     (int)m.data_len, (const char *)m.data);
+        else if (m.kind == ROUTE_ERR)
+            ESP_LOGW(TAG, "gateway: cannot deliver to %s -- %s", m.name, route_err_name(m.code));
+        return;
+    }
+    ESP_LOGI(TAG, "gateway says: %.*s", len, (const char *)pt);
+}
+
+/*
+ * One session. passive = 0: we contact the gateway. passive = 1: we wait up to listen_ms for
+ * the gateway to contact us (returns at once if it does not). Either way we then send the
+ * first handshake message.
+ */
+static void run_session(int passive, uint32_t listen_ms)
+{
+    stream_reset(passive);
+    if (passive) {
+        ESP_LOGI(TAG, "listening for the gateway for %u s ...", (unsigned)(listen_ms / 1000));
+        uint32_t t0 = now_ms(NULL);
+        while (!s_stream.peer_known && s_assoc && now_ms(NULL) - t0 < listen_ms) pump_once(50);
+        if (!s_stream.peer_known) return;
+        ESP_LOGI(TAG, "the gateway contacted us -- starting the handshake");
+    } else {
+        ESP_LOGI(TAG, "starting the handshake with the gateway ...");
+    }
     dev_io_t io = { .write = io_write, .read = io_read, .log = io_log, .io = NULL };
     dev_session_t *d = dev_new(&io);
     if (!d) { ESP_LOGE(TAG, "out of memory"); return; }
@@ -175,28 +241,38 @@ static void run_session(void)
         return;
     }
 
+    static uint8_t pt[1501];
+    static uint8_t out[1500];
+    const char *dest = CONFIG_L2_DEST_NAME;
     unsigned n = 0;
     uint32_t last = 0;
     for (;;) {
         pump_once(20);
-        if (s_stream.dead || !s_assoc) { ESP_LOGW(TAG, "link lost"); break; }
+        if (stream_gone()) { ESP_LOGW(TAG, "session over (link lost, closed or gateway restarted)"); break; }
         if (s_stream.rx_len > 0) {                              /* something from the gateway */
-            uint8_t pt[256];
             int got = dev_recv(d, pt, sizeof(pt) - 1);
             if (got < 0) { ESP_LOGW(TAG, "bad record from the gateway - ending the session"); break; }
-            pt[got] = 0;
-            ESP_LOGI(TAG, "gateway says: %s", (char *)pt);
+            show(pt, got);
         }
         uint32_t t = now_ms(NULL);
-        if (t - last >= 3000) {
+        if (t - last >= CONFIG_L2_SEND_INTERVAL_MS) {
             char msg[64];
             int k = snprintf(msg, sizeof(msg), "hello from the ESP32 #%u", n++);
-            if (dev_send(d, (uint8_t *)msg, (size_t)k) != 0) { ESP_LOGW(TAG, "send failed"); break; }
-            ESP_LOGI(TAG, "sent encrypted record: %s", msg);
+            size_t len = (size_t)k;
+            const uint8_t *p = (const uint8_t *)msg;
+            if (dest[0]) {
+                len = route_encode(out, sizeof(out), ROUTE_TO, dest, 0, 0, 0, msg, (size_t)k);
+                p = out;
+            }
+            if (!len || dev_send(d, p, len) != 0) { ESP_LOGW(TAG, "send failed"); break; }
+            ESP_LOGI(TAG, "sent encrypted record%s%s: %s", dest[0] ? " to " : "", dest, msg);
             last = t;
         }
     }
     dev_free(d);
+    l2s_close(&s_stream);                                       /* tell the gateway we are done */
+    uint32_t t0 = now_ms(NULL);
+    while (!l2s_tx_done(&s_stream) && !s_stream.dead && now_ms(NULL) - t0 < 1000) pump_once(20);
 }
 
 void app_main(void)
@@ -227,8 +303,8 @@ void app_main(void)
 
     for (;;) {
         while (!s_assoc) vTaskDelay(pdMS_TO_TICKS(200));
-        run_session();
-        ESP_LOGI(TAG, "frames rx=%u tx=%u txfail=%u; retrying in 3 s", s_rx_frames, s_tx_frames, s_tx_fail);
-        vTaskDelay(pdMS_TO_TICKS(3000));
+        run_session(0, 0);                                      /* we contact the gateway */
+        ESP_LOGI(TAG, "frames rx=%u tx=%u txfail=%u", s_rx_frames, s_tx_frames, s_tx_fail);
+        if (s_assoc) run_session(1, CONFIG_L2_LISTEN_S * 1000u); /* then stay reachable for a while */
     }
 }

@@ -32,6 +32,17 @@
 #define TRUST_CN_SERVER  "Server-Node-01"
 #define TRUST_CN_CLIENT  "Client-Node-01"
 
+/* Roles: the names a peer of each kind may carry. Each node has its own name (its address
+ * when routing), given at enrolment: `ca_tool keygen --node dev01 --cn device-01`. A pattern
+ * is a '|'-separated list of names; a trailing '*' matches any suffix. The demo's fixed names
+ * stay valid. Pass one of these as expected_cn below. */
+#define TRUST_ROLE_GATEWAY TRUST_CN_GATEWAY "|gateway-*"
+#define TRUST_ROLE_SERVER  TRUST_CN_SERVER  "|server-*"
+#define TRUST_ROLE_DEVICE  TRUST_CN_CLIENT  "|device-*"
+
+/* 1 if cn matches pattern (see above), else 0. */
+int trust_cn_matches(const char *cn, const char *pattern);
+
 /* Where a node keeps its secret key files (<dir>/<node>_identity_<mode>.key,
  * raw pk||sk). Defaults to "pki"; override with the PQ_PKI_DIR env var. */
 #define TRUST_KEY_DIR_ENV     "PQ_PKI_DIR"
@@ -103,7 +114,7 @@ void trust_print_cert_info(FILE *f, const char *indent, const uint8_t *cert_der,
 
 /* Checks a DER cert against an explicit CA public key:
  *   - well-formed, issuer CN == TRUST_CN_CA
- *   - subject CN == expected_cn (skipped if expected_cn is NULL)
+ *   - subject CN matches expected_cn, a name or role pattern (skipped if expected_cn is NULL)
  *   - SubjectPublicKeyInfo holds a key of the right size for `mode`
  *   - the CA's signature over the TBSCertificate verifies under ca_pk
  * On success the cert's raw public key is copied to pk_out (if non-NULL).

@@ -11,7 +11,8 @@
  * trust module. The message order, the transcript hashing and the Finished MACs are
  * byte-for-byte the ones in server.c, so ./gateway cannot tell the two apart.
  *
- * Only the classical suite (X25519 + Ed25519) is offered for now.
+ * The device offers X25519 + Ed25519, and ML-KEM-768 / ML-DSA-65 when built with
+ * DEVICE_PQ_KEM / DEVICE_PQ_SIG; the gateway picks from what it offers.
  */
 
 #include <stddef.h>
@@ -46,5 +47,8 @@ int  dev_send(dev_session_t *d, const uint8_t *pt, size_t len);
 int  dev_recv(dev_session_t *d, uint8_t *pt, size_t cap);
 
 const char *dev_strerror(int code);
+
+/* The modes of the established session (KEM_CLASSICAL / KEM_PQ, SIG_CLASSICAL / SIG_PQ). */
+void dev_modes(const dev_session_t *d, int *kem, int *sig);
 
 #endif

@@ -261,7 +261,7 @@ int dev_handshake(dev_session_t *d)
         n != CERT_MSG_HEADER_SIZE + cm_->cert_len)
         return DEV_ERR_PROTO;
     tr_update(d, MSG_SIGNED_CERTIFICATE, cm_, n);
-    if (trust_verify_peer_cert(d->sig_mode, cm_->cert_der, cm_->cert_len, TRUST_CN_GATEWAY,
+    if (trust_verify_peer_cert(d->sig_mode, cm_->cert_der, cm_->cert_len, TRUST_ROLE_GATEWAY,
                                d->peer_pk, sizeof(d->peer_pk), &d->peer_pk_len) < 0) {
         logf_(d, "gateway certificate REJECTED");
         return DEV_ERR_CERT;
@@ -367,6 +367,12 @@ int dev_recv(dev_session_t *d, uint8_t *pt, size_t cap)
         }
         /* HELLO_REQUEST, errors, anything else: ignore */
     }
+}
+
+void dev_modes(const dev_session_t *d, int *kem, int *sig)
+{
+    if (kem) *kem = (int)d->kem_mode;
+    if (sig) *sig = (int)d->sig_mode;
 }
 
 const char *dev_strerror(int code)
