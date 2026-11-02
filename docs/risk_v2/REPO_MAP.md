@@ -1,5 +1,7 @@
 # Repo map (Phase 0 survey, 2026-10-29, branch new-risk-design, HEAD 27da72b)
 
+> **Superseded 2026-11-02:** v1 (`risk_engine/`, `docs/risk/`, root `risk_demo.c`, `risk_attack_sim.c`, `test_risk.c`) was removed and archived in `docs/risk_v1_archive/`; `gateway.c` and `server.c` now always use `risk_v2/` (see `GATEWAY_INTEGRATION.md`). The survey below is the Phase 0 record.
+
 - **Language / build:** C, `gcc -Wall -Wextra -std=gnu11` (root `Makefile`, also a `CMakeLists.txt` with subdirs Crypto, hal, tests, ca, risk_engine). Tools present: gcc/clang, cmake, make, jq, python3, shasum. v2 uses its own `risk_v2/Makefile` with `-std=c11 -Werror` (portable core); root Makefile and CMake are untouched.
 - **Gateway / server / client:** `gateway.c`, `server.c`, `client.c` at repo root. `gateway.c` includes `risk_engine/include/risk_engine.h`, calls `risk_evaluate_ex2()` in `step2_evaluate_risk`, tracks sessions, has an `on_risk_rekey` callback and rekey flow (`maybe_trigger_risk_rekey`, `risk_notify_rekeyed`).
 - **Session management:** `session-management/` (`protocol.h` with `PROTO_VERSION 1`, `l2_link`, `l2_stream`, `device_session`, `session_ctx.h`, `gateway_negotiate.h`). Phase 5 will touch `protocol.h` only after approval.

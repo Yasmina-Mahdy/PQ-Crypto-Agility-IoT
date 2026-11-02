@@ -1,5 +1,7 @@
 # Onboarding: the PQ-Crypto-Agility-IoT project and its Risk Engine v2
 
+> **Update 2026-11-02:** v1 has been removed and v2 is the system's only risk engine: `gateway.c` / `server.c` always link `risk_v2/` (no `-DRISK_V2`), JEV labels streams opened as `undefined`, and JEV down holds the stream and retries. Where this document says v1 is "still the default build" or v2 is "behind `-DRISK_V2`", read `GATEWAY_INTEGRATION.md` instead.
+
 **Audience:** a fresh Claude project (or a new teammate) that knows nothing about this repo.
 **Written:** 2026-10-31, from the repo at branch `merge/hal-into-device-pq-interop` (risk work committed in `4cf9256 "New Risk Engine"`).
 **How to read it:** sections 1-4 explain the whole project and where risk fits. Sections 5-8 are the deep dive into the risk model. Section 9-11 say what is verified, what is not, and what is fragile. Section 12 lists the files to attach next to this one.

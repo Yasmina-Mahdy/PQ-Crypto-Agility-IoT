@@ -8,8 +8,9 @@ produces the labels the registry needs, and reports what rho would then say.
       --fields spo2,patient_id,timestamp --department ICU --data-class numeric --device-class bedside-monitor
   enroll_type.py --audit --registry R.json --key data/answer_key_v1.csv --report audit.md   # report only
 
-Exit codes: 0 written, 2 bad input or validation, 3 JEV unavailable or invalid (nothing written: the gateway
-treats the type as PQ-required, never Classical), 4 H-strict stop (entry would be Classical), 5 type exists.
+Exit codes: 0 written, 2 bad input or validation, 3 JEV unavailable (nothing written: the gateway keeps the stream
+parked and retries), 4 H-strict stop (entry would be Classical), 5 type exists, 6 JEV answered but the output is
+invalid (nothing written: the gateway refuses the stream). No exit code ever produces a Classical stream.
 Existing entries are never changed, so enrolment can never lower a mode.
 """
 import argparse
@@ -55,9 +56,12 @@ def ask_jev(device, type_name, fields, dept, cache_dir, model):
     desc = build_description(device, type_name, fields, dept)   # sanitised: raw device text is never forwarded
     try:
         resp = jev_adapter.ask(desc)
+    except Exception as err:   # refused, timeout, DNS, HTTP error: JEV is down -> the gateway keeps the stream parked and retries
+        raise EnrolError(f"JEV unavailable ({type(err).__name__}: {err}); nothing written, the gateway will retry", 3)
+    try:
         answers = jev_adapter.to_answers(resp)
-    except Exception as err:   # timeout, refused, HTTP error, malformed output: all fail toward PQ
-        raise EnrolError(f"JEV unavailable or invalid ({type(err).__name__}: {err}); nothing written, type stays PQ-required", 3)
+    except Exception as err:   # JEV answered but the answer is unusable: retrying would give the same -> the gateway refuses the stream
+        raise EnrolError(f"JEV output invalid ({type(err).__name__}: {err}); nothing written, the stream is refused", 6)
     raw = {"description": desc, "response": resp, "question_set": QUESTION_SET_VERSION, "model": model}
     if cf:
         cf.parent.mkdir(parents=True, exist_ok=True)
@@ -133,7 +137,7 @@ def load_mdc_table():
 
 def resolve_codes(tokens):
     """Turn 'mdc:<n>' tokens (what the wire decoder produces for a numeric code) back into words. An unknown code fails the enrolment (exit 2):
-    the stream stays PQ-required, which is the safe side."""
+    the stream is refused, which is the safe side."""
     table, out = None, []
     for t in tokens:
         m = MDC_RE.match(t)
@@ -143,7 +147,7 @@ def resolve_codes(tokens):
         table = load_mdc_table() if table is None else table
         words = table.get(m.group(1))
         if not words:
-            raise EnrolError(f"11073-10101 code {m.group(1)} is not in the code table; nothing written, type stays PQ-required", 2)
+            raise EnrolError(f"11073-10101 code {m.group(1)} is not in the code table; nothing written, the stream is refused", 2)
         out.append(words)
     return out
 

@@ -19,7 +19,8 @@ INCLUDES = \
     -I. \
     -I./session-management \
     -I./ca/include \
-    -I./risk_engine/include \
+    -I./risk_v2/include \
+    -I./risk_v2/optional \
     -I./Crypto/include \
     -I$(SODIUM_INC) \
     -I$(OQS_INC)
@@ -29,7 +30,8 @@ INCLUDES = \
 SERVER_INCLUDES = \
     -I. \
     -I./session-management \
-    -I./risk_engine/include \
+    -I./risk_v2/include \
+    -I./risk_v2/optional \
     -I./Crypto/include \
     -I$(SODIUM_INC) \
     -I$(OQS_INC)
@@ -79,15 +81,9 @@ TRUST_CAPI_SRCS  := trust/src/trust_backend_cryptoapi.c trust/src/cert_verify.c
 # ...and for the client (wolfCrypt only)
 TRUST_WOLF_SRC   := trust/src/trust_backend_wolfssl.c
 
-RISK_SRCS = \
-    risk_engine/src/risk_api.c \
-    risk_engine/src/risk_collect.c \
-    risk_engine/src/risk_config.c \
-    risk_engine/src/risk_decision.c \
-    risk_engine/src/risk_dss.c \
-    risk_engine/src/risk_ers.c \
-    risk_engine/src/risk_scores.c \
-    risk_engine/src/risk_session.c
+# Risk engine v2 (hybrid: registry + rho decide every stream, JEV labels "undefined" ones). Linked into the
+# gateway (decides) and the server (stream layer). Its own tests: tools/risk_v2/run_all_tests.sh.
+RISK_SRCS = $(wildcard risk_v2/src/*/*.c) risk_v2/optional/manifest_verify_cryptoapi.c
 
 # ── External dependency builds (liboqs, libsodium, oqsprovider) ────────────
 #
@@ -137,10 +133,10 @@ WOLFSSL_MARKER    := $(WOLFSSL_INSTALL)/lib/libwolfssl.a
 WOLFSSL_SRC_CACHE := $(HOME)/.cache/pq-crypto-agility-iot/wolfssl-src
 
 # ── Targets ───────────────────────────────────────────────────────────────────
-.PHONY: all server server_store gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim clean \
+.PHONY: all server server_store gateway device_pc client client_store ca_tool rv2_manifest_tool clean \
         deps deps-liboqs deps-libsodium deps-oqsprovider deps-wolfssl clean-deps \
         run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-pq-interop test-gateway-negotiate test-wolf-mlkem test-wolf-mldsa test-pq-certs test-cert-verify-v2 test-l2-pq-messages test-router-units test-router-e2e test-router-load bench-fpga-swap test-kdf-kat-pq test-l2-e2e-pq test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
-        live-demo live-demo-list
+        test-risk-e2e
 
 # `client` is not in `all`: it needs wolfSSL (`make deps-wolfssl`), which the
 # Gateway/Server path does not.
@@ -167,15 +163,22 @@ $(TRUST_GEN)/%/node_cert.h:
 	@echo "  or, for a local demo with NO human approval: make pki-demo" >&2
 	@false
 
-server: server.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) \
+server: server.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS) \
         $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/server/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	$(CC) $(CFLAGS) $(SERVER_INCLUDES) -I$(TRUST_GEN) -I$(TRUST_GEN)/server -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
+
+# A PC stand-in for a device that speaks the risk-v2 stream layer: server.c in its --l2 device role, built with the
+# DEVICE's certificate (node "client", CN Client-Node-01). Opens known streams (--open-stream) and "undefined" ones
+# (--open-undefined NAME:DEVICE:FIELD,FIELD:DEPARTMENT) so both risk decision paths can be shown. Reads its key from
+# $$PQ_PKI_DIR/client_identity_*.key.
+device_pc: server.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS)         $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/client/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
+	$(CC) $(CFLAGS) $(SERVER_INCLUDES) -I$(TRUST_GEN) -I$(TRUST_GEN)/client -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
 
 # Server that enrolls itself (the flow the client_store / ESP32 runs): -DTRUST_NODE_CERT_STORE, so the
 # certificate is NOT compiled in — only the CA public key and node_id.h (`ca_tool embed --node server
 # --ca-only`). `./server_store --enroll <host>[:port]` makes its keys, sends its request to
 # ca/tools/enroll_server.py and installs the issued certs under $$PQ_PKI_DIR. Same handshake otherwise.
-server_store: server.c client_console.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) \
+server_store: server.c client_console.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS) \
         $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/server/node_id.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	$(CC) $(CFLAGS) -DTRUST_NODE_CERT_STORE $(SERVER_INCLUDES) -I$(TRUST_GEN) -I$(TRUST_GEN)/server -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
 
@@ -211,16 +214,9 @@ ca_tool: ca/tools/ca_tool.c ca/src/ca_openssl.c $(CRYPTO_SRCS) $(TRUST_CORE_SRCS
 	$(CC) $(CFLAGS) $(INCLUDES) $(if $(wildcard $(OQSPROV_MODULE)),-DOQSPROV_DEFAULT_DIR='"$(abspath $(OQSPROV_BUILD))/lib"',) \
 	    -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
 
-test_risk: test_risk.c $(RISK_SRCS)
-	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $^ -lpthread -lm
-
-risk_demo: risk_demo.c $(RISK_SRCS)
-	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $^ -lpthread -lm
-
-risk_attack_sim: risk_attack_sim.c $(RISK_SRCS)
-	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $^ -lpthread -lm
-
-realtest: test_realnet.c $(CRYPTO_SRCS) ca/src/ca_openssl.c $(RISK_SRCS) $(LIBOQS_MARKER) $(SODIUM_MARKER)
+# Signs device manifests for the gateway's risk engine (dev/demo: the issuer key is a plain file):
+#   ./rv2_manifest_tool keygen issuer ; ./rv2_manifest_tool sign issuer.sk manifest.json > signed.json
+rv2_manifest_tool: risk_v2/tools/rv2_manifest_tool.c $(CRYPTO_SRCS) $(RISK_SRCS) $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
 
 # ── ca.h backend cross-check ────────────────────────────────────────────────
@@ -263,8 +259,8 @@ test-ca-interop: test_ca_openssl test_ca_wolfssl
 	./test_ca_wolfssl csr pq
 
 clean:
-	rm -f server server_store gateway client client_store ca_tool test_risk realtest risk_demo risk_attack_sim test_ca_openssl test_ca_wolfssl
-	rm -rf build/test-trust build/test-enroll build/test-e2e build/test-esp32-port
+	rm -f server server_store gateway device_pc client client_store ca_tool rv2_manifest_tool test_ca_openssl test_ca_wolfssl
+	rm -rf build/test-trust build/test-enroll build/test-e2e build/test-esp32-port build/test-risk-e2e
 
 # ── Dependency builds ───────────────────────────────────────────────────────
 # Each target is keyed off a marker file that its build produces, so `make`
@@ -385,7 +381,7 @@ test-router-units:
 
 # Devices <-> gateway (--router) <-> servers (--router) on this PC: names from certificates, labels,
 # the classical / PQ connections per server, idle timeouts, finding an offline device, queues.
-test-router-e2e: ca_tool
+test-router-e2e: ca_tool rv2_manifest_tool
 	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" WOLFSSL_ROOT="$(abspath $(WOLFSSL_SRC_CACHE))" \
 	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" \
 	CRYPTO_SRCS="$(CRYPTO_SRCS)" RISK_SRCS="$(RISK_SRCS)" \
@@ -394,7 +390,7 @@ test-router-e2e: ca_tool
 	./scripts/test_router_e2e.sh
 
 # Many devices and servers at once through one router gateway (LOAD_DEVICES, LOAD_MESSAGES)
-test-router-load: ca_tool
+test-router-load: ca_tool rv2_manifest_tool
 	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" WOLFSSL_ROOT="$(abspath $(WOLFSSL_SRC_CACHE))" \
 	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" \
 	CRYPTO_SRCS="$(CRYPTO_SRCS)" RISK_SRCS="$(RISK_SRCS)" \
@@ -414,7 +410,7 @@ test-esp32-port: ca_tool $(WOLFSSL_MARKER)
 
 # Full Gateway <-> Server handshake over loopback with certs from a scratch PKI,
 # plus negative runs (scripts/test_e2e.sh).
-test-e2e: ca_tool
+test-e2e: ca_tool rv2_manifest_tool
 	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" \
 	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" \
 	CRYPTO_SRCS="$(CRYPTO_SRCS)" RISK_SRCS="$(RISK_SRCS)" \
@@ -509,7 +505,7 @@ test-kdf-kat-pq: $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	./build/test_kdf_kat_pq_wolf
 
 # Full Gateway <-> Server handshake and data over the layer-2 transport (no root needed).
-test-l2-e2e: ca_tool
+test-l2-e2e: ca_tool rv2_manifest_tool
 	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" WOLFSSL_ROOT="$(abspath $(WOLFSSL_SRC_CACHE))" \
 	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" \
 	CRYPTO_SRCS="$(CRYPTO_SRCS)" RISK_SRCS="$(RISK_SRCS)" \
@@ -519,7 +515,7 @@ test-l2-e2e: ca_tool
 
 # The device's PQ key exchange end to end against the real gateway over layer 2 (no root needed):
 # PQ KEM + classical signatures, fallbacks, mixed cases and in-flight tamper tests.
-test-l2-e2e-pq: ca_tool
+test-l2-e2e-pq: ca_tool rv2_manifest_tool
 	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" WOLFSSL_ROOT="$(abspath $(WOLFSSL_SRC_CACHE))" \
 	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" \
 	CRYPTO_SRCS="$(CRYPTO_SRCS)" RISK_SRCS="$(RISK_SRCS)" \
@@ -542,38 +538,13 @@ run-gateway: gateway
 run-server: server
 	PQ_PKI_DIR=$(PKI_DIR) ./server 9000
 
-# Phase 4 DSS demo: real Gateway<->Server handshake + risk-engine session,
-# watched live in one terminal (both processes' output prefixed and
-# interleaved, also logged under build/live-demo/) — see scripts/live_demo.sh.
-# DEVICE_TYPE/SERVER_TYPE are locally-declared session-type stand-ins (no
-# wire field yet — see risk_evaluate_ex2()'s doc comment); LIVE_PORT avoids
-# clashing with a `make run-server`/`run-gateway` already using 9000.
-#   make live-demo DEVICE_TYPE=ecg-waveform-stream SERVER_TYPE=firmware-push
-#   make live-demo-list                                    (valid type names)
-DEVICE_TYPE ?= patient-vitals-stream
-SERVER_TYPE ?= policy-update
-LIVE_PORT   ?= 19970
-
-live-demo: server gateway ca_tool
-	./scripts/live_demo.sh "$(DEVICE_TYPE)" "$(SERVER_TYPE)" "$(LIVE_PORT)"
-
-live-demo-list:
-	./scripts/live_demo.sh --list
-
-# ── Risk v2 stream layer (Phase 5a) ───────────────────────────────────────────
-# ADDITIVE: nothing above this line is changed, so `make server gateway` build exactly as before. These two
-# targets add -DRISK_V2 (stream_id inside the encrypted record plaintext; both ends must be built this way)
-# and link risk_v2/ (see risk_v2/include/rv2_wire.h). Clean with: rm -f gateway_v2 server_v2
-RISKV2_LIB_SRCS = $(wildcard risk_v2/src/*/*.c)
-
-gateway_v2: gateway.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS) \
-            $(RISKV2_LIB_SRCS) risk_v2/optional/manifest_verify_cryptoapi.c \
-            $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/gateway/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
-	$(CC) $(CFLAGS) -DRISK_V2 $(INCLUDES) -I./risk_v2/include -I./risk_v2/optional -I$(TRUST_GEN) -I$(TRUST_GEN)/gateway -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
-
-server_v2: server.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) \
-           $(RISKV2_LIB_SRCS) \
-           $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/server/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
-	$(CC) $(CFLAGS) -DRISK_V2 $(SERVER_INCLUDES) -I./risk_v2/include -I$(TRUST_GEN) -I$(TRUST_GEN)/server -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
-
-.PHONY: gateway_v2 server_v2
+# The hybrid risk model end to end through the real binaries (no root, no GPU): a device (server --l2 in its
+# device role) opens a known stream and an "undefined" one; the gateway decides the first by registry + rho,
+# has the second labelled by enroll_type.py against the MOCK Jev server, and escalates to PQ live.
+test-risk-e2e: ca_tool rv2_manifest_tool
+	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" \
+	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" \
+	CRYPTO_SRCS="$(CRYPTO_SRCS)" RISK_SRCS="$(RISK_SRCS)" \
+	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" \
+	TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" \
+	sh ./scripts/test_risk_e2e.sh

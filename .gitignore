@@ -23,11 +23,10 @@ trust/generated/
 
 # Compiled binaries (extensionless, built via Makefile)
 /server
+/server_store
 /gateway
-/test_risk
-/realtest
-/risk_demo
-/risk_attack_sim
+/rv2_manifest_tool
+/device_pc
 # Keccak HAL test programs (built on the board)
 hal_keccak/keccak_board_test
 hal_keccak/keccak_board_test_sim
@@ -38,13 +37,6 @@ hal_keccak/keccak_oqs_bench
 hal_keccak/keccak_dma_diag
 hal_keccak/keccak_sw_test
 
-# Compiled binaries (extensionless, built via Makefile)
-/server
-/gateway
-/test_risk
-/realtest
-/risk_demo
-/risk_attack_sim
 
 # Editor files
 *.swp
@@ -87,3 +79,6 @@ golden/verify_vs_libsodium
 bench/bench_hw_backends
 bench/bench_dma_phases
 /server_store
+
+# Local JEV model checkout (Open-Jev, ~5 GB with its venv and weights): runs on the GPU PC, never part of this repo
+Design Context and Prompt/thesis_JEV/Open-Jev/

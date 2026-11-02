@@ -113,6 +113,19 @@ size_t rv2_label_poll(rv2_label *l, uint64_t now, rv2_label_done *out, size_t ca
     return n;
 }
 
+int rv2_label_jev_unavailable(const rv2_label_done *d) {
+    return d && !d->ok && (d->exit_code == 3 || d->exit_code == -2 || d->exit_code == -1);
+}
+
+int rv2_label_finish(rv2_label *l, rv2_engine *eng, rv2_wire *w, const rv2_label_done *d, uint64_t now, uint64_t backoff_ms) {
+    char err[256];
+    uint32_t id = (uint32_t)d->ticket;
+    if (d->ok && rv2_label_apply(l, eng, d, err, sizeof err) == 0) { rv2_wire_label_ready(w, id, now); return RV2_LABEL_READY; }
+    if (rv2_label_jev_unavailable(d)) { rv2_wire_label_retry(w, id, now + backoff_ms); return RV2_LABEL_RETRY; }
+    rv2_wire_label_failed(w, id, now);
+    return RV2_LABEL_FAILED;
+}
+
 int rv2_label_apply(rv2_label *l, rv2_engine *eng, const rv2_label_done *d, char *err, size_t errlen) {
     if (!l || !eng || !d || !d->ok) return -1;
     rv2_event ev[256];   /* the new registry only ADDS a type, so existing streams do not change; events (if any) are not acted on here */

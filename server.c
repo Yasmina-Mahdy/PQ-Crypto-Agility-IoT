@@ -52,8 +52,12 @@
  * Build: `make server` (needs the generated trust headers — see README).
  *
  * Usage:
- *   ./server [port]
+ *   ./server [port] [--open-stream TYPE]... [--console]
+ *   ./server --l2 <iface | unix:OWN,PEER> [--open-stream TYPE]... [--open-undefined NAME:DEVICE:FIELD,FIELD:DEPT]...
+ *            (--l2: this process plays the DEVICE; build it with the device's trust, see scripts/test_risk_e2e.sh)
  *   e.g.  ./server 9000
+ * Risk v2 stream layer: on in every single session (WIRE_CAP_STREAMS in the hello); --no-streams turns it off
+ * (behaves like device firmware without the stream layer). --router sessions never use it.
  * Reads its secret key from $PQ_PKI_DIR (default ./pki)/server_identity_*.key.
  *
  * Run this first — the Gateway connects to whatever public address this
@@ -92,9 +96,7 @@
 #include "session-management/l2_link.h"
 #include "trust/include/trust_anchor.h"
 #include "trust/include/cert_verify.h"
-#ifdef RISK_V2
 #include "risk_v2/include/rv2_wire.h"
-#endif
 #include "trust/include/der_min.h"
 #include "session-management/route.h"
 #include "session-management/outbox.h"
@@ -118,11 +120,12 @@ static int stub_supports_pq(void) {
 #define MAX_PAYLOAD   1500
 
 static int g_console = 0;   /* --console: send stdin lines as records */
-#ifdef RISK_V2
-static const char *g_rv2_types[4];   /* --open-stream <type>, up to 4 */
+/* Risk v2 stream layer (single sessions; --router sessions relay route-labelled records instead). */
+static int         g_rv2_streams = 1;   /* offer WIRE_CAP_STREAMS in the hello and run the stream layer */
+static const char *g_rv2_types[4];      /* --open-stream <type> / --open-undefined <spec>, up to 4 */
+static int         g_rv2_undef[4];      /* 1: g_rv2_types[i] is an --open-undefined spec */
 static int         g_rv2_ntypes = 0;
-static int         g_rv2_device = 0;  /* --l2: this peer plays the device */
-#endif
+static int         g_rv2_device = 0;    /* --l2: this peer plays the device */
 
 /* ── Internal state machine ──────────────────────────────────────────── */
 typedef enum {
@@ -199,11 +202,9 @@ typedef struct {
 
     int             conn_fd;
     srv_state_t     state;
-#ifdef RISK_V2
     rv2_wire_peer   rv2p;               /* which of our streams the gateway accepted */
     int             rv2_on, rv2_ctl;    /* stream layer active; last record was a control message */
     uint32_t        rv2_cur;            /* stream the last data record arrived on */
-#endif
 
     char            peer_name[64];      /* the gateway's certificate name, once verified */
 } srv_ctx_t;
@@ -278,6 +279,7 @@ static int step1_send_gateway_hello(srv_ctx_t *s) {
      * selects the active mode; the server accepts whichever is proposed. */
     uint8_t kem_cap = WIRE_KEM_CAP_CLASSICAL | WIRE_KEM_CAP_PQ;
     uint8_t sig_cap = WIRE_SIG_CAP_CLASSICAL | WIRE_SIG_CAP_PQ;
+    if (g_rv2_streams) kem_cap |= WIRE_CAP_STREAMS;   /* we speak the risk-v2 stream layer */
 
     /* Server's initial preferred mode (overridden by gateway's step-3 proposal). */
     s->kem_mode = KEM_CLASSICAL;
@@ -586,22 +588,52 @@ static int step15_recv_finished(srv_ctx_t *s) {
  * Data phase
  * ════════════════════════════════════════════════════════════════════════ */
 
-#ifdef RISK_V2
 /* ══════════════════════════════════════════════════════════════════════
- * Risk v2 stream layer (Phase 5a) — compiled ONLY with -DRISK_V2, on both ends.
+ * Risk v2 stream layer — on in every single session (we offer WIRE_CAP_STREAMS; the gateway runs it).
  * This peer opens streams (--open-stream <type>, repeatable) and sends every record on an accepted stream.
- * In --l2 mode the peer is the "device" (opens device-initiated streams); otherwise it is the Server
- * (opens server-initiated streams). Logic lives in risk_v2/src/wire.
+ * In --l2 mode the peer is the "device" (opens device-initiated streams, and may open the reserved type
+ * "undefined" with a declaration: --open-undefined NAME:DEVICE:FIELD,FIELD:DEPARTMENT, which the gateway
+ * has JEV label); otherwise it is the Server (opens server-initiated streams). Logic lives in risk_v2/src/wire.
  * ══════════════════════════════════════════════════════════════════════ */
+/* "name:device:field,field:department" -> name + declaration. 0 ok, -1 malformed. */
+static int rv2_parse_undefined(const char *spec, char *name, size_t cap, rv2_wire_desc *d) {
+    char buf[512], *parts[4];
+    int k = 0;
+    snprintf(buf, sizeof(buf), "%s", spec);
+    for (char *t = buf, *c; k < 4 && t; t = c) { c = strchr(t, ':'); if (c) *c++ = '\0'; parts[k++] = t; }
+    if (k != 4) return -1;
+    memset(d, 0, sizeof(*d));
+    snprintf(name, cap, "%s", parts[0]);
+    snprintf(d->device, sizeof(d->device), "%s", parts[1]);
+    snprintf(d->department, sizeof(d->department), "%s", parts[3]);
+    for (char *f = strtok(parts[2], ","); f && d->n_fields < RV2_WIRE_DESC_FIELDS; f = strtok(NULL, ","))
+        snprintf(d->fields[d->n_fields++], sizeof(d->fields[0]), "%s", f);
+    d->present = 1;
+    return 0;
+}
+
 static int rv2_srv_open_streams(srv_ctx_t *s) {
     for (int i = 0; i < g_rv2_ntypes; i++) {
         uint32_t id = (g_rv2_device ? 0u : RV2_STREAM_SERVER_BIT) | (uint32_t)(i + 1);
         uint8_t rec[RV2_WIRE_CTL_MAX];
-        size_t n = rv2_wire_build_open(rec, sizeof(rec), id, !g_rv2_device, g_rv2_types[i]);
-        if (!n) { log_err("RISK_V2: --open-stream type is not a valid stream name"); return -1; }
-        if (dc_send(s->conn_fd, &s->sess, rec, n, NULL) < 0) { log_err("RISK_V2: STREAM_OPEN send failed"); return -1; }
+        size_t n;
+        if (g_rv2_undef[i]) {
+            char name[RV2_WIRE_MAX_TYPE + 1];
+            rv2_wire_desc d;
+            if (!g_rv2_device) { log_err("risk: --open-undefined is for the device role (--l2)"); return -1; }
+            if (rv2_parse_undefined(g_rv2_types[i], name, sizeof(name), &d) < 0 ||
+                !(n = rv2_wire_build_open_undefined(rec, sizeof(rec), id, name, &d))) {
+                log_err("risk: --open-undefined wants NAME:DEVICE:FIELD,FIELD:DEPARTMENT (name [a-z0-9-], text [A-Za-z0-9 _-/&])");
+                return -1;
+            }
+            printf("  [SRV] → STREAM_OPEN id=%u type=undefined (proposed '%s', %zu field(s), declaration attached)\n", id, name, d.n_fields);
+        } else {
+            n = rv2_wire_build_open(rec, sizeof(rec), id, !g_rv2_device, g_rv2_types[i]);
+            if (!n) { log_err("risk: --open-stream type is not a valid stream name"); return -1; }
+            printf("  [SRV] → STREAM_OPEN id=%u type=%s\n", id, g_rv2_types[i]);
+        }
+        if (dc_send(s->conn_fd, &s->sess, rec, n, NULL) < 0) { log_err("risk: STREAM_OPEN send failed"); return -1; }
         rv2_wire_peer_note_request(&s->rv2p, id);
-        printf("  [SRV] → STREAM_OPEN id=%u type=%s\n", id, g_rv2_types[i]);
     }
     return 0;
 }
@@ -620,7 +652,7 @@ static int rv2_srv_send_data(srv_ctx_t *s, const char *str, size_t n) {
 
 static int rv2_srv_deliver(srv_ctx_t *s, const uint8_t *pt, size_t len, uint64_t seq) {
     uint32_t id; const uint8_t *d; size_t dl;
-    if (rv2_wire_get_record(pt, len, &id, &d, &dl) < 0) { log_err("RISK_V2: record shorter than a stream id — closing"); return -1; }
+    if (rv2_wire_get_record(pt, len, &id, &d, &dl) < 0) { log_err("risk: record shorter than a stream id — closing"); return -1; }
     if (id != 0) {
         s->rv2_ctl = 0; s->rv2_cur = id;
         printf("  [SRV] ←  stream %u (seq=%llu): \"%.*s\"\n", id, (unsigned long long)seq, (int)dl, (const char *)d);
@@ -629,17 +661,14 @@ static int rv2_srv_deliver(srv_ctx_t *s, const uint8_t *pt, size_t len, uint64_t
     s->rv2_ctl = 1;
     rv2_wire_ctl c;
     int op = rv2_wire_peer_on_ctl(&s->rv2p, d, dl, &c);
-    if (op < 0) { log_err("RISK_V2: malformed or unsolicited control message — closing"); return -1; }
+    if (op < 0) { log_err("risk: malformed or unsolicited control message — closing"); return -1; }
     if (op == RV2_OP_ACCEPT) printf("  [SRV] ←  STREAM_ACCEPT id=%u\n", c.id);
     else if (op == RV2_OP_REFUSE) printf("  [SRV] ←  STREAM_REFUSE id=%u reason=%s\n", c.id, rv2_wire_reason_name(c.reason));
     return 0;
 }
-#endif
 
 static int send_encrypted_payload(srv_ctx_t *s, const char *plaintext_str, size_t pt_len) {
-#ifdef RISK_V2
     if (s->rv2_on) return rv2_srv_send_data(s, plaintext_str, pt_len);
-#endif
     uint64_t seq;
     if (dc_send(s->conn_fd, &s->sess, (const uint8_t *)plaintext_str, pt_len, &seq) < 0) {
         log_err("send_encrypted_payload failed");
@@ -662,9 +691,7 @@ static int deliver_payload(srv_ctx_t *s, const uint8_t *frame, size_t len) {
     if (rc == DC_ERR_MALFORMED) { log_err("malformed encrypted record — closing");               return -1; }
     if (rc < 0)                 { log_err("aead_decrypt failed");                                return -1; }
     s->rx_seq = s->sess.seq_num_dec;
-#ifdef RISK_V2
     if (s->rv2_on) return rv2_srv_deliver(s, plaintext, pt_len, seq);
-#endif
 
     printf("  [SRV] ←  Received encrypted payload (seq=%llu): \"%s\"\n",
            (unsigned long long)seq, plaintext);
@@ -874,10 +901,8 @@ static int data_loop(srv_ctx_t *s) {
 
     int console_open = g_console;
     int round = 0;
-#ifdef RISK_V2
-    s->rv2_on = 1;
-    if (rv2_srv_open_streams(s) < 0) return -1;
-#endif
+    s->rv2_on = g_rv2_streams;          /* we offered WIRE_CAP_STREAMS: the gateway runs the stream layer */
+    if (s->rv2_on && rv2_srv_open_streams(s) < 0) return -1;
 
     for (;;) {
         struct pollfd fds[2] = {
@@ -902,9 +927,7 @@ static int data_loop(srv_ctx_t *s) {
             } else if (rc < 0) {
                 return -1;
             } else {
-#ifdef RISK_V2
                 if (s->rv2_ctl) continue;      /* control message: no data ACK */
-#endif
                 char reply[64];
                 round++;
                 snprintf(reply, sizeof(reply), "Server ACK — round %d", round);
@@ -1458,9 +1481,9 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--l2") && i + 1 < argc) l2_spec = argv[++i];
         else if (!strcmp(argv[i], "--reconnect")) reconnect = 1;
         else if (!strcmp(argv[i], "--console"))   g_console = 1;
-#ifdef RISK_V2
         else if (!strcmp(argv[i], "--open-stream") && i + 1 < argc && g_rv2_ntypes < 4) g_rv2_types[g_rv2_ntypes++] = argv[++i];
-#endif
+        else if (!strcmp(argv[i], "--no-streams"))  g_rv2_streams = 0;   /* act like device firmware without the stream layer (tests) */
+        else if (!strcmp(argv[i], "--open-undefined") && i + 1 < argc && g_rv2_ntypes < 4) { g_rv2_undef[g_rv2_ntypes] = 1; g_rv2_types[g_rv2_ntypes++] = argv[++i]; }
         else if (!strcmp(argv[i], "--router"))    router = 1;
         else if (!strcmp(argv[i], "--echo"))      SR.echo = 1;
         else if (!strcmp(argv[i], "--queue") && i + 1 < argc)     SR.qmax = atoi(argv[++i]);
@@ -1468,9 +1491,8 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--queue-ttl") && i + 1 < argc) SR.qttl = (uint32_t)(atof(argv[++i]) * 1000.0);
         else                                      port = atoi(argv[i]);
     }
-#ifdef RISK_V2
     g_rv2_device = (l2_spec != NULL);   /* --l2: this peer plays the device */
-#endif
+    if (router) g_rv2_streams = 0;      /* router sessions carry route-labelled records, no stream layer */
     signal(SIGPIPE, SIG_IGN);   /* a dead peer must surface as EPIPE, not kill us (reconnect) */
 
     if (enroll_mode) {

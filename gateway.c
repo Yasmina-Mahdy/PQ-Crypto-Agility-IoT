@@ -47,9 +47,21 @@
  * rekeys, because only it runs the risk engine. The TCP roles can be swapped at
  * startup (--listen) and a dropped session can be re-established (--reconnect).
  *
+ * Risk (risk_v2/, the hybrid model): the registry and rho decide every data stream's mode, the session
+ * runs at the highest mode of its streams and the mode only goes up; JEV only labels a stream the device
+ * opened as the reserved type "undefined" (see risk_v2/include/rv2_wire.h). Peers that speak the stream
+ * layer (WIRE_CAP_STREAMS in their hello: server.c) open streams that are decided one by one; for peers
+ * that do not (device firmware) the mode is the highest over the stream types in their signed manifest.
+ * Both need the peer's manifest (--manifest FILE or --manifest-dir DIR) signed by --manifest-issuer-pk;
+ * without one the session is refused (fail closed). See docs/risk_v2/GATEWAY_INTEGRATION.md.
+ *
  * Usage:
- *   ./gateway <server_ip> [port] [device_session_type] [server_session_type]
- *   ./gateway --listen <port> [device_session_type] [server_session_type]
+ *   ./gateway <server_ip> [port] [stream_type ...]
+ *   ./gateway --listen <port> [stream_type ...]
+ *   (stream_type: declared at connect so the session starts at their mode; optional)
+ *   risk:    --manifest FILE | --manifest-dir DIR, --manifest-issuer-pk FILE, [--policy FILE] [--registry FILE]
+ *            [--jev-script PATH] [--jev-python EXE] [--jev-work DIR] [--jev-timeout S] [--jev-retry S] [--label-timeout S]
+ *            [--jev-down queue|pq|hold]   (JEV down: refuse + queue the job | PQ for now + queue | hold the stream)
  *   options: --reconnect (re-dial / re-accept after a session ends),
  *            --console   (send each stdin line to the server as a record;
  *                         "/renegotiate" instead sends a HelloRequest and runs a new handshake;
@@ -59,19 +71,8 @@
  *            hop by name -- see "Router mode" below and `./gateway --router` for the options
  *   e.g.  ./gateway 34.201.xx.xx 9000                                    (AWS server)
  *         ./gateway 127.0.0.1 9000                                       (same-machine testing)
- *         ./gateway 127.0.0.1 9000 ecg-waveform-stream firmware-push     (Phase 4 DSS demo)
+ *         ./gateway 127.0.0.1 9000 ecg-waveform-stream                   (declared: the session starts PQ)
  * Reads its secret key from $PQ_PKI_DIR (default ./pki)/gateway_identity_*.key.
- *
- * device_session_type / server_session_type (optional, Phase 4 demo only):
- * locally-declared stand-ins for what the device/Server would eventually
- * declare over the wire once session-management signs off on a protocol
- * change (there is no such wire field today — see risk_evaluate_ex2()'s
- * doc comment in risk_engine.h). device_session_type is looked up in
- * risk_engine/config/session_registry.json, server_session_type in
- * risk_engine/config/server_session_registry.json. Also requires a config
- * with dss_enabled=true (point PQ_RISK_CONFIG at one — the shipped default
- * risk_config.json keeps dss_enabled=false, so omitting these two args
- * reproduces the exact pre-Phase-4 behavior).
  */
 
 /* Must precede every include: usleep()/SIGRTMIN etc. are hidden under -std=c11
@@ -125,12 +126,11 @@
 #include "trust/include/trust_anchor.h"
 #include "trust/include/cert_verify.h"
 #include "trust/include/der_min.h"
-#include "risk_engine/include/risk_engine.h"
-#ifdef RISK_V2
 #include "risk_v2/include/risk_v2.h"
 #include "risk_v2/include/rv2_wire.h"
+#include "risk_v2/include/rv2_label.h"
 #include "risk_v2/optional/manifest_verify_cryptoapi.h"
-#endif
+#include <sys/stat.h>
 
 /* ── Anomaly simulation flags ─────────────────────────────────────────── */
 /* SIGUSR1  / SIGUSR2    → high TX rate on/off  (50 pps vs 1 pps)         */
@@ -190,20 +190,13 @@ typedef struct {
     /* Session creation timestamp (UTC epoch seconds) */
     time_t          session_created;
 
-    /* Trust boundary: 0 = IoT boundary, 1 = Cloud boundary */
-    BoundaryID      trust_boundary;
-
-    /* Risk engine session tracking */
+    /* Who the peer is, for log lines */
     char            device_id[64];
     char            device_ip[INET_ADDRSTRLEN];
 
-    /* Phase 4 demo: locally-declared session types (CLI args — no wire
-     * field carries these yet, see risk_evaluate_ex2()'s doc comment).
-     * device_session_type stands in for what the device would eventually
-     * declare; server_session_type stands in for what the Server declares
-     * about the session IT is opening. Empty string = not declared. */
-    char            device_session_type[64];
-    char            server_session_type[64];
+    /* Stream types declared at connect (CLI): the session starts at the highest of their modes.
+     * Empty string = not declared. */
+    char            decl_types[2][64];
 
     /* Negotiated modes (locked after step 5) */
     wire_kem_mode_t kem_mode;
@@ -245,11 +238,18 @@ typedef struct {
 
     int             conn_fd;
     gw_state_t      state;
-#ifdef RISK_V2
-    rv2_wire        rv2w;               /* Risk v2 stream layer */
+
+    /* Risk v2 (risk_v2/): the engine session and, for peers that speak it, the stream layer */
+    uint64_t        rv2_sid;            /* engine session; 0 = none (yet) */
+    int             rv2_bound;          /* the manifest was checked against the authenticated certificate */
+    int             rv2_planned_pq;     /* the decision at connect needed PQ (completed once the handshake is done) */
+    int             rv2_esc_wait;       /* an engine escalation waits for the next successful PQ rekey */
+    int             rv2_decided;        /* this session's decision: KEM_CLASSICAL / KEM_PQ; -1 none */
+    int             rv2_hint;           /* router: the last decision for this device's address; -1 unknown */
+    int             rv2_wear_rekey;     /* the key wore out (policy limits): rekey before sending more */
+    rv2_wire        rv2w;               /* stream layer (rv2_on) */
     int             rv2_on, rv2_esc_pending, rv2_in_rekey;
     uint32_t        rv2_trigger;
-#endif
 
     /* Router mode (--router) sets these per session; zero / NULL keeps the single-peer behaviour. */
     const char     *peer_cn;            /* names the peer's cert may carry (NULL: g_peer_cn) */
@@ -257,36 +257,43 @@ typedef struct {
     wire_kem_mode_t force_kem;
     wire_sig_mode_t force_sig;
     int             random_sid;         /* 1: a random session id (many sessions at once) */
-    int             boundary_set;       /* 1: trust_boundary was chosen by the caller */
     char            peer_name[64];      /* the peer's certificate name, once verified */
     void           *router_peer;        /* router mode: the rt_peer_t this session belongs to */
 } gw_ctx_t;
 
 static int rt_route_record(void *peer, const uint8_t *pt, size_t len);   /* router mode, below */
 
-/* ── Risk rekey callback (called from risk engine background thread) ─────── */
-static volatile int g_rekey_pending    = 0;
-static uint8_t      g_rekey_session_id[16];
-static int          g_rekey_new_mode   = 0;
+/* ══════════════════════════════════════════════════════════════════════
+ * Risk engine v2 (hybrid): configuration and engine-wide state
+ *
+ * One engine for the process (thread-safe). "PQ" for a session means the ML-KEM-768
+ * key exchange; the signature follows it when the peer offers PQ signatures.
+ * ══════════════════════════════════════════════════════════════════════ */
+static const char *g_rv2_policy       = "risk_v2/config/policy.json";
+static const char *g_rv2_registry     = "risk_v2/config/registry/medical_catalogue.json";
+static const char *g_rv2_manifest     = NULL;   /* --manifest FILE: the single peer's signed manifest */
+static const char *g_rv2_manifest_dir = NULL;   /* --manifest-dir DIR: <peer certificate name>.json */
+static const char *g_rv2_issuer_pk    = NULL;   /* --manifest-issuer-pk FILE: 64 hex chars (Ed25519) */
+static const char *g_jev_script       = "tools/risk_v2/jev/enroll_type.py";
+static const char *g_jev_python       = "python3";
+static const char *g_jev_work         = "/tmp/rv2-labels";
+static uint64_t     g_jev_timeout_ms  = 120000; /* one labelling job */
+static uint64_t     g_jev_retry_ms    = 10000;  /* JEV down: ask again after this long */
+static uint64_t     g_label_timeout_ms = RV2_WIRE_LABEL_TIMEOUT_MS;   /* 0: an "undefined" stream waits for JEV */
+/* JEV down or unavailable (--jev-down): refuse the stream and queue the labelling job (default), PQ for now (stream
+ * PQ-required until JEV is back, job queued), or hold (stream parked, no data, until JEV answers). */
+enum { JEV_DOWN_QUEUE, JEV_DOWN_PQ, JEV_DOWN_HOLD };
+static int          g_jev_down = JEV_DOWN_QUEUE;
+/* Labelling jobs that outlive their stream (refused or PQ for now): when JEV is back the type enters the registry. */
+#define RV2_BG_TICKET 0x100000000ull
+#define RV2_BG_MAX    8
+static struct { int used, submitted; uint64_t retry_at; char type[RV2_WIRE_MAX_TYPE + 1]; rv2_wire_desc desc; char device_class[41]; } g_rv2_bg[RV2_BG_MAX];
+static rv2_engine  *g_rv2_eng;
+static rv2_label   *g_rv2_label;                /* NULL: labelling off ("undefined" streams wait) */
+static int          g_rv2_have_issuer;
+static rv2_cryptoapi_verifier_ctx g_rv2_vctx;
 
-static int  g_router_mode;              /* router mode: each session has its own rekey request (rt_on_risk_rekey) */
-static void rt_on_risk_rekey(const uint8_t *session_id, int new_kem_mode);
-
-static void on_risk_rekey(const uint8_t *session_id, int new_kem_mode)
-{
-    if (g_router_mode) { rt_on_risk_rekey(session_id, new_kem_mode); return; }
-    memcpy(g_rekey_session_id, session_id, 16);
-    g_rekey_new_mode = new_kem_mode;
-    g_rekey_pending  = 1;
-}
-
-static wire_kem_mode_t map_risk_kem_mode(risk_kem_mode_t mode) {
-    return (mode == CRYPTO_MODE_PQ) ? KEM_PQ : KEM_CLASSICAL;
-}
-
-static wire_sig_mode_t map_risk_sig_mode(risk_kem_mode_t mode) {
-    return (mode == CRYPTO_MODE_PQ) ? SIG_PQ : SIG_CLASSICAL;
-}
+#define RV2_DECL_BASE 0x7FFF0000u               /* engine ids of declared (not opened) stream types */
 
 static int stub_supports_pq(void) {
     return (STUB_PK_SIZE     >= KYBER768_PK_SIZE)  &&
@@ -332,26 +339,203 @@ static void log_step(int step, const char *desc) {
 static void log_info(const char *msg) { printf("  [GW]  %s\n", msg); }
 static void log_err(const char *msg)  { fprintf(stderr, "  [GW ERROR]  %s\n", msg); }
 
-static void log_risk_score(const RiskDecision *d) {
-    printf("  ┌─ RISK SCORE ──────────────────────────────────────┐\n");
-    printf("  │  ERS         : %5.1f / 100\n",  d->crs_score);
-    printf("  │  Session age : %5.1f  (w=0.05, freshness only)\n", d->component_session_age);
-    printf("  │  Anomaly     : %5.1f  (w=0.325, src=%s)\n", d->component_anomaly,
-           d->anomaly_source == RISK_ANOMALY_SOURCE_PER_SOCKET ? "per-socket" : "HOST-WIDE-DEGRADED");
-    printf("  │  TX pattern  : %5.1f  (w=0.325)\n", d->component_tx_pattern);
-    printf("  │  Key wear    : %5.1f  (w=0.30)\n", d->component_key_wear);
-    printf("  │  Boundary wt : %5.2f\n",           d->boundary_weight_applied);
-    if (d->dss_score > 0.0f)
-        printf("  │  DSS         : %5.1f  (%s%s)\n", d->dss_score,
-               d->session_type_known ? "known type" : "UNKNOWN type, fail-closed fallback",
-               d->floor_applied ? ", *** t=0 PQ FLOOR ***" : "");
-    if (d->override_reason != RISK_OVERRIDE_NONE)
-        printf("  │  *** SATURATION OVERRIDE (reason=%d) ***\n", (int)d->override_reason);
-    printf("  │  Mode        : %s\n",
-           d->recommended_mode == CRYPTO_MODE_PQ ? "PQ (Kyber/Dilithium)" : "Classical (X25519/ECDSA)");
-    if (d->rekey_required)
-        printf("  │  *** REKEY RECOMMENDED ***\n");
-    printf("  └───────────────────────────────────────────────────┘\n");
+/* ── Risk v2: engine, manifests, decisions (no network I/O here) ────────── */
+static void rv2_gw_log(void *ctx, const char *line) { (void)ctx; printf("  [RV2] %s\n", line); }
+
+static int rv2_load_issuer_pk(const char *path) {
+    char hex[80] = {0};
+    FILE *f = fopen(path, "r");
+    if (!f) return -1;
+    size_t n = fread(hex, 1, sizeof(hex) - 1, f);
+    fclose(f);
+    if (n < 64) return -1;
+    for (int i = 0; i < 32; i++) {
+        unsigned v;
+        char b[3] = { hex[2 * i], hex[2 * i + 1], 0 };
+        if (sscanf(b, "%2x", &v) != 1) return -1;
+        g_rv2_vctx.issuer_pk[i] = (uint8_t)v;
+    }
+    return 0;
+}
+
+/* Risk options (single-peer and router). Returns 1 if `a` is one (its value `v` is consumed). */
+static int rv2_cli_option(const char *a, const char *v) {
+    if (!v) return 0;
+    if      (!strcmp(a, "--policy"))             g_rv2_policy = v;
+    else if (!strcmp(a, "--registry"))           g_rv2_registry = v;
+    else if (!strcmp(a, "--manifest"))           g_rv2_manifest = v;
+    else if (!strcmp(a, "--manifest-dir"))       g_rv2_manifest_dir = v;
+    else if (!strcmp(a, "--manifest-issuer-pk")) g_rv2_issuer_pk = v;
+    else if (!strcmp(a, "--jev-script"))         g_jev_script = v;
+    else if (!strcmp(a, "--jev-python"))         g_jev_python = v;
+    else if (!strcmp(a, "--jev-work"))           g_jev_work = v;
+    else if (!strcmp(a, "--jev-timeout"))        g_jev_timeout_ms = (uint64_t)(atof(v) * 1000.0);
+    else if (!strcmp(a, "--jev-retry"))          g_jev_retry_ms = (uint64_t)(atof(v) * 1000.0);
+    else if (!strcmp(a, "--label-timeout"))      g_label_timeout_ms = (uint64_t)(atof(v) * 1000.0);
+    else if (!strcmp(a, "--jev-down"))           g_jev_down = !strcmp(v, "pq") ? JEV_DOWN_PQ : !strcmp(v, "hold") ? JEV_DOWN_HOLD : JEV_DOWN_QUEUE;
+    else return 0;
+    return 1;
+}
+
+/* Once per process: the engine (policy + registry) and the JEV labeller. Only a missing engine is fatal. */
+static int rv2_gw_start(void) {
+    if (g_rv2_issuer_pk) {
+        if (rv2_load_issuer_pk(g_rv2_issuer_pk) < 0) { log_err("risk: cannot read --manifest-issuer-pk (64 hex chars)"); return -1; }
+        g_rv2_have_issuer = 1;
+    }
+    rv2_engine_cfg c;
+    memset(&c, 0, sizeof(c));
+    c.policy_path = g_rv2_policy; c.registry_path = g_rv2_registry;
+    c.verifier.verify = rv2_cryptoapi_verify; c.verifier.ctx = &g_rv2_vctx;
+    c.log = rv2_gw_log;
+    char err[256] = "";
+    g_rv2_eng = rv2_engine_create(&c, err, sizeof(err));
+    if (!g_rv2_eng) { log_err("risk: engine create failed"); return -1; }
+    if (!rv2_engine_decidable(g_rv2_eng)) {
+        char line[400];
+        snprintf(line, sizeof(line), "risk: policy/registry unusable (%s) — every stream is treated as PQ-required", err);
+        log_err(line);
+    }
+    printf("  [GW]  Risk engine v2 %s: policy %s, registry %s\n", rv2_version(), g_rv2_policy, g_rv2_registry);
+
+    mkdir(g_jev_work, 0700);
+    rv2_label_cfg lc;
+    memset(&lc, 0, sizeof(lc));
+    lc.python = g_jev_python; lc.script = g_jev_script; lc.policy_path = g_rv2_policy; lc.registry_path = g_rv2_registry;
+    lc.work_dir = g_jev_work; lc.timeout_ms = g_jev_timeout_ms;
+    char cache[600];
+    snprintf(cache, sizeof(cache), "%s/cache", g_jev_work);
+    lc.cache_dir = cache;
+    g_rv2_label = access(g_jev_script, R_OK) == 0 ? rv2_label_create(&lc) : NULL;
+    if (g_rv2_label) printf("  [GW]  JEV labelling on: %s (JEV_URL=%s), work dir %s\n", g_jev_script,
+                            getenv("JEV_URL") ? getenv("JEV_URL") : "default", g_jev_work);
+    else             log_err("risk: JEV labelling is off (--jev-script not readable) — \"undefined\" streams stay parked");
+    return 0;
+}
+
+static void rv2_gw_stop(void) {
+    if (g_rv2_label) rv2_label_destroy(g_rv2_label);
+    if (g_rv2_eng) rv2_engine_destroy(g_rv2_eng);
+    g_rv2_label = NULL; g_rv2_eng = NULL;
+}
+
+/* The peer's manifest: --manifest, else --manifest-dir/<certificate name>.json (only once the name is
+ * known and is a safe file name). 0 ok, 1 no manifest configured for it, -1 unreadable / invalid. */
+static int rv2_gw_load_manifest(const gw_ctx_t *g, rv2_manifest *m) {
+    char path[600], err[256];
+    if (g_rv2_manifest) snprintf(path, sizeof(path), "%s", g_rv2_manifest);
+    else if (g_rv2_manifest_dir && g->peer_name[0]) {
+        for (const char *c = g->peer_name; *c; c++)
+            if (!((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || *c == '-' || *c == '_' || *c == '.'))
+                return 1;
+        if (g->peer_name[0] == '.') return 1;
+        snprintf(path, sizeof(path), "%s/%s.json", g_rv2_manifest_dir, g->peer_name);
+    } else return 1;
+    char *txt;
+    if (rv2_read_file(path, &txt, NULL) < 0) {
+        char line[700]; snprintf(line, sizeof(line), "risk: no manifest at %s", path); log_err(line);
+        return g_rv2_manifest ? -1 : 1;
+    }
+    int rc = rv2_manifest_parse(txt, m, err, sizeof(err));
+    free(txt);
+    if (rc < 0) { char line[900]; snprintf(line, sizeof(line), "risk: manifest %s: %s", path, err); log_err(line); return -1; }
+    return 0;
+}
+
+/* Router sessions (peer_cn set) relay route-labelled records and never run the stream layer. */
+static int rv2_peer_speaks_streams(const gw_ctx_t *g) { return !g->peer_cn && (g->peer_kem_caps & WIRE_CAP_STREAMS) != 0; }
+static int rv2_peer_can_pq(const gw_ctx_t *g)          { return (g->peer_kem_caps & WIRE_KEM_CAP_PQ) != 0; }
+static wire_sig_mode_t rv2_sig_for(const gw_ctx_t *g, wire_kem_mode_t kem) {
+    return kem == KEM_PQ && (g->peer_sig_caps & WIRE_SIG_CAP_PQ) ? SIG_PQ : SIG_CLASSICAL;
+}
+
+/* Declare one stream type on the engine session (no data flows on it): device-initiated, else server-initiated. */
+static void rv2_gw_declare(gw_ctx_t *g, uint32_t n, const char *type, rv2_open_result *r) {
+    rv2_open_stream(g_rv2_eng, g->rv2_sid, RV2_DECL_BASE + n, type, RV2_INIT_DEVICE, r);
+    if (r->action == RV2_ACT_REFUSE && r->reason == RV2_REJ_WRONG_INITIATOR)
+        rv2_open_stream(g_rv2_eng, g->rv2_sid, RV2_STREAM_SERVER_BIT | (RV2_DECL_BASE + n), type, RV2_INIT_SERVER, r);
+}
+
+/*
+ * Open the engine session for this peer and declare what is known in advance: the CLI stream types and,
+ * for a peer without the stream layer, every type in its manifest (it may send any of them, and nothing
+ * tells us which, so the session must protect the most sensitive one). start_pq: the keys already are PQ.
+ * Returns the mode the session needs (KEM_CLASSICAL / KEM_PQ), -1 = refuse the session,
+ * -2 = refuse: it needs PQ and the peer did not offer it.
+ */
+static int rv2_gw_open(gw_ctx_t *g, const rv2_manifest *m, int start_pq) {
+    rv2_session_req rq;
+    memset(&rq, 0, sizeof(rq));
+    rq.manifest = m; rq.presented_cert_serial = m->certificate_serial;   /* bound to the certificate by name: rv2_gw_bind */
+    rq.device_pq = rq.upstream_pq = rv2_peer_can_pq(g);
+    rq.start_pq = start_pq;
+    rv2_session_result res;
+    if (rv2_open_session(g_rv2_eng, &rq, &res) < 0 || res.reason != RV2_OK) {
+        char line[200]; snprintf(line, sizeof(line), "risk: manifest of '%s' rejected (%s)", m->device_id, rv2_reason_name(res.reason));
+        log_err(line);
+        return -1;
+    }
+    g->rv2_sid = res.session_id;
+    int need_pq = start_pq;
+    uint32_t n = 1;
+    for (int i = 0; i < 2; i++) {
+        if (!g->decl_types[i][0]) continue;
+        rv2_open_result r;
+        rv2_gw_declare(g, n++, g->decl_types[i], &r);
+        if (r.action == RV2_ACT_ESCALATE) g->rv2_esc_wait = 1;   /* the engine waits for the PQ keys */
+        if (r.action != RV2_ACT_REFUSE && r.stream_mode == RV2_MODE_PQ) need_pq = 1;
+        printf("  [GW]  declared stream %-28s -> %s%s\n", g->decl_types[i], r.action == RV2_ACT_REFUSE ? "refused: " : rv2_mode_name(r.stream_mode),
+               r.action == RV2_ACT_REFUSE ? rv2_reason_name(r.reason) : "");
+        if (r.action == RV2_ACT_REFUSE && r.reason == RV2_REJ_PEER_CANNOT_PQ) return -2;
+    }
+    if (!rv2_peer_speaks_streams(g))
+        for (size_t i = 0; i < m->n_types; i++) {
+            rv2_open_result r;
+            rv2_gw_declare(g, n++, m->stream_types[i], &r);
+            if (r.action == RV2_ACT_ESCALATE) g->rv2_esc_wait = 1;   /* the engine waits for the PQ keys */
+        if (r.action != RV2_ACT_REFUSE && r.stream_mode == RV2_MODE_PQ) need_pq = 1;
+            printf("  [GW]  manifest stream %-28s -> %s%s\n", m->stream_types[i],
+                   r.action == RV2_ACT_REFUSE ? "refused: " : rv2_mode_name(r.stream_mode), r.action == RV2_ACT_REFUSE ? rv2_reason_name(r.reason) : "");
+            if (r.action == RV2_ACT_REFUSE && r.reason == RV2_REJ_PEER_CANNOT_PQ) {
+                log_err("risk: this peer cannot do PQ but may send data that needs it — refusing the session");
+                return -2;
+            }
+        }
+    return need_pq ? KEM_PQ : KEM_CLASSICAL;
+}
+
+/* The manifest is bound to the authenticated certificate by name: its device_id must be the name the
+ * CA-issued certificate proved (step 11). */
+static int rv2_gw_bind(gw_ctx_t *g, const rv2_manifest *m) {
+    if (!g->peer_name[0] || strcmp(m->device_id, g->peer_name) != 0) {
+        char line[200];
+        snprintf(line, sizeof(line), "risk: manifest is for '%s' but the certificate proved '%s' — refusing", m->device_id, g->peer_name);
+        log_err(line);
+        return -1;
+    }
+    g->rv2_bound = 1;
+    return 0;
+}
+
+static void rv2_gw_end(gw_ctx_t *g) {
+    if (g->rv2_on) { rv2_wire_close(&g->rv2w); g->rv2_on = 0; g->rv2_sid = 0; }
+    if (g->rv2_sid && g_rv2_eng) rv2_close_session(g_rv2_eng, g->rv2_sid);
+    g->rv2_sid = 0;
+}
+
+/* Keys were replaced (rekey / renegotiation): reset the wear counters; finish an engine escalation if PQ now. */
+static void rv2_gw_rekeyed(gw_ctx_t *g) {
+    g->rv2_wear_rekey = 0;
+    if (!g->rv2_sid || !g_rv2_eng) return;
+    rv2_notify_rekeyed(g_rv2_eng, g->rv2_sid);
+    if (g->rv2_esc_wait && g->kem_mode == KEM_PQ) { g->rv2_esc_wait = 0; rv2_escalation_done(g_rv2_eng, g->rv2_sid, 1); }
+}
+
+/* Count traffic against the key's wear limits (policy). Never changes the mode. */
+static void rv2_gw_wear(gw_ctx_t *g, size_t bytes) {
+    rv2_wear_report w;
+    if (!g->rv2_sid || !g_rv2_eng || rv2_account_traffic(g_rv2_eng, g->rv2_sid, bytes, 1, &w) < 0) return;
+    if (w.state == RV2_WEAR_REQUEST || w.state == RV2_WEAR_AT_LIMIT) g->rv2_wear_rekey = 1;
 }
 
 /* ── Handshake transcript helpers ───────────────────────────────────── */
@@ -468,50 +652,59 @@ static int negotiate_modes(gw_ctx_t *g, wire_kem_mode_t rec_kem, wire_sig_mode_t
     return rc;
 }
 
+/*
+ * Step 2: choose the modes for this connection (risk v2).
+ *   - fixed by the caller (router server connections, --device-mode): those modes, no engine session;
+ *   - the peer's manifest is known in advance (--manifest): open the engine session now; the mode is the
+ *     highest over the declared streams (and, for a peer without the stream layer, its manifest's types);
+ *     the manifest is bound to the certificate once the handshake has authenticated it;
+ *   - otherwise (--manifest-dir: the peer is not known until it is authenticated): a stream-layer peer
+ *     starts Classical (its streams escalate live); any other peer starts at the last decision for its
+ *     address (router) or PQ if it offers PQ. The real decision follows authentication (rv2_gw_attach).
+ */
 static int step2_evaluate_risk(gw_ctx_t *g) {
     log_step(2, "Evaluate gateway identity & risk  [Internal]");
 
-    /* Pre-generate session_id here so risk_evaluate can register the session.
-     * step3_send_server_hello reads g->sess.session_id directly, so it picks
-     * up this value and passes it to session_init unchanged. */
+    /* session_id is generated here; step3_send_server_hello sends it and passes it to session_init. */
     if (g->random_sid)
         randombytes_buf(g->sess.session_id, STUB_SESSION_ID_SIZE);
     else
         for (int i = 0; i < STUB_SESSION_ID_SIZE; i++)
             g->sess.session_id[i] = (uint8_t)(0x20 + i);
 
-    const char *device_type = g->device_session_type[0] ? g->device_session_type : NULL;
-    const char *server_type = g->server_session_type[0] ? g->server_session_type : NULL;
-
-    int recommended_kem = risk_evaluate_ex2(
-        g->sess.session_id,
-        (int)g->trust_boundary,
-        g->session_created,
-        g->device_ip,
-        device_type,
-        server_type
-    );
+    wire_kem_mode_t rec_kem = KEM_CLASSICAL;
+    const char *why;
+    if (g->force_modes) {
+        rec_kem = g->force_kem;
+        why = "fixed for this connection";
+    } else if (g_rv2_manifest) {
+        rv2_manifest m;
+        if (rv2_gw_load_manifest(g, &m) != 0) { log_err("risk: no usable manifest — refusing the session (fail closed)"); return -1; }
+        int r = rv2_gw_open(g, &m, 0);
+        if (r == -1) return -1;
+        if (r == -2) r = KEM_PQ;           /* negotiate_modes below rejects it with the standard error (and tells the peer) */
+        rec_kem = (wire_kem_mode_t)r;
+        g->rv2_decided = r;
+        g->rv2_planned_pq = r == KEM_PQ;
+        why = rv2_peer_speaks_streams(g) ? "highest of the declared streams (registry + rho)" : "highest of the manifest's stream types (registry + rho)";
+    } else if (rv2_peer_speaks_streams(g)) {
+        why = "stream-layer peer: starts Classical, each stream is decided when it opens";
+    } else if (g->rv2_hint >= 0) {
+        rec_kem = (wire_kem_mode_t)g->rv2_hint;
+        why = "last decision for this device (re-checked once it is authenticated)";
+    } else {
+        rec_kem = rv2_peer_can_pq(g) ? KEM_PQ : KEM_CLASSICAL;
+        why = "peer not known yet: PQ if it offers PQ (decided once it is authenticated)";
+    }
+    wire_sig_mode_t rec_sig = g->force_modes ? g->force_sig : rv2_sig_for(g, rec_kem);
 
     wire_kem_mode_t kem;
     wire_sig_mode_t sig;
-    wire_kem_mode_t rec_kem = (wire_kem_mode_t)recommended_kem;
-    wire_sig_mode_t rec_sig = (wire_sig_mode_t)recommended_kem;
-    if (g->force_modes) {               /* router: this connection's type is fixed by design */
-        rec_kem = g->force_kem;
-        rec_sig = g->force_sig;
-    }
     if (negotiate_modes(g, rec_kem, rec_sig, 1, &kem, &sig) < 0)
         return -1;
     g->kem_mode = kem;
     g->sig_mode = sig;
-
-    if (device_type || server_type) {
-        printf("  [GW]  Declared session types — device: %s   server: %s\n",
-               device_type ? device_type : "(none)",
-               server_type ? server_type : "(none)");
-    }
-    printf("  [GW]  Risk engine recommends KEM=%s\n",
-           recommended_kem == 1 ? "PQ" : "Classical");
+    printf("  [GW]  Risk engine recommends KEM=%s  (%s)\n", rec_kem == KEM_PQ ? "PQ" : "Classical", why);
     return 0;
 }
 
@@ -811,9 +1004,8 @@ static int step15_send_finished(gw_ctx_t *g) {
  * Data phase
  * ══════════════════════════════════════════════════════════════════════ */
 
-#ifdef RISK_V2
 /* ══════════════════════════════════════════════════════════════════════
- * Risk v2 stream layer (Phase 5a) — compiled ONLY with -DRISK_V2, on both ends.
+ * Risk v2 stream layer — with a peer that offers WIRE_CAP_STREAMS (server.c, including its --l2 device role).
  * Wire: stream_id (4 B LE) is the first thing inside each encrypted record's plaintext; stream 0 carries
  * OPEN/CLOSE/ACCEPT/REFUSE. Frames, AD, keys and the handshake are untouched. Logic lives in risk_v2/src/wire.
  * ══════════════════════════════════════════════════════════════════════ */
@@ -858,15 +1050,12 @@ static int rv2_gw_deliver(gw_ctx_t *g, const uint8_t *pt, size_t len, uint64_t s
         printf("  [GW] ← record on a stream that is not open — dropped (seq=%llu)\n", (unsigned long long)seq);
     /* While our own rekey runs the peer is not reading data: replies stay queued and go out afterwards. */
     if (!g->rv2_in_rekey && rv2_gw_flush(g) < 0) return -1;
-    if (v == RV2_WIRE_FATAL) { log_err("RISK_V2: stream-layer protocol violation — closing"); return -1; }
+    if (v == RV2_WIRE_FATAL) { log_err("risk: stream-layer protocol violation — closing"); return -1; }
     return 0;
 }
-#endif
 
 static int send_encrypted_payload(gw_ctx_t *g, const char *plaintext_str, size_t pt_len) {
-#ifdef RISK_V2
     if (g->rv2_on) return rv2_gw_send_data(g, plaintext_str, pt_len);
-#endif
     uint64_t seq;
     if (dc_send(g->conn_fd, &g->sess, (const uint8_t *)plaintext_str, pt_len, &seq) < 0) {
         log_err("send_encrypted_payload failed");
@@ -891,9 +1080,7 @@ static int deliver_payload(gw_ctx_t *g, const uint8_t *frame, size_t len) {
     if (rc < 0)                 { log_err("aead_decrypt failed");                                return -1; }
     g->rx_seq = g->sess.seq_num_dec;
     if (g->router_peer) return rt_route_record(g->router_peer, plaintext, pt_len);   /* arrived mid-rekey */
-#ifdef RISK_V2
     if (g->rv2_on) return rv2_gw_deliver(g, plaintext, pt_len, seq);
-#endif
     printf("  [GW] ← Received encrypted payload (seq=%llu): \"%s\"\n",
            (unsigned long long)seq, plaintext);
     return 0;
@@ -987,7 +1174,7 @@ static int handle_rekey_request(gw_ctx_t *g, const uint8_t *req_buf, size_t req_
     msg_rekey_done_t done;
     if (recv_expect(g, MSG_REKEY_DONE, &done, sizeof(done), NULL) < 0) return -1;
     log_info("New session keys active ✓");
-    risk_notify_rekeyed(g->sess.session_id);
+    rv2_gw_rekeyed(g);
     printf("  └────────────────────────────────────────────────────┘\n");
     return 0;
 }
@@ -1069,119 +1256,178 @@ static int request_rekey(gw_ctx_t *g,
     msg_rekey_done_t done;
     if (recv_expect(g, MSG_REKEY_DONE, &done, sizeof(done), NULL) < 0) return -1;
     log_info("New session keys active ✓");
-    risk_notify_rekeyed(g->sess.session_id);
+    rv2_gw_rekeyed(g);
     printf("  └────────────────────────────────────────────────────┘\n");
     return 0;
 }
 
-static int maybe_trigger_risk_rekey(gw_ctx_t *g) {
-    if (!g_rekey_pending) return 0;
-    if (memcmp(g_rekey_session_id, g->sess.session_id, 16) != 0) return 0;
+/* ── Risk v2: after authentication, during the data phase ─────────────────── */
 
-    g_rekey_pending = 0;
-    wire_kem_mode_t new_kem = map_risk_kem_mode((risk_kem_mode_t)g_rekey_new_mode);
-    wire_sig_mode_t new_sig = map_risk_sig_mode((risk_kem_mode_t)g_rekey_new_mode);
-
-    if (new_kem == g->kem_mode && new_sig == g->sig_mode) return 0;
-
-    log_info("Risk engine triggered rekey");
-    return request_rekey(g, new_kem, new_sig, 0x01);
-}
-
-#ifdef RISK_V2
-/* ── Risk v2: configuration, session begin/end, escalation step ───────────── */
-static const char *g_rv2_policy = "risk_v2/config/policy.json";
-static const char *g_rv2_registry = "risk_v2/config/registry/medical_catalogue.json";
-static const char *g_rv2_manifest = NULL, *g_rv2_issuer_pk = NULL, *g_rv2_cert_serial = NULL;
-static rv2_engine *g_rv2_eng = NULL;
-static rv2_cryptoapi_verifier_ctx g_rv2_vctx;
-
-static void rv2_gw_log(void *ctx, const char *line) { (void)ctx; printf("  [RV2] %s\n", line); }
-
-static int rv2_load_issuer_pk(const char *path) {
-    char hex[80] = {0};
-    FILE *f = fopen(path, "r");
-    if (!f) return -1;
-    size_t n = fread(hex, 1, sizeof(hex) - 1, f);
-    fclose(f);
-    if (n < 64) return -1;
-    for (int i = 0; i < 32; i++) {
-        unsigned v;
-        char b[3] = { hex[2 * i], hex[2 * i + 1], 0 };
-        if (sscanf(b, "%2x", &v) != 1) return -1;
-        g_rv2_vctx.issuer_pk[i] = (uint8_t)v;
+/* Escalate this session to PQ through the existing rekey flow (signature mode unchanged: no certificate change). */
+static int rv2_gw_escalate_now(gw_ctx_t *g, const char *why) {
+    char line[160];
+    snprintf(line, sizeof(line), "risk: %s needs PQ — escalating through the rekey flow", why);
+    log_info(line);
+    g->rv2_esc_wait = 1;
+    if (request_rekey(g, KEM_PQ, g->sig_mode, 0x03) < 0) {
+        if (g->rv2_sid) rv2_escalation_done(g_rv2_eng, g->rv2_sid, 0);
+        g->rv2_esc_wait = 0;
+        return -1;
     }
     return 0;
 }
 
-/* Fail closed: a RISK_V2 gateway without a verifiable manifest does not run a data phase. */
-static int rv2_gw_begin(gw_ctx_t *g) {
-    if (!g_rv2_manifest || !g_rv2_issuer_pk || !g_rv2_cert_serial) {
-        log_err("RISK_V2 build needs --risk-v2-manifest, --risk-v2-issuer-pk and --risk-v2-cert-serial — closing");
-        return -1;
-    }
-    if (!g_rv2_eng) {
-        if (rv2_load_issuer_pk(g_rv2_issuer_pk) < 0) { log_err("RISK_V2: cannot read issuer public key (64 hex chars)"); return -1; }
-        rv2_engine_cfg c;
-        memset(&c, 0, sizeof(c));
-        c.policy_path = g_rv2_policy; c.registry_path = g_rv2_registry;
-        c.verifier.verify = rv2_cryptoapi_verify; c.verifier.ctx = &g_rv2_vctx;
-        c.log = rv2_gw_log;
-        char err[200];
-        g_rv2_eng = rv2_engine_create(&c, err, sizeof(err));
-        if (!g_rv2_eng) { log_err("RISK_V2: engine create failed"); return -1; }
-        if (!rv2_engine_decidable(g_rv2_eng)) log_err("RISK_V2: policy/registry unusable — engine runs undecided (every stream is treated as PQ-required)");
-    }
-    char *mtxt;
+/*
+ * Right after the handshake, before any data is read: bind the peer's manifest to the certificate it just
+ * proved, take the real decision, and escalate before data flows if it needs more than the connection has.
+ * A session with fixed modes (router server connections, --device-mode) has no engine session.
+ * 0 = go on; -1 = refuse the session (no manifest, manifest for someone else, PQ needed but impossible).
+ */
+static int rv2_gw_attach(gw_ctx_t *g) {
+    g->rv2_decided = -1;
+    if (g->force_modes) return 0;
     rv2_manifest m;
-    char err[200];
-    if (rv2_read_file(g_rv2_manifest, &mtxt, NULL) < 0) { log_err("RISK_V2: cannot read manifest"); return -1; }
-    int pr = rv2_manifest_parse(mtxt, &m, err, sizeof(err));
-    free(mtxt);
-    if (pr < 0) { log_err(err); return -1; }
-    int pq_ok = (g->peer_kem_caps & WIRE_KEM_CAP_PQ) != 0;
-    rv2_session_req rq;
-    memset(&rq, 0, sizeof(rq));
-    rq.manifest = &m; rq.presented_cert_serial = g_rv2_cert_serial;
-    rq.device_pq = pq_ok; rq.upstream_pq = pq_ok;       /* 5a: one hop exists in this process; the other hop is the relay (5b) */
-    rq.start_pq = (g->kem_mode == KEM_PQ);
-    rv2_session_result res;
-    if (rv2_open_session(g_rv2_eng, &rq, &res) < 0 || res.reason != RV2_OK) {
-        log_err("RISK_V2: manifest rejected — closing");
-        return -1;
+    if (g->rv2_sid) {                                        /* opened at step 2 (--manifest) */
+        if (rv2_gw_load_manifest(g, &m) != 0 || rv2_gw_bind(g, &m) < 0) return -1;
+        g->rv2_decided = g->rv2_planned_pq ? KEM_PQ : KEM_CLASSICAL;
+        if (g->rv2_esc_wait && g->kem_mode == KEM_PQ) { g->rv2_esc_wait = 0; rv2_escalation_done(g_rv2_eng, g->rv2_sid, 1); }
+    } else {
+        int lr = rv2_gw_load_manifest(g, &m);
+        if (lr != 0) {
+            char line[200];
+            snprintf(line, sizeof(line), "risk: no usable manifest for '%s' — refusing the session (fail closed)", g->peer_name);
+            log_err(line);
+            return -1;
+        }
+        if (!g_rv2_have_issuer) { log_err("risk: --manifest-issuer-pk is not set, no manifest can be verified — refusing"); return -1; }
+        if (rv2_gw_bind(g, &m) < 0) return -1;
+        int r = rv2_gw_open(g, &m, g->kem_mode == KEM_PQ);
+        if (r < 0) return -1;
+        g->rv2_decided = r;
+        if (r == KEM_PQ && g->kem_mode != KEM_PQ && rv2_gw_escalate_now(g, "this peer's data") < 0) return -1;
     }
-    rv2_wire_init(&g->rv2w, g_rv2_eng, res.session_id,
-                  strcmp(g_peer_cn, TRUST_CN_CLIENT) == 0 ? RV2_PEER_DEVICE : RV2_PEER_SERVER, rv2_gw_escalate_cb, g);
-    g->rv2_on = 1;
-    log_info("RISK_V2 stream layer active");
+    if (g->rv2_esc_wait && g->kem_mode == KEM_PQ) { g->rv2_esc_wait = 0; rv2_escalation_done(g_rv2_eng, g->rv2_sid, 1); }
+    printf("  [GW]  Risk decision for %s: %s (session runs KEM=%s)\n", g->peer_name, g->rv2_decided == KEM_PQ ? "PQ" : "Classical",
+           g->kem_mode == KEM_PQ ? "PQ" : "Classical");
+    if (rv2_peer_speaks_streams(g)) {
+        rv2_wire_init(&g->rv2w, g_rv2_eng, g->rv2_sid, strcmp(g_peer_cn, TRUST_ROLE_DEVICE) == 0 ? RV2_PEER_DEVICE : RV2_PEER_SERVER,
+                      rv2_gw_escalate_cb, g);
+        rv2_wire_set_timeouts(&g->rv2w, RV2_WIRE_HELD_TIMEOUT_MS, g_label_timeout_ms);
+        g->rv2_on = 1;
+        log_info("Stream layer active: every stream is decided by the registry and rho when it opens");
+    } else {
+        log_info("Peer has no stream layer: the session covers every stream type in its manifest");
+    }
     return 0;
 }
 
-static void rv2_gw_end(gw_ctx_t *g) {
-    if (g->rv2_on) { rv2_wire_close(&g->rv2w); g->rv2_on = 0; }
+/* Hand "undefined" streams to JEV (one job at a time), and finish the jobs that are done. */
+static void rv2_gw_labels(gw_ctx_t *g, uint64_t now) {
+    if (!g_rv2_label) return;
+    for (size_t i = 0; i < RV2_MAX_PENDING; i++) {
+        rv2_wire_pending *p = rv2_wire_pending_get(&g->rv2w, i);
+        if (!p || p->submitted || now < p->retry_at_ms) continue;
+        if (rv2_label_submit(g_rv2_label, p->id, p->type, &p->desc, p->device_class) == 0) {
+            p->submitted = 1;
+            printf("  [GW]  stream %u (\"undefined\", proposed '%s') -> JEV for labelling%s\n", p->id, p->type, p->attempts ? " (retry)" : "");
+        }
+    }
+    for (int i = 0; i < RV2_BG_MAX; i++)                    /* queued labelling jobs whose stream is gone */
+        if (g_rv2_bg[i].used && !g_rv2_bg[i].submitted && now >= g_rv2_bg[i].retry_at &&
+            rv2_label_submit(g_rv2_label, RV2_BG_TICKET | (uint64_t)i, g_rv2_bg[i].type, &g_rv2_bg[i].desc, g_rv2_bg[i].device_class) == 0)
+            g_rv2_bg[i].submitted = 1;
+    rv2_label_done done[4];
+    size_t n = rv2_label_poll(g_rv2_label, now, done, 4);
+    for (size_t i = 0; i < n; i++) {
+        if (done[i].ticket & RV2_BG_TICKET) {                   /* a queued job: teach the registry, no stream to answer */
+            int k = (int)(done[i].ticket & 0xff);
+            char err[256];
+            if (k >= RV2_BG_MAX || !g_rv2_bg[k].used) continue;
+            if (done[i].ok && rv2_label_apply(g_rv2_label, g_rv2_eng, &done[i], err, sizeof(err)) == 0) {
+                printf("  [GW]  queued job '%s': JEV is back — labelled, registry updated (the next OPEN is decided by rho)\n", g_rv2_bg[k].type);
+                g_rv2_bg[k].used = 0;
+            } else if (rv2_label_jev_unavailable(&done[i])) {
+                g_rv2_bg[k].submitted = 0; g_rv2_bg[k].retry_at = now + g_jev_retry_ms;
+            } else {
+                printf("  [GW]  queued job '%s': label unusable — dropped\n", g_rv2_bg[k].type);
+                g_rv2_bg[k].used = 0;
+            }
+            continue;
+        }
+        uint32_t id = (uint32_t)done[i].ticket;
+        int r = rv2_label_finish(g_rv2_label, g_rv2_eng, &g->rv2w, &done[i], now, g_jev_retry_ms);
+        if (r == RV2_LABEL_RETRY && g_jev_down != JEV_DOWN_HOLD) {
+            rv2_wire_pending *p = NULL;
+            for (size_t k = 0; k < RV2_MAX_PENDING; k++) { rv2_wire_pending *q = rv2_wire_pending_get(&g->rv2w, k); if (q && q->id == id) { p = q; break; } }
+            int slot = -1;
+            for (int k = 0; p && k < RV2_BG_MAX; k++) if (!g_rv2_bg[k].used) { slot = k; break; }
+            if (slot >= 0) {
+                g_rv2_bg[slot].used = 1; g_rv2_bg[slot].submitted = 0; g_rv2_bg[slot].retry_at = now + g_jev_retry_ms;
+                snprintf(g_rv2_bg[slot].type, sizeof(g_rv2_bg[slot].type), "%s", p->type);
+                g_rv2_bg[slot].desc = p->desc;
+                snprintf(g_rv2_bg[slot].device_class, sizeof(g_rv2_bg[slot].device_class), "%s", p->device_class);
+            }
+            if (g_jev_down == JEV_DOWN_PQ) {
+                rv2_wire_label_pq_for_now(&g->rv2w, id, now);
+                printf("  [GW]  stream %u: JEV down — PQ for now (PQ-required until JEV is back), labelling job queued\n", id);
+            } else {
+                rv2_wire_label_refuse(&g->rv2w, id);
+                printf("  [GW]  stream %u: JEV down — stream refused, labelling job queued\n", id);
+            }
+            continue;
+        }
+        printf("  [GW]  stream %u: %s\n", id,
+               r == RV2_LABEL_READY ? "labelled, registry updated — rho decides"
+               : r == RV2_LABEL_RETRY ? "JEV unavailable — stream held, request queued for a retry"
+               : "label unusable — stream refused");
+    }
+}
+
+/* Engine re-evaluation (calendar tick): a session that now needs PQ is escalated. */
+static int rv2_gw_tick(gw_ctx_t *g) {
+    rv2_event ev[32];
+    int n = rv2_tick(g_rv2_eng, ev, 32);
+    for (int i = 0; i < n; i++) {
+        if (ev[i].kind != RV2_EV_ESCALATE || ev[i].session_id != g->rv2_sid || ev[i].handled) continue;
+        if (g->kem_mode == KEM_PQ) { rv2_escalation_done(g_rv2_eng, g->rv2_sid, 1); continue; }
+        if (rv2_gw_escalate_now(g, "re-evaluation") < 0) return -1;
+    }
+    return 0;
 }
 
 static int rv2_gw_step(gw_ctx_t *g) {
+    uint64_t now = (uint64_t)now_ms();
+    static uint64_t last_tick;
+    if (now - last_tick >= 60000) { last_tick = now; if (g->rv2_sid && rv2_gw_tick(g) < 0) return -1; }
+    if (g->rv2_wear_rekey) {
+        log_info("risk: key wear limit reached — rekeying (same modes, fresh exchange)");
+        g->rv2_in_rekey = 1;
+        int rr = request_rekey(g, g->kem_mode, g->sig_mode, 0x04);
+        g->rv2_in_rekey = 0;
+        if (rr < 0) return -1;
+        if (g->rv2_on && rv2_gw_flush(g) < 0) return -1;
+    }
+    rv2_gw_labels(g, now);                                    /* also runs queued jobs when the stream layer is off */
     if (!g->rv2_on) return 0;
     if (g->rv2_esc_pending) {
         g->rv2_esc_pending = 0;
         g->rv2_in_rekey = 1;
-        log_info("RISK_V2: a stream needs PQ — escalating through the existing rekey flow");
+        log_info("risk: a stream needs PQ — escalating through the existing rekey flow");
         int rr = request_rekey(g, KEM_PQ, g->sig_mode, 0x03);     /* signature mode unchanged: no certificate change */
         g->rv2_in_rekey = 0;
-        rv2_wire_escalation_finished(&g->rv2w, rr == 0, (uint64_t)now_ms());
+        rv2_wire_escalation_finished(&g->rv2w, rr == 0, now);
         if (rr < 0) {                                              /* failure rule: close; keys may be mid-switch, send nothing */
             rv2_wire_out_clear(&g->rv2w);
-            log_err("RISK_V2: escalation failed — closing the session");
+            log_err("risk: escalation failed — closing the session");
             return -1;
         }
         if (rv2_gw_flush(g) < 0) return -1;
     }
-    if (rv2_wire_poll(&g->rv2w, (uint64_t)now_ms()) > 0 && rv2_gw_flush(g) < 0) return -1;
+    if (rv2_wire_poll(&g->rv2w, now) > 0) {}
+    if (rv2_wire_out_count(&g->rv2w) && rv2_gw_flush(g) < 0) return -1;
     if (g->rv2w.fatal) { (void)rv2_gw_flush(g); return -1; }
     return 0;
 }
-#endif
 
 /*
  * Steps 3-15 of the handshake: everything after the Gateway has chosen the
@@ -1211,8 +1457,8 @@ static int handshake_finish(gw_ctx_t *g) {
  * The Gateway sends a bare MSG_HELLO_REQUEST. The Server answers with a fresh
  * GatewayHello and the normal handshake runs again over the live connection:
  * new nonces, new KEM exchange, mutual authentication, Finished. The Gateway
- * chooses the modes (from the risk engine's current score for this session),
- * exactly as it does at connect. The short REKEY_* flow is separate and unchanged.
+ * chooses the modes (the risk engine's committed mode for this session; it
+ * never goes down). The short REKEY_* flow is separate and unchanged.
  *
  * The link is full duplex, so records the Server sent before it saw the poke may
  * still be in flight. They are sealed under the OLD keys, which stay active until
@@ -1255,22 +1501,19 @@ static int request_renegotiation(gw_ctx_t *g) {
     g->transcript_initialized = 0;              /* fresh transcript: this is a new handshake */
     if (step1_recv_gateway_hello(g) < 0) return -1;
 
-    RiskDecision d;
-    wire_kem_mode_t rec_kem;
-    wire_sig_mode_t rec_sig;
-    if (risk_get_session_score(g->sess.session_id, &d) == 0) {
-        rec_kem = map_risk_kem_mode(d.recommended_mode);
-        rec_sig = map_risk_sig_mode(d.recommended_mode);
-        printf("  [GW]  Risk engine recommends KEM=%s\n", rec_kem == KEM_PQ ? "PQ" : "Classical");
-    } else {
-        rec_kem = cur_kem;                      /* no score available: keep the current modes */
-        rec_sig = cur_sig;
-        log_info("No risk score available — keeping the current modes");
+    /* The risk engine's committed mode for this session; it never goes down, so neither does the renegotiation. */
+    wire_kem_mode_t rec_kem = cur_kem;
+    wire_sig_mode_t rec_sig = cur_sig;
+    rv2_mode committed;
+    if (g->rv2_sid && rv2_session_mode(g_rv2_eng, g->rv2_sid, &committed) == 0 && committed == RV2_MODE_PQ && rec_kem != KEM_PQ) {
+        rec_kem = KEM_PQ;
+        rec_sig = rv2_sig_for(g, KEM_PQ);
     }
+    printf("  [GW]  Risk engine recommends KEM=%s\n", rec_kem == KEM_PQ ? "PQ" : "Classical");
     if (negotiate_modes(g, rec_kem, rec_sig, 1, &g->kem_mode, &g->sig_mode) < 0) return -1;
 
     if (handshake_finish(g) < 0) return -1;
-    risk_notify_rekeyed(g->sess.session_id);
+    rv2_gw_rekeyed(g);
     log_info("Renegotiation complete — new session keys active ✓");
     printf("  └────────────────────────────────────────────────────┘\n");
     return 0;
@@ -1283,42 +1526,9 @@ static long now_ms(void) {
 }
 
 static int data_loop(gw_ctx_t *g) {
-    /* Phase 4 demo: shape baseline pacing from the declared device session
-     * type's envelope (risk_engine/config/session_registry.json) instead
-     * of the fixed ~64 B/2 s default — so a run genuinely looks like the
-     * declared type (e.g. ecg-waveform-stream paces much faster/larger
-     * than device-heartbeat). No session type given -> byte-for-byte the
-     * old fixed behavior. g_fast_mode/g_large_mode (SIGUSR1/SIGRTMIN)
-     * still override this baseline for manual anomaly injection. */
-    size_t base_msg_size    = 64;   /* old default */
-    long   base_interval_us = 2000000; /* old default: 2s */
-    if (g->device_session_type[0]) {
-        RiskSessionEnvelope env;
-        if (risk_get_session_envelope(g->device_session_type, &env) == 0 && env.known) {
-            long mid_size = (env.msg_size_min + env.msg_size_max) / 2;
-            if (mid_size < 16) mid_size = 16;
-            if (mid_size > MAX_PAYLOAD - 100) {
-                printf("  [GW]  NOTE: '%s' envelope size (%ld-%ld B) exceeds this demo's "
-                       "MAX_PAYLOAD — clamping to %d B (no real fragmentation implemented)\n",
-                       g->device_session_type, env.msg_size_min, env.msg_size_max,
-                       MAX_PAYLOAD - 100);
-                mid_size = MAX_PAYLOAD - 100;
-            }
-            base_msg_size = (size_t)mid_size;
-
-            float mid_rate = (env.rate_min_hz + env.rate_max_hz) / 2.0f;
-            if (mid_rate > 0.0f)
-                base_interval_us = (long)(1000000.0f / mid_rate);
-            else
-                base_interval_us = 60000000; /* effectively one-shot-paced: 60s between sends */
-
-            printf("  [GW]  '%s' envelope: ~%zu B/msg, ~%.3f Hz (interval %.2fs)\n",
-                   g->device_session_type, base_msg_size, mid_rate, base_interval_us / 1e6);
-        } else {
-            printf("  [GW]  NOTE: declared session type '%s' not found in registry — "
-                   "using default traffic pacing\n", g->device_session_type);
-        }
-    }
+    /* Baseline demo traffic: ~64 B every 2 s. g_fast_mode / g_large_mode (SIGUSR1 / SIGRTMIN) change it. */
+    size_t base_msg_size    = 64;
+    long   base_interval_us = 2000000;
 
     printf("\n══════════════════════════════════════\n");
     printf("  SESSION ACTIVE  (data loop — Ctrl-C to stop)\n");
@@ -1340,8 +1550,7 @@ static int data_loop(gw_ctx_t *g) {
     /*
      * Full duplex: one poll() loop over the socket (and, with --console,
      * stdin). Either side may send at any moment; nothing waits for a reply.
-     * The gateway still emits its periodic traffic (which the risk engine
-     * scores) on a timer, but it no longer blocks on the server's answer, and
+     * The gateway still emits its periodic traffic on a timer, but it no longer blocks on the server's answer, and
      * the server can push records to us whenever it likes.
      */
     int  console_open = g_console;
@@ -1354,6 +1563,7 @@ static int data_loop(gw_ctx_t *g) {
         long wait = last_send_ms + interval_ms - now_ms();
         if (wait < 0) wait = 0;
         if (wait > 60000) wait = 60000;
+        if (g->rv2_on && wait > 200) wait = 200;   /* stream timers and JEV jobs advance between records */
 
         struct pollfd fds[2] = {
             { .fd = g->conn_fd,   .events = POLLIN },
@@ -1371,8 +1581,7 @@ static int data_loop(gw_ctx_t *g) {
             } else if (rc < 0) {
                 return -1;
             } else {
-                /* Same accounting as the old lockstep loop: one rx packet. */
-                risk_report_tx(g->sess.session_id, 1, 0);
+                rv2_gw_wear(g, 0);                 /* one record received under this key */
             }
         }
 
@@ -1394,15 +1603,12 @@ static int data_loop(gw_ctx_t *g) {
                     if (request_rekey(g, k, sg, 0x02) < 0) return -1;
                 } else if (n > 0) {
                     if (send_encrypted_payload(g, line, (size_t)n) < 0) return -1;
-                    risk_report_tx(g->sess.session_id, 1, (long)n);
+                    rv2_gw_wear(g, (size_t)n);
                 }
             }
         }
 
-        if (maybe_trigger_risk_rekey(g) < 0) return -1;
-#ifdef RISK_V2
         if (rv2_gw_step(g) < 0) return -1;
-#endif
 
         if (now_ms() - last_send_ms >= interval_ms) {
             round++;
@@ -1433,14 +1639,8 @@ static int data_loop(gw_ctx_t *g) {
                 msg[msg_len] = '\0';
             }
             if (send_encrypted_payload(g, msg, msg_len) < 0) return -1;
-            risk_report_tx(g->sess.session_id, 1, (long)msg_len);
+            rv2_gw_wear(g, msg_len);
             last_send_ms = now_ms();
-
-            RiskDecision rscore;
-            if (risk_get_session_score(g->sess.session_id, &rscore) == 0) {
-                printf("\n  [round %d] %s", round, g_fast_mode ? "[FAST MODE] " : "");
-                log_risk_score(&rscore);
-            }
         }
     }
     return 0;
@@ -1459,20 +1659,8 @@ static int run_handshake(gw_ctx_t *g) {
         else
             printf("  [GW]  Session created at %lld\n", (long long)g->session_created);
     }
-    if (!g->boundary_set) g->trust_boundary = TB2;
-    printf("  [GW]  Trust boundary: %s\n", g->trust_boundary == TB2 ? "Cloud" : "IoT");
-
     if (step1_recv_gateway_hello(g) < 0) return -1;
     if (step2_evaluate_risk(g) < 0) return -1;
-    /* Phase 3: register this session's socket so the risk engine can read
-     * per-connection TCP_INFO instead of falling back to host-wide
-     * /proc/net/snmp. session_id only exists from this point on. */
-    risk_register_socket(g->sess.session_id, g->conn_fd);
-    {
-        RiskDecision rscore;
-        if (risk_get_session_score(g->sess.session_id, &rscore) == 0)
-            log_risk_score(&rscore);
-    }
     if (handshake_finish(g) < 0) return -1;
 
     printf("\n  ╔══════════════════════════════════════╗\n");
@@ -1491,8 +1679,7 @@ static int run_handshake(gw_ctx_t *g) {
  * handshake completed (used to reset the reconnect backoff).
  */
 static int run_session(int conn_fd, const char *peer_ip,
-                       const char *device_session_type,
-                       const char *server_session_type,
+                       const char *const decl_types[2],
                        int *handshook)
 {
     int rc = 0;
@@ -1502,10 +1689,9 @@ static int run_session(int conn_fd, const char *peer_ip,
     g.state   = GW_STATE_WAIT_GATEWAY_HELLO;
     strncpy(g.device_ip, peer_ip, sizeof(g.device_ip) - 1);
     snprintf(g.device_id, sizeof(g.device_id), "server-%s", peer_ip);
-    if (device_session_type)
-        strncpy(g.device_session_type, device_session_type, sizeof(g.device_session_type) - 1);
-    if (server_session_type)
-        strncpy(g.server_session_type, server_session_type, sizeof(g.server_session_type) - 1);
+    g.rv2_hint = -1;
+    for (int i = 0; i < 2; i++)
+        if (decl_types[i]) snprintf(g.decl_types[i], sizeof(g.decl_types[i]), "%s", decl_types[i]);
 
     struct timespec hs_wall0, hs_cpu0;
     clock_gettime(CLOCK_MONOTONIC, &hs_wall0);
@@ -1545,18 +1731,13 @@ static int run_session(int conn_fd, const char *peer_ip,
     }
     *handshook = 1;
 
-#ifdef RISK_V2
-    if (rv2_gw_begin(&g) < 0) { rc = 1; goto done; }
-#endif
+    if (rv2_gw_attach(&g) < 0) { rc = 1; goto done; }
     if (data_loop(&g) < 0) {
         log_err("Data loop error"); rc = 1;
     }
 
 done:
-#ifdef RISK_V2
     rv2_gw_end(&g);
-#endif
-    risk_session_close(g.sess.session_id);
     session_destroy(&g.sess);
     close(conn_fd);
     printf("\n  [GW] Session ended.\n");
@@ -1635,6 +1816,7 @@ typedef struct {
     l2_addr_t  addr;
     int        has_addr;
     int        kem, sig;
+    int        decided;     /* the risk engine's last decision for it (KEM_*), -1 none: the next session starts there */
     rt_queue_t q;
     uint64_t   next_dial;
 } rt_device_t;
@@ -1807,6 +1989,7 @@ static rt_device_t *rt_find_device(const char *name, int create)
     if (!create || R.ndev >= RT_MAX_DEVICES) return NULL;
     rt_device_t *d = &R.dev[R.ndev++];
     memset(d, 0, sizeof(*d));
+    d->decided = -1;
     snprintf(d->name, sizeof(d->name), "%s", name);
     return d;
 }
@@ -1947,8 +2130,7 @@ static void *rt_server_thread(void *arg)
     g->force_kem = type == RT_PQ ? KEM_PQ : KEM_CLASSICAL;
     g->force_sig = type == RT_PQ ? SIG_PQ : SIG_CLASSICAL;
     g->random_sid = 1;
-    g->boundary_set = 1;
-    g->trust_boundary = TB2;
+    g->rv2_hint = -1;
     snprintf(g->device_id, sizeof(g->device_id), "server-%.56s", name);
     snprintf(g->device_ip, sizeof(g->device_ip), "%.15s", host);
 
@@ -1961,7 +2143,7 @@ static void *rt_server_thread(void *arg)
         rc = -1;
     }
     if (rc < 0) {
-        risk_session_close(g->sess.session_id);
+        rv2_gw_end(g);
         session_destroy(&g->sess);
         close(fd);
         free(p);
@@ -1970,7 +2152,7 @@ static void *rt_server_thread(void *arg)
     }
     rt_set_timeouts(fd, 0);
     if (rt_peer_start_out(p) < 0) {
-        risk_session_close(g->sess.session_id);
+        rv2_gw_end(g);
         session_destroy(&g->sess);
         close(fd);
         free(p);
@@ -2020,7 +2202,7 @@ static void *rt_server_thread(void *arg)
     pthread_mutex_unlock(&R.mu);
 
     rt_peer_stop_out(p);
-    risk_session_close(g->sess.session_id);
+    rv2_gw_end(g);
     session_destroy(&g->sess);
     close(fd);
     pthread_mutex_destroy(&p->send_mu);
@@ -2039,12 +2221,16 @@ static void *rt_device_thread(void *arg)
     g->state = GW_STATE_WAIT_GATEWAY_HELLO;
     g->peer_cn = TRUST_ROLE_DEVICE;
     g->random_sid = 1;
-    g->boundary_set = 1;
-    g->trust_boundary = TB1;
+    g->rv2_hint = -1;
     if (R.device_mode >= 0) {                  /* --device-mode: a fixed type for every device hop */
         g->force_modes = 1;
         g->force_kem = R.device_mode == KEM_PQ ? KEM_PQ : KEM_CLASSICAL;
         g->force_sig = R.device_mode == KEM_PQ ? SIG_PQ : SIG_CLASSICAL;
+    } else {                                   /* the risk engine decides: start from the last decision for this address */
+        pthread_mutex_lock(&R.mu);
+        for (int i = 0; i < R.ndev; i++)
+            if (R.dev[i].has_addr && R.dev[i].decided >= 0 && l2_addr_equal(&R.dev[i].addr, &p->addr)) { g->rv2_hint = R.dev[i].decided; break; }
+        pthread_mutex_unlock(&R.mu);
     }
     snprintf(g->device_id, sizeof(g->device_id), "device@%.56s", where);
     snprintf(g->device_ip, sizeof(g->device_ip), "l2");
@@ -2053,7 +2239,16 @@ static void *rt_device_thread(void *arg)
     if (run_handshake(g) < 0 || !g->peer_name[0]) {
         RLOG("%s %s", where, p->dialed ? "did not answer / handshake failed (not one of our devices?)"
                                        : "handshake failed");
-        risk_session_close(g->sess.session_id);
+        rv2_gw_end(g);
+        session_destroy(&g->sess);
+        close(g->conn_fd);
+        pthread_mutex_destroy(&p->send_mu);
+        free(p);
+        return NULL;
+    }
+    if (rv2_gw_attach(g) < 0) {                /* manifest + registry + rho, before any of its data is read */
+        RLOG("%s: refused by the risk engine (see above)", g->peer_name);
+        rv2_gw_end(g);
         session_destroy(&g->sess);
         close(g->conn_fd);
         pthread_mutex_destroy(&p->send_mu);
@@ -2063,7 +2258,7 @@ static void *rt_device_thread(void *arg)
     rt_set_timeouts(g->conn_fd, 0);
     snprintf(p->name, sizeof(p->name), "%s", g->peer_name);
     if (rt_peer_start_out(p) < 0) {
-        risk_session_close(g->sess.session_id);
+        rv2_gw_end(g);
         session_destroy(&g->sess);
         close(g->conn_fd);
         pthread_mutex_destroy(&p->send_mu);
@@ -2080,6 +2275,7 @@ static void *rt_device_thread(void *arg)
         d->has_addr = 1;
         d->kem = (int)g->kem_mode;
         d->sig = (int)g->sig_mode;
+        if (g->rv2_decided >= 0) d->decided = g->rv2_decided;
         int online = 0;
         for (int i = 0; i < R.ndev; i++) if (R.dev[i].peer) online++;
         RLOG("device %s connected from %s (%s) -- KEM=%s SIG=%s -- %d device(s) online", p->name, where,
@@ -2105,7 +2301,7 @@ static void *rt_device_thread(void *arg)
     pthread_mutex_unlock(&R.mu);
 
     rt_peer_stop_out(p);
-    risk_session_close(g->sess.session_id);
+    rv2_gw_end(g);
     session_destroy(&g->sess);
     close(g->conn_fd);
     pthread_mutex_destroy(&p->send_mu);
@@ -2410,21 +2606,31 @@ static void rt_list(void)
     pthread_mutex_unlock(&R.mu);
 }
 
-/* The risk engine wants session `session_id` in another mode (its background thread). Only device hops change
- * mode: a server connection's type is fixed (one classical, one PQ per server), so it is never re-moded. */
-static void rt_on_risk_rekey(const uint8_t *session_id, int new_kem_mode)
+/* Engine re-evaluation (calendar tick, every 60 s from the router loop): a device hop whose session now needs
+ * PQ is asked to rekey to PQ; its rekey completes the escalation (rv2_gw_rekeyed). Server connections have a
+ * fixed type and no engine session. */
+static void rt_risk_tick(void)
 {
-    int kem = map_risk_kem_mode((risk_kem_mode_t)new_kem_mode), sig = map_risk_sig_mode((risk_kem_mode_t)new_kem_mode);
-    if (R.device_mode >= 0) return;                 /* --device-mode fixes every device hop's type */
+    static uint64_t last;
+    uint64_t now = rt_now();
+    if (now - last < 60000) return;
+    last = now;
+    rv2_event ev[64];
+    int n = rv2_tick(g_rv2_eng, ev, 64);
+    if (n <= 0) return;
     pthread_mutex_lock(&R.mu);
-    for (int i = 0; i < R.ndev; i++) {
-        rt_peer_t *p = R.dev[i].peer;
-        if (!p || memcmp(p->g.sess.session_id, session_id, 16) != 0) continue;
-        if ((int)p->g.kem_mode != kem || (int)p->g.sig_mode != sig) {
-            RLOG("risk engine: device %s should be %s -- asking its session to rekey", p->name, rt_kem_name(kem));
-            rt_ask_rekey(p, kem, sig, 0x01);
+    for (int k = 0; k < n; k++) {
+        if (ev[k].kind != RV2_EV_ESCALATE || ev[k].handled) continue;
+        for (int i = 0; i < R.ndev; i++) {
+            rt_peer_t *p = R.dev[i].peer;
+            if (!p || p->g.rv2_sid != ev[k].session_id) continue;
+            R.dev[i].decided = KEM_PQ;
+            if (p->g.kem_mode == KEM_PQ) { rv2_escalation_done(g_rv2_eng, ev[k].session_id, 1); break; }
+            RLOG("risk engine: device %s now needs PQ -- asking its session to rekey", p->name);
+            p->g.rv2_esc_wait = 1;
+            rt_ask_rekey(p, KEM_PQ, rv2_sig_for(&p->g, KEM_PQ), 0x03);
+            break;
         }
-        break;
     }
     pthread_mutex_unlock(&R.mu);
 }
@@ -2724,6 +2930,7 @@ static int router_main(int argc, char *argv[])
         else if (!strcmp(a, "--queue-ttl"))    { R.qttl = rt_secs(v); i++; }
         else if (!strcmp(a, "--probe"))        { R.probe_ms = rt_secs(v); i++; }
         else if (!strcmp(a, "--dial-timeout")) { R.dial_timeout_ms = rt_secs(v); i++; }
+        else if (rv2_cli_option(a, v)) i++;
         else if (!strcmp(a, "--device-mode")) {
             if      (!strcmp(v, "pq"))        R.device_mode = KEM_PQ;
             else if (!strcmp(v, "classical")) R.device_mode = KEM_CLASSICAL;
@@ -2738,6 +2945,7 @@ static int router_main(int argc, char *argv[])
                         "         [--l2-stations-cmd CMD] [--l2-peers ADDR,...] [--idle-init S] [--idle-min S]\n"
                         "         [--idle-max S] [--keepalive S] [--pq-ratio R] [--queue N] [--queue-ttl S] [--outbox N]\n"
                         "         [--probe S] [--dial-timeout S] [--device-mode pq|classical|risk]\n"
+                        "         [--manifest-dir DIR --manifest-issuer-pk FILE] [--policy F] [--registry F]\n"
                         "         [--aes-hw] [--fpga-swap] [--fpga-loaded aes|keccak] [--fpga-cmd PATH]\n"
                         "         [--fpga-dwell S] [--fpga-grace S] [--fpga-wait S]\n");
         return 2;
@@ -2755,14 +2963,12 @@ static int router_main(int argc, char *argv[])
     trust_set_trace(stdout);
     if (getenv("PQ_LOG_BRIEF")) trust_set_dump(0);
 
-    const char *risk_config_path = getenv("PQ_RISK_CONFIG");
-    if (!risk_config_path || !risk_config_path[0]) risk_config_path = "risk_engine/config/risk_config.json";
-    if (risk_engine_init(risk_config_path) != 0) { log_err("risk_engine_init failed"); return 1; }
-    risk_mode_t modes[] = {CRYPTO_MODE_CLASSICAL, CRYPTO_MODE_PQ};
-    risk_set_available_modes(modes, 2);
-    g_router_mode = 1;
-    risk_register_rekey_callback(on_risk_rekey);
-    if (risk_engine_start() != 0) { log_err("risk_engine_start failed"); return 1; }
+    if (rv2_gw_start() < 0) return 1;
+    if (R.device_mode < 0 && !g_rv2_manifest_dir) {
+        fprintf(stderr, "router: device hops are decided by the risk engine, which needs --manifest-dir DIR (and\n"
+                        "--manifest-issuer-pk FILE); or fix every device hop with --device-mode pq|classical\n");
+        return 2;
+    }
     if ((g_aes_hw || fpga_swap) && rt_fpga_setup(fpga_swap, fpga_loaded, &fpol) < 0) return 1;
 
     if (R.ratio_fixed <= 0) {
@@ -2775,7 +2981,7 @@ static int router_main(int argc, char *argv[])
     }
     RLOG("idle timeout: start %.1f s, floor %.1f s, cap %.1f s; keep-alive every %.1f s; queue %d x %.0f s",
          R.idle_init / 1000.0, R.idle_min / 1000.0, R.idle_max / 1000.0, R.keepalive / 1000.0, R.qmax, R.qttl / 1000.0);
-    RLOG("device hops: %s", R.device_mode < 0 ? "chosen per device by the risk engine"
+    RLOG("device hops: %s", R.device_mode < 0 ? "chosen per device by the risk engine (its manifest: registry + rho)"
                             : R.device_mode == KEM_PQ ? "PQ required (--device-mode pq)" : "classical (--device-mode classical)");
     for (int i = 0; i < R.nsrv; i++)
         RLOG("server %s at %s:%d (connections opened when first needed%s)", R.srv[i].name, R.srv[i].host,
@@ -2806,6 +3012,7 @@ static int router_main(int argc, char *argv[])
         l2_addr_t dial[64];
         int want_scan = 0;
         int nd = rt_tick(dial, 64, &want_scan);
+        rt_risk_tick();
         for (int i = 0; i < nd; i++) rt_dial(&dial[i]);
         if (want_scan) rt_scan();
     }
@@ -2814,12 +3021,13 @@ static int router_main(int argc, char *argv[])
 
 /*
  * Usage:
- *   gateway <server_ip> [port] [device_session_type] [server_session_type]   (dial the server — default)
- *   gateway --listen <port> [device_session_type] [server_session_type]      (wait for the server to dial us)
+ *   gateway <server_ip> [port] [stream_type ...]   (dial the server — default)
+ *   gateway --listen <port> [stream_type ...]      (wait for the server to dial us)
  * Options (anywhere on the line):
  *   --listen PORT   accept the TCP connection instead of dialing it
  *   --reconnect     after a dropped / failed session, wait and connect (or accept) again
  *   --console       send each line typed on stdin to the server as an encrypted record
+ *   risk options    see rv2_cli_option() and the comment at the top of this file
  */
 int main(int argc, char *argv[]) {
     const char *host = DEFAULT_HOST;
@@ -2828,14 +3036,8 @@ int main(int argc, char *argv[]) {
     const char *l2_spec = NULL;       /* --l2: accept the peer over layer 2 (raw frames), no TCP */
     l2_link_t  *l2 = NULL;
     int         reconnect   = 0;
-    int         risk_running = 0;
     int         rc = 0;
-    /* Phase 4 demo: session types declared locally via argv (no wire field
-     * carries these yet — see risk_evaluate_ex2()'s doc comment). Both are
-     * optional; omitting them reproduces the pre-Phase-4 fixed behavior
-     * exactly. */
-    const char *device_session_type = NULL;
-    const char *server_session_type = NULL;
+    const char *decl_types[2] = { NULL, NULL };   /* stream types declared at connect (optional) */
 #ifdef USE_KECCAK_HW
     /* route liboqs SHA-3/SHAKE (ML-KEM, ML-DSA) through the FPGA; must precede any OQS_* call */
     oqs_sha3_hw_install(KECCAK_BACKEND_AUTO);
@@ -2852,13 +3054,7 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--l2") && i + 1 < argc) { l2_spec = argv[++i]; g_peer_cn = TRUST_ROLE_DEVICE; }
         else if (!strcmp(argv[i], "--reconnect"))          reconnect = 1;
         else if (!strcmp(argv[i], "--console"))            g_console = 1;
-#ifdef RISK_V2
-        else if (!strcmp(argv[i], "--risk-v2-policy") && i + 1 < argc)      g_rv2_policy = argv[++i];
-        else if (!strcmp(argv[i], "--risk-v2-registry") && i + 1 < argc)    g_rv2_registry = argv[++i];
-        else if (!strcmp(argv[i], "--risk-v2-manifest") && i + 1 < argc)    g_rv2_manifest = argv[++i];
-        else if (!strcmp(argv[i], "--risk-v2-issuer-pk") && i + 1 < argc)   g_rv2_issuer_pk = argv[++i];
-        else if (!strcmp(argv[i], "--risk-v2-cert-serial") && i + 1 < argc) g_rv2_cert_serial = argv[++i];
-#endif
+        else if (i + 1 < argc && rv2_cli_option(argv[i], argv[i + 1])) i++;
         else if (npos < 8)                                 pos[npos++] = argv[i];
     }
     int p = 0;
@@ -2866,9 +3062,13 @@ int main(int argc, char *argv[]) {
         if (p < npos) host = pos[p++];
         if (p < npos) port = atoi(pos[p++]);
     }
-    if (p < npos && pos[p][0]) device_session_type = pos[p];
-    p++;
-    if (p < npos && pos[p][0]) server_session_type = pos[p];
+    for (int k = 0; k < 2 && p < npos; k++, p++)
+        if (pos[p][0]) decl_types[k] = pos[p];
+    if (!g_rv2_manifest && !g_rv2_manifest_dir) {
+        fprintf(stderr, "The risk engine needs the peer's signed manifest: --manifest FILE (or --manifest-dir DIR)\n"
+                        "and --manifest-issuer-pk FILE. Without one every session is refused (fail closed).\n");
+        return 2;
+    }
 
     signal(SIGUSR1,    handle_sigusr1);
     signal(SIGUSR2,    handle_sigusr2);
@@ -2897,24 +3097,7 @@ int main(int argc, char *argv[]) {
         printf("  Listening on port %d ...\n", listen_port);
     }
 
-    /* PQ_RISK_CONFIG lets a demo point at a dss_enabled config without
-     * touching the default used by ordinary `make server`/`make gateway`
-     * runs (which keep dss_enabled=0 — see risk_config.c's default). */
-    const char *risk_config_path = getenv("PQ_RISK_CONFIG");
-    if (!risk_config_path || !risk_config_path[0])
-        risk_config_path = "risk_engine/config/risk_config.json";
-    if (risk_engine_init(risk_config_path) != 0) {
-        log_err("risk_engine_init failed"); rc = 1; goto cleanup;
-    }
-    {
-        risk_mode_t modes[] = {CRYPTO_MODE_CLASSICAL, CRYPTO_MODE_PQ};
-        risk_set_available_modes(modes, 2);
-    }
-    risk_register_rekey_callback(on_risk_rekey);
-    if (risk_engine_start() != 0) {
-        log_err("risk_engine_start failed"); rc = 1; goto cleanup;
-    }
-    risk_running = 1;
+    if (rv2_gw_start() < 0) { rc = 1; goto cleanup; }
 
     unsigned backoff_s = 1;
     for (;;) {
@@ -2938,8 +3121,7 @@ int main(int argc, char *argv[]) {
 
         int handshook = 0;
         if (conn_fd < 0) rc = 1;
-        else             rc = run_session(conn_fd, peer_ip, device_session_type,
-                                          server_session_type, &handshook);
+        else             rc = run_session(conn_fd, peer_ip, decl_types, &handshook);
 
         if (!reconnect) break;
         if (handshook) backoff_s = 1;
@@ -2949,7 +3131,7 @@ int main(int argc, char *argv[]) {
     }
 
 cleanup:
-    if (risk_running) risk_engine_stop();
+    rv2_gw_stop();
     if (listen_fd >= 0) close(listen_fd);
     if (l2) l2_close(l2);
     sodium_memzero(g_identity, sizeof(g_identity));
