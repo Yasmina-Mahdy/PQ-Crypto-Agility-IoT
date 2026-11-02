@@ -85,3 +85,45 @@
 - 2026-10-30: NFR-9: replaced POSIX `strncasecmp` in the registry loader with a `tolower` loop so the core is strict ISO C11. Behaviour unchanged (all tests pass). Linux build still untested.
 - 2026-10-30: T-32 finding recorded as expected behaviour: server-opened streams are not checked against the device manifest (the manifest lists device-opened types only), so `type_not_in_manifest` applies to device-opened streams.
 
+## Hybrid approach (2026-11-01 / 2026-11-02): JEV labels new types, the registry and rho decide
+Source: `CLAUDE_CODE_BRIEF.md` and `PLAN.md` (Design Context and Prompt/). Rule for every file: JEV classifies the data; the registry and rho decide the mode.
+
+| # | Decision | Answer | Status |
+|---|---|---|---|
+| 1 | Approach | Hybrid: registry + rho decides every stream; JEV labels new types | decided (brief) |
+| 2 | Meaning of "JEV" (closes D-9) | The Open-Jev-9B labeller described in `JEV_ONBOARDING.md` | decided (brief) |
+| 3 | Who signs registry labels in the prototype (closes D-10 for the prototype) | Arwa as stand-in data owner (`approved_by: Arwa (stand-in)`); the shipped catalogue stays "PROPOSED" until she signs `registry_v1.json` | decided; signing pending |
+| 4 | Policy for every candidate | v2 `policy.json` (literature-fit curve, optimistic reading, q = 0.5/0.2/0.05); Z = 15 / margin 5 only in sensitivity runs | decided |
+| 5 | Migration time y | 0 for main results; 2 and 5 in sensitivity runs (E7) | decided |
+| 6 | Unknown type at stream open (changes FR-2) | Not refused when it carries a description: held, labelled, rho decides; no valid entry in time means PQ-required, never Classical | decided; implemented as Phase 7 (`PHASE_7_PROPOSAL.md`), awaiting review |
+| 7 | Human check on JEV labels | No (H-trust is the design); H-strict exists only as an evaluation comparison | decided |
+| 8 | What "PQ" means (pure ML-KEM-768 or hybrid X25519 + ML-KEM-768) | not decided | **OPEN** (ask the gateway owner) |
+| 9 | Second labeller | Done: a second person labelled the 32 types blind; 32 of 32 agree (kappa = 1.0) | done |
+
+Still open and not guessed: final labels for the 3 Unsure types (patient-location, infection-contact-proximity, consent-preference-update); every label change in Phase 2 (7 disagreements in `phase-reports/WP2_DISAGREEMENTS.md`).
+
+### Implementation choices made without asking (review these)
+- 2026-11-02: Phase 7 was implemented ahead of sign-off because the work was requested overnight; see `PHASE_7_PROPOSAL.md` section 8 for the questions it leaves open. Nothing is committed.
+- 2026-11-02: The suite is run from an LF copy (`tools/risk_v2/wsl_run_all.sh`) because `core.autocrlf=true` gives the Windows checkout CRLF files, which breaks `bad_policy_bad_epoch` and the v1 hash checks.
+- 2026-11-02: `test_coverage.c:102` got braces so gcc 13 `-Werror` accepts it (same behaviour; clang already did).
+- 2026-11-02: `registry_v0.json` is a byte copy of `medical_catalogue.json` at git HEAD (version `2026-10-29-proposed`); it is read-only and never edited. `answer_key_v1.csv` is generated from `label_session_types_filled.md` without changing a label; its SHA-256 is in `tools/risk_v2/jev/data/answer_key_v1.sha256`.
+- 2026-11-02: The mapping from JEV answers to labels (`mapping.py`, version `map-1`) is a proposal by Claude, written before any real JEV run. It is NOT yet tuned on S0 or frozen; tuning on S0 and `freeze_hashes.py` come first (`RUN_TOMORROW.md`).
+- 2026-11-02: Pending streams per session capped at 4; label timeout default 60 s (placeholder); one labelling job at a time; exit code 5 (type already exists) treated as success.
+- 2026-11-02: `verify_v1_untouched.sh` fails 3 checks that predate this work (`risk_engine/config/risk_config.json`, `risk_engine/include/risk_internal.h` changed by other teams' commits after the archive; `librisk.a` missing from the archive). Not touched; the owner must re-baseline the archive or accept the difference.
+- 2026-11-02: The 5 failing tests (`catalogue_expected_modes_match_policy`, `COV-5`, `COV-6`, `T-32_every_entry_opens_...`, `T-31_classical_only_population...`) all come from `equipment-asset-scan` (rho 1.082, now PQ). They are left failing on purpose and STATUS marks them In progress; regenerate expectations only after Phase 2 settles that label.
+
+## Stream declaration encoder/decoder (spec agreed with Arwa 2026-10-31; implemented 2026-11-01)
+The declaration of an OPEN is now a CBOR map (RFC 8949) after the type, `[desc_len 2 LE][map]`, replacing the earlier length-prefixed text format. Handshake untouched; it travels only inside the encrypted records after Finished. Encoder: `rv2_wire_build_open_desc`; decoder: `rv2_wire_ctl_parse`; both in `risk_v2/src/wire/rv2_wire.c`.
+
+| Point | What was done | Differs from the spec? |
+|---|---|---|
+| CBOR library | A small in-house encoder/decoder for the subset used (definite map/array/uint/text), canonical on write, strict on read. No third-party library was added: none is vendored, ISO C11 portable-core rules apply, and the subset is about 100 lines. TinyCBOR or QCBOR can replace it behind the same two functions. | spec says "pick a library": open |
+| Strictness | Rejects unknown or repeated keys (keys must be 1,2,3,4[,5] in order), wrong types, indefinite lengths, tags, floats, non-shortest integers, 64-bit integers, trailing bytes, desc_len 0 or over 512 or not equal to the rest of the OPEN, and key 1 different from the OPEN type. All give `malformed`. | as spec |
+| 11073 codes | A uint is accepted and carried as the token `mdc:<n>`; the gateway turns it into words in `enroll_type.py` through `tools/risk_v2/jev/data/mdc_codes.json`. **That table is empty on purpose**: the codes must be copied from the licensed standard, not written from memory. A code missing from the table fails the enrolment (exit 2) and the stream is PQ-required. | as spec; table needs filling |
+| Always sent | The device may send the declaration for every stream; for a type the registry knows it is parsed and ignored (`known_type_with_declaration_is_decided_by_the_registry_and_not_parked`). The device-side sender is another team's code; only the builder is provided. | as spec |
+| Direction (key 5) | Decoded and kept (`has_direction`, `direction`); not used by the labeller yet. | as spec |
+| data_class | The spec has no data class; the registry entry needs one. The decoder sets `telemetry` (aggregation recurring, the conservative reading) and `enroll_type.py --data-class` now defaults to it. This is a Claude assumption: confirm, or add a data class to the declaration. | **assumption** |
+| JEV down or timeout | The spec says refuse the stream. The code makes it PQ-required (the brief's rule: fail toward PQ, never Classical). Both are safe; PQ-required keeps the stream usable when both hops can do PQ. To refuse instead, change `rv2_wire_label_failed` to close the stream and send REFUSE. | **differs; decision for Arwa** |
+| Optional COSE_Mac0 | Not implemented (the spec marks it optional). | open |
+| Two-hop relay | Still refuses an unknown OPEN. | open |
+| WIRE-2 | The exact-length rule now accepts the declaration tail (UNK-5); v1 OPENs are unchanged. Confirm with the stream-layer owner that extending OPEN is allowed. | open |
