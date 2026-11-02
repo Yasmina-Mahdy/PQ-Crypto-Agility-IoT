@@ -99,7 +99,7 @@ int main(void) {
         rq.manifest = &m; rq.presented_cert_serial = "SN-1"; rq.device_pq = rq.upstream_pq = 1; rv2_open_session(eng, &rq, &res); saw(res.reason);   /* manifest_invalid */
         m = mk("bedside-monitor", "SN-1", "ecg-waveform-stream", "2020-01-01", KEY); rv2_open_session(eng, &rq, &res); saw(res.reason); }          /* manifest_expired */
       { rv2_registry w; char *t = tu_replace(WITH_FIXTURE, "\"status\": \"active\"", "\"status\": \"withdrawn\""); rv2_manifest m = mk("bedside-monitor", "SN-1", "ecg-waveform-stream", "2027-01-01", KEY); int al; const rv2_entry *en;
-        if (t && !rv2_registry_parse(t, 1, TODAY, &w, err, sizeof err)) saw(rv2_lookup_stream(&w, &m, "bedside-monitor", "ecg-waveform-stream", RV2_INIT_DEVICE, &en, &al)); free(t); }   /* type_withdrawn */
+        if (t && !rv2_registry_parse(t, 1, TODAY, &w, err, sizeof err)) { saw(rv2_lookup_stream(&w, &m, "bedside-monitor", "ecg-waveform-stream", RV2_INIT_DEVICE, &en, &al)); } free(t); }   /* type_withdrawn */
       rv2_engine *fe = engine(LIVE_POLICY, WITH_FIXTURE, 1, fail_cb); rv2_session_result sf = open_sess(fe, "bedside-monitor", "ecg-waveform-stream", "", 1, 1);
       rv2_open_stream(fe, sf.session_id, 1, "ecg-waveform-stream", RV2_INIT_DEVICE, &r); saw(r.reason);                                 /* escalation_failed */
       rv2_engine_destroy(fe);

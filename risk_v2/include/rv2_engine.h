@@ -28,7 +28,10 @@ rv2_engine *rv2_engine_create(const rv2_engine_cfg *cfg, char *err, size_t errle
 void rv2_engine_destroy(rv2_engine *e);
 int  rv2_engine_decidable(const rv2_engine *e);   /* 1 if both policy and registry are loaded */
 
-typedef enum { RV2_ACT_NONE, RV2_ACT_ESCALATE, RV2_ACT_REFUSE } rv2_action_kind;
+/* RV2_ACT_PENDING_LABEL (Phase 7) is returned only by rv2_open_stream_ex(allow_pending=1): the type is not in the registry,
+ * the stream is held with data_allowed == 0 until the registry learns the type (rv2_resolve_pending) or the label fails
+ * (rv2_fail_pending, which makes the stream PQ-required, never Classical). */
+typedef enum { RV2_ACT_NONE, RV2_ACT_ESCALATE, RV2_ACT_REFUSE, RV2_ACT_PENDING_LABEL } rv2_action_kind;
 typedef struct {
     rv2_action_kind action;
     rv2_reason reason;            /* when action == REFUSE */
@@ -55,6 +58,22 @@ int rv2_open_session(rv2_engine *e, const rv2_session_req *req, rv2_session_resu
 
 /* IF-2. opener = RV2_INIT_DEVICE or RV2_INIT_SERVER. */
 int rv2_open_stream(rv2_engine *e, uint64_t sid, uint32_t stream_id, const char *type, rv2_initiator opener, rv2_open_result *res);
+/* Phase 7: unknown stream type at open. Same as rv2_open_stream, except that with allow_pending != 0 a DEVICE-opened type that is
+ * undefined in the registry is parked (action PENDING_LABEL, data_allowed 0) instead of refused. Known types (withdrawn, not in
+ * manifest, wrong class...) are decided/refused exactly as before. At most RV2_MAX_PENDING per session; beyond that: refused as
+ * type_undefined. The manifest exemption exists only for streams parked here. The engine never calls JEV or the network. */
+#define RV2_MAX_PENDING 4
+int rv2_open_stream_ex(rv2_engine *e, uint64_t sid, uint32_t stream_id, const char *type, rv2_initiator opener, int allow_pending, rv2_open_result *res);
+/* The registry now knows the type (after rv2_reload): decide the parked stream normally (rho decides; manifest check skipped; class and
+ * initiator still checked, so the new entry's allowed_classes must include the device class). Returns 0 and fills res; -2 if the type is
+ * still undefined (stream stays parked); -1 if there is no such parked stream. */
+int rv2_resolve_pending(rv2_engine *e, uint64_t sid, uint32_t stream_id, rv2_open_result *res);
+/* Labelling failed or timed out: the parked stream becomes PQ-required (NFR-6 style, tier "unknown"), escalating if the session is
+ * Classical, refused only if a hop cannot do PQ. Never Classical. Returns 0, or -1 if there is no such parked stream. */
+int rv2_fail_pending(rv2_engine *e, uint64_t sid, uint32_t stream_id, rv2_open_result *res);
+/* The device class from the session's manifest (what a new entry's allowed_classes must contain). 0 or -1. */
+int rv2_session_device_class(rv2_engine *e, uint64_t sid, char *out, size_t cap);
+
 /* IF-3. Never lowers the session mode. */
 int rv2_close_stream(rv2_engine *e, uint64_t sid, uint32_t stream_id);
 int rv2_close_session(rv2_engine *e, uint64_t sid);
