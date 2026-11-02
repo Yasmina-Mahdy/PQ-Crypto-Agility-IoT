@@ -1,5 +1,7 @@
 # Phase 7: unknown stream type at open, labelled by JEV at enrolment
 
+> **Update 2026-11-02 (owner's decisions, implemented):** only the reserved type `undefined` (with the declaration, key 1 = proposed name) triggers labelling; an unknown *name* is refused as before. JEV down no longer gives PQ-required: the stream stays parked with no data and the request is retried until JEV answers; an unusable answer refuses the stream. The gateway now runs the labeller in its loop. See `GATEWAY_INTEGRATION.md` and `DECISIONS.md`; sections 1, 4, 5 and 7 below describe the earlier behaviour on these two points.
+
 Written 2026-11-02. Status: **implemented and tested, but written ahead of your sign-off** (the brief said "propose, then implement after approval"; you asked for everything finished overnight). Everything is additive and nothing is committed, so you can review and revert it as one change. Read section 8 first.
 
 Rule for every file: **JEV classifies the data; the registry and rho decide the mode.**
