@@ -31,6 +31,12 @@ static rv2_wire_verdict open_desc(Rig *r, uint32_t id, const char *type) {
     uint8_t b[RV2_WIRE_CTL_MAX]; size_t n = rv2_wire_build_open_desc(b, sizeof b, id, 0, type, &d);
     return n ? feed(r, b, n) : RV2_WIRE_FATAL;
 }
+/* the agreed signal: OPEN "undefined" proposing `name` (key 1) -- the only thing that parks a stream for labelling */
+static rv2_wire_verdict open_undef(Rig *r, uint32_t id, const char *name) {
+    rv2_wire_desc d = D("bedside monitor", "telemetry", "spo2,patient_id,timestamp", "ICU");
+    uint8_t b[RV2_WIRE_CTL_MAX]; size_t n = rv2_wire_build_open_undefined(b, sizeof b, id, name, &d);
+    return n ? feed(r, b, n) : RV2_WIRE_FATAL;
+}
 static rv2_wire_verdict open_plain(Rig *r, uint32_t id, const char *type) {
     uint8_t b[RV2_WIRE_CTL_MAX]; size_t n = rv2_wire_build_open(b, sizeof b, id, 0, type);
     return n ? feed(r, b, n) : RV2_WIRE_FATAL;
@@ -67,10 +73,10 @@ static int reload(Rig *r, const char *path) {
 /* scripted scenario used twice for the determinism check */
 static void scenario(Rig *r) {
     rig(r, DEV_TYPES, 1, 1, "");
-    open_desc(r, 5, "test-unlisted-pq");
+    open_undef(r, 5, "test-unlisted-pq");
     write_reg(REGF, "test-unlisted-pq", "permanent", "irreversible", "recurring", "bedside-monitor"); reload(r, REGF);
     rv2_wire_label_ready(&r->w, 5, T);
-    open_desc(r, 6, "another-unknown-thing");
+    open_undef(r, 6, "another-unknown-thing");
     rv2_wire_label_failed(&r->w, 6, T);
 }
 
@@ -131,18 +137,50 @@ int main(void) {
       #undef TAIL
     }
 
+    /* ---- the reserved type "undefined": codec ---- */
+    { rv2_wire_desc d = D("bedside monitor", "telemetry", "spo2,patient_id", "ICU"); uint8_t b[RV2_WIRE_CTL_MAX];
+      size_t n = rv2_wire_build_open_undefined(b, sizeof b, 3, "new-thing", &d);
+      CHECK("undefined_open_carries_the_reserved_type_on_the_wire", n > 0 && b[10] == 9 && !memcmp(b + 11, RV2_WIRE_UNDEFINED_TYPE, 9));
+      CHECK("undefined_open_parses_to_the_proposed_name", !rv2_wire_ctl_parse(b + 4, n - 4, &c) && c.declared_undefined && !strcmp(c.type, "new-thing") && c.desc.present);
+      n = rv2_wire_build_open_desc(b, sizeof b, 3, 0, "new-thing", &d);
+      CHECK("named_open_is_not_declared_undefined", n > 0 && !rv2_wire_ctl_parse(b + 4, n - 4, &c) && !c.declared_undefined);
+      CHECK("undefined_builder_refuses_to_propose_undefined", rv2_wire_build_open_undefined(b, sizeof b, 3, RV2_WIRE_UNDEFINED_TYPE, &d) == 0);
+      CHECK("undefined_builder_refuses_a_server_stream_id", rv2_wire_build_open_undefined(b, sizeof b, RV2_STREAM_SERVER_BIT | 3, "new-thing", &d) == 0);
+      CHECK("undefined_builder_refuses_a_bad_name", rv2_wire_build_open_undefined(b, sizeof b, 3, "Bad Name", &d) == 0);
+      n = rv2_wire_build_open(b, sizeof b, 3, 0, RV2_WIRE_UNDEFINED_TYPE);
+      CHECK("undefined_without_a_declaration_is_malformed", n > 0 && rv2_wire_ctl_parse(b + 4, n - 4, &c) == -1);
+      n = rv2_wire_build_open_desc(b, sizeof b, 3, 0, RV2_WIRE_UNDEFINED_TYPE, &d);   /* key 1 = "undefined" */
+      CHECK("undefined_proposing_undefined_is_malformed", n > 0 && rv2_wire_ctl_parse(b + 4, n - 4, &c) == -1); }
+
     /* ---- a known type that carries a declaration: the registry decides, the declaration is ignored ---- */
     rig(&r, DEV_TYPES, 1, 1, "");
     { rv2_wire_verdict v = open_desc(&r, 7, "device-heartbeat");
       CHECK("known_type_with_declaration_is_decided_by_the_registry_and_not_parked", v == RV2_WIRE_CONSUMED && rv2_wire_pending_count(&r.w) == 0 && reply_is(&r, 0, RV2_OP_ACCEPT, 7, 0)); }
 
-    /* ---- unknown type, with description: parked, nothing flows ---- */
+    /* ---- an unknown NAME, even with a declaration, is refused: only "undefined" triggers labelling ---- */
+    rig(&r, DEV_TYPES, 1, 1, "");
+    open_desc(&r, 5, "test-unlisted-pq");
+    CHECK("unknown_name_with_declaration_is_refused_without_labelling", reply_is(&r, 0, RV2_OP_REFUSE, 5, RV2_WR_TYPE_UNDEFINED) && rv2_wire_pending_count(&r.w) == 0);
+    rv2_wire_out_clear(&r.w);
+    open_plain(&r, 6, RV2_WIRE_UNDEFINED_TYPE);
+    CHECK("undefined_without_declaration_is_refused_malformed", reply_is(&r, 0, RV2_OP_REFUSE, 6, RV2_WR_MALFORMED) && rv2_wire_pending_count(&r.w) == 0);
+    rv2_engine_destroy(r.eng);
+
+    /* ---- "undefined" proposing a name the registry already knows: rho decides at once, no labelling ---- */
+    rig(&r, DEV_TYPES, 1, 1, "");
+    open_undef(&r, 5, "ecg-waveform-stream");   /* known, PQ, not in this device's manifest */
+    { rv2_mode m; rv2_session_mode(r.eng, r.sid, &m);
+      CHECK("undefined_with_a_known_name_is_decided_by_rho_without_jev", rv2_wire_pending_count(&r.w) == 0 && r.esc.calls == 1 && reply_is(&r, 0, RV2_OP_ACCEPT, 5, 0) && m == RV2_MODE_PQ);
+      CHECK("undefined_with_a_known_name_raises_the_unlisted_alert", strstr(g_log, "unlisted_type_enrolled") != NULL); }
+    rv2_engine_destroy(r.eng);
+
+    /* ---- "undefined" proposing an unknown name: parked, nothing flows ---- */
     rig(&r, DEV_TYPES, 1, 1, "");
     { uint64_t a0 = rv2_alert_count(r.eng);
-      rv2_wire_verdict v = open_desc(&r, 5, "test-unlisted-pq");
-      CHECK("unknown_with_description_is_parked_not_refused", v == RV2_WIRE_CONSUMED && rv2_wire_out_count(&r.w) == 0 && rv2_wire_pending_count(&r.w) == 1);
+      rv2_wire_verdict v = open_undef(&r, 5, "test-unlisted-pq");
+      CHECK("undefined_unknown_name_is_parked_not_refused", v == RV2_WIRE_CONSUMED && rv2_wire_out_count(&r.w) == 0 && rv2_wire_pending_count(&r.w) == 1);
       rv2_wire_pending *p = rv2_wire_pending_get(&r.w, 0);
-      CHECK("parked_stream_exposes_the_facts_for_the_labeller", p && p->id == 5 && !strcmp(p->type, "test-unlisted-pq") && !strcmp(p->desc.department, "ICU") && !strcmp(p->device_class, "bedside-monitor") && !p->submitted);
+      CHECK("parked_stream_exposes_the_proposed_name_and_facts_for_the_labeller", p && p->id == 5 && !strcmp(p->type, "test-unlisted-pq") && !strcmp(p->desc.department, "ICU") && !strcmp(p->device_class, "bedside-monitor") && !p->submitted);
       CHECK("no_data_flows_before_the_label", data(&r, 5) == RV2_WIRE_DROP && !rv2_wire_stream_open(&r.w, 5) && rv2_stream_data_allowed(r.eng, r.sid, 5) == -1);
       CHECK("pending_raises_an_alert", rv2_alert_count(r.eng) == a0 + 1);
       CHECK("pending_does_not_escalate_or_change_session_mode", r.esc.calls == 0);
@@ -162,7 +200,7 @@ int main(void) {
 
     /* ---- label ready, Classical entry: accepted classical, no escalation ---- */
     rig(&r, DEV_TYPES, 1, 1, "");
-    open_desc(&r, 5, "test-unlisted-classical");
+    open_undef(&r, 5, "test-unlisted-classical");
     write_reg(REGF, "test-unlisted-classical", "ephemeral", "recoverable", "one-off", "bedside-monitor"); reload(&r, REGF);
     rv2_wire_label_ready(&r.w, 5, T);
     { rv2_mode m; rv2_session_mode(r.eng, r.sid, &m);
@@ -173,36 +211,45 @@ int main(void) {
     /* ---- mode never lowered: PQ session stays PQ when a Classical-labelled stream joins ---- */
     rig(&r, "device-heartbeat,ecg-waveform-stream", 1, 1, "ecg-waveform-stream");
     { rv2_mode m; rv2_session_mode(r.eng, r.sid, &m); CHECK("precondition_session_starts_pq", m == RV2_MODE_PQ);
-      open_desc(&r, 9, "test-unlisted-classical");
+      open_undef(&r, 9, "test-unlisted-classical");
       write_reg(REGF, "test-unlisted-classical", "ephemeral", "recoverable", "one-off", "bedside-monitor"); reload(&r, REGF);
       rv2_wire_label_ready(&r.w, 9, T); rv2_close_stream(r.eng, r.sid, 9);
       rv2_session_mode(r.eng, r.sid, &m); CHECK("classical_label_never_lowers_a_pq_session", m == RV2_MODE_PQ); }
     rv2_engine_destroy(r.eng);
 
-    /* ---- JEV failed or timed out: PQ-required, never Classical ---- */
+    /* ---- JEV answered but the label is unusable: refused, never established, never Classical ---- */
     rig(&r, DEV_TYPES, 1, 1, "");
-    open_desc(&r, 5, "never-labelled-thing");
+    open_undef(&r, 5, "never-labelled-thing");
     rv2_wire_label_failed(&r.w, 5, T);
     { rv2_mode m; rv2_session_mode(r.eng, r.sid, &m);
-      CHECK("label_failed_escalates_and_accepts_on_pq", r.esc.calls == 1 && reply_is(&r, 0, RV2_OP_ACCEPT, 5, 0) && m == RV2_MODE_PQ);
-      CHECK("label_failed_stream_is_pq_required_tier_unknown", !rv2_query_stream(r.eng, r.sid, 5, &ex) && ex.undecided && ex.stream_mode == RV2_MODE_PQ && !strcmp(ex.reason, "label_failed"));
-      CHECK("label_failed_is_logged_with_tier_unknown", strstr(g_log, "tier=unknown") && strstr(g_log, "code=label_failed")); }
+      CHECK("label_failed_refuses_the_stream", reply_is(&r, 0, RV2_OP_REFUSE, 5, RV2_WR_LABEL_FAILED) && !rv2_wire_stream_open(&r.w, 5) && rv2_wire_pending_count(&r.w) == 0);
+      CHECK("label_failed_does_not_escalate_or_keep_an_engine_stream", r.esc.calls == 0 && m == RV2_MODE_CLASSICAL && rv2_stream_data_allowed(r.eng, r.sid, 5) == -1);
+      CHECK("label_failed_reason_name", !strcmp(rv2_wire_reason_name(RV2_WR_LABEL_FAILED), "label_failed") && !strcmp(rv2_wire_reason_name(RV2_WR_LABEL_UNAVAILABLE), "label_unavailable")); }
     rv2_engine_destroy(r.eng);
 
-    rig(&r, DEV_TYPES, 0, 1, "");   /* the device hop cannot do PQ */
-    open_desc(&r, 5, "never-labelled-thing"); rv2_wire_label_failed(&r.w, 5, T);
-    CHECK("label_failed_with_hop_that_cannot_pq_is_refused_never_classical", reply_is(&r, 0, RV2_OP_REFUSE, 5, RV2_WR_PEER_CANNOT_PQ) && !rv2_wire_stream_open(&r.w, 5) && r.esc.calls == 0);
+    /* ---- JEV down: the stream stays parked (no data) and the request is queued for a retry ---- */
+    rig(&r, DEV_TYPES, 1, 1, "");
+    T = 100; open_undef(&r, 5, "never-labelled-thing");
+    rv2_wire_pending_get(&r.w, 0)->submitted = 1;
+    CHECK("retry_keeps_the_stream_parked", rv2_wire_label_retry(&r.w, 5, 5100) == 0 && rv2_wire_pending_count(&r.w) == 1 && rv2_wire_out_count(&r.w) == 0);
+    { rv2_wire_pending *p = rv2_wire_pending_get(&r.w, 0);
+      CHECK("retry_requeues_with_a_time", p && !p->submitted && p->retry_at_ms == 5100 && p->attempts == 1); }
+    CHECK("no_data_while_jev_is_down", data(&r, 5) == RV2_WIRE_DROP && r.esc.calls == 0);
+    T = 100 + 3600000; rv2_wire_poll(&r.w, T);
+    CHECK("default_waits_for_jev_without_a_deadline", RV2_WIRE_LABEL_TIMEOUT_MS == 0 && rv2_wire_pending_count(&r.w) == 1 && rv2_wire_out_count(&r.w) == 0);
+    write_reg(REGF, "never-labelled-thing", "permanent", "irreversible", "recurring", "bedside-monitor"); reload(&r, REGF);
+    rv2_wire_label_ready(&r.w, 5, T);
+    CHECK("jev_back_up_label_then_rho_decides", reply_is(&r, 0, RV2_OP_ACCEPT, 5, 0) && r.esc.calls == 1 && rv2_wire_stream_open(&r.w, 5));
+    CHECK("retry_of_an_unknown_stream_is_an_error", rv2_wire_label_retry(&r.w, 99, 0) == -1);
     rv2_engine_destroy(r.eng);
 
     rig(&r, DEV_TYPES, 1, 1, "");
     rv2_wire_set_timeouts(&r.w, RV2_WIRE_HELD_TIMEOUT_MS, 20000);
-    T = 100; open_desc(&r, 5, "never-labelled-thing");
+    T = 100; open_undef(&r, 5, "never-labelled-thing");
     T = 100 + 19999; rv2_wire_poll(&r.w, T);
     CHECK("no_timeout_before_the_label_deadline", rv2_wire_pending_count(&r.w) == 1 && rv2_wire_out_count(&r.w) == 0);
     T = 100 + 20000; rv2_wire_poll(&r.w, T);
-    { rv2_mode m; rv2_session_mode(r.eng, r.sid, &m);
-      CHECK("label_timeout_makes_the_stream_pq_not_classical", rv2_wire_pending_count(&r.w) == 0 && reply_is(&r, 0, RV2_OP_ACCEPT, 5, 0) && m == RV2_MODE_PQ && r.esc.calls == 1); }
-    CHECK("default_label_timeout_is_longer_than_held_timeout", RV2_WIRE_LABEL_TIMEOUT_MS > RV2_WIRE_HELD_TIMEOUT_MS);
+    CHECK("optional_label_timeout_refuses_label_unavailable", rv2_wire_pending_count(&r.w) == 0 && reply_is(&r, 0, RV2_OP_REFUSE, 5, RV2_WR_LABEL_UNAVAILABLE) && r.esc.calls == 0);
     rv2_engine_destroy(r.eng);
 
     /* ---- refusals that must stay refusals ---- */
@@ -212,6 +259,12 @@ int main(void) {
     rv2_wire_out_clear(&r.w);
     open_desc(&r, 6, "ecg-waveform-stream");
     CHECK("known_type_not_in_manifest_is_refused_even_with_a_description", reply_is(&r, 0, RV2_OP_REFUSE, 6, RV2_WR_NOT_IN_MANIFEST) && rv2_wire_pending_count(&r.w) == 0);
+    rv2_engine_destroy(r.eng);
+
+    rig(&r, DEV_TYPES, 1, 1, "");
+    rv2_wire_init(&r.w, r.eng, r.sid, RV2_PEER_SERVER, esc_fn, &r.esc);   /* the peer is a server, not a device */
+    open_undef(&r, 5, "test-unlisted-pq");
+    CHECK("server_peer_cannot_open_undefined", rv2_wire_pending_count(&r.w) == 0 && rv2_wire_out_count(&r.w) == 1);
     rv2_engine_destroy(r.eng);
 
     { rv2_engine *e = mk_engine(); uint64_t sid = open_sess(e, "bedside-monitor", DEV_TYPES, "", 1, 1).session_id;
@@ -224,12 +277,14 @@ int main(void) {
       rv2_open_stream_ex(e, sid, 7, "test-unlisted-pq", RV2_INIT_DEVICE, 1, &res);
       CHECK("resolve_while_still_unknown_keeps_it_parked", res.action == RV2_ACT_PENDING_LABEL && rv2_resolve_pending(e, sid, 7, &res) == -2 && rv2_fail_pending(e, sid, 7, &res) == 0);
       CHECK("fail_twice_is_an_error", rv2_fail_pending(e, sid, 7, &res) == -1);
+      rv2_open_stream_ex(e, sid, 8, "device-heartbeat", RV2_INIT_DEVICE, RV2_PENDING_DECLARED_UNDEFINED, &res);
+      CHECK("declared_undefined_parks_even_a_known_type", res.action == RV2_ACT_PENDING_LABEL && rv2_resolve_pending(e, sid, 8, &res) == 0 && res.action == RV2_ACT_NONE);
       char cls[40]; CHECK("device_class_accessor", rv2_session_device_class(e, sid, cls, sizeof cls) == 0 && !strcmp(cls, "bedside-monitor") && rv2_session_device_class(e, sid, cls, 3) == -1);
       rv2_engine_destroy(e); }
 
     /* ---- new entry whose allowed_classes excludes the device: refused, never silently allowed ---- */
     rig(&r, DEV_TYPES, 1, 1, "");
-    open_desc(&r, 5, "test-unlisted-pq");
+    open_undef(&r, 5, "test-unlisted-pq");
     write_reg(REGF, "test-unlisted-pq", "permanent", "irreversible", "recurring", "some-other-class"); reload(&r, REGF);
     rv2_wire_label_ready(&r.w, 5, T);
     CHECK("enrolled_entry_for_another_class_is_refused", reply_is(&r, 0, RV2_OP_REFUSE, 5, RV2_WR_NOT_ALLOWED_FOR_CLASS) && !rv2_wire_stream_open(&r.w, 5));
@@ -237,13 +292,16 @@ int main(void) {
 
     /* ---- second session: type now known, JEV not called again ---- */
     rig(&r, DEV_TYPES, 1, 1, "");
-    open_desc(&r, 5, "test-unlisted-pq");
+    open_undef(&r, 5, "test-unlisted-pq");
     write_reg(REGF, "test-unlisted-pq", "permanent", "irreversible", "recurring", "bedside-monitor"); reload(&r, REGF); rv2_wire_label_ready(&r.w, 5, T);
     { uint64_t sid2 = open_sess(r.eng, "bedside-monitor", DEV_TYPES, "", 1, 1).session_id; rv2_wire w2; Esc e2 = {0, 0, 0}; uint32_t id; const uint8_t *dd; size_t dl;
       rv2_wire_init(&w2, r.eng, sid2, RV2_PEER_DEVICE, esc_fn, &e2);
       rv2_wire_desc d = D("bedside monitor", "telemetry", "spo2,patient_id", "ICU"); uint8_t b[RV2_WIRE_CTL_MAX]; size_t n = rv2_wire_build_open_desc(b, sizeof b, 5, 0, "test-unlisted-pq", &d);
       rv2_wire_on_plaintext(&w2, b, n, T, &id, &dd, &dl);
-      CHECK("second_session_does_not_park_again_and_is_refused_until_the_manifest_is_reissued", rv2_wire_pending_count(&w2) == 0 && rv2_wire_out_count(&w2) == 1);
+      CHECK("second_session_named_open_is_refused_until_the_manifest_is_reissued", rv2_wire_pending_count(&w2) == 0 && rv2_wire_out_count(&w2) == 1);
+      { uint8_t u[RV2_WIRE_CTL_MAX]; size_t un = rv2_wire_build_open_undefined(u, sizeof u, 7, "test-unlisted-pq", &d);
+        rv2_wire_on_plaintext(&w2, u, un, T, &id, &dd, &dl);
+        CHECK("second_session_undefined_is_decided_by_rho_without_jev", rv2_wire_pending_count(&w2) == 0 && rv2_wire_stream_open(&w2, 7)); }
       uint64_t sid3 = open_sess(r.eng, "bedside-monitor", DEV_TYPES ",test-unlisted-pq", "", 1, 1).session_id; rv2_wire w3; Esc e3 = {0, 0, 0};
       rv2_wire_init(&w3, r.eng, sid3, RV2_PEER_DEVICE, esc_fn, &e3);
       rv2_wire_on_plaintext(&w3, b, n, T, &id, &dd, &dl);
@@ -252,9 +310,9 @@ int main(void) {
 
     /* ---- limits and close ---- */
     rig(&r, DEV_TYPES, 1, 1, "");
-    for (uint32_t i = 1; i <= 4; i++) { char t[32]; snprintf(t, sizeof t, "unknown-type-%u", i); open_desc(&r, i, t); }
+    for (uint32_t i = 1; i <= 4; i++) { char t[32]; snprintf(t, sizeof t, "unknown-type-%u", i); open_undef(&r, i, t); }
     CHECK("four_unknown_types_can_be_parked", rv2_wire_pending_count(&r.w) == 4 && rv2_wire_out_count(&r.w) == 0);
-    open_desc(&r, 5, "unknown-type-5");
+    open_undef(&r, 5, "unknown-type-5");
     CHECK("fifth_unknown_type_is_refused_table_full", reply_is(&r, 0, RV2_OP_REFUSE, 5, RV2_WR_TABLE_FULL) && rv2_wire_pending_count(&r.w) == 4);
     { uint8_t b[16]; size_t n = rv2_wire_build_close(b, sizeof b, 2); feed(&r, b, n);
       CHECK("close_on_a_parked_stream_drops_it", rv2_wire_pending_count(&r.w) == 3 && rv2_wire_label_ready(&r.w, 2, T) == -1); }

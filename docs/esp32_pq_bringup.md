@@ -72,11 +72,12 @@ identity (key + CA-issued certificate) in that partition. Enrol it with the `esp
 Build the gateway with the same PKI the device was enrolled against, then run it on the interface the board
 joins (raw frames need root):
 ```sh
-make pki-demo && make gateway                     # or your own PKI via ca_tool
-sudo PQ_PKI_DIR=pki ./gateway --l2 <interface>                       # classical recommendation
-# to make the gateway recommend PQ (data-sensitivity floor with a permanent/irreversible session type):
-sed 's/"dss_enabled": *0/"dss_enabled": 1/' risk_engine/config/risk_config.json > /tmp/risk_pq.json
-sudo PQ_PKI_DIR=pki PQ_RISK_CONFIG=/tmp/risk_pq.json ./gateway --l2 <interface> patient-vitals-stream
+make pki-demo && make gateway rv2_manifest_tool  # or your own PKI via ca_tool
+# the risk engine (risk_v2) decides from the device's signed manifest: the highest mode over its stream types
+sh scripts/rv2_test_manifest.sh rv2 Client-Node-01 bedside-monitor '"device-heartbeat", "time-sync"' rv2/cls.json
+sh scripts/rv2_test_manifest.sh rv2 Client-Node-01 bedside-monitor '"patient-vitals-numerics"' rv2/pq.json
+sudo PQ_PKI_DIR=pki ./gateway --l2 <interface> --manifest rv2/cls.json --manifest-issuer-pk rv2/issuer.pk   # Classical
+sudo PQ_PKI_DIR=pki ./gateway --l2 <interface> --manifest rv2/pq.json  --manifest-issuer-pk rv2/issuer.pk   # PQ
 ```
 `main.c` hard-codes the Wi-Fi network (`KriaAP`, `kria1234`); change it there if yours differs.
 

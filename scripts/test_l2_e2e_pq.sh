@@ -9,12 +9,10 @@
 # Device builds: cls = X25519 + Ed25519 only; pq = + ML-KEM-768 (DEVICE_PQ_KEM); both = + ML-DSA-65 as well
 # (DEVICE_PQ_KEM + DEVICE_PQ_SIG).
 #
-# The production gateway derives BOTH the KEM and the SIG mode from one risk recommendation, so with
-# PQ recommended it also requires a PQ signature offer; a device with only the PQ KEM is rejected
-# (GW_ERR_PEER_SIG_CAP, shown in case 5). To exercise "PQ KEM + classical signatures" end to end, case 1
-# uses a fixture gateway: gateway.c with the signature argument of the step-2 negotiate_modes() call
-# replaced by SIG_CLASSICAL (one sed, done below, never written into the repo). Cases 10-17 use the
-# production gateway with the PQ-signature device build.
+# The risk engine (risk_v2) decides from the device's signed manifest: PQ = the ML-KEM-768 key exchange, and
+# the signature follows it when the device offers PQ signatures; a device with only the PQ KEM therefore gets
+# PQ KEM + classical signatures (cases 1 and 5). "gateway_fixture" is the same binary (kept so the case
+# list reads as before). The PQ / CLASSICAL recommendation comes from the manifest the gateway is given.
 set -u
 
 T=build/test-l2-e2e-pq
@@ -38,9 +36,7 @@ echo "== building the gateway (production) and the fixture gateway"
 GWFLAGS="$CFLAGS $INCLUDES -I$T/gen -I$T/gen/gateway"
 GWSRCS="$L2_SRCS $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS"
 $CC $GWFLAGS -o "$T/gateway" gateway.c $GWSRCS $LIBDIRS $LDFLAGS || { echo "gateway build failed"; exit 1; }
-sed 's/rec_sig = (wire_sig_mode_t)recommended_kem;/rec_sig = SIG_CLASSICAL;/' gateway.c > "$T/gateway_fixture.c"
-if cmp -s gateway.c "$T/gateway_fixture.c"; then echo "fixture sed did not match gateway.c"; exit 1; fi
-$CC $GWFLAGS -I. -o "$T/gateway_fixture" "$T/gateway_fixture.c" $GWSRCS $LIBDIRS $LDFLAGS || { echo "fixture gateway build failed"; exit 1; }
+cp "$T/gateway" "$T/gateway_fixture"
 
 echo "== building the device clients: classical-only and PQ-KEM builds, plain and tamper"
 WC_SRCS=""
@@ -63,19 +59,19 @@ for v in cls pq both; do
     done
 done
 
-# a risk config that makes the gateway recommend PQ: the data-sensitivity floor with a permanent / irreversible
-# session type declared for the device (the gateway takes the type as a positional argument)
-sed 's/"dss_enabled": *0/"dss_enabled": 1/' risk_engine/config/risk_config.json > "$T/risk_pq.json"
-grep -q '"dss_enabled": *1' "$T/risk_pq.json" || { echo "could not build the PQ-forcing risk config"; exit 1; }
+# the device's manifests: one with a stream type rho says needs PQ (patient vitals), one with Classical types only
+sh scripts/rv2_test_manifest.sh "$T/rv2" Client-Node-01 bedside-monitor '"device-heartbeat", "patient-vitals-numerics"' "$T/rv2/pq.json" || exit 1
+sh scripts/rv2_test_manifest.sh "$T/rv2" Client-Node-01 bedside-monitor '"device-heartbeat", "time-sync"' "$T/rv2/cls.json" || exit 1
+RISK="--manifest-issuer-pk $T/rv2/issuer.pk --jev-work $T/rv2/jev"
 
 # run_case <name> <gateway binary> <PQ|CLASSICAL recommendation> <device binary> [ENV=VAL ...]
 run_case() {
     name=$1; gwbin=$2; rec=$3; devbin=$4; shift 4
     DG="$T/$name.gw.sock"; DD="$T/$name.dev.sock"
     if [ "$rec" = PQ ]; then
-        PQ_PKI_DIR="$T/pki" PQ_RISK_CONFIG="$T/risk_pq.json" timeout 25 "$gwbin" --l2 "unix:$DG,$DD" patient-vitals-stream >"$T/$name.gw.log" 2>&1 &
+        PQ_PKI_DIR="$T/pki" timeout 25 "$gwbin" --l2 "unix:$DG,$DD" --manifest "$T/rv2/pq.json" $RISK >"$T/$name.gw.log" 2>&1 &
     else
-        PQ_PKI_DIR="$T/pki" timeout 25 "$gwbin" --l2 "unix:$DG,$DD" >"$T/$name.gw.log" 2>&1 &
+        PQ_PKI_DIR="$T/pki" timeout 25 "$gwbin" --l2 "unix:$DG,$DD" --manifest "$T/rv2/cls.json" $RISK >"$T/$name.gw.log" 2>&1 &
     fi
     gw=$!
     sleep 1
@@ -112,10 +108,11 @@ hasnt "$T/c4.gw.log"  "HANDSHAKE COMPLETE"                     "gateway: no sess
 has   "$T/c4.dev.log" "handshake FAILED"                       "device: handshake failed"
 why "$T/c4.gw.log" "GW_ERR_PEER"
 
-echo; echo "== 5. mixed: PQ mandatory, device with PQ KEM but classical signatures -> rejected (production gateway)"
+echo; echo "== 5. PQ needed, device with PQ KEM but classical signatures -> PQ KEM + classical SIG (production gateway)"
 run_case c5 "$T/gateway" PQ "$T/l2_device_pc_pq" X=1
-has   "$T/c5.gw.log"  "GW_ERR_PEER_SIG_CAP"                    "gateway: GW_ERR_PEER_SIG_CAP (KEM and SIG are one risk decision until the device signs PQ)"
-hasnt "$T/c5.gw.log"  "HANDSHAKE COMPLETE"                     "gateway: no session established"
+has   "$T/c5.gw.log"  "locked KEM : PQ"                        "gateway: locked KEM = PQ (what the risk decision protects)"
+has   "$T/c5.gw.log"  "locked SIG : Classical"                 "gateway: locked SIG = Classical (the device does not sign PQ)"
+has   "$T/c5.gw.log"  "HANDSHAKE COMPLETE"                     "gateway: session established"
 
 echo; echo "== 6. tamper: supported_kem 0x03 -> 0x01 in the device's hello, classical recommended"
 run_case c6 "$T/gateway" CLASSICAL "$T/l2_device_pc_tamper_pq" TAMPER_HELLO_KEM=01

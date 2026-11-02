@@ -23,6 +23,7 @@ static const char *STUB_SRC =
     "  ok) cp \"$STUB_REG\" \"$out\"; exit 0;;\n"
     "  garbage) echo 'not json' > \"$out\"; exit 0;;\n"
     "  fail) exit 3;;\n"
+    "  invalid) exit 6;;\n"
     "  exists) exit 5;;\n"
     "  slow) sleep 30; exit 0;;\n"
     "esac\n"
@@ -52,7 +53,7 @@ static void rig(Rig *r) {
     rv2_wire_init(&r->w, r->eng, r->sid, RV2_PEER_DEVICE, esc_fn, &r->esc);
 }
 static void open_unknown(Rig *r, uint32_t id, const char *type) {
-    uint8_t b[RV2_WIRE_CTL_MAX]; rv2_wire_desc d = D(); size_t n = rv2_wire_build_open_desc(b, sizeof b, id, 0, type, &d); uint32_t sid; const uint8_t *dd; size_t dl;
+    uint8_t b[RV2_WIRE_CTL_MAX]; rv2_wire_desc d = D(); size_t n = rv2_wire_build_open_undefined(b, sizeof b, id, type, &d);   /* the agreed "undefined" signal */ uint32_t sid; const uint8_t *dd; size_t dl;
     rv2_wire_on_plaintext(&r->w, b, n, 0, &sid, &dd, &dl);
 }
 static int accepted(Rig *r, uint32_t id) { return rv2_wire_stream_open(&r->w, id); }
@@ -106,15 +107,18 @@ int main(void) {
       rv2_mode m; rv2_session_mode(r.eng, r.sid, &m); CHECK("session_pq_after_pq_label", m == RV2_MODE_PQ);
       rv2_label_destroy(l); rv2_wire_close(&r.w); rv2_engine_destroy(r.eng); }
 
-    /* ---- the stand-in fails (JEV down): nothing applied, stream becomes PQ ---- */
+    /* ---- the stand-in fails (JEV down): nothing applied, the stream stays parked and is retried ---- */
     { Rig r; rig(&r); rv2_label *l = mk_label(5000); setenv("STUB_MODE", "fail", 1); now = 0;
       open_unknown(&r, 5, "test-unlisted-pq"); rv2_wire_pending *p = rv2_wire_pending_get(&r.w, 0);
       rv2_label_submit(l, 5, p->type, &p->desc, p->device_class);
       CHECK("failed_job_reported_not_ok", drain(l, &now, done, 1, 500) == 1 && !done[0].ok && done[0].exit_code == 3 && !done[0].registry_path[0]);
       CHECK("apply_refuses_a_failed_job", rv2_label_apply(l, r.eng, &done[0], err, sizeof err) == -1);
-      rv2_wire_label_failed(&r.w, 5, 0);
-      rv2_explanation ex; rv2_mode m; rv2_session_mode(r.eng, r.sid, &m);
-      CHECK("jev_down_gives_pq_never_classical", accepted(&r, 5) && m == RV2_MODE_PQ && !rv2_query_stream(r.eng, r.sid, 5, &ex) && ex.stream_mode == RV2_MODE_PQ && ex.undecided);
+      CHECK("exit_3_is_jev_unavailable", rv2_label_jev_unavailable(&done[0]));
+      CHECK("finish_on_jev_down_is_retry", rv2_label_finish(l, r.eng, &r.w, &done[0], 1000, 5000) == RV2_LABEL_RETRY);
+      p = rv2_wire_pending_get(&r.w, 0); rv2_mode m; rv2_session_mode(r.eng, r.sid, &m);
+      CHECK("jev_down_keeps_the_stream_parked_no_data_never_classical", !accepted(&r, 5) && p && !p->submitted && p->retry_at_ms == 6000 && m == RV2_MODE_CLASSICAL && rv2_wire_out_count(&r.w) == 0);
+      setenv("STUB_MODE", "ok", 1); rv2_label_submit(l, 5, p->type, &p->desc, p->device_class); p->submitted = 1;
+      CHECK("jev_back_up_retry_succeeds", drain(l, &now, done, 1, 500) == 1 && rv2_label_finish(l, r.eng, &r.w, &done[0], now, 5000) == RV2_LABEL_READY && accepted(&r, 5) && r.esc.calls == 1);
       rv2_label_destroy(l); rv2_wire_close(&r.w); rv2_engine_destroy(r.eng); }
 
     /* ---- timeout: the child is killed, reported failed, and the queue moves on ---- */
@@ -123,13 +127,13 @@ int main(void) {
       rv2_label_submit(l, 5, p->type, &p->desc, p->device_class);
       CHECK("slow_job_still_running_before_deadline", rv2_label_poll(l, 0, done, 4) == 0 && rv2_label_poll(l, 299, done, 4) == 0 && rv2_label_queued(l) == 1);
       CHECK("slow_job_is_killed_at_deadline_and_failed", rv2_label_poll(l, 300, done, 4) == 1 && !done[0].ok && done[0].exit_code == -2 && rv2_label_queued(l) == 0);
-      rv2_wire_label_failed(&r.w, 5, 300);
-      rv2_mode m; rv2_session_mode(r.eng, r.sid, &m); CHECK("timeout_gives_pq_never_classical", accepted(&r, 5) && m == RV2_MODE_PQ);
+      CHECK("timeout_is_treated_as_jev_unavailable", rv2_label_finish(l, r.eng, &r.w, &done[0], 300, 5000) == RV2_LABEL_RETRY);
+      rv2_mode m; rv2_session_mode(r.eng, r.sid, &m); CHECK("timeout_keeps_the_stream_parked_never_classical", !accepted(&r, 5) && rv2_wire_pending_count(&r.w) == 1 && m == RV2_MODE_CLASSICAL);
       setenv("STUB_MODE", "ok", 1); now = 1000; rv2_wire_desc d6 = D(); rv2_label_submit(l, 6, "test-unlisted-pq", &d6, "bedside-monitor");
       CHECK("queue_works_after_a_timeout", drain(l, &now, done, 1, 500) == 1 && done[0].ok && done[0].ticket == 6);
       rv2_label_destroy(l); rv2_wire_close(&r.w); rv2_engine_destroy(r.eng); }
 
-    /* ---- invalid output: the reload refuses it, the old registry stays, the stream becomes PQ ---- */
+    /* ---- invalid output: the reload refuses it, the old registry stays, the stream is refused ---- */
     { Rig r; rig(&r); rv2_label *l = mk_label(5000); setenv("STUB_MODE", "garbage", 1); now = 0;
       open_unknown(&r, 5, "test-unlisted-pq"); rv2_wire_pending *p = rv2_wire_pending_get(&r.w, 0);
       rv2_label_submit(l, 5, p->type, &p->desc, p->device_class);
@@ -137,8 +141,16 @@ int main(void) {
       CHECK("apply_rejects_invalid_registry", rv2_label_apply(l, r.eng, &done[0], err, sizeof err) == -1);
       rv2_open_result res; rv2_open_stream(r.eng, r.sid, 77, "test-unlisted-pq", RV2_INIT_DEVICE, &res);
       CHECK("old_registry_still_active_after_bad_reload", res.action == RV2_ACT_REFUSE && res.reason == RV2_REJ_TYPE_UNDEFINED);
-      rv2_wire_label_failed(&r.w, 5, 0);
-      rv2_mode m; rv2_session_mode(r.eng, r.sid, &m); CHECK("invalid_output_gives_pq_never_classical", accepted(&r, 5) && m == RV2_MODE_PQ);
+      CHECK("finish_on_invalid_output_is_failed", rv2_label_finish(l, r.eng, &r.w, &done[0], 0, 5000) == RV2_LABEL_FAILED);
+      rv2_mode m; rv2_session_mode(r.eng, r.sid, &m); CHECK("invalid_output_refuses_the_stream_never_classical", !accepted(&r, 5) && rv2_wire_pending_count(&r.w) == 0 && m == RV2_MODE_CLASSICAL && rv2_wire_out_count(&r.w) == 1);
+      rv2_label_destroy(l); rv2_wire_close(&r.w); rv2_engine_destroy(r.eng); }
+
+    /* ---- exit 6 (JEV answered, output unusable): refused, not retried ---- */
+    { Rig r; rig(&r); rv2_label *l = mk_label(5000); setenv("STUB_MODE", "invalid", 1); now = 0;
+      open_unknown(&r, 5, "test-unlisted-pq"); rv2_wire_pending *p = rv2_wire_pending_get(&r.w, 0);
+      rv2_label_submit(l, 5, p->type, &p->desc, p->device_class);
+      CHECK("exit_6_is_not_jev_unavailable", drain(l, &now, done, 1, 500) == 1 && done[0].exit_code == 6 && !rv2_label_jev_unavailable(&done[0]));
+      CHECK("exit_6_refuses_the_stream", rv2_label_finish(l, r.eng, &r.w, &done[0], 0, 5000) == RV2_LABEL_FAILED && !accepted(&r, 5) && rv2_wire_pending_count(&r.w) == 0);
       rv2_label_destroy(l); rv2_wire_close(&r.w); rv2_engine_destroy(r.eng); }
 
     /* ---- exit 5 (type already exists): current registry is the answer ---- */

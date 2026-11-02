@@ -1,6 +1,6 @@
 #ifndef RV2_MANIFEST_VERIFY_CRYPTOAPI_H
 #define RV2_MANIFEST_VERIFY_CRYPTOAPI_H
-/* Manifest verifier backed by Crypto/include/crypto_api.h verify() (Ed25519). Linked only into RISK_V2 gateway builds and the crypto tests. */
+/* Manifest verifier backed by Crypto/include/crypto_api.h verify() (Ed25519). Linked into the gateway, rv2_manifest_tool and the crypto tests. */
 #include <stddef.h>
 #include <stdint.h>
 #include "crypto_api.h"

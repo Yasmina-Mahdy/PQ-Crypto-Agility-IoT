@@ -86,7 +86,7 @@
 - 2026-10-30: T-32 finding recorded as expected behaviour: server-opened streams are not checked against the device manifest (the manifest lists device-opened types only), so `type_not_in_manifest` applies to device-opened streams.
 
 ## Hybrid approach (2026-11-01 / 2026-11-02): JEV labels new types, the registry and rho decide
-Source: `CLAUDE_CODE_BRIEF.md` and `PLAN.md` (Design Context and Prompt/). Rule for every file: JEV classifies the data; the registry and rho decide the mode.
+Source: `CLAUDE_CODE_BRIEF.md` and `PLAN.md` (now in `docs/risk_v2/design/`). Rule for every file: JEV classifies the data; the registry and rho decide the mode.
 
 | # | Decision | Answer | Status |
 |---|---|---|---|
@@ -123,7 +123,19 @@ The declaration of an OPEN is now a CBOR map (RFC 8949) after the type, `[desc_l
 | Always sent | The device may send the declaration for every stream; for a type the registry knows it is parsed and ignored (`known_type_with_declaration_is_decided_by_the_registry_and_not_parked`). The device-side sender is another team's code; only the builder is provided. | as spec |
 | Direction (key 5) | Decoded and kept (`has_direction`, `direction`); not used by the labeller yet. | as spec |
 | data_class | The spec has no data class; the registry entry needs one. The decoder sets `telemetry` (aggregation recurring, the conservative reading) and `enroll_type.py --data-class` now defaults to it. This is a Claude assumption: confirm, or add a data class to the declaration. | **assumption** |
-| JEV down or timeout | The spec says refuse the stream. The code makes it PQ-required (the brief's rule: fail toward PQ, never Classical). Both are safe; PQ-required keeps the stream usable when both hops can do PQ. To refuse instead, change `rv2_wire_label_failed` to close the stream and send REFUSE. | **differs; decision for Arwa** |
+| JEV down or timeout | Superseded 2026-11-02 (see "v2 becomes the only risk engine"): the stream is held and the request retried until JEV answers; an unusable answer refuses it. | decided by the owner |
 | Optional COSE_Mac0 | Not implemented (the spec marks it optional). | open |
 | Two-hop relay | Still refuses an unknown OPEN. | open |
 | WIRE-2 | The exact-length rule now accepts the declaration tail (UNK-5); v1 OPENs are unchanged. Confirm with the stream-layer owner that extending OPEN is allowed. | open |
+
+## v2 becomes the only risk engine (2026-11-02, decided by the owner in conversation)
+| # | Decision | What was done |
+|---|---|---|
+| 1 | The hybrid model is the risk engine of the system; v1 is removed | `risk_engine/`, `test_risk.c`, `risk_demo.c`, `risk_attack_sim.c`, `test_realnet.c`, `scripts/live_demo.sh`, `docs/risk/` removed from the tree and archived in `docs/risk_v1_archive/` (refreshed from the live files first). `verify_v1_untouched.sh` and `prove_default_identical.sh` deleted: v1 no longer exists and the default build now changes on purpose. |
+| 2 | Stream layer always on between `gateway.c` and `server.c` | no `-DRISK_V2`; the hello's sender advertises `WIRE_CAP_STREAMS` (0x80 in `supported_kem`, `protocol.h`); the gateway runs the stream layer only with such a peer. Old binaries do not interoperate with new ones. |
+| 3 | Device hops: "anything in the registry goes through rho; the session takes the highest stream risk" | a peer without the stream layer (device firmware) gets the highest mode over every stream type in its signed manifest; stream-layer peers are decided stream by stream and escalated live. |
+| 4 | The agreed "undefined" signal triggers JEV | a device opens the reserved type `undefined` with the CBOR declaration (key 1 = proposed name). Only that parks a stream for labelling; any other unknown name is refused `type_undefined`. A proposed name the registry already knows is decided by rho at once (manifest exemption, alert). |
+| 5 | JEV down: refuse to establish the stream until JEV is up, queue the request | the stream stays parked (no ACCEPT, no data) and is resubmitted every `--jev-retry` s; default label timeout 0 = wait; optional `--label-timeout` refuses with `label_unavailable`. JEV answered but unusable (`enroll_type.py` exit 6, invalid registry) refuses with `label_failed`. Replaces "PQ-required on failure". |
+| 6 | Manifest binding | by certificate name (`device_id` == the name the CA-issued certificate proved), because each node has two certificates (Classical and PQ) with different serials. Claude's choice; a serial binding would need the manifest to list both. |
+| 7 | "PQ" for a session | ML-KEM-768; the signature follows when the peer offers ML-DSA (so a PQ-KEM-only device is accepted with PQ KEM + Ed25519; before, KEM and SIG were one decision and it was rejected). Claude's choice; "pure vs hybrid PQ" is still open. |
+| 8 | JEV down: both branches of the owner's diagram (2026-11-02) | `--jev-down queue` (default: refuse the stream with `label_unavailable`, keep the labelling job queued so the registry learns the type when JEV is back), `--jev-down pq` (PQ for now: the stream is PQ-required and accepted, job queued), `--jev-down hold` (the earlier behaviour: parked, retried). Tested in `make test-risk-e2e` B1-B3. |

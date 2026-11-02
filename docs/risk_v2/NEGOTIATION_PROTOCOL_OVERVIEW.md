@@ -1,5 +1,7 @@
 # Negotiation protocol: what it is, what each message is for, and what risk must (not) do
 
+> **Update 2026-11-02:** step 2 now uses the v2 engine (manifest + registry + rho), not v1 `risk_evaluate_ex2`; the stream layer is always on with peers that advertise `WIRE_CAP_STREAMS`. See `GATEWAY_INTEGRATION.md`.
+
 **Audience:** a Claude chat/project (or teammate) that must understand the existing handshake/negotiation before touching risk.
 **Written:** 2026-10-31 from the code at branch `merge/hal-into-device-pq-interop`. Sources read: `gateway.c`, `server.c`, `session-management/protocol.h`, `session-management/gateway_negotiate.h`, `docs/gateway_mode_negotiation.md`.
 

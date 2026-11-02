@@ -37,27 +37,32 @@ done
 
 echo "== building server and gateway with that trust baked in"
 $CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/server" -o "$T/server" server.c \
-    ${L2_SRCS:-} $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $LIBDIRS $LDFLAGS || { echo "server build failed"; exit 1; }
+    ${L2_SRCS:-} $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "server build failed"; exit 1; }
 $CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" gateway.c \
     ${L2_SRCS:-} $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "gateway build failed"; exit 1; }
 
+# the gateway's risk engine needs the server's signed manifest (bound to its certificate name)
+sh scripts/rv2_test_manifest.sh "$T/rv2" Server-Node-01 cloud-server '"device-heartbeat"' || exit 1
+RISK="--manifest $T/rv2/Server-Node-01.json --manifest-issuer-pk $T/rv2/issuer.pk --jev-work $T/rv2/jev"
+
 echo "== 1. handshake over loopback"
-PQ_PKI_DIR="$T/pki" timeout 12 "$T/server" "$PORT" >"$T/server.log" 2>&1 &
+PQ_PKI_DIR="$T/pki" timeout 12 "$T/server" "$PORT" --open-stream firmware-image-download >"$T/server.log" 2>&1 &
 srv=$!
 sleep 1
-PQ_PKI_DIR="$T/pki" timeout 6 "$T/gateway" 127.0.0.1 "$PORT" >"$T/gateway.log" 2>&1
+PQ_PKI_DIR="$T/pki" timeout 6 "$T/gateway" 127.0.0.1 "$PORT" $RISK >"$T/gateway.log" 2>&1
 kill $srv 2>/dev/null; wait $srv 2>/dev/null
 for side in server gateway; do
     has "$T/$side.log" "HANDSHAKE COMPLETE"                       "$side: handshake completed"
     has "$T/$side.log" "verified against baked-in CA public key"  "$side: peer cert verified against the baked-in CA key"
     has "$T/$side.log" "proved possession"                        "$side: peer proved possession of its cert's key"
-    has "$T/$side.log" "encrypted payload"                        "$side: encrypted data flowed"
 done
+has "$T/server.log"  "STREAM_ACCEPT"                              "server: its stream accepted by the gateway's risk engine"
+has "$T/gateway.log" "stream 2147483649 (seq="                   "gateway: encrypted data flowed on the stream"
 
 echo "== 2. nodes fail fast without a matching identity"
 mkdir -p "$T/empty"
 if PQ_PKI_DIR="$T/empty" timeout 5 "$T/server" "$((PORT + 1))" >"$T/out.txt" 2>&1; then bad "server started with no key files"; else ok "server refuses to start with no key files"; fi
-if PQ_PKI_DIR="$T/foreign" timeout 5 "$T/gateway" 127.0.0.1 "$((PORT + 1))" >"$T/out.txt" 2>&1; then
+if PQ_PKI_DIR="$T/foreign" timeout 5 "$T/gateway" 127.0.0.1 "$((PORT + 1))" $RISK >"$T/out.txt" 2>&1; then
     bad "gateway started with another enrollment's key"
 else
     has "$T/out.txt" "does not match the baked" "gateway refuses to start when its key does not match the baked cert"
@@ -65,7 +70,7 @@ fi
 
 echo "== 3. rogue peers"
 if command -v python3 >/dev/null 2>&1; then
-    python3 scripts/test_rogue_peers.py "$T/server" "$T/gateway" "$T/pki" "$T/foreign" "$((PORT + 10))" || fail=1
+    GATEWAY_ARGS="$RISK" python3 scripts/test_rogue_peers.py "$T/server" "$T/gateway" "$T/pki" "$T/foreign" "$((PORT + 10))" || fail=1
 else
     echo "  (skipped: python3 not found)"
 fi

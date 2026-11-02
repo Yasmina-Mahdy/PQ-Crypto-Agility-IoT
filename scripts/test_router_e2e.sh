@@ -49,7 +49,7 @@ $CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" gateway.c $L
     $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "gateway build failed"; exit 1; }
 for n in srva srvb; do
     $CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/$n" -o "$T/server_$n" server.c $L2_SRCS \
-        $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $LIBDIRS $LDFLAGS || { echo "server build failed ($n)"; exit 1; }
+        $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "server build failed ($n)"; exit 1; }
 done
 WC_SRCS=""
 for n in $(grep -E '^[a-z0-9_]+$' wolfcrypt_min/sources.txt); do WC_SRCS="$WC_SRCS $WOLFSSL_ROOT/wolfcrypt/src/$n.c"; done
@@ -75,10 +75,12 @@ build_device cls dev1
 build_device pq  dev2
 build_device cls dev3
 
-# a risk config that keeps device hops classical (so classical devices are welcome); phase 2 requires
-# PQ with --device-mode pq instead
-sed -e 's/"threshold_classical": *[0-9.]*/"threshold_classical":         99.0/' \
-    -e 's/"dss_enabled": *[01]/"dss_enabled":                 0/' risk_engine/config/risk_config.json > "$T/risk_cls.json"
+# the risk engine decides each device hop from the device's signed manifest (registry + rho): these devices only
+# send Classical stream types, so classical devices are welcome; phase 2 requires PQ with --device-mode pq instead
+for d in device-01 device-02 device-03; do
+    sh scripts/rv2_test_manifest.sh "$T/manifests" "$d" bedside-monitor '"device-heartbeat", "time-sync"' || exit 1
+done
+RISK="--manifest-dir $T/manifests --manifest-issuer-pk $T/manifests/issuer.pk --jev-work $T/jev"
 printf 'server-a 127.0.0.1:%d\nserver-b 127.0.0.1:%d\n' "$PA" "$PB" > "$T/servers.txt"
 export PQ_PKI_DIR="$T/pki" PQ_LOG_BRIEF=1
 
@@ -98,7 +100,7 @@ echo "== phase 1: gateway with classical device hops; servers A and B"
 start_server srva "$PA" "$T/a.log" "$T/a.fifo" 7
 start_server srvb "$PB" "$T/b.log" "$T/b.fifo" 8
 rm -f "$T/g.fifo"; mkfifo "$T/g.fifo"
-PQ_RISK_CONFIG="$T/risk_cls.json" "$T/gateway" --router --l2 "unix:$G" --servers "$T/servers.txt" --console \
+"$T/gateway" --router --l2 "unix:$G" --servers "$T/servers.txt" --console $RISK \
     --idle-init 3 --idle-min 1 --idle-max 60 --keepalive 1 --queue-ttl 8 --probe 1 --dial-timeout 2 \
     --l2-stations-cmd "printf 'Station unix:$T/dev3.sock\nStation unix:$T/nobody.sock\n'" \
     <"$T/g.fifo" >"$T/g.log" 2>&1 &
@@ -171,7 +173,7 @@ echo "/list" >&9 2>/dev/null
 
 echo "== phase 2: a gateway that requires PQ on every device hop"
 rm -f "$T/g2.fifo"; mkfifo "$T/g2.fifo"
-PQ_RISK_CONFIG="$T/risk_cls.json" "$T/gateway" --router --l2 "unix:$G" --servers "$T/servers.txt" --console \
+"$T/gateway" --router --l2 "unix:$G" --servers "$T/servers.txt" --console \
     --device-mode pq --idle-init 3 --idle-min 1 --keepalive 1 --queue-ttl 8 <"$T/g2.fifo" >"$T/g2.log" 2>&1 &
 pids="$pids $!"
 exec 5<>"$T/g2.fifo"
