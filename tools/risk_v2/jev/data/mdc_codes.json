@@ -1,0 +1,4 @@
+{
+  "_note": "ISO/IEEE 11073-10101:2020 code -> plain words, used to turn a numeric code in a stream declaration back into words for JEV. Deliberately EMPTY: the codes must be copied from the licensed standard by the data owner, not written from memory. A declaration that carries a code missing here fails enrolment (exit 2) and the stream stays PQ-required. Example entry: \"<code>\": \"words for that term\".",
+  "codes": {}
+}

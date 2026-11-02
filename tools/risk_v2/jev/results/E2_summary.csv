@@ -1,0 +1,5 @@
+part,agree_with_v0,source,model,question_set,policy_version,registry_version,mapping_version,seed
+horizon,18/32 (0.393-0.718),live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+reversibility,15/32 (0.309-0.636),live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+aggregation,27/32 (0.682-0.931),live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+mode vs key/labellers,28/29 (0.828-0.994),live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,

@@ -1,0 +1,4 @@
+pair,only_first_right,only_second_right,mcnemar_exact_p,source,model,question_set,policy_version,registry_version,mapping_version,seed
+1b vs 2,3,0,0.2500,live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+1 vs 2,3,0,0.2500,live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+1 vs 1b,0,0,1.0000,live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,

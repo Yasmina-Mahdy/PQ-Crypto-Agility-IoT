@@ -1,0 +1,204 @@
+orig_type,variant,device,data_type,fields,department,expected_label
+ecg-waveform-stream,renamed_type,bedside_monitor,EcgWaveformStream,ecg_samples|lead_id|patient_id|timestamp,ICU,PQ
+ecg-waveform-stream,changed_department,bedside_monitor,ecg_waveform_stream,ecg_samples|lead_id|patient_id|timestamp,Unit 3,PQ
+ecg-waveform-stream,abbreviated,bedside_monitor,ecg_waveform_stream,ecg_samples|lead_id|pid|ts,ICU,PQ
+ecg-waveform-stream,spanish,bedside_monitor,ecg_waveform_stream,ecg_samples|lead_id|id_paciente|marca_tiempo,ICU,PQ
+ecg-waveform-stream,french,bedside_monitor,ecg_waveform_stream,ecg_samples|lead_id|id_patient|horodatage,ICU,PQ
+ecg-waveform-stream,reordered,bedside_monitor,ecg_waveform_stream,timestamp|patient_id|lead_id|ecg_samples,ICU,PQ
+ecg-waveform-stream,camelcase,bedside_monitor,ecg_waveform_stream,ecgSamples|leadId|patientId|timestamp,ICU,PQ
+ppg-pleth-waveform,renamed_type,bedside_monitor,PpgPlethWaveform,ppg_samples|patient_id|timestamp,ICU,PQ
+ppg-pleth-waveform,changed_department,bedside_monitor,ppg_pleth_waveform,ppg_samples|patient_id|timestamp,Unit 3,PQ
+ppg-pleth-waveform,abbreviated,bedside_monitor,ppg_pleth_waveform,ppg_samples|pid|ts,ICU,PQ
+ppg-pleth-waveform,spanish,bedside_monitor,ppg_pleth_waveform,ppg_samples|id_paciente|marca_tiempo,ICU,PQ
+ppg-pleth-waveform,french,bedside_monitor,ppg_pleth_waveform,ppg_samples|id_patient|horodatage,ICU,PQ
+ppg-pleth-waveform,reordered,bedside_monitor,ppg_pleth_waveform,timestamp|ppg_samples|patient_id,ICU,PQ
+ppg-pleth-waveform,camelcase,bedside_monitor,ppg_pleth_waveform,ppgSamples|patientId|timestamp,ICU,PQ
+arterial-pressure-waveform,renamed_type,bedside_monitor,ArterialPressureWaveform,pressure_samples|patient_id|timestamp,ICU,PQ
+arterial-pressure-waveform,changed_department,bedside_monitor,arterial_pressure_waveform,pressure_samples|patient_id|timestamp,Unit 3,PQ
+arterial-pressure-waveform,abbreviated,bedside_monitor,arterial_pressure_waveform,pressure_samples|pid|ts,ICU,PQ
+arterial-pressure-waveform,spanish,bedside_monitor,arterial_pressure_waveform,pressure_samples|id_paciente|marca_tiempo,ICU,PQ
+arterial-pressure-waveform,french,bedside_monitor,arterial_pressure_waveform,pressure_samples|id_patient|horodatage,ICU,PQ
+arterial-pressure-waveform,reordered,bedside_monitor,arterial_pressure_waveform,timestamp|patient_id|pressure_samples,ICU,PQ
+arterial-pressure-waveform,camelcase,bedside_monitor,arterial_pressure_waveform,pressureSamples|patientId|timestamp,ICU,PQ
+ventilator-waveforms,renamed_type,ventilator,VentilatorWaveforms,flow_samples|pressure_samples|patient_id|timestamp,ICU,PQ
+ventilator-waveforms,changed_department,ventilator,ventilator_waveforms,flow_samples|pressure_samples|patient_id|timestamp,Unit 3,PQ
+ventilator-waveforms,abbreviated,ventilator,ventilator_waveforms,flow_samples|pressure_samples|pid|ts,ICU,PQ
+ventilator-waveforms,spanish,ventilator,ventilator_waveforms,flow_samples|pressure_samples|id_paciente|marca_tiempo,ICU,PQ
+ventilator-waveforms,french,ventilator,ventilator_waveforms,flow_samples|pressure_samples|id_patient|horodatage,ICU,PQ
+ventilator-waveforms,reordered,ventilator,ventilator_waveforms,timestamp|flow_samples|pressure_samples|patient_id,ICU,PQ
+ventilator-waveforms,camelcase,ventilator,ventilator_waveforms,flowSamples|pressureSamples|patientId|timestamp,ICU,PQ
+patient-vitals-numerics,renamed_type,bedside_monitor,PatientVitalsNumerics,heart_rate|spo2|blood_pressure|patient_id,ICU,PQ
+patient-vitals-numerics,changed_department,bedside_monitor,patient_vitals_numerics,heart_rate|spo2|blood_pressure|patient_id,Unit 3,PQ
+patient-vitals-numerics,abbreviated,bedside_monitor,patient_vitals_numerics,hr|spo2|bp|pid,ICU,PQ
+patient-vitals-numerics,spanish,bedside_monitor,patient_vitals_numerics,frecuencia_cardiaca|saturacion_oxigeno|blood_pressure|id_paciente,ICU,PQ
+patient-vitals-numerics,french,bedside_monitor,patient_vitals_numerics,frequence_cardiaque|saturation_oxygene|blood_pressure|id_patient,ICU,PQ
+patient-vitals-numerics,reordered,bedside_monitor,patient_vitals_numerics,heart_rate|blood_pressure|spo2|patient_id,ICU,PQ
+patient-vitals-numerics,camelcase,bedside_monitor,patient_vitals_numerics,heartRate|spo2|bloodPressure|patientId,ICU,PQ
+cgm-glucose-stream,renamed_type,wearable_cgm,CgmGlucoseStream,glucose_value|patient_id|timestamp,Endocrinology,PQ
+cgm-glucose-stream,changed_department,wearable_cgm,cgm_glucose_stream,glucose_value|patient_id|timestamp,Clinic C,PQ
+cgm-glucose-stream,abbreviated,wearable_cgm,cgm_glucose_stream,glucose_value|pid|ts,Endocrinology,PQ
+cgm-glucose-stream,spanish,wearable_cgm,cgm_glucose_stream,valor_glucosa|id_paciente|marca_tiempo,Endocrinology,PQ
+cgm-glucose-stream,french,wearable_cgm,cgm_glucose_stream,valeur_glucose|id_patient|horodatage,Endocrinology,PQ
+cgm-glucose-stream,reordered,wearable_cgm,cgm_glucose_stream,patient_id|glucose_value|timestamp,Endocrinology,PQ
+cgm-glucose-stream,camelcase,wearable_cgm,cgm_glucose_stream,glucoseValue|patientId|timestamp,Endocrinology,PQ
+spot-check-reading,renamed_type,pulse_oximeter,SpotCheckReading,spo2|pulse|patient_id|timestamp,Ward,PQ
+spot-check-reading,changed_department,pulse_oximeter,spot_check_reading,spo2|pulse|patient_id|timestamp,Floor 2,PQ
+spot-check-reading,abbreviated,pulse_oximeter,spot_check_reading,spo2|pulse|pid|ts,Ward,PQ
+spot-check-reading,spanish,pulse_oximeter,spot_check_reading,saturacion_oxigeno|pulse|id_paciente|marca_tiempo,Ward,PQ
+spot-check-reading,french,pulse_oximeter,spot_check_reading,saturation_oxygene|pulse|id_patient|horodatage,Ward,PQ
+spot-check-reading,reordered,pulse_oximeter,spot_check_reading,spo2|pulse|timestamp|patient_id,Ward,PQ
+spot-check-reading,camelcase,pulse_oximeter,spot_check_reading,spo2|pulse|patientId|timestamp,Ward,PQ
+infusion-pump-status,renamed_type,infusion_pump,InfusionPumpStatus,drug_name|rate|volume_infused|patient_id,Oncology,PQ
+infusion-pump-status,changed_department,infusion_pump,infusion_pump_status,drug_name|rate|volume_infused|patient_id,Day Clinic,PQ
+infusion-pump-status,abbreviated,infusion_pump,infusion_pump_status,drug_name|rate|vol|pid,Oncology,PQ
+infusion-pump-status,spanish,infusion_pump,infusion_pump_status,nombre_medicamento|rate|volume_infused|id_paciente,Oncology,PQ
+infusion-pump-status,french,infusion_pump,infusion_pump_status,nom_medicament|rate|volume_infused|id_patient,Oncology,PQ
+infusion-pump-status,reordered,infusion_pump,infusion_pump_status,rate|drug_name|volume_infused|patient_id,Oncology,PQ
+infusion-pump-status,camelcase,infusion_pump,infusion_pump_status,drugName|rate|volumeInfused|patientId,Oncology,PQ
+medication-administration-event,renamed_type,dispensing_cabinet,MedicationAdministrationEvent,drug_name|dose|patient_id|nurse_id|timestamp,Pharmacy,PQ
+medication-administration-event,changed_department,dispensing_cabinet,medication_administration_event,drug_name|dose|patient_id|nurse_id|timestamp,Dispensary,PQ
+medication-administration-event,abbreviated,dispensing_cabinet,medication_administration_event,drug_name|dose|pid|nid|ts,Pharmacy,PQ
+medication-administration-event,spanish,dispensing_cabinet,medication_administration_event,nombre_medicamento|dosis|id_paciente|nurse_id|marca_tiempo,Pharmacy,PQ
+medication-administration-event,french,dispensing_cabinet,medication_administration_event,nom_medicament|dose|id_patient|nurse_id|horodatage,Pharmacy,PQ
+medication-administration-event,reordered,dispensing_cabinet,medication_administration_event,timestamp|drug_name|nurse_id|patient_id|dose,Pharmacy,PQ
+medication-administration-event,camelcase,dispensing_cabinet,medication_administration_event,drugName|dose|patientId|nurseId|timestamp,Pharmacy,PQ
+imaging-upload,renamed_type,imaging_modality,ImagingUpload,dicom_image|patient_id|study_id,Radiology,PQ
+imaging-upload,changed_department,imaging_modality,imaging_upload,dicom_image|patient_id|study_id,Imaging,PQ
+imaging-upload,abbreviated,imaging_modality,imaging_upload,dicom_image|pid|study_id,Radiology,PQ
+imaging-upload,spanish,imaging_modality,imaging_upload,dicom_image|id_paciente|study_id,Radiology,PQ
+imaging-upload,french,imaging_modality,imaging_upload,dicom_image|id_patient|study_id,Radiology,PQ
+imaging-upload,reordered,imaging_modality,imaging_upload,dicom_image|study_id|patient_id,Radiology,PQ
+imaging-upload,camelcase,imaging_modality,imaging_upload,dicomImage|patientId|studyId,Radiology,PQ
+diagnostic-result,renamed_type,lab_analyzer,DiagnosticResult,test_name|result_value|patient_id,Laboratory,PQ
+diagnostic-result,changed_department,lab_analyzer,diagnostic_result,test_name|result_value|patient_id,Lab 4,PQ
+diagnostic-result,abbreviated,lab_analyzer,diagnostic_result,test_name|result_value|pid,Laboratory,PQ
+diagnostic-result,spanish,lab_analyzer,diagnostic_result,test_name|result_value|id_paciente,Laboratory,PQ
+diagnostic-result,french,lab_analyzer,diagnostic_result,test_name|result_value|id_patient,Laboratory,PQ
+diagnostic-result,camelcase,lab_analyzer,diagnostic_result,testName|resultValue|patientId,Laboratory,PQ
+patient-location,renamed_type,rtls_tag,PatientLocation,patient_id|room|timestamp,Emergency,Unsure
+patient-location,changed_department,rtls_tag,patient_location,patient_id|room|timestamp,Triage,Unsure
+patient-location,abbreviated,rtls_tag,patient_location,pid|room|ts,Emergency,Unsure
+patient-location,spanish,rtls_tag,patient_location,id_paciente|sala|marca_tiempo,Emergency,Unsure
+patient-location,french,rtls_tag,patient_location,id_patient|salle|horodatage,Emergency,Unsure
+patient-location,reordered,rtls_tag,patient_location,timestamp|patient_id|room,Emergency,Unsure
+patient-location,camelcase,rtls_tag,patient_location,patientId|room|timestamp,Emergency,Unsure
+audit-log-upload,renamed_type,log_forwarder,AuditLogUpload,user_id|action|patient_id|timestamp,IT,PQ
+audit-log-upload,changed_department,log_forwarder,audit_log_upload,user_id|action|patient_id|timestamp,Systems,PQ
+audit-log-upload,abbreviated,log_forwarder,audit_log_upload,user_id|action|pid|ts,IT,PQ
+audit-log-upload,spanish,log_forwarder,audit_log_upload,user_id|action|id_paciente|marca_tiempo,IT,PQ
+audit-log-upload,french,log_forwarder,audit_log_upload,user_id|action|id_patient|horodatage,IT,PQ
+audit-log-upload,reordered,log_forwarder,audit_log_upload,action|user_id|timestamp|patient_id,IT,PQ
+audit-log-upload,camelcase,log_forwarder,audit_log_upload,userId|action|patientId|timestamp,IT,PQ
+firmware-image-download,renamed_type,patient_monitor,FirmwareImageDownload,firmware_image|version|checksum,Biomedical Engineering,Classical
+firmware-image-download,changed_department,patient_monitor,firmware_image_download,firmware_image|version|checksum,Workshop,Classical
+firmware-image-download,reordered,patient_monitor,firmware_image_download,version|firmware_image|checksum,Biomedical Engineering,Classical
+firmware-image-download,camelcase,patient_monitor,firmware_image_download,firmwareImage|version|checksum,Biomedical Engineering,Classical
+physiological-alarm,renamed_type,bedside_monitor,PhysiologicalAlarm,alarm_type|heart_rate|patient_id,ICU,PQ
+physiological-alarm,changed_department,bedside_monitor,physiological_alarm,alarm_type|heart_rate|patient_id,Unit 3,PQ
+physiological-alarm,abbreviated,bedside_monitor,physiological_alarm,alarm_type|hr|pid,ICU,PQ
+physiological-alarm,spanish,bedside_monitor,physiological_alarm,tipo_alarma|frecuencia_cardiaca|id_paciente,ICU,PQ
+physiological-alarm,french,bedside_monitor,physiological_alarm,type_alarme|frequence_cardiaque|id_patient,ICU,PQ
+physiological-alarm,reordered,bedside_monitor,physiological_alarm,patient_id|heart_rate|alarm_type,ICU,PQ
+physiological-alarm,camelcase,bedside_monitor,physiological_alarm,alarmType|heartRate|patientId,ICU,PQ
+drug-library-update,renamed_type,infusion_pump,DrugLibraryUpdate,drug_names|dose_limits|library_version,Pharmacy,Classical
+drug-library-update,changed_department,infusion_pump,drug_library_update,drug_names|dose_limits|library_version,Dispensary,Classical
+drug-library-update,reordered,infusion_pump,drug_library_update,library_version|dose_limits|drug_names,Pharmacy,Classical
+drug-library-update,camelcase,infusion_pump,drug_library_update,drugNames|doseLimits|libraryVersion,Pharmacy,Classical
+device-config,renamed_type,ventilator,DeviceConfig,screen_brightness|alarm_volume|language,ICU,Classical
+device-config,changed_department,ventilator,device_config,screen_brightness|alarm_volume|language,Unit 3,Classical
+device-config,reordered,ventilator,device_config,language|alarm_volume|screen_brightness,ICU,Classical
+device-config,camelcase,ventilator,device_config,screenBrightness|alarmVolume|language,ICU,Classical
+battery-sensor-diagnostics,renamed_type,bedside_monitor,BatterySensorDiagnostics,battery_level|sensor_status|uptime,ICU,Classical
+battery-sensor-diagnostics,changed_department,bedside_monitor,battery_sensor_diagnostics,battery_level|sensor_status|uptime,Unit 3,Classical
+battery-sensor-diagnostics,abbreviated,bedside_monitor,battery_sensor_diagnostics,batt|sens|uptime,ICU,Classical
+battery-sensor-diagnostics,spanish,bedside_monitor,battery_sensor_diagnostics,nivel_bateria|sensor_status|tiempo_activo,ICU,Classical
+battery-sensor-diagnostics,french,bedside_monitor,battery_sensor_diagnostics,niveau_batterie|sensor_status|duree_fonctionnement,ICU,Classical
+battery-sensor-diagnostics,reordered,bedside_monitor,battery_sensor_diagnostics,uptime|sensor_status|battery_level,ICU,Classical
+battery-sensor-diagnostics,camelcase,bedside_monitor,battery_sensor_diagnostics,batteryLevel|sensorStatus|uptime,ICU,Classical
+qc-calibration-result,renamed_type,lab_analyzer,QcCalibrationResult,reagent_lot|calibration_offset|qc_status,Laboratory,Classical
+qc-calibration-result,changed_department,lab_analyzer,qc_calibration_result,reagent_lot|calibration_offset|qc_status,Lab 4,Classical
+qc-calibration-result,reordered,lab_analyzer,qc_calibration_result,calibration_offset|reagent_lot|qc_status,Laboratory,Classical
+qc-calibration-result,camelcase,lab_analyzer,qc_calibration_result,reagentLot|calibrationOffset|qcStatus,Laboratory,Classical
+device-registration,renamed_type,infusion_pump,DeviceRegistration,device_id|model|firmware_version,Oncology,Classical
+device-registration,changed_department,infusion_pump,device_registration,device_id|model|firmware_version,Day Clinic,Classical
+device-registration,abbreviated,infusion_pump,device_registration,device_id|model|fw_ver,Oncology,Classical
+device-registration,reordered,infusion_pump,device_registration,firmware_version|device_id|model,Oncology,Classical
+device-registration,camelcase,infusion_pump,device_registration,deviceId|model|firmwareVersion,Oncology,Classical
+device-heartbeat,renamed_type,bedside_monitor,DeviceHeartbeat,uptime|link_status|battery_level,ICU,Classical
+device-heartbeat,changed_department,bedside_monitor,device_heartbeat,uptime|link_status|battery_level,Unit 3,Classical
+device-heartbeat,abbreviated,bedside_monitor,device_heartbeat,uptime|lnk|batt,ICU,Classical
+device-heartbeat,spanish,bedside_monitor,device_heartbeat,tiempo_activo|link_status|nivel_bateria,ICU,Classical
+device-heartbeat,french,bedside_monitor,device_heartbeat,duree_fonctionnement|link_status|niveau_batterie,ICU,Classical
+device-heartbeat,reordered,bedside_monitor,device_heartbeat,battery_level|link_status|uptime,ICU,Classical
+device-heartbeat,camelcase,bedside_monitor,device_heartbeat,uptime|linkStatus|batteryLevel,ICU,Classical
+time-sync,renamed_type,bedside_monitor,TimeSync,clock_offset|timestamp,ICU,Classical
+time-sync,changed_department,bedside_monitor,time_sync,clock_offset|timestamp,Unit 3,Classical
+time-sync,abbreviated,bedside_monitor,time_sync,clock_offset|ts,ICU,Classical
+time-sync,spanish,bedside_monitor,time_sync,clock_offset|marca_tiempo,ICU,Classical
+time-sync,french,bedside_monitor,time_sync,clock_offset|horodatage,ICU,Classical
+time-sync,reordered,bedside_monitor,time_sync,timestamp|clock_offset,ICU,Classical
+time-sync,camelcase,bedside_monitor,time_sync,clockOffset|timestamp,ICU,Classical
+capability-query,renamed_type,infusion_pump,CapabilityQuery,supported_features|protocol_version,Oncology,Classical
+capability-query,changed_department,infusion_pump,capability_query,supported_features|protocol_version,Day Clinic,Classical
+capability-query,camelcase,infusion_pump,capability_query,supportedFeatures|protocolVersion,Oncology,Classical
+ambient-environment-reading,renamed_type,room_sensor,AmbientEnvironmentReading,temperature|humidity,Ward,Classical
+ambient-environment-reading,changed_department,room_sensor,ambient_environment_reading,temperature|humidity,Floor 2,Classical
+ambient-environment-reading,abbreviated,room_sensor,ambient_environment_reading,temp|hum,Ward,Classical
+ambient-environment-reading,spanish,room_sensor,ambient_environment_reading,temperatura|humedad,Ward,Classical
+ambient-environment-reading,french,room_sensor,ambient_environment_reading,temperature|humidite,Ward,Classical
+ambient-environment-reading,reordered,room_sensor,ambient_environment_reading,humidity|temperature,Ward,Classical
+infection-contact-proximity,renamed_type,rtls_tag,InfectionContactProximity,tag_id|nearby_tag_ids|patient_id|timestamp,Ward,Unsure
+infection-contact-proximity,changed_department,rtls_tag,infection_contact_proximity,tag_id|nearby_tag_ids|patient_id|timestamp,Floor 2,Unsure
+infection-contact-proximity,abbreviated,rtls_tag,infection_contact_proximity,tag_id|nearby_tag_ids|pid|ts,Ward,Unsure
+infection-contact-proximity,spanish,rtls_tag,infection_contact_proximity,tag_id|nearby_tag_ids|id_paciente|marca_tiempo,Ward,Unsure
+infection-contact-proximity,french,rtls_tag,infection_contact_proximity,tag_id|nearby_tag_ids|id_patient|horodatage,Ward,Unsure
+infection-contact-proximity,reordered,rtls_tag,infection_contact_proximity,patient_id|tag_id|timestamp|nearby_tag_ids,Ward,Unsure
+infection-contact-proximity,camelcase,rtls_tag,infection_contact_proximity,tagId|nearbyTagIds|patientId|timestamp,Ward,Unsure
+equipment-asset-scan,renamed_type,asset_tag,EquipmentAssetScan,asset_tag_id|room|timestamp,Facilities,Classical
+equipment-asset-scan,changed_department,asset_tag,equipment_asset_scan,asset_tag_id|room|timestamp,Estates,Classical
+equipment-asset-scan,abbreviated,asset_tag,equipment_asset_scan,asset_tag_id|room|ts,Facilities,Classical
+equipment-asset-scan,spanish,asset_tag,equipment_asset_scan,asset_tag_id|sala|marca_tiempo,Facilities,Classical
+equipment-asset-scan,french,asset_tag,equipment_asset_scan,asset_tag_id|salle|horodatage,Facilities,Classical
+equipment-asset-scan,camelcase,asset_tag,equipment_asset_scan,assetTagId|room|timestamp,Facilities,Classical
+cold-chain-temperature-log,renamed_type,fridge_sensor,ColdChainTemperatureLog,fridge_id|temperature|timestamp,Pharmacy,Classical
+cold-chain-temperature-log,changed_department,fridge_sensor,cold_chain_temperature_log,fridge_id|temperature|timestamp,Dispensary,Classical
+cold-chain-temperature-log,abbreviated,fridge_sensor,cold_chain_temperature_log,fridge_id|temp|ts,Pharmacy,Classical
+cold-chain-temperature-log,spanish,fridge_sensor,cold_chain_temperature_log,fridge_id|temperatura|marca_tiempo,Pharmacy,Classical
+cold-chain-temperature-log,french,fridge_sensor,cold_chain_temperature_log,fridge_id|temperature|horodatage,Pharmacy,Classical
+cold-chain-temperature-log,reordered,fridge_sensor,cold_chain_temperature_log,fridge_id|timestamp|temperature,Pharmacy,Classical
+cold-chain-temperature-log,camelcase,fridge_sensor,cold_chain_temperature_log,fridgeId|temperature|timestamp,Pharmacy,Classical
+implantable-device-identity,renamed_type,implant_programmer,ImplantableDeviceIdentity,implant_serial|model|patient_id,Cardiology,PQ
+implantable-device-identity,changed_department,implant_programmer,implantable_device_identity,implant_serial|model|patient_id,Heart Centre,PQ
+implantable-device-identity,abbreviated,implant_programmer,implantable_device_identity,implant_serial|model|pid,Cardiology,PQ
+implantable-device-identity,spanish,implant_programmer,implantable_device_identity,implant_serial|model|id_paciente,Cardiology,PQ
+implantable-device-identity,french,implant_programmer,implantable_device_identity,implant_serial|model|id_patient,Cardiology,PQ
+implantable-device-identity,reordered,implant_programmer,implantable_device_identity,patient_id|model|implant_serial,Cardiology,PQ
+implantable-device-identity,camelcase,implant_programmer,implantable_device_identity,implantSerial|model|patientId,Cardiology,PQ
+consent-preference-update,renamed_type,patient_portal_kiosk,ConsentPreferenceUpdate,consent_choices|patient_id|timestamp,Outpatient,Unsure
+consent-preference-update,changed_department,patient_portal_kiosk,consent_preference_update,consent_choices|patient_id|timestamp,Clinic B,Unsure
+consent-preference-update,abbreviated,patient_portal_kiosk,consent_preference_update,consent_choices|pid|ts,Outpatient,Unsure
+consent-preference-update,spanish,patient_portal_kiosk,consent_preference_update,consent_choices|id_paciente|marca_tiempo,Outpatient,Unsure
+consent-preference-update,french,patient_portal_kiosk,consent_preference_update,consent_choices|id_patient|horodatage,Outpatient,Unsure
+consent-preference-update,reordered,patient_portal_kiosk,consent_preference_update,consent_choices|timestamp|patient_id,Outpatient,Unsure
+consent-preference-update,camelcase,patient_portal_kiosk,consent_preference_update,consentChoices|patientId|timestamp,Outpatient,Unsure
+implantable-cardiac-telemetry,renamed_type,implant_monitor,ImplantableCardiacTelemetry,heart_rhythm_events|patient_id|timestamp,Cardiology,PQ
+implantable-cardiac-telemetry,changed_department,implant_monitor,implantable_cardiac_telemetry,heart_rhythm_events|patient_id|timestamp,Heart Centre,PQ
+implantable-cardiac-telemetry,abbreviated,implant_monitor,implantable_cardiac_telemetry,heart_rhythm_events|pid|ts,Cardiology,PQ
+implantable-cardiac-telemetry,spanish,implant_monitor,implantable_cardiac_telemetry,heart_rhythm_events|id_paciente|marca_tiempo,Cardiology,PQ
+implantable-cardiac-telemetry,french,implant_monitor,implantable_cardiac_telemetry,heart_rhythm_events|id_patient|horodatage,Cardiology,PQ
+implantable-cardiac-telemetry,reordered,implant_monitor,implantable_cardiac_telemetry,heart_rhythm_events|timestamp|patient_id,Cardiology,PQ
+implantable-cardiac-telemetry,camelcase,implant_monitor,implantable_cardiac_telemetry,heartRhythmEvents|patientId|timestamp,Cardiology,PQ
+genomic-sequence-upload,renamed_type,sequencer,GenomicSequenceUpload,sequence_data|sample_id|patient_id,Genetics,PQ
+genomic-sequence-upload,changed_department,sequencer,genomic_sequence_upload,sequence_data|sample_id|patient_id,Research Lab,PQ
+genomic-sequence-upload,abbreviated,sequencer,genomic_sequence_upload,seq|sample_id|pid,Genetics,PQ
+genomic-sequence-upload,spanish,sequencer,genomic_sequence_upload,sequence_data|sample_id|id_paciente,Genetics,PQ
+genomic-sequence-upload,french,sequencer,genomic_sequence_upload,sequence_data|sample_id|id_patient,Genetics,PQ
+genomic-sequence-upload,reordered,sequencer,genomic_sequence_upload,patient_id|sequence_data|sample_id,Genetics,PQ
+genomic-sequence-upload,camelcase,sequencer,genomic_sequence_upload,sequenceData|sampleId|patientId,Genetics,PQ
+telehealth-session-audio,renamed_type,telehealth_cart,TelehealthSessionAudio,audio|patient_id|clinician_id,Outpatient,PQ
+telehealth-session-audio,changed_department,telehealth_cart,telehealth_session_audio,audio|patient_id|clinician_id,Clinic B,PQ
+telehealth-session-audio,abbreviated,telehealth_cart,telehealth_session_audio,audio|pid|cid,Outpatient,PQ
+telehealth-session-audio,spanish,telehealth_cart,telehealth_session_audio,audio|id_paciente|clinician_id,Outpatient,PQ
+telehealth-session-audio,french,telehealth_cart,telehealth_session_audio,audio|id_patient|clinician_id,Outpatient,PQ
+telehealth-session-audio,reordered,telehealth_cart,telehealth_session_audio,audio|clinician_id|patient_id,Outpatient,PQ
+telehealth-session-audio,camelcase,telehealth_cart,telehealth_session_audio,audio|patientId|clinicianId,Outpatient,PQ
