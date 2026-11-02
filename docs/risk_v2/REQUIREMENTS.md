@@ -305,3 +305,45 @@ The relay logic (rv2_relay) is joined to two real gateway connections (device ho
 
 ### RELAY-2
 Relay logic (module level): one engine decision per stream for both hops, PQ stream escalates both hops before anything is forwarded, ACCEPT only after the other hop accepts, nothing forwarded in Classical for a PQ stream, any hop failure closes the session.
+
+## Phase 7: unknown stream type at open, JEV labelling at enrolment, evaluation (added 2026-11-02)
+JEV classifies the data; the registry and rho decide the mode. These IDs were added with the Phase 7 work; the design is in `PHASE_7_PROPOSAL.md`.
+
+### UNK-1
+Unknown stream type with a description at OPEN (device-opened) is parked: no ACCEPT, no data (data_allowed 0), alert raised; the engine never calls JEV or the network.
+
+### UNK-2
+When the registry learns the type (rv2_reload), rho decides the parked stream: PQ escalates once then accepts; Classical is accepted; a session mode is never lowered.
+
+### UNK-3
+Label error, invalid output or timeout: the stream is PQ-required (tier unknown), escalated, refused only if a hop cannot do PQ. Never Classical.
+
+### UNK-4
+Manifest rule: the exemption applies only to types undefined in the registry; a known type outside the manifest is still refused; the new entry's allowed_classes is the enrolling class; server-opened unknown types are never parked.
+
+### UNK-5
+Wire protocol version 2: OPEN may carry a stream declaration after the type, `[desc_len 2 LE][CBOR map]` (RFC 8949: key 1 stream_type, 2 device_type, 3 fields, 4 department, 5 optional direction; 11073-10101 codes as uint, otherwise text). Decoding is strict (unknown or repeated keys, wrong types, indefinite lengths, non-shortest integers, trailing bytes, desc_len over 512, stream_type different from the OPEN type: all MALFORMED). A v1 OPEN is unchanged; device text is restricted to a safe charset and fixed limits. The handshake is not touched; the declaration travels inside the existing encrypted records.
+
+### UNK-6
+Limits: at most RV2_MAX_PENDING (4) parked streams per session; label timeout configurable and longer than the held timeout; CLOSE on a parked stream drops it.
+
+### UNK-7
+Determinism: same input and versions give the same decision log for the unknown-type path.
+
+### LABEL-1
+Gateway-side labelling adapter (POSIX, src/adapters): runs enroll_type.py as a child with an argv array (no shell), one job at a time on the latest applied registry, kills a job past its timeout, applies results with rv2_reload.
+
+### LABEL-2
+Enrolment tool enroll_type.py: 4 facts to a validated registry entry via JEV and a frozen mapping; never edits an existing entry; JEV failure writes nothing (exit 3); H-strict switch; auditor mode that never writes a registry; answer cache; raw answers kept; optional manifest signing after the registry is written.
+
+### LABEL-3
+End to end with the real enroll_type.py and the MOCK Jev server: unknown type enrolled and decided by rho; JEV down gives PQ-required and adds nothing to the registry. (Real-model runs: pending the GPU machine.)
+
+### LABEL-4
+Unknown-type handling in the two-hop relay (rv2_relay still refuses an unknown OPEN).
+
+### EVAL-1
+Evaluation harness E1-E8 with Wilson intervals, exact McNemar, provenance columns, mock outputs kept apart, and a freeze gate (real runs refuse to start unless the JEV thresholds, mapping, question set, test sets, registry v0 and policy match frozen.json). Tooling done; real-model results pending the GPU machine.
+
+### EVAL-2
+Test sets S1, S2 (60 seeded draws), S5 (203 perturbations) generated deterministically; S3 is an empty template for a person who has not seen the catalogue; S4 is a written attack tree.
