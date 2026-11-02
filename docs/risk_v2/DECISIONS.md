@@ -86,7 +86,7 @@
 - 2026-10-30: T-32 finding recorded as expected behaviour: server-opened streams are not checked against the device manifest (the manifest lists device-opened types only), so `type_not_in_manifest` applies to device-opened streams.
 
 ## Hybrid approach (2026-11-01 / 2026-11-02): JEV labels new types, the registry and rho decide
-Source: `CLAUDE_CODE_BRIEF.md` and `PLAN.md` (now in `docs/risk_v2/design/`). Rule for every file: JEV classifies the data; the registry and rho decide the mode.
+Source: the project brief and plan (prompt documents, not kept in the repo). Rule for every file: JEV classifies the data; the registry and rho decide the mode.
 
 | # | Decision | Answer | Status |
 |---|---|---|---|
