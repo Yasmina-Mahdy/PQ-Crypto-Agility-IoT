@@ -14,8 +14,13 @@ typedef struct rv2_stream {
     int entry_version; char registry_version[64];
     rv2_initiator opener; double open_days;
     rv2_eval ev; int undecided; rv2_mode mode; char reason[24];
+    int unlabelled;                /* opened PQ-required because labelling failed; cleared if the registry later learns the type */
     struct rv2_stream *next;
 } rv2_stream;
+
+typedef struct rv2_pend {          /* Phase 7: stream parked until its unknown type is labelled */
+    uint32_t id; char type[64]; rv2_initiator opener; struct rv2_pend *next;
+} rv2_pend;
 
 typedef struct rv2_session {
     uint64_t id; rv2_manifest manifest;
@@ -23,6 +28,7 @@ typedef struct rv2_session {
     rv2_mode mode;                 /* committed: only ever goes up */
     int escalating; uint32_t trigger;
     rv2_stream *streams;
+    rv2_pend *pend;
     rv2_wear wear;
     struct rv2_session *next;
 } rv2_session;
@@ -64,6 +70,14 @@ static rv2_stream *find_stream(rv2_session *s, uint32_t id) {
 static void unlink_stream(rv2_session *s, rv2_stream *t) {
     for (rv2_stream **p = &s->streams; *p; p = &(*p)->next) if (*p == t) { *p = t->next; free(t); return; }
 }
+static rv2_pend *find_pend(rv2_session *s, uint32_t id) {
+    for (rv2_pend *p = s->pend; p; p = p->next) if (p->id == id) return p;
+    return NULL;
+}
+static size_t count_pend(const rv2_session *s) { size_t n = 0; for (rv2_pend *p = s->pend; p; p = p->next) n++; return n; }
+static void unlink_pend(rv2_session *s, rv2_pend *p) {
+    for (rv2_pend **q = &s->pend; *q; q = &(*q)->next) if (*q == p) { *q = p->next; free(p); return; }
+}
 static rv2_mode target(const rv2_session *s) { return s->escalating ? RV2_MODE_PQ : s->mode; }
 static int pq_possible(const rv2_session *s) { return s->device_pq && s->upstream_pq; }   /* both hops (FR-10) */
 static const char *reg_version(rv2_engine *e) { return e->reg.cur ? e->reg.cur->version : "none"; }
@@ -88,22 +102,17 @@ static void refuse(rv2_engine *e, uint64_t sid, uint32_t id, const char *type, r
     if (do_alert) alert(e, rv2_reason_name(why), sid, id, type);
 }
 
-/* Core of IF-2. `initial` = declared at session open (sets starting mode, never escalates). */
-static void open_one(rv2_engine *e, rv2_session *s, uint32_t id, const char *type, rv2_initiator opener, int initial, rv2_open_result *res) {
-    const rv2_entry *ent = NULL; int al = 0; rv2_reason r;
-    if (!type || !type[0]) { refuse(e, s->id, id, "-", RV2_REJ_TYPE_UNDEFINED, 1, res, target(s)); return; }
-    if (find_stream(s, id)) { refuse(e, s->id, id, type, RV2_REJ_STREAM_ID_IN_USE, 0, res, target(s)); return; }
-    if (e->reg.cur) {
-        r = rv2_lookup_stream(e->reg.cur, &s->manifest, s->manifest.device_class, type, opener, &ent, &al);
-        if (r != RV2_OK) { refuse(e, s->id, id, type, r, 1, res, target(s)); return; }
-        if (al) alert(e, "deprecated_type", s->id, id, type);
-    }
+/* Creates the stream and decides it. unlabelled != 0: the type has no registry entry because labelling failed; the stream is
+ * PQ-required with tier "unknown" (never Classical). */
+static void admit(rv2_engine *e, rv2_session *s, uint32_t id, const char *type, rv2_initiator opener, const rv2_entry *ent,
+                  int unlabelled, int initial, const char *reason, rv2_open_result *res) {
     rv2_stream *t = calloc(1, sizeof *t);
     if (!t) { refuse(e, s->id, id, type, RV2_REJ_BAD_SESSION, 1, res, target(s)); return; }
     t->id = id; strncpy(t->type, type, sizeof t->type - 1); t->opener = opener; t->open_days = now_days(e);
     snprintf(t->registry_version, sizeof t->registry_version, "%s", reg_version(e));
     if (ent) { t->h = ent->horizon; t->r = ent->reversibility; t->a = ent->aggregation; t->entry_version = ent->version; }
-    evaluate(e, t, initial ? "session_open" : "stream_open");
+    if (unlabelled) { t->unlabelled = 1; t->undecided = 1; t->mode = RV2_MODE_PQ; strncpy(t->reason, reason, sizeof t->reason - 1); }
+    else evaluate(e, t, reason);
     if (t->mode == RV2_MODE_PQ && !pq_possible(s)) {          /* FR-12: never silently run on Classical */
         free(t); refuse(e, s->id, id, type, RV2_REJ_PEER_CANNOT_PQ, 1, res, target(s)); return;
     }
@@ -118,6 +127,19 @@ static void open_one(rv2_engine *e, rv2_session *s, uint32_t id, const char *typ
     res->session_mode = target(s);
     res->data_allowed = t->mode <= s->mode;
     log_decision(e, s->id, t, initial ? "session_stream" : "stream_open", act);
+}
+
+/* Core of IF-2. `initial` = declared at session open (sets starting mode, never escalates). */
+static void open_one(rv2_engine *e, rv2_session *s, uint32_t id, const char *type, rv2_initiator opener, int initial, rv2_open_result *res) {
+    const rv2_entry *ent = NULL; int al = 0; rv2_reason r;
+    if (!type || !type[0]) { refuse(e, s->id, id, "-", RV2_REJ_TYPE_UNDEFINED, 1, res, target(s)); return; }
+    if (find_stream(s, id)) { refuse(e, s->id, id, type, RV2_REJ_STREAM_ID_IN_USE, 0, res, target(s)); return; }
+    if (e->reg.cur) {
+        r = rv2_lookup_stream(e->reg.cur, &s->manifest, s->manifest.device_class, type, opener, &ent, &al);
+        if (r != RV2_OK) { refuse(e, s->id, id, type, r, 1, res, target(s)); return; }
+        if (al) alert(e, "deprecated_type", s->id, id, type);
+    }
+    admit(e, s, id, type, opener, ent, 0, initial, initial ? "session_open" : "stream_open", res);
 }
 
 /* ---- lifecycle ---- */
@@ -138,7 +160,7 @@ rv2_engine *rv2_engine_create(const rv2_engine_cfg *cfg, char *err, size_t errle
 void rv2_engine_destroy(rv2_engine *e) {
     if (!e) return;
     for (int b = 0; b < NBUCKETS; b++)
-        for (rv2_session *s = e->buckets[b], *n; s; s = n) { n = s->next; while (s->streams) unlink_stream(s, s->streams); free(s); }
+        for (rv2_session *s = e->buckets[b], *n; s; s = n) { n = s->next; while (s->streams) unlink_stream(s, s->streams); while (s->pend) unlink_pend(s, s->pend); free(s); }
     rv2_registry_holder_free(&e->reg);
     rv2_mutex_free(e->mu); free(e);
 }
@@ -170,22 +192,98 @@ int rv2_open_session(rv2_engine *e, const rv2_session_req *req, rv2_session_resu
     return 0;
 }
 
-int rv2_open_stream(rv2_engine *e, uint64_t sid, uint32_t id, const char *type, rv2_initiator opener, rv2_open_result *res) {
+/* IF-4 tail shared by every open path: runs the escalate callback outside the lock. */
+static void run_escalation(rv2_engine *e, uint64_t sid, uint32_t id, const char *why, rv2_open_result *res) {
+    if (res->action == RV2_ACT_ESCALATE && e->escalate) {
+        int ok = e->escalate(e->escalate_ctx, sid, id, why) == 0;
+        rv2_escalation_done(e, sid, ok);
+        if (ok) { res->data_allowed = 1; res->session_mode = RV2_MODE_PQ; }
+        else { res->action = RV2_ACT_REFUSE; res->reason = RV2_REJ_ESCALATION_FAILED; res->alert = 1; }
+    }
+}
+
+int rv2_open_stream_ex(rv2_engine *e, uint64_t sid, uint32_t id, const char *type, rv2_initiator opener, int allow_pending, rv2_open_result *res) {
     if (!res) return -1;
     memset(res, 0, sizeof *res); res->action = RV2_ACT_REFUSE; res->reason = RV2_REJ_BAD_SESSION;
     if (!e || (opener != RV2_INIT_DEVICE && opener != RV2_INIT_SERVER)) return -1;
     rv2_mutex_lock(e->mu);
     rv2_session *s = find(e, sid);
     if (!s) refuse(e, sid, id, type, RV2_REJ_BAD_SESSION, 0, res, RV2_MODE_CLASSICAL);
-    else open_one(e, s, id, type, opener, 0, res);
+    else if (allow_pending && opener == RV2_INIT_DEVICE && type && type[0] && e->reg.cur && !find_stream(s, id) && !find_pend(s, id) &&
+             !rv2_registry_find(e->reg.cur, type) && count_pend(s) < RV2_MAX_PENDING) {
+        rv2_pend *p = calloc(1, sizeof *p);
+        if (!p) refuse(e, sid, id, type, RV2_REJ_BAD_SESSION, 1, res, target(s));
+        else {
+            p->id = id; strncpy(p->type, type, sizeof p->type - 1); p->opener = opener; p->next = s->pend; s->pend = p;
+            memset(res, 0, sizeof *res);
+            res->action = RV2_ACT_PENDING_LABEL; res->stream_mode = RV2_MODE_PQ; res->session_mode = target(s); res->data_allowed = 0; res->alert = 1;
+            elog(e, "ev=stream_pending sess=%llu stream=%u type=%s", (unsigned long long)sid, id, type);
+            alert(e, "unknown_type_pending", sid, id, type);
+        }
+    } else open_one(e, s, id, type, opener, 0, res);
     rv2_mutex_unlock(e->mu);
-    if (res->action == RV2_ACT_ESCALATE && e->escalate) {      /* IF-4: outside the lock */
-        int ok = e->escalate(e->escalate_ctx, sid, id, "stream_open") == 0;
-        rv2_escalation_done(e, sid, ok);
-        if (ok) { res->data_allowed = 1; res->session_mode = RV2_MODE_PQ; }
-        else { res->action = RV2_ACT_REFUSE; res->reason = RV2_REJ_ESCALATION_FAILED; res->alert = 1; }
-    }
+    run_escalation(e, sid, id, "stream_open", res);
     return 0;
+}
+int rv2_open_stream(rv2_engine *e, uint64_t sid, uint32_t id, const char *type, rv2_initiator opener, rv2_open_result *res) {
+    return rv2_open_stream_ex(e, sid, id, type, opener, 0, res);
+}
+
+int rv2_resolve_pending(rv2_engine *e, uint64_t sid, uint32_t id, rv2_open_result *res) {
+    if (!res) return -1;
+    memset(res, 0, sizeof *res); res->action = RV2_ACT_REFUSE; res->reason = RV2_REJ_BAD_SESSION;
+    if (!e) return -1;
+    int rc = 0;
+    rv2_mutex_lock(e->mu);
+    rv2_session *s = find(e, sid); rv2_pend *p = s ? find_pend(s, id) : NULL;
+    if (!p) rc = -1;
+    else {
+        const rv2_entry *ent = e->reg.cur ? rv2_registry_find(e->reg.cur, p->type) : NULL;
+        char type[64]; rv2_initiator opener = p->opener;
+        snprintf(type, sizeof type, "%s", p->type);
+        if (!ent) rc = -2;                                       /* still unknown: stays parked */
+        else {
+            unlink_pend(s, p);
+            alert(e, "unlisted_type_enrolled", sid, id, type);   /* manifest exemption used: the manifest should be re-issued */
+            if (ent->status == RV2_ST_WITHDRAWN) refuse(e, sid, id, type, RV2_REJ_TYPE_WITHDRAWN, 1, res, target(s));
+            else if (!rv2_entry_class_allowed(ent, s->manifest.device_class)) refuse(e, sid, id, type, RV2_REJ_TYPE_NOT_ALLOWED_FOR_CLASS, 1, res, target(s));
+            else if (ent->initiator != RV2_INIT_EITHER && ent->initiator != opener) refuse(e, sid, id, type, RV2_REJ_WRONG_INITIATOR, 1, res, target(s));
+            else admit(e, s, id, type, opener, ent, 0, 0, "label_ready", res);
+        }
+    }
+    rv2_mutex_unlock(e->mu);
+    if (rc == 0) run_escalation(e, sid, id, "label_ready", res);
+    return rc;
+}
+
+int rv2_fail_pending(rv2_engine *e, uint64_t sid, uint32_t id, rv2_open_result *res) {
+    if (!res) return -1;
+    memset(res, 0, sizeof *res); res->action = RV2_ACT_REFUSE; res->reason = RV2_REJ_BAD_SESSION;
+    if (!e) return -1;
+    int rc = 0;
+    rv2_mutex_lock(e->mu);
+    rv2_session *s = find(e, sid); rv2_pend *p = s ? find_pend(s, id) : NULL;
+    if (!p) rc = -1;
+    else {
+        char type[64]; rv2_initiator opener = p->opener;
+        snprintf(type, sizeof type, "%s", p->type);
+        unlink_pend(s, p);
+        alert(e, "label_failed", sid, id, type);
+        admit(e, s, id, type, opener, NULL, 1, 0, "label_failed", res);
+    }
+    rv2_mutex_unlock(e->mu);
+    if (rc == 0) run_escalation(e, sid, id, "label_failed", res);
+    return rc;
+}
+
+int rv2_session_device_class(rv2_engine *e, uint64_t sid, char *out, size_t cap) {
+    int rc = -1;
+    if (!e || !out || !cap) return -1;
+    rv2_mutex_lock(e->mu);
+    rv2_session *s = find(e, sid);
+    if (s && strlen(s->manifest.device_class) < cap) { strcpy(out, s->manifest.device_class); rc = 0; }
+    rv2_mutex_unlock(e->mu);
+    return rc;
 }
 
 int rv2_close_stream(rv2_engine *e, uint64_t sid, uint32_t id) {
@@ -194,6 +292,7 @@ int rv2_close_stream(rv2_engine *e, uint64_t sid, uint32_t id) {
     rv2_mutex_lock(e->mu);
     rv2_session *s = find(e, sid); rv2_stream *t = s ? find_stream(s, id) : NULL;
     if (t) { elog(e, "ev=stream_close sess=%llu stream=%u type=%s session_mode=%s", (unsigned long long)sid, id, t->type, rv2_mode_name(s->mode)); unlink_stream(s, t); rc = 0; }
+    else if (s && find_pend(s, id)) { elog(e, "ev=stream_close sess=%llu stream=%u type=%s pending=1", (unsigned long long)sid, id, find_pend(s, id)->type); unlink_pend(s, find_pend(s, id)); rc = 0; }
     rv2_mutex_unlock(e->mu);
     return rc;
 }
@@ -205,6 +304,7 @@ int rv2_close_session(rv2_engine *e, uint64_t sid) {
         if ((*p)->id == sid) {
             rv2_session *s = *p; *p = s->next;
             while (s->streams) unlink_stream(s, s->streams);
+            while (s->pend) unlink_pend(s, s->pend);
             free(s); elog(e, "ev=session_close sess=%llu", (unsigned long long)sid); rc = 0; break;
         }
     rv2_mutex_unlock(e->mu);
@@ -279,6 +379,8 @@ static int reevaluate(rv2_engine *e, const char *reason, rv2_event *ev, size_t c
             for (rv2_stream *t = s->streams, *nx; t; t = nx) {
                 nx = t->next;
                 const rv2_entry *ent = e->reg.cur ? rv2_registry_find(e->reg.cur, t->type) : NULL;
+                if (t->unlabelled && !ent) continue;                /* labelling failed and still no entry: stays PQ-required */
+                if (ent && t->unlabelled) t->unlabelled = 0;        /* the registry learned the type: from now on rho decides (mode only rises) */
                 if (ent && ent->status != RV2_ST_WITHDRAWN) {      /* withdrawn/missing: keep last evaluation (NFR-6) */
                     t->h = ent->horizon; t->r = ent->reversibility; t->a = ent->aggregation; t->entry_version = ent->version;
                     snprintf(t->registry_version, sizeof t->registry_version, "%s", reg_version(e));
