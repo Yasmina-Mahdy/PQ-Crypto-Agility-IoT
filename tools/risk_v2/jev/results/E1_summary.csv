@@ -1,0 +1,4 @@
+candidate,n,hard,unsure,correct,false_classical,false_pq,pq_share,fc_upper_if_zero,source,model,question_set,policy_version,registry_version,mapping_version,seed
+1,32,29,3,28/29 (0.828-0.994),0/17 (0.000-0.184),1/12 (0.015-0.354),21/32,0.176,live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+1b,32,29,3,28/29 (0.828-0.994),0/17 (0.000-0.184),1/12 (0.015-0.354),21/32,0.176,live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+2,32,29,3,25/29 (0.694-0.945),1/17 (0.010-0.270),3/12 (0.089-0.532),21/32,,live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,

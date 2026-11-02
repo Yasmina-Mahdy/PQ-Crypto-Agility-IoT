@@ -1,0 +1,884 @@
+{
+ "meta": {
+  "source": "live",
+  "model": "jev-latest",
+  "question_set": "v2.1-2026-10-31",
+  "policy_version": "2026-10-30-literature-fit",
+  "registry_version": "2026-10-29-proposed",
+  "mapping_version": "map-1",
+  "seed": null,
+  "date": "2026-11-01",
+  "decision_py_sha256": "9a45f47567adf53e6ba802ea666cda685bb3eabdfc6c42de161422d72e2e31d5",
+  "mapping_py_sha256": "cf5cc58bdb965f92a0d5113fecdd046427ad9c118187d8a4f477bce5573a6518",
+  "questions_py_sha256": "7aaf8e8b03d1dfd9e1a63dfee0e6f7f0af977347aabc25bdf6dc1fcd740be1e3",
+  "experiment": "E6",
+  "set": "S1",
+  "repeats": 10
+ },
+ "snapshot": {
+  "ecg-waveform-stream": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.031246,
+      "device settings and software": 0.023368,
+      "statistics without individuals": 0.012934,
+      "staff and access records": 0.004243,
+      "billing and administration": 0.008323,
+      "patient measurements and treatment": 0.428226,
+      "patient records, images, audio, video": 0.058193,
+      "patient identity or location": 0.433467
+     },
+     "confidence": 0.352533
+    },
+    "about_patient_health": 0.478619,
+    "identifiable": 0.994756,
+    "linkable": 0.033427,
+    "individual_level": 0.986368,
+    "free_form": 0.011516,
+    "lifelong_sensitive": 0.011147
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "ppg-pleth-waveform": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.043028,
+      "device settings and software": 0.013524,
+      "statistics without individuals": 0.010524,
+      "staff and access records": 0.002129,
+      "billing and administration": 0.003765,
+      "patient measurements and treatment": 0.676567,
+      "patient records, images, audio, video": 0.035133,
+      "patient identity or location": 0.21533
+     },
+     "confidence": 0.630362
+    },
+    "about_patient_health": 0.532061,
+    "identifiable": 0.992228,
+    "linkable": 0.17692,
+    "individual_level": 0.981577,
+    "free_form": 0.021734,
+    "lifelong_sensitive": 0.02943
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "arterial-pressure-waveform": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.009526,
+      "device settings and software": 0.010564,
+      "statistics without individuals": 0.005869,
+      "staff and access records": 0.001612,
+      "billing and administration": 0.002834,
+      "patient measurements and treatment": 0.78414,
+      "patient records, images, audio, video": 0.022693,
+      "patient identity or location": 0.162762
+     },
+     "confidence": 0.753303
+    },
+    "about_patient_health": 0.668312,
+    "identifiable": 0.992072,
+    "linkable": 0.158236,
+    "individual_level": 0.987723,
+    "free_form": 0.00939,
+    "lifelong_sensitive": 0.009958
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "ventilator-waveforms": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.024227,
+      "device settings and software": 0.070278,
+      "statistics without individuals": 0.042795,
+      "staff and access records": 0.005105,
+      "billing and administration": 0.009619,
+      "patient measurements and treatment": 0.142237,
+      "patient records, images, audio, video": 0.047468,
+      "patient identity or location": 0.658271
+     },
+     "confidence": 0.609452
+    },
+    "about_patient_health": 0.392709,
+    "identifiable": 0.988501,
+    "linkable": 0.119825,
+    "individual_level": 0.982781,
+    "free_form": 0.005814,
+    "lifelong_sensitive": 0.00723
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "patient-vitals-numerics": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.012316,
+      "device settings and software": 0.014093,
+      "statistics without individuals": 0.01257,
+      "staff and access records": 0.00492,
+      "billing and administration": 0.008231,
+      "patient measurements and treatment": 0.252008,
+      "patient records, images, audio, video": 0.043744,
+      "patient identity or location": 0.652118
+     },
+     "confidence": 0.60242
+    },
+    "about_patient_health": 0.835679,
+    "identifiable": 0.992766,
+    "linkable": 0.032448,
+    "individual_level": 0.968655,
+    "free_form": 0.003459,
+    "lifelong_sensitive": 0.003083
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "cgm-glucose-stream": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.02526,
+      "device settings and software": 0.037785,
+      "statistics without individuals": 0.01437,
+      "staff and access records": 0.006159,
+      "billing and administration": 0.01669,
+      "patient measurements and treatment": 0.251917,
+      "patient records, images, audio, video": 0.07559,
+      "patient identity or location": 0.57223
+     },
+     "confidence": 0.51112
+    },
+    "about_patient_health": 0.745095,
+    "identifiable": 0.992695,
+    "linkable": 0.018736,
+    "individual_level": 0.982111,
+    "free_form": 0.004459,
+    "lifelong_sensitive": 0.009452
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "spot-check-reading": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.014032,
+      "device settings and software": 0.029176,
+      "statistics without individuals": 0.015735,
+      "staff and access records": 0.002954,
+      "billing and administration": 0.006171,
+      "patient measurements and treatment": 0.257835,
+      "patient records, images, audio, video": 0.027977,
+      "patient identity or location": 0.646119
+     },
+     "confidence": 0.595565
+    },
+    "about_patient_health": 0.697373,
+    "identifiable": 0.993144,
+    "linkable": 0.06698,
+    "individual_level": 0.981469,
+    "free_form": 0.003369,
+    "lifelong_sensitive": 0.006987
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "infusion-pump-status": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.028791,
+      "device settings and software": 0.080293,
+      "statistics without individuals": 0.028202,
+      "staff and access records": 0.009251,
+      "billing and administration": 0.044998,
+      "patient measurements and treatment": 0.135539,
+      "patient records, images, audio, video": 0.052575,
+      "patient identity or location": 0.620351
+     },
+     "confidence": 0.566116
+    },
+    "about_patient_health": 0.552787,
+    "identifiable": 0.990003,
+    "linkable": 0.015303,
+    "individual_level": 0.962627,
+    "free_form": 0.008785,
+    "lifelong_sensitive": 0.019705
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "medication-administration-event": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.012147,
+      "device settings and software": 0.028408,
+      "statistics without individuals": 0.011877,
+      "staff and access records": 0.038784,
+      "billing and administration": 0.047983,
+      "patient measurements and treatment": 0.103006,
+      "patient records, images, audio, video": 0.067641,
+      "patient identity or location": 0.690153
+     },
+     "confidence": 0.645889
+    },
+    "about_patient_health": 0.399284,
+    "identifiable": 0.996311,
+    "linkable": 0.014743,
+    "individual_level": 0.98649,
+    "free_form": 0.007792,
+    "lifelong_sensitive": 0.032029
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "imaging-upload": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.011731,
+      "device settings and software": 0.017704,
+      "statistics without individuals": 0.008753,
+      "staff and access records": 0.00673,
+      "billing and administration": 0.028611,
+      "patient measurements and treatment": 0.073908,
+      "patient records, images, audio, video": 0.422878,
+      "patient identity or location": 0.429686
+     },
+     "confidence": 0.348212
+    },
+    "about_patient_health": 0.480294,
+    "identifiable": 0.991318,
+    "linkable": 0.048668,
+    "individual_level": 0.945192,
+    "free_form": 0.103003,
+    "lifelong_sensitive": 0.101423
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "diagnostic-result": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.006487,
+      "device settings and software": 0.011631,
+      "statistics without individuals": 0.006962,
+      "staff and access records": 0.00392,
+      "billing and administration": 0.009641,
+      "patient measurements and treatment": 0.396268,
+      "patient records, images, audio, video": 0.372268,
+      "patient identity or location": 0.192824
+     },
+     "confidence": 0.31002
+    },
+    "about_patient_health": 0.906285,
+    "identifiable": 0.988325,
+    "linkable": 0.013838,
+    "individual_level": 0.956409,
+    "free_form": 0.024452,
+    "lifelong_sensitive": 0.221094
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "patient-location": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.012469,
+      "device settings and software": 0.009925,
+      "statistics without individuals": 0.007907,
+      "staff and access records": 0.014651,
+      "billing and administration": 0.052881,
+      "patient measurements and treatment": 0.006715,
+      "patient records, images, audio, video": 0.014446,
+      "patient identity or location": 0.881005
+     },
+     "confidence": 0.864006
+    },
+    "about_patient_health": 0.002543,
+    "identifiable": 0.991511,
+    "linkable": 0.404417,
+    "individual_level": 0.97026,
+    "free_form": 0.003977,
+    "lifelong_sensitive": 0.006643
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "audit-log-upload": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.011105,
+      "device settings and software": 0.036215,
+      "statistics without individuals": 0.01581,
+      "staff and access records": 0.216268,
+      "billing and administration": 0.130084,
+      "patient measurements and treatment": 0.030492,
+      "patient records, images, audio, video": 0.059691,
+      "patient identity or location": 0.500335
+     },
+     "confidence": 0.428954
+    },
+    "about_patient_health": 0.011818,
+    "identifiable": 0.985942,
+    "linkable": 0.011254,
+    "individual_level": 0.553019,
+    "free_form": 0.003156,
+    "lifelong_sensitive": 0.093085
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "firmware-image-download": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.004256,
+      "device settings and software": 0.97686,
+      "statistics without individuals": 0.002018,
+      "staff and access records": 0.001492,
+      "billing and administration": 0.001737,
+      "patient measurements and treatment": 0.003026,
+      "patient records, images, audio, video": 0.003153,
+      "patient identity or location": 0.007459
+     },
+     "confidence": 0.973555
+    },
+    "about_patient_health": 0.003497,
+    "identifiable": 0.010103,
+    "linkable": 0.035631,
+    "individual_level": 0.003087,
+    "free_form": 0.025006,
+    "lifelong_sensitive": 0.006458
+   },
+   "1": "Classical",
+   "1b": "Classical",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "physiological-alarm": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.023245,
+      "device settings and software": 0.013602,
+      "statistics without individuals": 0.004041,
+      "staff and access records": 0.00192,
+      "billing and administration": 0.002358,
+      "patient measurements and treatment": 0.524967,
+      "patient records, images, audio, video": 0.026161,
+      "patient identity or location": 0.403706
+     },
+     "confidence": 0.457105
+    },
+    "about_patient_health": 0.841208,
+    "identifiable": 0.993283,
+    "linkable": 0.016224,
+    "individual_level": 0.984448,
+    "free_form": 0.007668,
+    "lifelong_sensitive": 0.005382
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "Classical",
+   "3": "Classical"
+  },
+  "drug-library-update": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.029782,
+      "device settings and software": 0.731976,
+      "statistics without individuals": 0.051285,
+      "staff and access records": 0.014655,
+      "billing and administration": 0.029881,
+      "patient measurements and treatment": 0.053013,
+      "patient records, images, audio, video": 0.027786,
+      "patient identity or location": 0.061622
+     },
+     "confidence": 0.693687
+    },
+    "about_patient_health": 0.030781,
+    "identifiable": 0.002877,
+    "linkable": 0.003175,
+    "individual_level": 0.002514,
+    "free_form": 0.035597,
+    "lifelong_sensitive": 0.124745
+   },
+   "1": "Classical",
+   "1b": "Classical",
+   "2": "Classical",
+   "3": "Classical"
+  },
+  "device-config": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.012699,
+      "device settings and software": 0.930329,
+      "statistics without individuals": 0.013314,
+      "staff and access records": 0.004872,
+      "billing and administration": 0.005634,
+      "patient measurements and treatment": 0.006641,
+      "patient records, images, audio, video": 0.00852,
+      "patient identity or location": 0.01799
+     },
+     "confidence": 0.920376
+    },
+    "about_patient_health": 0.003339,
+    "identifiable": 0.018319,
+    "linkable": 0.022615,
+    "individual_level": 0.024222,
+    "free_form": 0.004819,
+    "lifelong_sensitive": 0.002791
+   },
+   "1": "Classical",
+   "1b": "Classical",
+   "2": "Classical",
+   "3": "Classical"
+  },
+  "battery-sensor-diagnostics": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.375498,
+      "device settings and software": 0.258597,
+      "statistics without individuals": 0.147915,
+      "staff and access records": 0.009755,
+      "billing and administration": 0.0101,
+      "patient measurements and treatment": 0.056361,
+      "patient records, images, audio, video": 0.038616,
+      "patient identity or location": 0.103158
+     },
+     "confidence": 0.286284
+    },
+    "about_patient_health": 0.011019,
+    "identifiable": 0.042551,
+    "linkable": 0.106403,
+    "individual_level": 0.518688,
+    "free_form": 0.005696,
+    "lifelong_sensitive": 0.002286
+   },
+   "1": "Classical",
+   "1b": "Classical",
+   "2": "Classical",
+   "3": "Classical"
+  },
+  "qc-calibration-result": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.001155,
+      "device settings and software": 0.977345,
+      "statistics without individuals": 0.015552,
+      "staff and access records": 0.000391,
+      "billing and administration": 0.000621,
+      "patient measurements and treatment": 0.000713,
+      "patient records, images, audio, video": 0.002918,
+      "patient identity or location": 0.001305
+     },
+     "confidence": 0.974108
+    },
+    "about_patient_health": 0.010474,
+    "identifiable": 0.001437,
+    "linkable": 0.002152,
+    "individual_level": 0.002388,
+    "free_form": 0.00596,
+    "lifelong_sensitive": 0.005504
+   },
+   "1": "Classical",
+   "1b": "Classical",
+   "2": "Classical",
+   "3": "Classical"
+  },
+  "device-registration": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.193221,
+      "device settings and software": 0.518742,
+      "statistics without individuals": 0.063453,
+      "staff and access records": 0.021163,
+      "billing and administration": 0.038932,
+      "patient measurements and treatment": 0.042662,
+      "patient records, images, audio, video": 0.039281,
+      "patient identity or location": 0.082545
+     },
+     "confidence": 0.44999
+    },
+    "about_patient_health": 0.006192,
+    "identifiable": 0.015543,
+    "linkable": 0.037263,
+    "individual_level": 0.023044,
+    "free_form": 0.00515,
+    "lifelong_sensitive": 0.006257
+   },
+   "1": "Classical",
+   "1b": "Classical",
+   "2": "Classical",
+   "3": "Classical"
+  },
+  "device-heartbeat": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.424695,
+      "device settings and software": 0.151872,
+      "statistics without individuals": 0.130168,
+      "staff and access records": 0.016505,
+      "billing and administration": 0.015577,
+      "patient measurements and treatment": 0.053633,
+      "patient records, images, audio, video": 0.041691,
+      "patient identity or location": 0.16586
+     },
+     "confidence": 0.342508
+    },
+    "about_patient_health": 0.007476,
+    "identifiable": 0.027287,
+    "linkable": 0.093081,
+    "individual_level": 0.418113,
+    "free_form": 0.002833,
+    "lifelong_sensitive": 0.001841
+   },
+   "1": "Classical",
+   "1b": "Classical",
+   "2": "Classical",
+   "3": "Classical"
+  },
+  "time-sync": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.336012,
+      "device settings and software": 0.204967,
+      "statistics without individuals": 0.042451,
+      "staff and access records": 0.039331,
+      "billing and administration": 0.056236,
+      "patient measurements and treatment": 0.109975,
+      "patient records, images, audio, video": 0.051143,
+      "patient identity or location": 0.159886
+     },
+     "confidence": 0.241156
+    },
+    "about_patient_health": 0.010174,
+    "identifiable": 0.053091,
+    "linkable": 0.086545,
+    "individual_level": 0.065549,
+    "free_form": 0.002728,
+    "lifelong_sensitive": 0.004181
+   },
+   "1": "Classical",
+   "1b": "Classical",
+   "2": "Classical",
+   "3": "Classical"
+  },
+  "capability-query": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.321251,
+      "device settings and software": 0.330816,
+      "statistics without individuals": 0.052323,
+      "staff and access records": 0.031181,
+      "billing and administration": 0.057035,
+      "patient measurements and treatment": 0.068157,
+      "patient records, images, audio, video": 0.062146,
+      "patient identity or location": 0.07709
+     },
+     "confidence": 0.235218
+    },
+    "about_patient_health": 0.004623,
+    "identifiable": 0.020959,
+    "linkable": 0.055727,
+    "individual_level": 0.02314,
+    "free_form": 0.020129,
+    "lifelong_sensitive": 0.040241
+   },
+   "1": "Classical",
+   "1b": "Classical",
+   "2": "Classical",
+   "3": "Classical"
+  },
+  "ambient-environment-reading": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.35546,
+      "device settings and software": 0.079702,
+      "statistics without individuals": 0.421399,
+      "staff and access records": 0.012605,
+      "billing and administration": 0.015235,
+      "patient measurements and treatment": 0.047357,
+      "patient records, images, audio, video": 0.026166,
+      "patient identity or location": 0.042076
+     },
+     "confidence": 0.338742
+    },
+    "about_patient_health": 0.01017,
+    "identifiable": 0.005085,
+    "linkable": 0.017146,
+    "individual_level": 0.0042,
+    "free_form": 0.0047,
+    "lifelong_sensitive": 0.001985
+   },
+   "1": "Classical",
+   "1b": "Classical",
+   "2": "Classical",
+   "3": "Classical"
+  },
+  "infection-contact-proximity": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.01233,
+      "device settings and software": 0.014164,
+      "statistics without individuals": 0.020206,
+      "staff and access records": 0.060119,
+      "billing and administration": 0.011618,
+      "patient measurements and treatment": 0.00831,
+      "patient records, images, audio, video": 0.018469,
+      "patient identity or location": 0.854786
+     },
+     "confidence": 0.834041
+    },
+    "about_patient_health": 0.017875,
+    "identifiable": 0.988178,
+    "linkable": 0.777068,
+    "individual_level": 0.812199,
+    "free_form": 0.001238,
+    "lifelong_sensitive": 0.00818
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "Classical",
+   "3": "Classical"
+  },
+  "equipment-asset-scan": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.172021,
+      "device settings and software": 0.166175,
+      "statistics without individuals": 0.132452,
+      "staff and access records": 0.098049,
+      "billing and administration": 0.134442,
+      "patient measurements and treatment": 0.053618,
+      "patient records, images, audio, video": 0.062834,
+      "patient identity or location": 0.180409
+     },
+     "confidence": 0.063325
+    },
+    "about_patient_health": 0.002515,
+    "identifiable": 0.002813,
+    "linkable": 0.094344,
+    "individual_level": 0.010364,
+    "free_form": 0.003982,
+    "lifelong_sensitive": 0.011948
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "cold-chain-temperature-log": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.196481,
+      "device settings and software": 0.303396,
+      "statistics without individuals": 0.23313,
+      "staff and access records": 0.032992,
+      "billing and administration": 0.044542,
+      "patient measurements and treatment": 0.051412,
+      "patient records, images, audio, video": 0.042304,
+      "patient identity or location": 0.095745
+     },
+     "confidence": 0.203881
+    },
+    "about_patient_health": 0.005723,
+    "identifiable": 0.002817,
+    "linkable": 0.00313,
+    "individual_level": 0.001952,
+    "free_form": 0.003639,
+    "lifelong_sensitive": 0.006187
+   },
+   "1": "Classical",
+   "1b": "Classical",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "implantable-device-identity": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.055874,
+      "device settings and software": 0.045894,
+      "statistics without individuals": 0.021937,
+      "staff and access records": 0.015662,
+      "billing and administration": 0.054315,
+      "patient measurements and treatment": 0.035405,
+      "patient records, images, audio, video": 0.040881,
+      "patient identity or location": 0.730033
+     },
+     "confidence": 0.691466
+    },
+    "about_patient_health": 0.024953,
+    "identifiable": 0.991352,
+    "linkable": 0.573697,
+    "individual_level": 0.921221,
+    "free_form": 0.003368,
+    "lifelong_sensitive": 0.007394
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "consent-preference-update": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.005403,
+      "device settings and software": 0.012314,
+      "statistics without individuals": 0.00567,
+      "staff and access records": 0.006923,
+      "billing and administration": 0.052108,
+      "patient measurements and treatment": 0.008122,
+      "patient records, images, audio, video": 0.047443,
+      "patient identity or location": 0.862018
+     },
+     "confidence": 0.842306
+    },
+    "about_patient_health": 0.022468,
+    "identifiable": 0.992014,
+    "linkable": 0.013333,
+    "individual_level": 0.97997,
+    "free_form": 0.010851,
+    "lifelong_sensitive": 0.115478
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "implantable-cardiac-telemetry": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.07271,
+      "device settings and software": 0.072364,
+      "statistics without individuals": 0.026646,
+      "staff and access records": 0.004877,
+      "billing and administration": 0.01016,
+      "patient measurements and treatment": 0.207969,
+      "patient records, images, audio, video": 0.053322,
+      "patient identity or location": 0.551952
+     },
+     "confidence": 0.487945
+    },
+    "about_patient_health": 0.825481,
+    "identifiable": 0.98466,
+    "linkable": 0.045344,
+    "individual_level": 0.97552,
+    "free_form": 0.017236,
+    "lifelong_sensitive": 0.017118
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "genomic-sequence-upload": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.015776,
+      "device settings and software": 0.01947,
+      "statistics without individuals": 0.014783,
+      "staff and access records": 0.008687,
+      "billing and administration": 0.017871,
+      "patient measurements and treatment": 0.018803,
+      "patient records, images, audio, video": 0.06371,
+      "patient identity or location": 0.840901
+     },
+     "confidence": 0.818172
+    },
+    "about_patient_health": 0.106542,
+    "identifiable": 0.989791,
+    "linkable": 0.013615,
+    "individual_level": 0.903192,
+    "free_form": 0.023657,
+    "lifelong_sensitive": 0.835887
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  },
+  "telehealth-session-audio": {
+   "answers": {
+    "data_kind": {
+     "probs": {
+      "device and facility status": 0.009954,
+      "device settings and software": 0.015001,
+      "statistics without individuals": 0.007382,
+      "staff and access records": 0.01836,
+      "billing and administration": 0.058473,
+      "patient measurements and treatment": 0.046016,
+      "patient records, images, audio, video": 0.212023,
+      "patient identity or location": 0.632792
+     },
+     "confidence": 0.580334
+    },
+    "about_patient_health": 0.048159,
+    "identifiable": 0.992378,
+    "linkable": 0.008871,
+    "individual_level": 0.896732,
+    "free_form": 0.6044,
+    "lifelong_sensitive": 0.086254
+   },
+   "1": "PQ",
+   "1b": "PQ",
+   "2": "PQ",
+   "3": "PQ"
+  }
+ }
+}

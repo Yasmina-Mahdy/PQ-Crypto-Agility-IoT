@@ -1,0 +1,11 @@
+metric,candidate,value,n,source,model,question_set,policy_version,registry_version,mapping_version,seed
+pq_share_required_by_key,key,0.5312,32,live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+pq_share_S1,1,0.6562,32,live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+pq_share_S1,1b,0.6562,32,live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+pq_share_S1,2,0.6562,32,live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+pq_share_S1,3-H-trust,0.6562,32,live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+pq_share_S2_25pct_mean,2-refuse,0.5016,20,live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+pq_share_S2_25pct_mean,2-PQ,0.7516,20,live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+pq_share_S2_25pct_mean,3-H-trust,0.6594,20,live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+registry_hit_decision_us_python_port_not_gateway,2/3,3.67,64000,live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+enrolment_jev_ms_mean,1/1b/3,n/a (no timed live calls: mock or cached),0,live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,

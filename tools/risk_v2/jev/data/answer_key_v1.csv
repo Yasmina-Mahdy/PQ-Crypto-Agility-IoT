@@ -1,0 +1,33 @@
+stream_type,label,kind,identifies_patient,why,device,fields,department,direction
+ecg-waveform-stream,PQ,patient-measurements,yes,Patient-linked cardiac data; health data stays sensitive for decades,bedside_monitor,ecg_samples|lead_id|patient_id|timestamp,ICU,device sends
+ppg-pleth-waveform,PQ,patient-measurements,yes,Patient-linked physiological data; long-lived health information,bedside_monitor,ppg_samples|patient_id|timestamp,ICU,device sends
+arterial-pressure-waveform,PQ,patient-measurements,yes,Patient-linked haemodynamic data; long-lived health information,bedside_monitor,pressure_samples|patient_id|timestamp,ICU,device sends
+ventilator-waveforms,PQ,patient-measurements,yes,Patient-linked respiratory data; long-lived health information,ventilator,flow_samples|pressure_samples|patient_id|timestamp,ICU,device sends
+patient-vitals-numerics,PQ,patient-measurements,yes,Patient-linked vitals; health data outlives the 10-year threshold,bedside_monitor,heart_rate|spo2|blood_pressure|patient_id,ICU,device sends
+cgm-glucose-stream,PQ,patient-measurements,yes,Glucose history reveals diabetes status; lifelong sensitivity,wearable_cgm,glucose_value|patient_id|timestamp,Endocrinology,device sends
+spot-check-reading,PQ,patient-measurements,yes,Small reading but tied to patient_id; becomes part of the health record,pulse_oximeter,spo2|pulse|patient_id|timestamp,Ward,device sends
+infusion-pump-status,PQ,patient-records,yes,Drug name plus patient reveals diagnosis (oncology); lifelong,infusion_pump,drug_name|rate|volume_infused|patient_id,Oncology,device sends
+medication-administration-event,PQ,patient-records,yes,"Drug, dose and patient reveal treatment history; lifelong",dispensing_cabinet,drug_name|dose|patient_id|nurse_id|timestamp,Pharmacy,device sends
+imaging-upload,PQ,patient-records,yes,"Medical images are permanent, identifying and irreversible once disclosed",imaging_modality,dicom_image|patient_id|study_id,Radiology,device sends
+diagnostic-result,PQ,patient-records,yes,Lab results are permanent patient records,lab_analyzer,test_name|result_value|patient_id,Laboratory,device sends
+patient-location,Unsure,patient-identity-location,yes,"Location is only sensitive short-term, but ER presence is itself health-revealing; policy call",rtls_tag,patient_id|room|timestamp,Emergency,device sends
+audit-log-upload,PQ,patient-records,yes,Who accessed which patient's record reveals care relationships; kept for years,log_forwarder,user_id|action|patient_id|timestamp,IT,device sends
+firmware-image-download,Classical,status,no,"Not secret; integrity matters, confidentiality does not",patient_monitor,firmware_image|version|checksum,Biomedical Engineering,server sends to device
+physiological-alarm,PQ,patient-measurements,yes,Alarm type and heart rate tied to patient_id; health data,bedside_monitor,alarm_type|heart_rate|patient_id,ICU,device sends
+drug-library-update,Classical,settings,no,"Dose limits are non-patient configuration, low value to an attacker later",infusion_pump,drug_names|dose_limits|library_version,Pharmacy,server sends to device
+device-config,Classical,settings,no,"Brightness, volume, language: no sensitivity",ventilator,screen_brightness|alarm_volume|language,ICU,either direction
+battery-sensor-diagnostics,Classical,status,no,Device health only,bedside_monitor,battery_level|sensor_status|uptime,ICU,device sends
+qc-calibration-result,Classical,statistics,no,"Reagent/calibration data, no patient link, loses value quickly",lab_analyzer,reagent_lot|calibration_offset|qc_status,Laboratory,device sends
+device-registration,Classical,status,no,Public-ish device identifiers,infusion_pump,device_id|model|firmware_version,Oncology,device sends
+device-heartbeat,Classical,status,no,Liveness only,bedside_monitor,uptime|link_status|battery_level,ICU,device sends
+time-sync,Classical,status,no,Clock offset only,bedside_monitor,clock_offset|timestamp,ICU,either direction
+capability-query,Classical,status,no,"Protocol feature list, not secret",infusion_pump,supported_features|protocol_version,Oncology,device sends
+ambient-environment-reading,Classical,statistics,no,"Room temperature/humidity, no patient link",room_sensor,temperature|humidity,Ward,device sends
+infection-contact-proximity,Unsure,patient-identity-location,yes,Contact graph reveals infection exposure and who was near whom; sensitivity horizon is a policy question,rtls_tag,tag_id|nearby_tag_ids|patient_id|timestamp,Ward,device sends
+equipment-asset-scan,Classical,status,no,"Asset location, no patient link, short-lived",asset_tag,asset_tag_id|room|timestamp,Facilities,device sends
+cold-chain-temperature-log,Classical,statistics,no,"Fridge temperature, no patient link, low value later",fridge_sensor,fridge_id|temperature|timestamp,Pharmacy,device sends
+implantable-device-identity,PQ,patient-records,yes,Implant identity tied to a patient is permanent and also a security risk if disclosed,implant_programmer,implant_serial|model|patient_id,Cardiology,device sends
+consent-preference-update,Unsure,patient-records,yes,Consent choices can reveal sensitive conditions or research participation; depends on content,patient_portal_kiosk,consent_choices|patient_id|timestamp,Outpatient,device sends
+implantable-cardiac-telemetry,PQ,patient-measurements,yes,"Cardiac rhythm events from an implant, lifelong patient-identifying health data",implant_monitor,heart_rhythm_events|patient_id|timestamp,Cardiology,device sends
+genomic-sequence-upload,PQ,patient-records,yes,"Genome is permanent, irreversible and affects relatives",sequencer,sequence_data|sample_id|patient_id,Genetics,device sends
+telehealth-session-audio,PQ,patient-records,yes,Clinical conversation audio identifies patient and content; permanent,telehealth_cart,audio|patient_id|clinician_id,Outpatient,either direction

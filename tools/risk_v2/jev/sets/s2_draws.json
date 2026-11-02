@@ -1,0 +1,1027 @@
+{
+ "registry_v0_sha256": "df258c7a6f7ef2612b22609fc069b4e368ca2740fd1c59fda1e147691d9835e0",
+ "answer_key_sha256": "b91225978b4c1fe570c95549a1bd06d7faabb12829db09f69a1256083b30c83d",
+ "n_types": 32,
+ "draws": [
+  {
+   "churn_pct": 10,
+   "draw": 0,
+   "seed": "s2-10-0",
+   "n_removed": 3,
+   "removed": [
+    "genomic-sequence-upload",
+    "infusion-pump-status",
+    "ventilator-waveforms"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 1,
+   "seed": "s2-10-1",
+   "n_removed": 3,
+   "removed": [
+    "device-registration",
+    "ecg-waveform-stream",
+    "firmware-image-download"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 2,
+   "seed": "s2-10-2",
+   "n_removed": 3,
+   "removed": [
+    "drug-library-update",
+    "spot-check-reading",
+    "telehealth-session-audio"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 3,
+   "seed": "s2-10-3",
+   "n_removed": 3,
+   "removed": [
+    "equipment-asset-scan",
+    "infection-contact-proximity",
+    "spot-check-reading"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 4,
+   "seed": "s2-10-4",
+   "n_removed": 3,
+   "removed": [
+    "medication-administration-event",
+    "patient-location",
+    "qc-calibration-result"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 5,
+   "seed": "s2-10-5",
+   "n_removed": 3,
+   "removed": [
+    "battery-sensor-diagnostics",
+    "ppg-pleth-waveform",
+    "telehealth-session-audio"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 6,
+   "seed": "s2-10-6",
+   "n_removed": 3,
+   "removed": [
+    "ambient-environment-reading",
+    "ecg-waveform-stream",
+    "infusion-pump-status"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 7,
+   "seed": "s2-10-7",
+   "n_removed": 3,
+   "removed": [
+    "diagnostic-result",
+    "genomic-sequence-upload",
+    "patient-location"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 8,
+   "seed": "s2-10-8",
+   "n_removed": 3,
+   "removed": [
+    "device-config",
+    "medication-administration-event",
+    "ventilator-waveforms"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 9,
+   "seed": "s2-10-9",
+   "n_removed": 3,
+   "removed": [
+    "arterial-pressure-waveform",
+    "capability-query",
+    "physiological-alarm"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 10,
+   "seed": "s2-10-10",
+   "n_removed": 3,
+   "removed": [
+    "device-heartbeat",
+    "imaging-upload",
+    "time-sync"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 11,
+   "seed": "s2-10-11",
+   "n_removed": 3,
+   "removed": [
+    "ambient-environment-reading",
+    "firmware-image-download",
+    "implantable-device-identity"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 12,
+   "seed": "s2-10-12",
+   "n_removed": 3,
+   "removed": [
+    "ambient-environment-reading",
+    "diagnostic-result",
+    "telehealth-session-audio"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 13,
+   "seed": "s2-10-13",
+   "n_removed": 3,
+   "removed": [
+    "battery-sensor-diagnostics",
+    "firmware-image-download",
+    "physiological-alarm"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 14,
+   "seed": "s2-10-14",
+   "n_removed": 3,
+   "removed": [
+    "battery-sensor-diagnostics",
+    "patient-location",
+    "time-sync"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 15,
+   "seed": "s2-10-15",
+   "n_removed": 3,
+   "removed": [
+    "cold-chain-temperature-log",
+    "device-config",
+    "qc-calibration-result"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 16,
+   "seed": "s2-10-16",
+   "n_removed": 3,
+   "removed": [
+    "diagnostic-result",
+    "drug-library-update",
+    "patient-location"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 17,
+   "seed": "s2-10-17",
+   "n_removed": 3,
+   "removed": [
+    "drug-library-update",
+    "patient-location",
+    "telehealth-session-audio"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 18,
+   "seed": "s2-10-18",
+   "n_removed": 3,
+   "removed": [
+    "device-config",
+    "device-registration",
+    "telehealth-session-audio"
+   ]
+  },
+  {
+   "churn_pct": 10,
+   "draw": 19,
+   "seed": "s2-10-19",
+   "n_removed": 3,
+   "removed": [
+    "arterial-pressure-waveform",
+    "device-config",
+    "ppg-pleth-waveform"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 0,
+   "seed": "s2-25-0",
+   "n_removed": 8,
+   "removed": [
+    "arterial-pressure-waveform",
+    "device-config",
+    "equipment-asset-scan",
+    "genomic-sequence-upload",
+    "infection-contact-proximity",
+    "medication-administration-event",
+    "physiological-alarm",
+    "qc-calibration-result"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 1,
+   "seed": "s2-25-1",
+   "n_removed": 8,
+   "removed": [
+    "cold-chain-temperature-log",
+    "device-heartbeat",
+    "device-registration",
+    "diagnostic-result",
+    "genomic-sequence-upload",
+    "infusion-pump-status",
+    "medication-administration-event",
+    "physiological-alarm"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 2,
+   "seed": "s2-25-2",
+   "n_removed": 8,
+   "removed": [
+    "arterial-pressure-waveform",
+    "device-heartbeat",
+    "genomic-sequence-upload",
+    "infusion-pump-status",
+    "medication-administration-event",
+    "ppg-pleth-waveform",
+    "spot-check-reading",
+    "telehealth-session-audio"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 3,
+   "seed": "s2-25-3",
+   "n_removed": 8,
+   "removed": [
+    "device-config",
+    "drug-library-update",
+    "firmware-image-download",
+    "genomic-sequence-upload",
+    "infusion-pump-status",
+    "patient-vitals-numerics",
+    "physiological-alarm",
+    "telehealth-session-audio"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 4,
+   "seed": "s2-25-4",
+   "n_removed": 8,
+   "removed": [
+    "ambient-environment-reading",
+    "cgm-glucose-stream",
+    "device-config",
+    "device-heartbeat",
+    "firmware-image-download",
+    "implantable-device-identity",
+    "patient-vitals-numerics",
+    "physiological-alarm"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 5,
+   "seed": "s2-25-5",
+   "n_removed": 8,
+   "removed": [
+    "cgm-glucose-stream",
+    "consent-preference-update",
+    "device-registration",
+    "firmware-image-download",
+    "infusion-pump-status",
+    "medication-administration-event",
+    "ppg-pleth-waveform",
+    "telehealth-session-audio"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 6,
+   "seed": "s2-25-6",
+   "n_removed": 8,
+   "removed": [
+    "arterial-pressure-waveform",
+    "battery-sensor-diagnostics",
+    "device-heartbeat",
+    "imaging-upload",
+    "implantable-device-identity",
+    "medication-administration-event",
+    "ppg-pleth-waveform",
+    "time-sync"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 7,
+   "seed": "s2-25-7",
+   "n_removed": 8,
+   "removed": [
+    "ambient-environment-reading",
+    "cgm-glucose-stream",
+    "consent-preference-update",
+    "device-config",
+    "device-registration",
+    "qc-calibration-result",
+    "telehealth-session-audio",
+    "ventilator-waveforms"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 8,
+   "seed": "s2-25-8",
+   "n_removed": 8,
+   "removed": [
+    "capability-query",
+    "device-heartbeat",
+    "ecg-waveform-stream",
+    "infection-contact-proximity",
+    "medication-administration-event",
+    "patient-location",
+    "telehealth-session-audio",
+    "time-sync"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 9,
+   "seed": "s2-25-9",
+   "n_removed": 8,
+   "removed": [
+    "arterial-pressure-waveform",
+    "cold-chain-temperature-log",
+    "ecg-waveform-stream",
+    "implantable-cardiac-telemetry",
+    "infection-contact-proximity",
+    "qc-calibration-result",
+    "spot-check-reading",
+    "telehealth-session-audio"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 10,
+   "seed": "s2-25-10",
+   "n_removed": 8,
+   "removed": [
+    "audit-log-upload",
+    "device-config",
+    "device-registration",
+    "drug-library-update",
+    "genomic-sequence-upload",
+    "imaging-upload",
+    "patient-vitals-numerics",
+    "physiological-alarm"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 11,
+   "seed": "s2-25-11",
+   "n_removed": 8,
+   "removed": [
+    "ambient-environment-reading",
+    "capability-query",
+    "consent-preference-update",
+    "device-heartbeat",
+    "firmware-image-download",
+    "imaging-upload",
+    "qc-calibration-result",
+    "telehealth-session-audio"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 12,
+   "seed": "s2-25-12",
+   "n_removed": 8,
+   "removed": [
+    "device-config",
+    "device-registration",
+    "firmware-image-download",
+    "imaging-upload",
+    "patient-vitals-numerics",
+    "physiological-alarm",
+    "telehealth-session-audio",
+    "time-sync"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 13,
+   "seed": "s2-25-13",
+   "n_removed": 8,
+   "removed": [
+    "arterial-pressure-waveform",
+    "device-heartbeat",
+    "firmware-image-download",
+    "genomic-sequence-upload",
+    "imaging-upload",
+    "spot-check-reading",
+    "telehealth-session-audio",
+    "time-sync"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 14,
+   "seed": "s2-25-14",
+   "n_removed": 8,
+   "removed": [
+    "cgm-glucose-stream",
+    "drug-library-update",
+    "genomic-sequence-upload",
+    "implantable-device-identity",
+    "infusion-pump-status",
+    "medication-administration-event",
+    "qc-calibration-result",
+    "telehealth-session-audio"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 15,
+   "seed": "s2-25-15",
+   "n_removed": 8,
+   "removed": [
+    "arterial-pressure-waveform",
+    "capability-query",
+    "device-config",
+    "device-heartbeat",
+    "implantable-cardiac-telemetry",
+    "infection-contact-proximity",
+    "medication-administration-event",
+    "patient-location"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 16,
+   "seed": "s2-25-16",
+   "n_removed": 8,
+   "removed": [
+    "ambient-environment-reading",
+    "capability-query",
+    "cold-chain-temperature-log",
+    "diagnostic-result",
+    "imaging-upload",
+    "patient-location",
+    "patient-vitals-numerics",
+    "ppg-pleth-waveform"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 17,
+   "seed": "s2-25-17",
+   "n_removed": 8,
+   "removed": [
+    "cgm-glucose-stream",
+    "device-config",
+    "device-heartbeat",
+    "drug-library-update",
+    "ecg-waveform-stream",
+    "firmware-image-download",
+    "imaging-upload",
+    "physiological-alarm"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 18,
+   "seed": "s2-25-18",
+   "n_removed": 8,
+   "removed": [
+    "arterial-pressure-waveform",
+    "device-heartbeat",
+    "infection-contact-proximity",
+    "patient-location",
+    "patient-vitals-numerics",
+    "ppg-pleth-waveform",
+    "time-sync",
+    "ventilator-waveforms"
+   ]
+  },
+  {
+   "churn_pct": 25,
+   "draw": 19,
+   "seed": "s2-25-19",
+   "n_removed": 8,
+   "removed": [
+    "audit-log-upload",
+    "capability-query",
+    "consent-preference-update",
+    "device-heartbeat",
+    "firmware-image-download",
+    "imaging-upload",
+    "physiological-alarm",
+    "spot-check-reading"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 0,
+   "seed": "s2-50-0",
+   "n_removed": 16,
+   "removed": [
+    "ambient-environment-reading",
+    "audit-log-upload",
+    "battery-sensor-diagnostics",
+    "capability-query",
+    "cgm-glucose-stream",
+    "consent-preference-update",
+    "device-heartbeat",
+    "ecg-waveform-stream",
+    "equipment-asset-scan",
+    "firmware-image-download",
+    "imaging-upload",
+    "implantable-device-identity",
+    "patient-location",
+    "ppg-pleth-waveform",
+    "spot-check-reading",
+    "ventilator-waveforms"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 1,
+   "seed": "s2-50-1",
+   "n_removed": 16,
+   "removed": [
+    "ambient-environment-reading",
+    "cgm-glucose-stream",
+    "cold-chain-temperature-log",
+    "device-heartbeat",
+    "equipment-asset-scan",
+    "firmware-image-download",
+    "genomic-sequence-upload",
+    "infusion-pump-status",
+    "patient-location",
+    "patient-vitals-numerics",
+    "physiological-alarm",
+    "ppg-pleth-waveform",
+    "qc-calibration-result",
+    "spot-check-reading",
+    "telehealth-session-audio",
+    "ventilator-waveforms"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 2,
+   "seed": "s2-50-2",
+   "n_removed": 16,
+   "removed": [
+    "arterial-pressure-waveform",
+    "device-config",
+    "device-heartbeat",
+    "device-registration",
+    "drug-library-update",
+    "ecg-waveform-stream",
+    "infection-contact-proximity",
+    "infusion-pump-status",
+    "patient-location",
+    "patient-vitals-numerics",
+    "physiological-alarm",
+    "qc-calibration-result",
+    "spot-check-reading",
+    "telehealth-session-audio",
+    "time-sync",
+    "ventilator-waveforms"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 3,
+   "seed": "s2-50-3",
+   "n_removed": 16,
+   "removed": [
+    "ambient-environment-reading",
+    "capability-query",
+    "cgm-glucose-stream",
+    "device-config",
+    "device-heartbeat",
+    "device-registration",
+    "drug-library-update",
+    "ecg-waveform-stream",
+    "genomic-sequence-upload",
+    "imaging-upload",
+    "infusion-pump-status",
+    "medication-administration-event",
+    "patient-location",
+    "qc-calibration-result",
+    "telehealth-session-audio",
+    "ventilator-waveforms"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 4,
+   "seed": "s2-50-4",
+   "n_removed": 16,
+   "removed": [
+    "ambient-environment-reading",
+    "battery-sensor-diagnostics",
+    "capability-query",
+    "cgm-glucose-stream",
+    "cold-chain-temperature-log",
+    "device-registration",
+    "genomic-sequence-upload",
+    "imaging-upload",
+    "infusion-pump-status",
+    "medication-administration-event",
+    "patient-vitals-numerics",
+    "ppg-pleth-waveform",
+    "qc-calibration-result",
+    "spot-check-reading",
+    "telehealth-session-audio",
+    "ventilator-waveforms"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 5,
+   "seed": "s2-50-5",
+   "n_removed": 16,
+   "removed": [
+    "ambient-environment-reading",
+    "arterial-pressure-waveform",
+    "audit-log-upload",
+    "device-heartbeat",
+    "diagnostic-result",
+    "ecg-waveform-stream",
+    "equipment-asset-scan",
+    "firmware-image-download",
+    "implantable-device-identity",
+    "infusion-pump-status",
+    "patient-vitals-numerics",
+    "physiological-alarm",
+    "ppg-pleth-waveform",
+    "telehealth-session-audio",
+    "time-sync",
+    "ventilator-waveforms"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 6,
+   "seed": "s2-50-6",
+   "n_removed": 16,
+   "removed": [
+    "ambient-environment-reading",
+    "capability-query",
+    "consent-preference-update",
+    "device-config",
+    "device-registration",
+    "drug-library-update",
+    "equipment-asset-scan",
+    "genomic-sequence-upload",
+    "imaging-upload",
+    "implantable-cardiac-telemetry",
+    "infusion-pump-status",
+    "medication-administration-event",
+    "patient-location",
+    "qc-calibration-result",
+    "spot-check-reading",
+    "telehealth-session-audio"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 7,
+   "seed": "s2-50-7",
+   "n_removed": 16,
+   "removed": [
+    "audit-log-upload",
+    "cold-chain-temperature-log",
+    "device-config",
+    "device-heartbeat",
+    "device-registration",
+    "drug-library-update",
+    "ecg-waveform-stream",
+    "firmware-image-download",
+    "imaging-upload",
+    "infection-contact-proximity",
+    "patient-location",
+    "patient-vitals-numerics",
+    "ppg-pleth-waveform",
+    "telehealth-session-audio",
+    "time-sync",
+    "ventilator-waveforms"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 8,
+   "seed": "s2-50-8",
+   "n_removed": 16,
+   "removed": [
+    "battery-sensor-diagnostics",
+    "cold-chain-temperature-log",
+    "consent-preference-update",
+    "device-registration",
+    "diagnostic-result",
+    "drug-library-update",
+    "equipment-asset-scan",
+    "firmware-image-download",
+    "genomic-sequence-upload",
+    "imaging-upload",
+    "implantable-cardiac-telemetry",
+    "infusion-pump-status",
+    "medication-administration-event",
+    "patient-location",
+    "ppg-pleth-waveform",
+    "time-sync"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 9,
+   "seed": "s2-50-9",
+   "n_removed": 16,
+   "removed": [
+    "audit-log-upload",
+    "cgm-glucose-stream",
+    "cold-chain-temperature-log",
+    "device-config",
+    "device-registration",
+    "drug-library-update",
+    "ecg-waveform-stream",
+    "implantable-cardiac-telemetry",
+    "implantable-device-identity",
+    "infusion-pump-status",
+    "patient-location",
+    "physiological-alarm",
+    "ppg-pleth-waveform",
+    "spot-check-reading",
+    "telehealth-session-audio",
+    "ventilator-waveforms"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 10,
+   "seed": "s2-50-10",
+   "n_removed": 16,
+   "removed": [
+    "arterial-pressure-waveform",
+    "device-registration",
+    "drug-library-update",
+    "ecg-waveform-stream",
+    "equipment-asset-scan",
+    "firmware-image-download",
+    "genomic-sequence-upload",
+    "imaging-upload",
+    "implantable-cardiac-telemetry",
+    "implantable-device-identity",
+    "infection-contact-proximity",
+    "infusion-pump-status",
+    "medication-administration-event",
+    "patient-location",
+    "ppg-pleth-waveform",
+    "ventilator-waveforms"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 11,
+   "seed": "s2-50-11",
+   "n_removed": 16,
+   "removed": [
+    "device-config",
+    "device-heartbeat",
+    "diagnostic-result",
+    "equipment-asset-scan",
+    "firmware-image-download",
+    "genomic-sequence-upload",
+    "implantable-cardiac-telemetry",
+    "implantable-device-identity",
+    "infection-contact-proximity",
+    "infusion-pump-status",
+    "medication-administration-event",
+    "patient-location",
+    "patient-vitals-numerics",
+    "physiological-alarm",
+    "telehealth-session-audio",
+    "ventilator-waveforms"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 12,
+   "seed": "s2-50-12",
+   "n_removed": 16,
+   "removed": [
+    "arterial-pressure-waveform",
+    "capability-query",
+    "cgm-glucose-stream",
+    "cold-chain-temperature-log",
+    "consent-preference-update",
+    "device-heartbeat",
+    "diagnostic-result",
+    "ecg-waveform-stream",
+    "firmware-image-download",
+    "implantable-cardiac-telemetry",
+    "implantable-device-identity",
+    "medication-administration-event",
+    "patient-vitals-numerics",
+    "qc-calibration-result",
+    "time-sync",
+    "ventilator-waveforms"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 13,
+   "seed": "s2-50-13",
+   "n_removed": 16,
+   "removed": [
+    "ambient-environment-reading",
+    "arterial-pressure-waveform",
+    "capability-query",
+    "cgm-glucose-stream",
+    "cold-chain-temperature-log",
+    "consent-preference-update",
+    "device-heartbeat",
+    "device-registration",
+    "drug-library-update",
+    "ecg-waveform-stream",
+    "equipment-asset-scan",
+    "genomic-sequence-upload",
+    "implantable-device-identity",
+    "infection-contact-proximity",
+    "time-sync",
+    "ventilator-waveforms"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 14,
+   "seed": "s2-50-14",
+   "n_removed": 16,
+   "removed": [
+    "ambient-environment-reading",
+    "battery-sensor-diagnostics",
+    "consent-preference-update",
+    "device-registration",
+    "diagnostic-result",
+    "drug-library-update",
+    "equipment-asset-scan",
+    "imaging-upload",
+    "implantable-cardiac-telemetry",
+    "implantable-device-identity",
+    "medication-administration-event",
+    "patient-location",
+    "patient-vitals-numerics",
+    "physiological-alarm",
+    "ppg-pleth-waveform",
+    "spot-check-reading"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 15,
+   "seed": "s2-50-15",
+   "n_removed": 16,
+   "removed": [
+    "capability-query",
+    "cold-chain-temperature-log",
+    "consent-preference-update",
+    "device-config",
+    "device-heartbeat",
+    "diagnostic-result",
+    "firmware-image-download",
+    "implantable-cardiac-telemetry",
+    "infusion-pump-status",
+    "patient-location",
+    "patient-vitals-numerics",
+    "physiological-alarm",
+    "ppg-pleth-waveform",
+    "qc-calibration-result",
+    "spot-check-reading",
+    "telehealth-session-audio"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 16,
+   "seed": "s2-50-16",
+   "n_removed": 16,
+   "removed": [
+    "ambient-environment-reading",
+    "battery-sensor-diagnostics",
+    "capability-query",
+    "cold-chain-temperature-log",
+    "device-config",
+    "device-registration",
+    "diagnostic-result",
+    "drug-library-update",
+    "genomic-sequence-upload",
+    "implantable-cardiac-telemetry",
+    "infection-contact-proximity",
+    "infusion-pump-status",
+    "patient-location",
+    "patient-vitals-numerics",
+    "spot-check-reading",
+    "ventilator-waveforms"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 17,
+   "seed": "s2-50-17",
+   "n_removed": 16,
+   "removed": [
+    "arterial-pressure-waveform",
+    "audit-log-upload",
+    "battery-sensor-diagnostics",
+    "capability-query",
+    "cgm-glucose-stream",
+    "device-heartbeat",
+    "equipment-asset-scan",
+    "firmware-image-download",
+    "imaging-upload",
+    "infection-contact-proximity",
+    "medication-administration-event",
+    "patient-location",
+    "ppg-pleth-waveform",
+    "qc-calibration-result",
+    "spot-check-reading",
+    "time-sync"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 18,
+   "seed": "s2-50-18",
+   "n_removed": 16,
+   "removed": [
+    "ambient-environment-reading",
+    "arterial-pressure-waveform",
+    "cgm-glucose-stream",
+    "consent-preference-update",
+    "device-heartbeat",
+    "diagnostic-result",
+    "drug-library-update",
+    "equipment-asset-scan",
+    "imaging-upload",
+    "medication-administration-event",
+    "patient-location",
+    "patient-vitals-numerics",
+    "physiological-alarm",
+    "qc-calibration-result",
+    "spot-check-reading",
+    "time-sync"
+   ]
+  },
+  {
+   "churn_pct": 50,
+   "draw": 19,
+   "seed": "s2-50-19",
+   "n_removed": 16,
+   "removed": [
+    "ambient-environment-reading",
+    "arterial-pressure-waveform",
+    "battery-sensor-diagnostics",
+    "cold-chain-temperature-log",
+    "device-config",
+    "diagnostic-result",
+    "drug-library-update",
+    "ecg-waveform-stream",
+    "implantable-cardiac-telemetry",
+    "implantable-device-identity",
+    "medication-administration-event",
+    "patient-location",
+    "physiological-alarm",
+    "ppg-pleth-waveform",
+    "qc-calibration-result",
+    "telehealth-session-audio"
+   ]
+  }
+ ]
+}
