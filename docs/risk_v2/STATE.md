@@ -1,5 +1,13 @@
 # STATE (read first)
 
+## Update 2026-11-02 (hybrid approach; the lines below this section are the 2026-10-30 state and are partly stale)
+- **Approach:** hybrid. The registry and rho decide every stream; JEV (Open-Jev-9B, on the GPU PC) only labels types the registry does not know. JEV classifies the data; the registry and rho decide the mode.
+- **Added:** Phase 7 (`PHASE_7_PROPOSAL.md`): unknown type at OPEN is parked, labelled, reloaded, decided by rho; timeout or error means PQ-required. `tools/risk_v2/jev/` holds the enrolment tool, mapping, mock server, test sets, E1-E8 scripts and `RUN_TOMORROW.md`. **No real-model (Jev) result exists yet**; everything was tested against a mock server.
+- **Last run (LF copy in WSL, gcc 13, `tools/risk_v2/wsl_run_all.sh`):** unit 444 passed / 4 failed; crypto-backed 57 passed / 1 failed; `check_portable_core` PASS; `status_check` PASS (111 IDs); Phase 7 end to end PASS (mock Jev); Python tests 36 PASS. `prove_default_identical` PASS (before the Phase 7 change; it does not read the files Phase 7 touched). `verify_v1_untouched` FAIL (3, pre-existing, see DECISIONS).
+- **The 5 failures** all come from `equipment-asset-scan` becoming PQ under the 2026-10-30 policy (rho 1.082) while expectations say Classical. Explained in `phase-reports/WP1_BASELINE.md`; not regenerated on purpose.
+- **Waiting for Arwa:** the 7 label disagreements (`phase-reports/WP2_DISAGREEMENTS.md`), the 3 Unsure labels, what "PQ" means, approval of Phase 7, S3 authorship by someone who has not seen the catalogue.
+- **Waiting for the GPU:** tune on S0, freeze, run E1-E8 (`tools/risk_v2/jev/RUN_TOMORROW.md`).
+
 - **Phase:** ALL PHASES 0-6 COMPLETE at the level the repo allows. Phase 5b relay exists as tested module logic only (`rv2_relay`), not joined to a real gateway. Stopped on four items needing others: device firmware (WIRE-6), two-session gateway (RELAY-1), live manifest-to-certificate binding, FR-9 old-context binding. Read `phase-reports/PHASE_6.md` first.
 - **Last green run:** 2026-10-30, `tools/risk_v2/run_all_tests.sh` -> `RV2 SUMMARY: 441 passed, 0 failed, 0 skipped-suites`. `verify_v1_untouched.sh` PASS. `status_check.sh` PASS (98 IDs). `prove_default_identical.sh` PASS. `check_portable_core.sh` PASS.
 - **NOT verified:** `gateway_v2` / `server_v2` never built or run (no Linux/PKI here); Linux build of risk_v2 untested. `server.c` at HEAD does not compile (pre-existing, not fixed).
