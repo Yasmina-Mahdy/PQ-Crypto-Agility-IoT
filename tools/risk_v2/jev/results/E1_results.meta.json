@@ -1,0 +1,74 @@
+{
+ "meta": {
+  "source": "live",
+  "model": "jev-latest",
+  "question_set": "v2.1-2026-10-31",
+  "policy_version": "2026-10-30-literature-fit",
+  "registry_version": "2026-10-29-proposed",
+  "mapping_version": "map-1",
+  "seed": null,
+  "date": "2026-11-01",
+  "decision_py_sha256": "9a45f47567adf53e6ba802ea666cda685bb3eabdfc6c42de161422d72e2e31d5",
+  "mapping_py_sha256": "cf5cc58bdb965f92a0d5113fecdd046427ad9c118187d8a4f477bce5573a6518",
+  "questions_py_sha256": "7aaf8e8b03d1dfd9e1a63dfee0e6f7f0af977347aabc25bdf6dc1fcd740be1e3",
+  "experiment": "E1",
+  "set": "S1"
+ },
+ "summary": {
+  "summary": [
+   {
+    "candidate": "1",
+    "n": 32,
+    "hard": 29,
+    "unsure": 3,
+    "correct": "28/29 (0.828-0.994)",
+    "false_classical": "0/17 (0.000-0.184)",
+    "false_pq": "1/12 (0.015-0.354)",
+    "pq_share": "21/32",
+    "fc_upper_if_zero": "0.176"
+   },
+   {
+    "candidate": "1b",
+    "n": 32,
+    "hard": 29,
+    "unsure": 3,
+    "correct": "28/29 (0.828-0.994)",
+    "false_classical": "0/17 (0.000-0.184)",
+    "false_pq": "1/12 (0.015-0.354)",
+    "pq_share": "21/32",
+    "fc_upper_if_zero": "0.176"
+   },
+   {
+    "candidate": "2",
+    "n": 32,
+    "hard": 29,
+    "unsure": 3,
+    "correct": "25/29 (0.694-0.945)",
+    "false_classical": "1/17 (0.010-0.270)",
+    "false_pq": "3/12 (0.089-0.532)",
+    "pq_share": "21/32",
+    "fc_upper_if_zero": ""
+   }
+  ],
+  "mcnemar": [
+   {
+    "pair": "1b vs 2",
+    "only_first_right": 3,
+    "only_second_right": 0,
+    "mcnemar_exact_p": "0.2500"
+   },
+   {
+    "pair": "1 vs 2",
+    "only_first_right": 3,
+    "only_second_right": 0,
+    "mcnemar_exact_p": "0.2500"
+   },
+   {
+    "pair": "1 vs 1b",
+    "only_first_right": 0,
+    "only_second_right": 0,
+    "mcnemar_exact_p": "1.0000"
+   }
+  ]
+ }
+}

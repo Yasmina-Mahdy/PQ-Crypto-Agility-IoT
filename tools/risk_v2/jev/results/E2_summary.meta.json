@@ -1,0 +1,18 @@
+{
+ "meta": {
+  "source": "live",
+  "model": "jev-latest",
+  "question_set": "v2.1-2026-10-31",
+  "policy_version": "2026-10-30-literature-fit",
+  "registry_version": "2026-10-29-proposed",
+  "mapping_version": "map-1",
+  "seed": null,
+  "date": "2026-11-01",
+  "decision_py_sha256": "9a45f47567adf53e6ba802ea666cda685bb3eabdfc6c42de161422d72e2e31d5",
+  "mapping_py_sha256": "cf5cc58bdb965f92a0d5113fecdd046427ad9c118187d8a4f477bce5573a6518",
+  "questions_py_sha256": "7aaf8e8b03d1dfd9e1a63dfee0e6f7f0af977347aabc25bdf6dc1fcd740be1e3",
+  "experiment": "E2",
+  "sets": "S1"
+ },
+ "summary": {}
+}

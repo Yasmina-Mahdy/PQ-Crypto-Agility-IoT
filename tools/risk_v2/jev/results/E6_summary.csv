@@ -1,0 +1,6 @@
+output,identical,source,model,question_set,policy_version,registry_version,mapping_version,seed
+answers_identical,32/32 (0.893-1.000),live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+cand_1_identical,32/32 (0.893-1.000),live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+cand_1b_identical,32/32 (0.893-1.000),live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+cand_2_identical,32/32 (0.893-1.000),live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,
+cand_3_identical,32/32 (0.893-1.000),live,jev-latest,v2.1-2026-10-31,2026-10-30-literature-fit,2026-10-29-proposed,map-1,

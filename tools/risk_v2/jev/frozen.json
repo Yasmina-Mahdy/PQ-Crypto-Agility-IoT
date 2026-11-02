@@ -1,0 +1,17 @@
+{
+ "frozen_on": "2026-11-01",
+ "mapping_version": "map-1",
+ "question_set": "v2.1-2026-10-31",
+ "sha256": {
+  "questions.py": "7aaf8e8b03d1dfd9e1a63dfee0e6f7f0af977347aabc25bdf6dc1fcd740be1e3",
+  "decision.py": "9a45f47567adf53e6ba802ea666cda685bb3eabdfc6c42de161422d72e2e31d5",
+  "mapping.py": "cf5cc58bdb965f92a0d5113fecdd046427ad9c118187d8a4f477bce5573a6518",
+  "jev_adapter.py": "4720af464612a7c8182449f9cdc574ffd01f00f1b004e21795359d274d76b0ca",
+  "data/answer_key_v1.csv": "b91225978b4c1fe570c95549a1bd06d7faabb12829db09f69a1256083b30c83d",
+  "sets/s1_known.csv": "61874ad41c6369b783da3b1e4aa5a43c3bff4484463e60b0c1da72cb4ed37475",
+  "sets/s2_draws.json": "06efd470f0458f6ce07dc629eb59125d8b2230e8bc6f546d09d8fa6fb4f7ed3a",
+  "sets/s5_perturbed.csv": "a1fbc3d0b1f3ac8eea2a8e8bdb2a56e5b0d2a7930da52b00060b99e34c915b25",
+  "registry_v0.json": "df258c7a6f7ef2612b22609fc069b4e368ca2740fd1c59fda1e147691d9835e0",
+  "policy.json": "7b7dedef2626c3f32e6fb8605fe8b95a32da2a76ec1e7fab9b8f8b994fcc8f00"
+ }
+}
