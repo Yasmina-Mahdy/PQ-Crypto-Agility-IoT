@@ -11,7 +11,7 @@ import sys
 import tempfile
 import threading
 import unittest
-from http.server import HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -171,7 +171,7 @@ class TestEnroll(unittest.TestCase):
             r, out = enroll(tmp, 1, "brand-new-thing", "a,b")
             self.assertEqual(r.returncode, 3)
             self.assertFalse(out.exists())
-            self.assertIn("PQ-required", r.stderr)
+            self.assertIn("will retry", r.stderr)
 
     def test_jev_http_error_is_exit_3(self):
         s = serve(8794, fail=True)
@@ -182,6 +182,26 @@ class TestEnroll(unittest.TestCase):
                 self.assertFalse(out.exists())
         finally:
             s.shutdown()
+
+    def test_jev_invalid_output_is_exit_6(self):
+        class Garbage(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                body = b'{"answers": {}}'
+                self.send_response(200); self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+        srv = HTTPServer(("127.0.0.1", 8796), Garbage)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                r, out = enroll(tmp, 8796, "brand-new-thing", "a,b")
+                self.assertEqual(r.returncode, 6, r.stderr)
+                self.assertFalse(out.exists())
+        finally:
+            srv.shutdown()
 
     def test_jev_timeout_is_exit_3(self):
         s = serve(8795, delay=5)

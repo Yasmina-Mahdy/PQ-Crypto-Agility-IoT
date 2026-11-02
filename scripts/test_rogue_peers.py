@@ -13,8 +13,8 @@ rejecting the peer and closing the connection, never "HANDSHAKE COMPLETE".
 usage: test_rogue_peers.py SERVER_BIN GATEWAY_BIN PKI_DIR FOREIGN_PKI_DIR [BASE_PORT]
 PKI_DIR holds the legitimate enrolled certs and node keys (the real nodes read
 their keys from it); FOREIGN_PKI_DIR holds certs for the same node names issued
-by an unrelated CA. Run from the repo root (the gateway reads
-risk_engine/config/risk_config.json relative to the cwd).
+by an unrelated CA. Run from the repo root (the gateway reads risk_v2/config/ relative to the cwd).
+GATEWAY_ARGS (env): extra gateway arguments, e.g. its --manifest / --manifest-issuer-pk.
 """
 import os, pty, select, socket, subprocess, sys, time
 
@@ -81,8 +81,7 @@ def drain(master, secs=1.0):
 
 def finish(proc, master, sock):
     """After the scenario: did the real node hang up on the rogue peer?
-    (The gateway stops its risk-engine thread before closing the socket, which can take
-    ~10 s with the default scoring interval — hence the generous timeout.)"""
+    (Generous timeout: a slow machine may take a while to reject and close.)"""
     sock.settimeout(30)
     try:
         read_exact(sock, 1)
@@ -126,7 +125,7 @@ def rogue_server(port, cert, bogus_cv):
     ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     ls.bind(("127.0.0.1", port))
     ls.listen(1)
-    proc, master = start([GATEWAY, "127.0.0.1", str(port)])
+    proc, master = start([GATEWAY, "127.0.0.1", str(port)] + os.environ.get("GATEWAY_ARGS", "").split())
     ls.settimeout(10)
     s, _ = ls.accept()
     s.settimeout(5)

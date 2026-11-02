@@ -1,5 +1,12 @@
 # STATE (read first)
 
+## Update 2026-11-02, afternoon: v2 is the risk engine of the whole system (read this first)
+- **v1 removed.** The gateway and server always build with `risk_v2/`; v1 lives only in `docs/risk_v1_archive/`. How it all runs: `GATEWAY_INTEGRATION.md`. Decisions: `DECISIONS.md` "v2 becomes the only risk engine".
+- **Wired end to end:** connect-time decision (manifest + registry + rho), per-stream decisions and live PQ escalation with stream-layer peers, manifest maximum for device firmware without the stream layer, JEV labelling of `undefined` streams in the gateway loop (held and retried while JEV is down), calendar re-evaluation, wear rekeys, router device hops from `--manifest-dir`.
+- **Last run (WSL, LF copy, 2026-11-02):** v2 unit 487 passed / 4 failed (the known `equipment-asset-scan` ones, WP1_BASELINE); crypto-backed 57 / 1 (same cause); Phase 7 e2e (mock Jev) 10/10; Python 40 OK; `status_check` PASS (111 IDs); `make test-risk-e2e` 26/26 (real binaries, mock Jev); `make test-e2e` all passed; `make test-gateway-negotiate` all passed. **Not run here:** `test-l2-e2e`, `test-l2-e2e-pq`, `test-router-e2e`, `test-router-load` (need wolfSSL, `make deps-wolfssl`); they were updated for manifests.
+- **Real JEV results** exist since 2026-11-01 (`RESULTS.md`); the "not run" lines in `phase-reports/OVERNIGHT_REPORT.md` and below predate them.
+- **Still waiting for Arwa:** label decisions (`WP2_DISAGREEMENTS.md`), the 3 Unsure types, what "PQ" means (pure vs hybrid), S3 authorship.
+
 ## Update 2026-11-02 (hybrid approach; the lines below this section are the 2026-10-30 state and are partly stale)
 - **Approach:** hybrid. The registry and rho decide every stream; JEV (Open-Jev-9B, on the GPU PC) only labels types the registry does not know. JEV classifies the data; the registry and rho decide the mode.
 - **Added:** Phase 7 (`PHASE_7_PROPOSAL.md`): unknown type at OPEN is parked, labelled, reloaded, decided by rho; timeout or error means PQ-required. `tools/risk_v2/jev/` holds the enrolment tool, mapping, mock server, test sets, E1-E8 scripts and `RUN_TOMORROW.md`. **No real-model (Jev) result exists yet**; everything was tested against a mock server.

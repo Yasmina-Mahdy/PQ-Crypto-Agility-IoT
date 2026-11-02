@@ -39,9 +39,13 @@ $CC -std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -I. -I./session-manage
     $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC trust/src/trust_backend_wolfssl.c $WC_SRCS \
     -lm -lpthread || { echo "device client build failed"; exit 1; }
 
+# the gateway's risk engine needs the device's signed manifest (bound to its certificate name)
+sh scripts/rv2_test_manifest.sh "$T/rv2" Client-Node-01 bedside-monitor '"device-heartbeat", "time-sync"' || exit 1
+RISK="--manifest $T/rv2/Client-Node-01.json --manifest-issuer-pk $T/rv2/issuer.pk --jev-work $T/rv2/jev"
+
 echo "== the device client (wolfCrypt only) <-> the real gateway, over layer 2"
 DG="$T/dgw.sock"; DD="$T/ddev.sock"
-PQ_PKI_DIR="$T/pki" timeout 25 "$T/gateway" --l2 "unix:$DG,$DD" >"$T/gateway_dev.log" 2>&1 &
+PQ_PKI_DIR="$T/pki" timeout 25 "$T/gateway" --l2 "unix:$DG,$DD" $RISK >"$T/gateway_dev.log" 2>&1 &
 gw=$!
 sleep 1
 PQ_PKI_DIR="$T/pki" timeout 20 "$T/l2_device_pc" "unix:$DD,$DG" 3 >"$T/device.log" 2>&1

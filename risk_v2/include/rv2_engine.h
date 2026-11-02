@@ -63,12 +63,17 @@ int rv2_open_stream(rv2_engine *e, uint64_t sid, uint32_t stream_id, const char 
  * manifest, wrong class...) are decided/refused exactly as before. At most RV2_MAX_PENDING per session; beyond that: refused as
  * type_undefined. The manifest exemption exists only for streams parked here. The engine never calls JEV or the network. */
 #define RV2_MAX_PENDING 4
+/* allow_pending = RV2_PENDING_DECLARED_UNDEFINED: the device opened the reserved type "undefined" (it does not know whether the
+ * registry has its stream). The stream is parked even if the proposed name is already known; the caller then calls
+ * rv2_resolve_pending at once, which decides a known name by rho (manifest exemption, alert) and leaves an unknown one parked. */
+#define RV2_PENDING_DECLARED_UNDEFINED 2
 int rv2_open_stream_ex(rv2_engine *e, uint64_t sid, uint32_t stream_id, const char *type, rv2_initiator opener, int allow_pending, rv2_open_result *res);
 /* The registry now knows the type (after rv2_reload): decide the parked stream normally (rho decides; manifest check skipped; class and
  * initiator still checked, so the new entry's allowed_classes must include the device class). Returns 0 and fills res; -2 if the type is
  * still undefined (stream stays parked); -1 if there is no such parked stream. */
 int rv2_resolve_pending(rv2_engine *e, uint64_t sid, uint32_t stream_id, rv2_open_result *res);
-/* Labelling failed or timed out: the parked stream becomes PQ-required (NFR-6 style, tier "unknown"), escalating if the session is
+/* Not used by the stream layer any more (a failed label now refuses the stream, a JEV outage keeps it parked and retries; see
+ * rv2_wire.h). Kept for callers that want the older rule. Labelling failed or timed out: the parked stream becomes PQ-required (NFR-6 style, tier "unknown"), escalating if the session is
  * Classical, refused only if a hop cannot do PQ. Never Classical. Returns 0, or -1 if there is no such parked stream. */
 int rv2_fail_pending(rv2_engine *e, uint64_t sid, uint32_t stream_id, rv2_open_result *res);
 /* The device class from the session's manifest (what a new entry's allowed_classes must contain). 0 or -1. */

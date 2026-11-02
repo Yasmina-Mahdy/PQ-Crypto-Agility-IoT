@@ -6,7 +6,8 @@ static uint32_t get32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1]
 
 const char *rv2_wire_reason_name(unsigned r) {
     static const char *const n[RV2_WR_COUNT] = { "none", "type_undefined", "type_withdrawn", "type_not_in_manifest", "type_not_allowed_for_class",
-        "wrong_initiator", "peer_cannot_pq", "stream_id_in_use", "bad_session", "escalation_failed", "malformed", "table_full", "held_timeout", "bad_stream_id" };
+        "wrong_initiator", "peer_cannot_pq", "stream_id_in_use", "bad_session", "escalation_failed", "malformed", "table_full", "held_timeout", "bad_stream_id",
+        "label_failed", "label_unavailable" };
     return r < RV2_WR_COUNT ? n[r] : "unknown";
 }
 
@@ -81,7 +82,7 @@ static size_t desc_encode(uint8_t *o, size_t cap, const char *type, const rv2_wi
     if (!d || d->n_fields < 1 || d->n_fields > RV2_WIRE_DESC_FIELDS) return 0;
     if (d->has_direction && (d->direction < 0 || d->direction > 1)) return 0;
     cb_put(&w, 5, d->has_direction ? 5u : 4u);
-    cb_put(&w, 0, 1); cb_put(&w, 3, (uint32_t)strlen(type));   /* the type was validated by rv2_wire_build_open: [a-z0-9-], up to 63 */
+    cb_put(&w, 0, 1); cb_put(&w, 3, (uint32_t)strlen(type));   /* the caller validated the name: [a-z0-9-], up to 63 */
     if (w.cap - w.n < strlen(type)) w.bad = 1; else { memcpy(w.o + w.n, type, strlen(type)); w.n += strlen(type); }
     cb_put(&w, 0, 2); cb_item(&w, d->device);
     cb_put(&w, 0, 3); cb_put(&w, 4, (uint32_t)d->n_fields);
@@ -94,6 +95,17 @@ size_t rv2_wire_build_open_desc(uint8_t *out, size_t cap, uint32_t id, int serve
     uint8_t cb[RV2_WIRE_DESC_MAX]; size_t base = rv2_wire_build_open(out, cap, id, server, type), dn;
     if (!base) return 0;
     dn = desc_encode(cb, sizeof cb, type, d);
+    if (!dn || cap < base + 2 + dn) return 0;
+    out[base] = (uint8_t)dn; out[base + 1] = (uint8_t)(dn >> 8);
+    memcpy(out + base + 2, cb, dn);
+    return base + 2 + dn;
+}
+size_t rv2_wire_build_open_undefined(uint8_t *out, size_t cap, uint32_t id, const char *name, const rv2_wire_desc *d) {
+    uint8_t cb[RV2_WIRE_DESC_MAX]; size_t base, dn, nl = name ? strlen(name) : 0;
+    if (!rv2_wire_type_valid((const uint8_t *)name, nl) || !strcmp(name, RV2_WIRE_UNDEFINED_TYPE) || (id & RV2_STREAM_SERVER_BIT)) return 0;
+    base = rv2_wire_build_open(out, cap, id, 0, RV2_WIRE_UNDEFINED_TYPE);
+    if (!base) return 0;
+    dn = desc_encode(cb, sizeof cb, name, d);                 /* key 1 = the proposed name */
     if (!dn || cap < base + 2 + dn) return 0;
     out[base] = (uint8_t)dn; out[base + 1] = (uint8_t)(dn >> 8);
     memcpy(out + base + 2, cb, dn);
@@ -145,7 +157,8 @@ static int cb_key(cb_r *r, uint32_t want) {
     unsigned m; uint32_t v;
     return (cb_head(r, &m, &v) || m != 0 || v != want) ? -1 : 0;
 }
-static int desc_parse(const uint8_t *p, size_t len, const char *type, rv2_wire_desc *d) {
+/* type = the OPEN type. For "undefined", key 1 (the proposed name) is written to proposed instead of being compared. */
+static int desc_parse(const uint8_t *p, size_t len, const char *type, rv2_wire_desc *d, char *proposed) {
     cb_r r; unsigned m; uint32_t v, nmap; size_t dl; char t[RV2_WIRE_MAX_TYPE + 1];
     memset(d, 0, sizeof *d);
     if (len < 2) return -1;
@@ -155,7 +168,10 @@ static int desc_parse(const uint8_t *p, size_t len, const char *type, rv2_wire_d
     if (cb_head(&r, &m, &nmap) || m != 5 || (nmap != 4 && nmap != 5)) return -1;   /* keys 1-4, optionally 5, in this order: unknown or repeated keys fail */
     if (cb_key(&r, 1) || cb_head(&r, &m, &v) || m != 3 || v < 1 || v > RV2_WIRE_MAX_TYPE || r.len - r.off < v) return -1;
     memcpy(t, r.p + r.off, v); t[v] = 0; r.off += v;
-    if (strcmp(t, type)) return -1;                                          /* key 1 must equal the OPEN type */
+    if (!strcmp(type, RV2_WIRE_UNDEFINED_TYPE)) {                            /* key 1 = the proposed name: a valid name, never "undefined" */
+        if (!rv2_wire_type_valid((const uint8_t *)t, v) || !strcmp(t, RV2_WIRE_UNDEFINED_TYPE)) return -1;
+        memcpy(proposed, t, (size_t)v + 1);
+    } else if (strcmp(t, type)) return -1;                                   /* key 1 must equal the OPEN type */
     if (cb_key(&r, 2) || cb_item_read(&r, d->device)) return -1;
     if (cb_key(&r, 3) || cb_head(&r, &m, &v) || m != 4 || v < 1 || v > RV2_WIRE_DESC_FIELDS) return -1;
     d->n_fields = v;
@@ -179,7 +195,11 @@ int rv2_wire_ctl_parse(const uint8_t *p, size_t len, rv2_wire_ctl *c) {
         size_t tl = p[6];
         if (len < 7 + tl || p[5] > 1 || !rv2_wire_type_valid(p + 7, tl)) return -1;
         memcpy(c->type, p + 7, tl); c->type[tl] = 0;
-        if (len > 7 + tl && desc_parse(p + 7 + tl, len - 7 - tl, c->type, &c->desc)) return -1;   /* trailing bytes must be a valid declaration */
+        if (len > 7 + tl) {                                                      /* trailing bytes must be a valid declaration */
+            char proposed[RV2_WIRE_MAX_TYPE + 1];
+            if (desc_parse(p + 7 + tl, len - 7 - tl, c->type, &c->desc, proposed)) return -1;
+            if (!strcmp(c->type, RV2_WIRE_UNDEFINED_TYPE)) { memcpy(c->type, proposed, sizeof proposed); c->declared_undefined = 1; }
+        } else if (!strcmp(c->type, RV2_WIRE_UNDEFINED_TYPE)) return -1;       /* "undefined" without a declaration */
         c->id = get32(p + 1); c->initiator_server = p[5]; return 0;
     }
     case RV2_OP_CLOSE: case RV2_OP_ACCEPT: if (len != 5) return -1; c->id = get32(p + 1); return 0;
@@ -267,7 +287,8 @@ static void handle_open(rv2_wire *w, const uint8_t *p, size_t len, uint64_t now)
     rv2_wire_slot *sl = slot_free(w);
     if (!sl) { reply_refuse(w, id, RV2_WR_TABLE_FULL); return; }
     rv2_open_result r;
-    int allow = c.desc.present && w->peer == RV2_PEER_DEVICE;   /* only a device can describe an unknown type */
+    if (c.declared_undefined && w->peer != RV2_PEER_DEVICE) { reply_refuse(w, id, RV2_WR_TYPE_UNDEFINED); return; }   /* only a device declares "undefined" */
+    int allow = c.declared_undefined ? RV2_PENDING_DECLARED_UNDEFINED : 0;   /* only "undefined" triggers labelling */
     if (allow) { size_t np = 0; for (size_t i = 0; i < RV2_MAX_PENDING; i++) np += w->pend[i].used; if (np >= RV2_MAX_PENDING) { reply_refuse(w, id, RV2_WR_TABLE_FULL); return; } }
     if (rv2_open_stream_ex(w->eng, w->sid, id, c.type, c.initiator_server ? RV2_INIT_SERVER : RV2_INIT_DEVICE, allow, &r) != 0) { reply_refuse(w, id, RV2_WR_BAD_SESSION); return; }
     sl->id = id;
@@ -277,7 +298,9 @@ static void handle_open(rv2_wire *w, const uint8_t *p, size_t len, uint64_t now)
                 rv2_wire_pending *pp = &w->pend[i]; memset(pp, 0, sizeof *pp);
                 pp->used = 1; pp->id = id; memcpy(pp->type, c.type, sizeof pp->type); pp->desc = c.desc;
                 rv2_session_device_class(w->eng, w->sid, pp->device_class, sizeof pp->device_class);
-                sl->state = 3; sl->held_since_ms = now; return;                 /* held: no ACCEPT, no data, until the label is ready or fails */
+                sl->state = 3; sl->held_since_ms = now;                         /* held: no ACCEPT, no data, until the label is ready or fails */
+                rv2_wire_label_ready(w, id, now);                                /* the registry may know the name already: then rho decides now, no JEV */
+                return;
             }
         w->fatal = 1; return;                                                    /* cannot happen: the engine caps parked streams the same way */
     }
@@ -295,19 +318,42 @@ rv2_wire_pending *rv2_wire_pending_get(rv2_wire *w, size_t k) {
     return NULL;
 }
 void rv2_wire_set_timeouts(rv2_wire *w, uint64_t held_ms, uint64_t label_ms) { if (w) { w->held_timeout_ms = held_ms; w->label_timeout_ms = label_ms; } }
+static void refuse_parked(rv2_wire *w, rv2_wire_slot *sl, uint32_t id, uint8_t why) {
+    drop_pend(w, id);
+    rv2_close_stream(w->eng, w->sid, id);                     /* drops the engine's parked stream */
+    sl->state = 0; reply_refuse(w, id, why);
+}
 int rv2_wire_label_failed(rv2_wire *w, uint32_t id, uint64_t now) {
+    rv2_wire_slot *sl = w ? slot_of(w, id) : NULL;
+    (void)now;
+    if (!sl || sl->state != 3) return -1;
+    refuse_parked(w, sl, id, RV2_WR_LABEL_FAILED);            /* never established: no data ever flowed on it */
+    return 0;
+}
+int rv2_wire_label_refuse(rv2_wire *w, uint32_t id) {
+    rv2_wire_slot *sl = w ? slot_of(w, id) : NULL;
+    if (!sl || sl->state != 3) return -1;
+    refuse_parked(w, sl, id, RV2_WR_LABEL_UNAVAILABLE);
+    return 0;
+}
+int rv2_wire_label_pq_for_now(rv2_wire *w, uint32_t id, uint64_t now) {
     rv2_wire_slot *sl = w ? slot_of(w, id) : NULL; rv2_open_result r;
     if (!sl || sl->state != 3) return -1;
     drop_pend(w, id);
     if (rv2_fail_pending(w->eng, w->sid, id, &r) != 0) { sl->state = 0; reply_refuse(w, id, RV2_WR_BAD_SESSION); return 0; }
-    apply_open(w, sl, id, &r, now);
+    apply_open(w, sl, id, &r, now);                           /* PQ-required: escalates a Classical session, refused only if a hop cannot do PQ */
     return 0;
+}
+int rv2_wire_label_retry(rv2_wire *w, uint32_t id, uint64_t retry_at) {
+    for (size_t i = 0; w && i < RV2_MAX_PENDING; i++)
+        if (w->pend[i].used && w->pend[i].id == id) { w->pend[i].submitted = 0; w->pend[i].retry_at_ms = retry_at; w->pend[i].attempts++; return 0; }
+    return -1;
 }
 int rv2_wire_label_ready(rv2_wire *w, uint32_t id, uint64_t now) {
     rv2_wire_slot *sl = w ? slot_of(w, id) : NULL; rv2_open_result r;
     if (!sl || sl->state != 3) return -1;
     int rc = rv2_resolve_pending(w->eng, w->sid, id, &r);
-    if (rc == -2) return rv2_wire_label_failed(w, id, now);   /* the reload did not teach the engine this type: fail toward PQ */
+    if (rc == -2) return 0;                                   /* still unknown: stays parked for the labeller */
     drop_pend(w, id);
     if (rc != 0) { sl->state = 0; reply_refuse(w, id, RV2_WR_BAD_SESSION); return 0; }
     apply_open(w, sl, id, &r, now);
@@ -346,8 +392,10 @@ int rv2_wire_poll(rv2_wire *w, uint64_t now) {
     int expired = 0;
     if (!w) return 0;
     for (size_t i = 0; i < RV2_WIRE_MAX_STREAMS; i++)
-        if (w->slots[i].state == 3 && now - w->slots[i].held_since_ms >= w->label_timeout_ms) rv2_wire_label_failed(w, w->slots[i].id, now);   /* no label in time: PQ-required */
-        else if (w->slots[i].state == 2 && now - w->slots[i].held_since_ms >= w->held_timeout_ms) {
+        if (w->slots[i].state == 3 && w->label_timeout_ms && now - w->slots[i].held_since_ms >= w->label_timeout_ms) {
+            refuse_parked(w, &w->slots[i], w->slots[i].id, RV2_WR_LABEL_UNAVAILABLE);   /* optional cap on waiting for JEV */
+            expired++;
+        } else if (w->slots[i].state == 2 && now - w->slots[i].held_since_ms >= w->held_timeout_ms) {
             rv2_close_stream(w->eng, w->sid, w->slots[i].id);
             reply_refuse(w, w->slots[i].id, RV2_WR_HELD_TIMEOUT);
             w->slots[i].state = 0; expired++;

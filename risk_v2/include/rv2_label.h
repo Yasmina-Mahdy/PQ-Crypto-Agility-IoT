@@ -8,11 +8,11 @@
  * (no shell: arguments are passed as an argv array), which asks the JEV service, maps its answers to a registry entry, validates it with the v2
  * loader and writes a NEW registry file. The caller then applies it with rv2_label_apply (rv2_reload) and tells the wire layer:
  *
- *     for each parked, not yet submitted stream:   rv2_label_submit(...), mark ->submitted
- *     rv2_label_poll(...):  for each finished job: if ok and rv2_label_apply(...) == 0 -> rv2_wire_label_ready(...)
- *                                                  else                                  -> rv2_wire_label_failed(...)
+ *     for each parked, not yet submitted stream with now >= retry_at_ms:   rv2_label_submit(...), mark ->submitted
+ *     rv2_label_poll(...):  for each finished job: rv2_label_finish(...)  (ready / retry / failed, see below)
  *
- * A failed, killed (timeout) or invalid job never produces a Classical stream: rv2_wire_label_failed makes the stream PQ-required.
+ * JEV down (exit 3, timeout, cannot start): the stream stays parked, no data flows, and the request is retried. Any other failure
+ * (invalid answer, invalid registry): the stream is refused. No path ever produces a Classical stream without a label.
  * Only one job runs at a time, and each job builds on the latest APPLIED registry, so one enrolment can never overwrite another.
  * The engine itself never calls this file, JEV or the network.
  */
@@ -45,4 +45,12 @@ size_t     rv2_label_poll(rv2_label *l, uint64_t now_ms, rv2_label_done *out, si
 /* rv2_reload(eng, NULL, done->registry_path) and, on success, remember the path as the base for the next job. 0 ok, -1 failed. */
 int        rv2_label_apply(rv2_label *l, rv2_engine *eng, const rv2_label_done *done, char *err, size_t errlen);
 size_t     rv2_label_queued(const rv2_label *l);                 /* queued + running */
+/* 1 if the job failed because JEV could not be reached (exit 3, killed on timeout, could not start): retry later. */
+int        rv2_label_jev_unavailable(const rv2_label_done *done);
+/* One finished job for the parked stream done->ticket on wire w:
+ *   ok and applied          -> rv2_wire_label_ready (rho decides)             returns RV2_LABEL_READY
+ *   JEV unavailable         -> rv2_wire_label_retry at now + backoff_ms       returns RV2_LABEL_RETRY
+ *   anything else           -> rv2_wire_label_failed (stream refused)         returns RV2_LABEL_FAILED */
+enum { RV2_LABEL_READY, RV2_LABEL_RETRY, RV2_LABEL_FAILED };
+int        rv2_label_finish(rv2_label *l, rv2_engine *eng, rv2_wire *w, const rv2_label_done *done, uint64_t now_ms, uint64_t backoff_ms);
 #endif

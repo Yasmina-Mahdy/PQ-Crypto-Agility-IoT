@@ -5,7 +5,8 @@
  *
  * Wire format: the stream identity lives INSIDE the plaintext of the existing encrypted data record
  * (MSG_ENCRYPTED_PAYLOAD). Frame types, record header, AEAD associated data and key derivation are unchanged.
- * Enabled only when BOTH ends are built with -DRISK_V2 (the default build never includes this).
+ * Always on between gateway.c and server.c: the hello's sender offers WIRE_CAP_STREAMS (session-management/protocol.h).
+ * Device firmware without it gets the manifest rule instead (gateway.c, rv2_gw_open).
  *
  *   record plaintext = [ stream_id : 4 LE ][ payload ]
  *   stream_id 0 = control stream. Control payload = [ op : 1 ] ...
@@ -24,7 +25,17 @@
  *   non-shortest integer, desc_len over the cap) is MALFORMED and the OPEN is refused. A uint is kept as the text "mdc:<n>" and turned into
  *   words by the labelling tool (never by this layer). An OPEN with no tail is a version-1 OPEN and parses exactly as before.
  *   The declaration travels only inside the existing encrypted, authenticated records, after Finished; the handshake is not touched.
- *   A device may send it for every stream; the gateway uses it only when the registry does not know the type.
+ *   A device may send it for every stream; for a named type the gateway parses it and ignores it.
+ *
+ * The agreed "undefined" signal. A device that does not know whether the registry has its stream opens the RESERVED type
+ * "undefined" (RV2_WIRE_UNDEFINED_TYPE) and MUST send the declaration; key 1 then carries the name it proposes for the stream
+ * (a valid type name, not "undefined"). This, and only this, triggers labelling (JEV): the gateway parks the stream, and
+ *   - if the registry already knows the proposed name, rho decides it at once (no JEV call);
+ *   - otherwise JEV labels it, the new entry is added to the registry and rho decides it.
+ * An OPEN of any other name the registry does not know is refused as type_undefined (no JEV). "undefined" without a
+ * declaration, or with key 1 "undefined", is malformed. Only a device may open "undefined".
+ * JEV unavailable: the stream stays parked (no ACCEPT, no data) and the request is queued and retried until JEV answers
+ * (rv2_wire_label_retry). JEV answered but the label could not be used: the stream is refused (label_failed).
  *
  * The gateway side (rv2_wire) feeds every OPEN to the risk engine, answers ACCEPT/REFUSE, holds streams while an
  * escalation runs, enforces a stream-table cap and a held-stream timeout, and drops data on streams that are not
@@ -43,7 +54,8 @@
 #define RV2_WIRE_DESC_MAX        512     /* cap on desc_len */
 #define RV2_WIRE_DESC_FIELDS     8
 #define RV2_WIRE_DESC_STR        40
-#define RV2_WIRE_LABEL_TIMEOUT_MS 60000  /* PLACEHOLDER: a parked (unknown-type) stream becomes PQ-required after this long (JEV warm-up) */
+#define RV2_WIRE_LABEL_TIMEOUT_MS 0      /* 0 = a parked stream waits until JEV answers; > 0 = refused (label_unavailable) after this long */
+#define RV2_WIRE_UNDEFINED_TYPE  "undefined"   /* reserved stream type: "the registry may not know this stream, label it" */
 #define RV2_WIRE_CTL_MAX         (4 + 7 + RV2_WIRE_MAX_TYPE + 2 + RV2_WIRE_DESC_MAX)
 #define RV2_STREAM_SERVER_BIT    0x80000000u
 
@@ -53,7 +65,10 @@ enum { RV2_OP_OPEN = 1, RV2_OP_CLOSE = 2, RV2_OP_ACCEPT = 3, RV2_OP_REFUSE = 4 }
 enum {
     RV2_WR_NONE = 0, RV2_WR_TYPE_UNDEFINED, RV2_WR_TYPE_WITHDRAWN, RV2_WR_NOT_IN_MANIFEST, RV2_WR_NOT_ALLOWED_FOR_CLASS,
     RV2_WR_WRONG_INITIATOR, RV2_WR_PEER_CANNOT_PQ, RV2_WR_STREAM_ID_IN_USE, RV2_WR_BAD_SESSION, RV2_WR_ESCALATION_FAILED,
-    RV2_WR_MALFORMED, RV2_WR_TABLE_FULL, RV2_WR_HELD_TIMEOUT, RV2_WR_BAD_STREAM_ID, RV2_WR_COUNT
+    RV2_WR_MALFORMED, RV2_WR_TABLE_FULL, RV2_WR_HELD_TIMEOUT, RV2_WR_BAD_STREAM_ID,
+    RV2_WR_LABEL_FAILED,        /* JEV answered but no usable registry entry came out of it */
+    RV2_WR_LABEL_UNAVAILABLE,   /* JEV did not answer within the (optional) label timeout */
+    RV2_WR_COUNT
 };
 const char *rv2_wire_reason_name(unsigned r);
 
@@ -74,9 +89,12 @@ typedef struct {
     int has_direction, direction;   /* key 5: 0 telemetry, 1 command */
     /* data_class is NOT on the wire: the decoder sets it to "telemetry" (recurring, the conservative reading); the builder ignores it */
 } rv2_wire_desc;
-typedef struct { uint8_t op; uint32_t id; int initiator_server; uint8_t reason; char type[RV2_WIRE_MAX_TYPE + 1]; rv2_wire_desc desc; } rv2_wire_ctl;
+/* For an OPEN of "undefined", type holds the PROPOSED name (key 1) and declared_undefined is 1. */
+typedef struct { uint8_t op; uint32_t id; int initiator_server; uint8_t reason; char type[RV2_WIRE_MAX_TYPE + 1]; rv2_wire_desc desc; int declared_undefined; } rv2_wire_ctl;
 /* OPEN with a description (returns bytes or 0 if invalid / cap too small). */
 size_t rv2_wire_build_open_desc(uint8_t *out, size_t cap, uint32_t id, int initiator_server, const char *type, const rv2_wire_desc *d);
+/* Device OPEN of the reserved type "undefined", proposing `name` (key 1). Returns bytes or 0 if invalid / cap too small. */
+size_t rv2_wire_build_open_undefined(uint8_t *out, size_t cap, uint32_t id, const char *name, const rv2_wire_desc *d);
 /* Strict parse of a control payload (after the 4-byte prefix): exact lengths, valid op, valid type chars. 0 ok, -1 malformed. */
 int    rv2_wire_ctl_parse(const uint8_t *payload, size_t len, rv2_wire_ctl *c);
 
@@ -87,7 +105,8 @@ typedef int (*rv2_wire_escalate_fn)(void *ctx, uint32_t trigger_stream);
 
 typedef struct { uint32_t id; uint8_t state; uint64_t held_since_ms; } rv2_wire_slot;   /* state: 0 free, 1 open, 2 held (escalation), 3 parked (unknown type, waiting for a label) */
 /* A parked stream the gateway must get labelled: hand it to the labelling adapter, then call rv2_wire_label_ready / rv2_wire_label_failed. */
-typedef struct { int used, submitted; uint32_t id; char type[RV2_WIRE_MAX_TYPE + 1]; rv2_wire_desc desc; char device_class[41]; } rv2_wire_pending;
+typedef struct { int used, submitted; uint32_t id; char type[RV2_WIRE_MAX_TYPE + 1]; rv2_wire_desc desc; char device_class[41];
+                 uint64_t retry_at_ms; unsigned attempts; } rv2_wire_pending;   /* submit only when now >= retry_at_ms */
 typedef struct {
     rv2_engine *eng; uint64_t sid; rv2_peer_role peer;
     rv2_wire_escalate_fn escalate; void *escalate_ctx;
@@ -107,13 +126,19 @@ typedef enum { RV2_WIRE_DELIVER, RV2_WIRE_CONSUMED, RV2_WIRE_DROP, RV2_WIRE_FATA
  * Replies to send (ACCEPT/REFUSE) are queued: read them with rv2_wire_out_* and then rv2_wire_out_clear. */
 rv2_wire_verdict rv2_wire_on_plaintext(rv2_wire *w, const uint8_t *pt, size_t len, uint64_t now_ms,
                                        uint32_t *stream_id, const uint8_t **data, size_t *dlen);
-int  rv2_wire_poll(rv2_wire *w, uint64_t now_ms);                     /* held-stream timeouts (refused); parked streams past the label timeout become PQ-required; returns how many were refused */
+int  rv2_wire_poll(rv2_wire *w, uint64_t now_ms);                     /* held-stream timeouts (refused); parked streams past a non-zero label timeout are refused (label_unavailable); returns how many were refused */
 void rv2_wire_set_timeouts(rv2_wire *w, uint64_t held_ms, uint64_t label_ms);
 /* Phase 7: unknown type with a description (device-opened). Parked streams, for the labelling adapter. */
 size_t rv2_wire_pending_count(const rv2_wire *w);
 rv2_wire_pending *rv2_wire_pending_get(rv2_wire *w, size_t i);      /* NULL past the end; set ->submitted = 1 once handed to the adapter */
 int  rv2_wire_label_ready(rv2_wire *w, uint32_t id, uint64_t now_ms);   /* registry reloaded with the type: rho decides. If still unknown, same as failed. 0, or -1 if no such parked stream */
-int  rv2_wire_label_failed(rv2_wire *w, uint32_t id, uint64_t now_ms);  /* JEV error/timeout: the stream becomes PQ-required, never Classical. 0, or -1 */
+int  rv2_wire_label_failed(rv2_wire *w, uint32_t id, uint64_t now_ms);  /* JEV answered but the label is unusable: the stream is refused (label_failed). 0, or -1 */
+int  rv2_wire_label_retry(rv2_wire *w, uint32_t id, uint64_t retry_at_ms); /* JEV unavailable: stays parked, resubmitted at retry_at_ms. 0, or -1 */
+/* JEV unavailable, the two other policies (the caller keeps the labelling job queued itself):
+ *   refuse: the stream is refused now (label_unavailable); the device may open it again once the registry knows the type;
+ *   PQ for now: the stream is PQ-required (tier unknown), escalating the session if needed; it never goes back down. 0, or -1 */
+int  rv2_wire_label_refuse(rv2_wire *w, uint32_t id);
+int  rv2_wire_label_pq_for_now(rv2_wire *w, uint32_t id, uint64_t now_ms);
 int  rv2_wire_escalation_finished(rv2_wire *w, int ok, uint64_t now_ms);   /* completes an async (callback returned 2) escalation */
 int  rv2_wire_stream_open(const rv2_wire *w, uint32_t id);            /* 1 if data may be sent/accepted on this stream */
 uint32_t rv2_wire_first_open(const rv2_wire *w);                      /* 0 if none */

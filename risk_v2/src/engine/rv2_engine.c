@@ -210,7 +210,7 @@ int rv2_open_stream_ex(rv2_engine *e, uint64_t sid, uint32_t id, const char *typ
     rv2_session *s = find(e, sid);
     if (!s) refuse(e, sid, id, type, RV2_REJ_BAD_SESSION, 0, res, RV2_MODE_CLASSICAL);
     else if (allow_pending && opener == RV2_INIT_DEVICE && type && type[0] && e->reg.cur && !find_stream(s, id) && !find_pend(s, id) &&
-             !rv2_registry_find(e->reg.cur, type) && count_pend(s) < RV2_MAX_PENDING) {
+             (allow_pending == RV2_PENDING_DECLARED_UNDEFINED || !rv2_registry_find(e->reg.cur, type)) && count_pend(s) < RV2_MAX_PENDING) {
         rv2_pend *p = calloc(1, sizeof *p);
         if (!p) refuse(e, sid, id, type, RV2_REJ_BAD_SESSION, 1, res, target(s));
         else {

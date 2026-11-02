@@ -88,32 +88,41 @@ cmake --build build
 
 ## Running the Demo
 
+The gateway's risk engine is the hybrid model in `risk_v2/`: the registry and rho decide every data stream's
+mode (Classical X25519 or PQ ML-KEM-768), the session runs at the highest mode of its streams and never goes
+down, and JEV only labels a stream a device opens as the reserved type `undefined`. It needs the peer's signed
+manifest; without one every session is refused. Full guide: `docs/risk_v2/GATEWAY_INTEGRATION.md`.
+
 ### Build
 
 ```bash
-make
+make pki-demo                # demo PKI, no human approval (see "Trust")
+make server gateway rv2_manifest_tool
+```
+
+### A manifest for the peer (once)
+
+```bash
+./rv2_manifest_tool keygen issuer                          # issuer.pk (gateway) / issuer.sk (secret)
+sh scripts/rv2_test_manifest.sh rv2 Server-Node-01 cloud-server '"device-heartbeat"'
 ```
 
 ### Start (two terminals)
 
-**Terminal 1 — Gateway:**
+**Terminal 1 — Server:**
 ```bash
-./gateway
+./server 9000 --open-stream firmware-image-download
 ```
 
-**Terminal 2 — Server (IoT device):**
+**Terminal 2 — Gateway:**
 ```bash
-./server 127.0.0.1 9000
+./gateway 127.0.0.1 9000 --manifest rv2/Server-Node-01.json --manifest-issuer-pk rv2/issuer.pk
 ```
 
-Wait ~10 seconds for the learning window to close. You will see:
-```
-[risk] session learning window closed (baseline: 1.0 pps, 64.0 B/pkt)
-```
-After that, the risk engine scores every 3 seconds and prints:
-```
-[risk] ERS=  2.1  age=  0.8  anomaly=  0.0  tx=  0.0  bw=1.30  → Classical
-```
+The gateway logs each decision (`[RV2] ev=stream_open ... rho=... mode=...`), accepts or refuses the stream,
+and escalates the session to PQ through the rekey flow when a stream needs it. The whole flow, including a
+device opening an `undefined` stream that JEV (mock) labels and JEV being down, runs with
+`make test-risk-e2e`.
 
 ---
 
@@ -137,7 +146,9 @@ printf 'server-a 10.0.0.5:9000\n' > servers.txt
 ./gateway --router --l2 wlan0 --servers servers.txt --console     # /list /send /close /dial
 ```
 
-- Devices: one session each, type chosen per device by the risk engine (`--device-mode pq` requires PQ).
+- Devices: one session each, type chosen per device by the risk engine from the device's signed manifest
+  (`--manifest-dir DIR --manifest-issuer-pk FILE`: the highest mode over its stream types), or fixed with
+  `--device-mode pq|classical`.
   Either side can start it: the device contacts the gateway, or the gateway finds it through the AP's
   station list (`iw dev wlan0 station dump`) and contacts it; the device always sends the first
   handshake message.

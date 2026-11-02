@@ -49,7 +49,7 @@ $CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" gateway.c $L
     $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "gateway build failed"; exit 1; }
 for s in 1 2 3; do
     $CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/srv$s" -o "$T/server_srv$s" server.c $L2_SRCS \
-        $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $LIBDIRS $LDFLAGS || { echo "server build failed"; exit 1; }
+        $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "server build failed"; exit 1; }
 done
 WC_SRCS=""
 for n in $(grep -E '^[a-z0-9_]+$' wolfcrypt_min/sources.txt); do WC_SRCS="$WC_SRCS $WOLFSSL_ROOT/wolfcrypt/src/$n.c"; done
@@ -77,8 +77,11 @@ for i in 01 02 03; do
         "$T"/obj_pq/*.o -lm -lpthread || { echo "PQ device build failed (dev$i)"; exit 1; }
 done
 
-sed -e 's/"threshold_classical": *[0-9.]*/"threshold_classical":         99.0/' \
-    -e 's/"dss_enabled": *[01]/"dss_enabled":                 0/' risk_engine/config/risk_config.json > "$T/risk_cls.json"
+# device hops decided by the risk engine from each device's signed manifest (Classical stream types only)
+for i in $(seq -w 1 "$N"); do
+    sh scripts/rv2_test_manifest.sh "$T/manifests" "device-$i" bedside-monitor '"device-heartbeat", "time-sync"' || exit 1
+done
+RISK="--manifest-dir $T/manifests --manifest-issuer-pk $T/manifests/issuer.pk --jev-work $T/jev"
 : > "$T/servers.txt"
 for s in 1 2 3; do printf 'server-%d 127.0.0.1:%d\n' "$s" $((P0 + s)) >> "$T/servers.txt"; done
 export PQ_PKI_DIR="$T/pki" PQ_LOG_BRIEF=1
@@ -90,7 +93,7 @@ for s in 1 2 3; do
 done
 G="$T/gw.sock"
 rm -f "$T/g.fifo"; mkfifo "$T/g.fifo"
-PQ_RISK_CONFIG="$T/risk_cls.json" "$T/gateway" --router --l2 "unix:$G" --servers "$T/servers.txt" --console \
+"$T/gateway" --router --l2 "unix:$G" --servers "$T/servers.txt" --console $RISK \
     --outbox 32 --keepalive 30 --idle-init 60 --l2-stations-cmd "true" <"$T/g.fifo" >"$T/g.log" 2>&1 &
 pids="$pids $!"; GWPID=$!
 exec 9<>"$T/g.fifo"
@@ -184,7 +187,7 @@ printf '#!/bin/sh\necho "$1" >> "%s"\necho none > "%s"\nsleep 0.2\necho "$1" > "
     "$T/swaps.log" "$PQ_FPGA_STATE_FILE" "$PQ_FPGA_STATE_FILE" > "$T/fake_swap.sh"
 chmod +x "$T/fake_swap.sh"
 rm -f "$T/g2.fifo"; mkfifo "$T/g2.fifo"
-PQ_RISK_CONFIG="$T/risk_cls.json" "$T/gateway" --router --l2 "unix:$G" --servers "$T/servers.txt" --console \
+"$T/gateway" --router --l2 "unix:$G" --servers "$T/servers.txt" --console \
     --device-mode pq --aes-hw --fpga-swap --fpga-cmd "$T/fake_swap.sh" --fpga-dwell 0.5 --fpga-grace 0.3 \
     --keepalive 30 --idle-init 60 --l2-stations-cmd "true" <"$T/g2.fifo" >"$T/g2.log" 2>&1 &
 pids="$pids $!"; GWPID=$!

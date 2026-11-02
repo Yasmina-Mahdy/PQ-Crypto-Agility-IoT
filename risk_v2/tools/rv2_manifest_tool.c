@@ -1,4 +1,4 @@
-/* rv2_manifest_tool: make and sign device manifests for the RISK_V2 gateway (Ed25519 via Crypto/include/crypto_api.h).
+/* rv2_manifest_tool: make and sign device manifests for the gateway's risk engine (Ed25519 via Crypto/include/crypto_api.h).
  *   rv2_manifest_tool keygen <prefix>                    -> <prefix>.pk (64 hex, give to the gateway) and <prefix>.sk (128 hex, keep secret, mode 0600)
  *   rv2_manifest_tool sign <prefix>.sk <manifest.json>   -> signed manifest on stdout (the input's "signature" may be any placeholder string)
  *   rv2_manifest_tool check <prefix>.pk <manifest.json> <cert-serial> <YYYY-MM-DD>   -> prints the reason code, exit 0 only if ok
