@@ -476,7 +476,10 @@ static int rv2_gw_open(gw_ctx_t *g, const rv2_manifest *m, int start_pq) {
         return -1;
     }
     g->rv2_sid = res.session_id;
-    int need_pq = start_pq;
+    /* The decision comes from the streams only. start_pq (a connection already running PQ because the peer was
+     * not known yet) keeps THIS engine session PQ, but is not recorded as the device's decision: its next
+     * connection starts in the mode its manifest needs. */
+    int need_pq = 0;
     uint32_t n = 1;
     for (int i = 0; i < 2; i++) {
         if (!g->decl_types[i][0]) continue;
@@ -2609,6 +2612,8 @@ static void rt_list(void)
 /* Engine re-evaluation (calendar tick, every 60 s from the router loop): a device hop whose session now needs
  * PQ is asked to rekey to PQ; its rekey completes the escalation (rv2_gw_rekeyed). Server connections have a
  * fixed type and no engine session. */
+static void rt_risk_events(rv2_event *ev, int n);
+
 static void rt_risk_tick(void)
 {
     static uint64_t last;
@@ -2616,7 +2621,27 @@ static void rt_risk_tick(void)
     if (now - last < 60000) return;
     last = now;
     rv2_event ev[64];
-    int n = rv2_tick(g_rv2_eng, ev, 64);
+    rt_risk_events(ev, rv2_tick(g_rv2_eng, ev, 64));
+}
+
+/* /reload REGISTRY [POLICY]: load a new registry (and policy) into the running engine. It re-scores every open
+ * stream; a session that now needs PQ is asked to rekey, exactly as on a calendar tick. Classical is never chosen. */
+static void rt_console_reload(char *arg)
+{
+    char *pol = strchr(arg, ' ');
+    if (pol) { *pol++ = '\0'; if (!*pol) pol = NULL; }
+    if (!*arg) { RLOG("usage: /reload REGISTRY.json [POLICY.json]"); return; }
+    if (!g_rv2_eng) { RLOG("/reload: no risk engine"); return; }
+    rv2_event ev[64];
+    char err[256] = "";
+    int n = rv2_reload(g_rv2_eng, pol, arg, ev, 64, err, sizeof(err));
+    if (n < 0) { RLOG("/reload: rejected, old registry stays active (%s)", err[0] ? err : "?"); return; }
+    RLOG("/reload: registry %s%s%s loaded -- %d re-evaluation event(s)", arg, pol ? ", policy " : "", pol ? pol : "", n);
+    rt_risk_events(ev, n);
+}
+
+static void rt_risk_events(rv2_event *ev, int n)
+{
     if (n <= 0) return;
     pthread_mutex_lock(&R.mu);
     for (int k = 0; k < n; k++) {
@@ -2673,6 +2698,7 @@ static void rt_console_line(char *line)
     if (!strncmp(line, "/list", 5)) { rt_list(); return; }
     if (!strncmp(line, "/stats", 6)) { rt_stats(); return; }
     if (!strncmp(line, "/rekey ", 7)) { rt_console_rekey(line + 7); return; }
+    if (!strncmp(line, "/reload ", 8)) { rt_console_reload(line + 8); return; }
     if (!strncmp(line, "/fpga", 5)) {
         const char *a = line[5] == ' ' ? line + 6 : "";
         if (!fpga_personality_active()) { RLOG("/fpga: switching is off (start with --fpga-swap)"); return; }
@@ -2715,7 +2741,7 @@ static void rt_console_line(char *line)
         pthread_mutex_unlock(&R.mu);
         return;
     }
-    RLOG("commands: /list  /send NAME TEXT  /close NAME  /dial  /rekey NAME [pq|classical]  /stats  /fpga [aes|keccak|auto]");
+    RLOG("commands: /list  /send NAME TEXT  /close NAME  /dial  /rekey NAME [pq|classical]  /reload REGISTRY [POLICY]  /stats  /fpga [aes|keccak|auto]");
 }
 
 /* ── setup ──────────────────────────────────────────────────────────── */
