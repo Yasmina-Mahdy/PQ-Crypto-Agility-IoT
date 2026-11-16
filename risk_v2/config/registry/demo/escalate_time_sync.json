@@ -506,7 +506,7 @@
       "reversibility": "irreversible",
       "aggregation": "recurring",
       "contains_patient_identifiers": false,
-      "label_rationale": "DEMO ONLY: relabelled permanent/irreversible to show a live registry update raising a running session from classical to PQ.",
+      "label_rationale": "DEMO ONLY: relabelled permanent/irreversible because this registry exists to show a live registry update raising a running session from classical to PQ.",
       "approved_by": "PROPOSED - not reviewed by a data owner",
       "approved_on": "2026-10-29",
       "review_by": "2027-10-29",
