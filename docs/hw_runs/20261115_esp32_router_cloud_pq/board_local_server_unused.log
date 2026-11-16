@@ -1,0 +1,686 @@
+hal_keccak: FPGA unavailable (-1): open /dev/mem: Permission denied (run as root?) - using software, will retry
+╔══════════════════════════════════════╗
+║    SERVER  —  router (accepts)       ║
+╚══════════════════════════════════════╝
+  Loaded Server identity (Classical + PQ); baked-in CA trust anchor ✓
+  [SRV] router mode: name Server-Node-01, listening on port 9000 for gateways (echoing to devices)
+
+══════════════════════════════════════
+  SERVER   Step 1   : Send GatewayHello  [Server → Gateway]
+══════════════════════════════════════
+  [SRV]  Server nonce generated
+  [HEX] Server nonce (32 bytes): 4F 5F 63 53 B1 2F 4E BB ...
+  [SRV]  GatewayHello (supported algorithms) sent
+    version        : 1
+    supported KEM  :  Classical (X25519)  PQ (Kyber-768)
+    supported SIG  :  Classical (ECDSA)  PQ (Dilithium)
+
+══════════════════════════════════════
+  SERVER   Step 3   : Receive ServerHello  [Gateway → Server]
+══════════════════════════════════════
+  [SRV]  ServerHello received
+    session_id    :   [HEX] session_id (16 bytes): C5 1E 7B 91 B7 01 62 FB ...
+    proposed KEM  : PQ (Kyber-768)
+    proposed SIG  : PQ (Dilithium)
+  [SRV]  Gateway nonce received
+  [HEX] Gateway nonce (32 bytes): 77 97 4A E9 21 8B 84 36 ...
+
+══════════════════════════════════════
+  SERVER   Step 4   : Send ConfirmMode  [Server → Gateway]
+══════════════════════════════════════
+  [SRV]  Mode selection confirmed
+    locked KEM : PQ
+    locked SIG : PQ
+
+══════════════════════════════════════
+  SERVER   Step 6   : Send KeyExchange  [Server → Gateway]
+══════════════════════════════════════
+  [HEX] Server PK sent (1184 bytes): 8B 03 72 97 BB 4D 09 51 ...
+
+══════════════════════════════════════
+  SERVER   Step 7   : Receive KeyExchange  [Gateway → Server]
+══════════════════════════════════════
+  [HEX] Gateway ciphertext/PK received (1088 bytes): 2C 6C 94 64 43 78 DF 74 ...
+  [HEX] Shared secret (derived) (32 bytes): 2A FA B3 E0 AF 9B 1A 3B ...
+
+══════════════════════════════════════
+  SERVER   Step 8   : Derive session keys via HKDF  [Internal]
+══════════════════════════════════════
+  [HEX] AES key (enc) (32 bytes): DD B1 6B FC 24 0E 2F 89 ...
+  [HEX] AES key (dec) (32 bytes): 00 21 F6 C1 4C 59 4F 45 ...
+  [HEX] IV seed (enc) (12 bytes): 2F 28 27 2D 5D B3 AA 90 ...
+  [HEX] IV seed (dec) (12 bytes): AB 53 80 8B 59 49 3E BA ...
+  [SRV]  Session keys ready
+
+  ┌── CERTIFICATE EXCHANGE (mutual authentication) ──────────────────────
+  │  signature mode : ML-DSA-65
+  │  trust anchor   : baked-in CA public key, 1952 B, SHA-256 2c3fe55ac00797edc54939300c1bbe6d3940649eb9ca1947d2a08be90e13696d
+  │      0000  719ce5081de47bbf4e8a813ae7a6c8efe4e765825d8be49049dd7da95f805084
+  │      0020  8c87ad33f052b2f5cbe347c724502b17f4c22ecf3fe123f108e1b90f4f9860bb
+  │      0040  a969ba04fbceb480217a796d199811f6b98098cf331faab93b2f45550a58ac21
+  │      0060  a06e05829b86a7aedb6bff49e4de38012908108885538dd2023cc4b149c124a7
+  │      0080  b8c0b01cec1d84dbcbf418a4f547d6b51b31a062b149d1aeac12a0b76146835c
+  │      00a0  c1caa134587f0f78bad79d013951e55d400406b08400e6778954bc45e3a95103
+  │      00c0  3beefcfb763455a04bb5d90b69c7650aa1331f51000ac3f7b7aeeb156f1359f5
+  │      00e0  0a673c011282e50d2f17446fa352aac6ccbf96cd2bfaf16e992c0968da78caa6
+  │      0100  1792776006a871813e0019b4cb73eb698a45494517fd00e90cad6580280f1476
+  │      0120  fa8cf1da78507cb8fb7862a4a73af9ed90779d5ea3ce841640cdf59bf438ea7a
+  │      0140  4a659bba91fd592ed6cfe0fe03450d991599dc27c00e0cf5bd28f6e79f700f6f
+  │      0160  88489f32dac0c7da8f4e5eca60fdfb5612c3e1a4d6b696571a4e9b409c880f7b
+  │      0180  8b15d0f92b71c2689ab3a52cab4230f002ae9f6296a8419d6751e2f01c2ae682
+  │      01a0  b4bad1a8189416a5a228522c345a70196c4d637f47d11bcef1922460ff2c1f6a
+  │      01c0  2b17b5a55fe7bf670f1e4fd21e12f8c97edfd31ad85ce18f068e9c101efc2b51
+  │      01e0  0c2f443cbc212983bd430c7093a685b54328a490068e41f7052787b0787018b5
+  │      0200  86d0b8280ee9eadedd672e60e89eebaa57d959b892c31d3885f877da32b5ca84
+  │      0220  ed5aed32c710fe84996f85d2d93fc046fbcce8889439fbbcdeac7e71553654df
+  │      0240  406ce3810ab5a4d56a90f23f69b1f3eed0164f2882891ee3207477910f786d34
+  │      0260  4b56aa8b6f59380fd01206793733a1e420458549fddcf7679aeb2662baa57d25
+  │      0280  b580be131b572389f75861ba9f2aa7b7ae3d043028ea0a0a84b8bf2b630ee211
+  │      02a0  b80307c5f1ed5164866d453c5675423ba3d6f93f6ce57360ccd994cf341467f4
+  │      02c0  b4228105d6639d327708950222bb2b30a1323713f482bd4e0ea1d819e1b6fb2b
+  │      02e0  40f6b9b23b4a1fa282b284189ab1d6d8904afecda1de9b8be3de4c2de6406d86
+  │      0300  a856dc2cdaece22e9230e1d2d2746255a683638bd927d952fb97ed162a21dff5
+  │      0320  f1c435e8a00d63fb243696e4d75e22848c0ca19b73432b5f390c87624f5e336a
+  │      0340  be9d10c0befd894744b21a556f79a0271268947c6182a719eb11df9015d94481
+  │      0360  7c3a36a2f22598ad8122716138238674e9fd36f95efa0023b306e687e9f38785
+  │      0380  a0a1501ea0cec917acd6446361813b0f82a00d977563b39861e7138a3573e44a
+  │      03a0  ef074522f91b6641c7e37dfc58adfd1340c6134ec5c23d99c7f4fb074fd22150
+  │      03c0  8b7ea8d6c873f69e137eab552f4d7e3b2d1d0f3689fa8cc4727befaf1bb2cff4
+  │      03e0  be943f31b3cf7b32f88068eeab61f83e2bc136468637649679041567c98320ce
+  │      0400  007270cb0554abf764daff0403cde3e4c984676ccd7abcd08a4b5e67f9cb3d1e
+  │      0420  429f38cf725c0c98b316aa64b8a415f406b377c1bb1dd1f680ce6d48cba406e1
+  │      0440  2d71ea7a7eb4f614e829112fae30725c712d515fff37c452bce8d721e0899683
+  │      0460  fa6712afba7e4fe4695aed0e563bb66cd476baa61cd79291615a71439ee7509d
+  │      0480  d9f151f3312ae7aaaffd6417a6c742ffc83b4aed4cec4c230ccd323daef9203f
+  │      04a0  424adfa8dc411ba706c1ad81fb05859a7545bcc9a1035db649d832f5afde9bf0
+  │      04c0  68e9a99526bd49f8dfd24e8f6c1ce63f600c761aa19280189ad7498e16da019a
+  │      04e0  a07f425352d125baf822739dee643f2028022e972fd4e2c086598e89c935e88f
+  │      0500  a757aca2f02e2978f6863a78e0ba5246fb2e604dc4e7ff236e67932d2849afd3
+  │      0520  262c2ddecd0e68cb69716c46c5d1cc8037798a952c87bf6f3d0f23a711b64cfc
+  │      0540  aa6e5e37bc4211918a21bfbd58708aeb403b687666b1458e6ca580bd20bd624e
+  │      0560  34220ddb410be9239ddc1cf4316476e2fb7649590ab75390200ef4168553bedc
+  │      0580  c1da319e158c4a60a817227d827203d5cbf1c4e54a91733ed37a088a4af04478
+  │      05a0  bd2014a3f127c50cbfa045ecedfc646f56dc4094d6f32a6885b52dc6ba710ccd
+  │      05c0  87b838610ffd5efe597d313075358cfc7ef781c07c8ad9a5a9022e7dd5c5332e
+  │      05e0  5fd7e16683c1205c751ce7be33d7c4d50f079e82377e825b82813f39eb167743
+  │      0600  7e9c8d13b3f70716b616a67e4d68f73e628b3a2c36620738daa544b2be00d9c0
+  │      0620  95ff9cbe201d152d0ed4dcd7bd0ee689f8b025ab20ed6bd915c807b30d75826c
+  │      0640  d573b7de84003a74e56666ec361522451283f181a9cb0f99d4f95333d4c75b8b
+  │      0660  7ca19db8ce906a06b3550a90988058ffd6ad41e8a5bf443251a8e191ec5a05fd
+  │      0680  824e00dfc0ec7aec32191804e7a0270f2d1aa1b4d012000e0cce325a9898c49f
+  │      06a0  15da898ba665cee444b567bb088262278f98f90a98d78efb56710d5df0e55d87
+  │      06c0  36db9d2f5e8f48b3fb85b341f1984aca266a046a7a572bb778eddebeab516515
+  │      06e0  dca0a0c875c8c3a455d1778e708d7a4d1d4cb19bad5a58eec4dabc70b265db98
+  │      0700  a83b4fbfb1837907de811a56ae638136b191d592332e375e2436c1ffc45b2940
+  │      0720  14d82d961cd2e6f9746cf6075cb3304a7ffb56e369ff6f75c66a06f5400e6252
+  │      0740  8afed9a401a60a6d6f29440849a0094fca6e7bb253e07f6da7f62e5985c5af9f
+  │      0760  91585b436e1d11857376e2c8959d617a7b03db1e23c8dcd1b3e929eb4cba119d
+  │      0780  b58e21ef8f40ef9bfa869970d1a133adf5658f18ea9d680a7c39bc696b75dabb
+  │  own identity   : CN=Server-Node-01, public key SHA-256 116f2f8b96517f5f87d173642a86a9325dfaa9c7ba5e6a80f212a87fda321c5b
+  │      0000  2e95cda75810ebffa427762d64651ee7552f3430f10b1e99cf57a57fd2ba6c8a
+  │      0020  6a543c120a1fa7960750810ea891396e6e0bd827c8daa5860eddb04fd3e13745
+  │      0040  673e713a407d40c378b52d820ab703fb9909bcdf3a62e04884fd6f7ffd774dca
+  │      0060  7cf631afd106ab969def4f9a5a0ad8b538446e047f443b45342eb2764bdd5dde
+  │      0080  74fb3b448dafde3f3b3f75c97cb8f4ca7fd6ab8e799467174d37b67a0b3d0d24
+  │      00a0  bacf1c0b2d2b2f848f01233b9c75470034e26138d8cc2522dd5fcb592e17ea5e
+  │      00c0  35c417b940b72a68e6f63af7803cef2c843d67b1d746fe130c5e21e555871333
+  │      00e0  e49fe13e71137b7e739d7ec95cce1298ba2a979081483d9a52621d0ab70e1e26
+  │      0100  b70597679de26c3549a85fe7377b0f0b4ce2cdd7c0e13c9f6f4f8dca9ac077aa
+  │      0120  157a5abfd0aac0bda4f1e860a3fdb2f68ef4432e713bb0a70868db80c54d350b
+  │      0140  c65d5dd1de751dc8331df54387e3ddbe1fb64c0fae1ca44dcb5744965c136676
+  │      0160  9bbec713f44325cbf516b6d9ae5d1b4c2d9a87f1c889573970f7a09f05461551
+  │      0180  e3be1ac9d50f3d907e0a1110392e7ff2104d091f8a78abf8306b21e715696071
+  │      01a0  33c568ac5caac69ff5af90a4924e8d5f6071dbe3c298013c3586dfc9723a4be3
+  │      01c0  b379b567f461f7fe1baeb686eef311ef6a6be83cc3d25ce0d97aa20a3f20be4c
+  │      01e0  5007d8ea16b7d0c1fe3e3555c3f96690094730c0058090bba999432dbe70a0c6
+  │      0200  2411574ff0c130093ae4a97b8d7db116a0beb45b761efbf47930856fba076911
+  │      0220  f94cf869110db30ca3202ce2c407a55aa04c714b4e15f259d9cf4612c56696be
+  │      0240  92b37534b633791aabbd18857849017a27c9cb8ad2acf1559e43772f002ad2fb
+  │      0260  83aefc1c900e11de3708d02c1db1fd3cbc3617963ec0a1785bb6b802307c9232
+  │      0280  288a57f0cf7f800cac45d37464bd264cecc85e9dcc35d2bad581ea7a740b267a
+  │      02a0  f04058b379ce3ad08a4aaed3e069cefe35fa6168fc97e836c372f6fe86771c7d
+  │      02c0  d59f41cbb510c7c01ac30f82ad2d948f8666b6ed5caacb9dc28cf3e69b4a5c17
+  │      02e0  9ef86f86479e2cd39b7db5f37fdbd578556d452eb7793594d839137a2395ac84
+  │      0300  7df9bbce80829012dd53c5810cefe984f0c786e2c478db93cba0cb8f8f580b38
+  │      0320  2ee1bf9bcba5d66e5286106e3ba855f6ed83d3a0a289d50665b455dc3107b367
+  │      0340  d64c8cebc96ff54d247d9f896b78da42780625455e088cc8e0710f3d3d19e1fb
+  │      0360  c027ea23e5aaeab985582bf169f979c75994d46a8719bc71e84c9910f4783300
+  │      0380  3c8b9deb89490a544931b987e55f120d26fb9eed1c0632c792d86e23c058a327
+  │      03a0  a608ff1ffe542292205a9077e7998ebdb44c75eee4d5e96b3820df8a99f7c528
+  │      03c0  d7f21593d60880f840347f7637ac5347e75432110b28d3dc785a09c6958c535a
+  │      03e0  6a3625c7a11149f07cae3d376d9003ee013870f6adace6c15d1b4ffb68888545
+  │      0400  1b4debf2abb1bf6937adc9c1d636bc508829e21799502b0b6f31ba78c51db306
+  │      0420  e209f455de96c7fb4781d77d89d46e47bc90a6d4646f936290312757fc595ce1
+  │      0440  f701741c1e4cf68a9cbce05e85232295a340c1e077d83b112d55188be2cd5cce
+  │      0460  099e89cfc9d5165f6e4c253f5eeff28107d1a270eb6c74145320cdfe92890ecb
+  │      0480  71f57794f377c40a4492252d3832698352ec511adf54312244a1ac90f12ca111
+  │      04a0  62b7c7276ac37ffdb1d47f414d0c7e6f1b35bc24183c81288e9ff9f8b7752c3c
+  │      04c0  292299c0d88bc68eec7b1dca22b34df0e797689b4beccec2c1780cb5530ead5f
+  │      04e0  e526b54564a0dfbb2c31945728b2c1c4f35d1ba701d3da3d449adef597647da2
+  │      0500  1094cca88004cce76c9d001dfaa433874d3931a8c7b10be8b2de6ed7b35d7f3b
+  │      0520  8951a35fec4ec04a40afd95b0c06462207ec75344a76a186e09858fc82f7f911
+  │      0540  f39b7041b9e9655a33d41f0fca028cef052913e12b4d5f96c055fa07ed192171
+  │      0560  9ddf2f18c3236fd89ac8b01e024342d03867e17b1a2acfd7fcaf8a38e97665e2
+  │      0580  c1f1b94efec8efdffa1d6ff78a60c11ebc4b4f1388ad48529f5311ffde1a18db
+  │      05a0  279a24b236d6f235aff264b639cc7aea6de2046f27ea6998a99200f33873b917
+  │      05c0  d0177b9a86cf230097aa63c93abb201501d2ed58bd57183e1038378b3516533c
+  │      05e0  cf4a3b46ae4168ccc0679d2aa21cf7dc7f43a48defb522b6bb2bdf8f873aa394
+  │      0600  899048e123e785f84df4ee83e41238820d6a8c16f01aed272018b1b6532e533d
+  │      0620  130d1accff90b8f9688a60294b790be42c25ac22ce3cee279fbe78e482b66eb6
+  │      0640  aff8f6fe38bcaff9e782d0407cc3012277e886ed43d32254cb183a12be379e73
+  │      0660  87fe458b8fb137c001ad1cc8d1eaa15932ecc42941752f3b6225975e0cc89fba
+  │      0680  201d86b8405c4aaca0bdef8109bb563fdf8d118d532e9a0e27cf56d064f00868
+  │      06a0  ed5af457cdb1fbd1cc9cb7f75e642663687990a977c173ad9a7bfa1b8543bcde
+  │      06c0  8e33e26ccdf9141037d57d871aebced987f3bcf7292c6f2685064b25bed7be11
+  │      06e0  295754c395fd593930e54ff6d8cc8c31331b6b88cbd5f09671a18b28ed7bb0e0
+  │      0700  c04f65efb30ab4815cbd45c3f900c01944df1d99cb934f09a8d20219bcdb5835
+  │      0720  49647585daf1b86989097e15404c0ce39eb5602d02fe378a02604fa189d9a1ea
+  │      0740  4292283d7b0b027b777c5c5e3dc604040a3465e9c38e7b53c96e511ca621058a
+  │      0760  6f81ddcc1dacdab199176b918c0fe4735e46556279e9af44ecdaa234f1aa47af
+  │      0780  87f245c62ef5b5fba96101999c420f607da6e2ea9525e205474e9b2139283b0c
+  │  own secret key : 4032 B, loaded from its 0600 file — NOT logged, never leaves this node
+  │  message order  : Server cert → Gateway cert → verify → Server CertVerify → Gateway CertVerify
+  └───────────────────────────────────────────────────────────────────────
+
+══════════════════════════════════════
+  SERVER   Step 10  : Send own certificate  [Server → Gateway]  (baked-in, CA-issued)
+══════════════════════════════════════
+    presenting the baked-in ML-DSA-65 certificate (the one matching the negotiated mode);
+    it was issued by the CA at enrollment — the CA is not contacted now
+    certificate   : 5429 bytes DER, SHA-256 d02cba65112fcc25cd2d31e92de8a2c9ce716d0454eb995c9ea0dfb7854a8182
+    serial        : 6255351723036280435d5c1ab6877f8e
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=Server-Node-01
+    validity      : 2026-11-15 14:21:06 UTC  ->  2027-11-15 14:21:06 UTC
+    signed with   : ML-DSA-65 (OID 2.16.840.1.101.3.4.3.18)
+    subject key   : ML-DSA-65 (OID 2.16.840.1.101.3.4.3.18), 1952 bytes raw, SHA-256 116f2f8b96517f5f87d173642a86a9325dfaa9c7ba5e6a80f212a87fda321c5b
+    public key    : 1952 bytes, hex (offset  bytes)
+        0000  2e95cda75810ebffa427762d64651ee7552f3430f10b1e99cf57a57fd2ba6c8a
+        0020  6a543c120a1fa7960750810ea891396e6e0bd827c8daa5860eddb04fd3e13745
+        0040  673e713a407d40c378b52d820ab703fb9909bcdf3a62e04884fd6f7ffd774dca
+        0060  7cf631afd106ab969def4f9a5a0ad8b538446e047f443b45342eb2764bdd5dde
+        0080  74fb3b448dafde3f3b3f75c97cb8f4ca7fd6ab8e799467174d37b67a0b3d0d24
+        00a0  bacf1c0b2d2b2f848f01233b9c75470034e26138d8cc2522dd5fcb592e17ea5e
+        00c0  35c417b940b72a68e6f63af7803cef2c843d67b1d746fe130c5e21e555871333
+        00e0  e49fe13e71137b7e739d7ec95cce1298ba2a979081483d9a52621d0ab70e1e26
+        0100  b70597679de26c3549a85fe7377b0f0b4ce2cdd7c0e13c9f6f4f8dca9ac077aa
+        0120  157a5abfd0aac0bda4f1e860a3fdb2f68ef4432e713bb0a70868db80c54d350b
+        0140  c65d5dd1de751dc8331df54387e3ddbe1fb64c0fae1ca44dcb5744965c136676
+        0160  9bbec713f44325cbf516b6d9ae5d1b4c2d9a87f1c889573970f7a09f05461551
+        0180  e3be1ac9d50f3d907e0a1110392e7ff2104d091f8a78abf8306b21e715696071
+        01a0  33c568ac5caac69ff5af90a4924e8d5f6071dbe3c298013c3586dfc9723a4be3
+        01c0  b379b567f461f7fe1baeb686eef311ef6a6be83cc3d25ce0d97aa20a3f20be4c
+        01e0  5007d8ea16b7d0c1fe3e3555c3f96690094730c0058090bba999432dbe70a0c6
+        0200  2411574ff0c130093ae4a97b8d7db116a0beb45b761efbf47930856fba076911
+        0220  f94cf869110db30ca3202ce2c407a55aa04c714b4e15f259d9cf4612c56696be
+        0240  92b37534b633791aabbd18857849017a27c9cb8ad2acf1559e43772f002ad2fb
+        0260  83aefc1c900e11de3708d02c1db1fd3cbc3617963ec0a1785bb6b802307c9232
+        0280  288a57f0cf7f800cac45d37464bd264cecc85e9dcc35d2bad581ea7a740b267a
+        02a0  f04058b379ce3ad08a4aaed3e069cefe35fa6168fc97e836c372f6fe86771c7d
+        02c0  d59f41cbb510c7c01ac30f82ad2d948f8666b6ed5caacb9dc28cf3e69b4a5c17
+        02e0  9ef86f86479e2cd39b7db5f37fdbd578556d452eb7793594d839137a2395ac84
+        0300  7df9bbce80829012dd53c5810cefe984f0c786e2c478db93cba0cb8f8f580b38
+        0320  2ee1bf9bcba5d66e5286106e3ba855f6ed83d3a0a289d50665b455dc3107b367
+        0340  d64c8cebc96ff54d247d9f896b78da42780625455e088cc8e0710f3d3d19e1fb
+        0360  c027ea23e5aaeab985582bf169f979c75994d46a8719bc71e84c9910f4783300
+        0380  3c8b9deb89490a544931b987e55f120d26fb9eed1c0632c792d86e23c058a327
+        03a0  a608ff1ffe542292205a9077e7998ebdb44c75eee4d5e96b3820df8a99f7c528
+        03c0  d7f21593d60880f840347f7637ac5347e75432110b28d3dc785a09c6958c535a
+        03e0  6a3625c7a11149f07cae3d376d9003ee013870f6adace6c15d1b4ffb68888545
+        0400  1b4debf2abb1bf6937adc9c1d636bc508829e21799502b0b6f31ba78c51db306
+        0420  e209f455de96c7fb4781d77d89d46e47bc90a6d4646f936290312757fc595ce1
+        0440  f701741c1e4cf68a9cbce05e85232295a340c1e077d83b112d55188be2cd5cce
+        0460  099e89cfc9d5165f6e4c253f5eeff28107d1a270eb6c74145320cdfe92890ecb
+        0480  71f57794f377c40a4492252d3832698352ec511adf54312244a1ac90f12ca111
+        04a0  62b7c7276ac37ffdb1d47f414d0c7e6f1b35bc24183c81288e9ff9f8b7752c3c
+        04c0  292299c0d88bc68eec7b1dca22b34df0e797689b4beccec2c1780cb5530ead5f
+        04e0  e526b54564a0dfbb2c31945728b2c1c4f35d1ba701d3da3d449adef597647da2
+        0500  1094cca88004cce76c9d001dfaa433874d3931a8c7b10be8b2de6ed7b35d7f3b
+        0520  8951a35fec4ec04a40afd95b0c06462207ec75344a76a186e09858fc82f7f911
+        0540  f39b7041b9e9655a33d41f0fca028cef052913e12b4d5f96c055fa07ed192171
+        0560  9ddf2f18c3236fd89ac8b01e024342d03867e17b1a2acfd7fcaf8a38e97665e2
+        0580  c1f1b94efec8efdffa1d6ff78a60c11ebc4b4f1388ad48529f5311ffde1a18db
+        05a0  279a24b236d6f235aff264b639cc7aea6de2046f27ea6998a99200f33873b917
+        05c0  d0177b9a86cf230097aa63c93abb201501d2ed58bd57183e1038378b3516533c
+        05e0  cf4a3b46ae4168ccc0679d2aa21cf7dc7f43a48defb522b6bb2bdf8f873aa394
+        0600  899048e123e785f84df4ee83e41238820d6a8c16f01aed272018b1b6532e533d
+        0620  130d1accff90b8f9688a60294b790be42c25ac22ce3cee279fbe78e482b66eb6
+        0640  aff8f6fe38bcaff9e782d0407cc3012277e886ed43d32254cb183a12be379e73
+        0660  87fe458b8fb137c001ad1cc8d1eaa15932ecc42941752f3b6225975e0cc89fba
+        0680  201d86b8405c4aaca0bdef8109bb563fdf8d118d532e9a0e27cf56d064f00868
+        06a0  ed5af457cdb1fbd1cc9cb7f75e642663687990a977c173ad9a7bfa1b8543bcde
+        06c0  8e33e26ccdf9141037d57d871aebced987f3bcf7292c6f2685064b25bed7be11
+        06e0  295754c395fd593930e54ff6d8cc8c31331b6b88cbd5f09671a18b28ed7bb0e0
+        0700  c04f65efb30ab4815cbd45c3f900c01944df1d99cb934f09a8d20219bcdb5835
+        0720  49647585daf1b86989097e15404c0ce39eb5602d02fe378a02604fa189d9a1ea
+        0740  4292283d7b0b027b777c5c5e3dc604040a3465e9c38e7b53c96e511ca621058a
+        0760  6f81ddcc1dacdab199176b918c0fe4735e46556279e9af44ecdaa234f1aa47af
+        0780  87f245c62ef5b5fba96101999c420f607da6e2ea9525e205474e9b2139283b0c
+    certificate   : PEM — save to a file, inspect with  openssl x509 -text -noout -in FILE
+        -----BEGIN CERTIFICATE-----
+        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
+        CxIZIiU=
+        -----END CERTIFICATE-----
+    → sent MSG_SIGNED_CERTIFICATE (0x06): 5433 B payload + 5 B frame header = 5438 B on the wire
+    transcript SHA-256 (after Server certificate): f7c5a6b5335c40e3a4681f249804f56d78279b711e100ecc8a0b472698822e21
+
+══════════════════════════════════════
+  SERVER   Step 12  : Receive Gateway certificate  [Gateway → Server]
+══════════════════════════════════════
+    ← received MSG_SIGNED_CERTIFICATE (0x06): 5434 B payload (cert_len field = 5430) + 5 B frame header
+    what the Gateway claims to be (nothing below is trusted yet):
+    certificate   : 5430 bytes DER, SHA-256 8c1282feffb50b43071dd91c9c28ed2cbde7d436b74083fcedf554ebbd0bbbbc
+    serial        : 1bfcf5945591e35743c622f400dc2c2a
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=Gateway-Node-01
+    validity      : 2026-10-18 10:02:33 UTC  ->  2027-10-18 10:02:33 UTC
+    signed with   : ML-DSA-65 (OID 2.16.840.1.101.3.4.3.18)
+    subject key   : ML-DSA-65 (OID 2.16.840.1.101.3.4.3.18), 1952 bytes raw, SHA-256 e9dfb308edff03f614f5e7fd639469a14dac1e22fd8040e927b9e721723dd727
+    public key    : 1952 bytes, hex (offset  bytes)
+        0000  050f59f1224ed121636e6bfa7fbcc1ec5949f71507b51582e87a3d0320437d9c
+        0020  f09beea63ae5b826ff19daec8662248599e6ba7d1e2e229597da6813bdf6a62a
+        0040  76e51db5fa309be4647f1c967355d09aa34e3c6be668ef607365aab7af776384
+        0060  5208d948f2b5c17f70f4cf6e0f16557a4151a8686ebbb676e8c465ffaeed135e
+        0080  d2aa2bd688567eff6510d0908361f15730b92dca88dab7f9133e812bb3e8e386
+        00a0  245d924fadfb04f60af2782793d628db76e83a2510a1c77301abc9708d1849e7
+        00c0  acccc183cebbf5586fb58937831f4e8538de4042d2e49b8678d03151fda50a45
+        00e0  1fa9446fcc6ad49abf8aaa982957ff44a41e332249059ec739e7b21202924ccb
+        0100  90320499c802921084ec46effaa800bc3ee22b3ddea9b247743843310ffb20f1
+        0120  63d27f000e817c9376dc2d52f976738c4ee30db434802b2551a08034569e6834
+        0140  ba97b53cda335a74fe6e5c6d400b77584151084c9b3999fca5b7166b7ff8b64c
+        0160  725e714cc037d581cd0769ee7fe21706796806f15e2d484528d9eb2ee4a1f3cf
+        0180  2ed5c8053ca5d6d2d9bd1b3adf41e21895f0bb6e647fee20c84a12aa1b542508
+        01a0  e7f8a5786217609e9c0a3cebec7c9b229ee6a40493d3b87971aebcc4958073eb
+        01c0  54e22519fa91927000cb52b6cec346e40adfdd1ae57cbd6d2450f9af11ec4434
+        01e0  384bd2437fee0708b5922a4d22cdd66798e9390c8859a83d47757a4df21ee219
+        0200  2b59edf2643dd9a5fe2fc07ef16ec4879dc166f722f617733f5a83b973a57f2a
+        0220  ac5bc35a9cd08df25fd3c2a431307d5d4b67a120a5e0810d057dd162b37e21db
+        0240  38b8f3fa67be3f0a5cea57789ef4e3baf9007f20a2748e246b464a644eb5a177
+        0260  c4adaa14702447ac4c221507703903812e901fef9acf818b4aeca5014bf94a1c
+        0280  b3435b8f2399d86372dc6b42c38d2e7b164bb325f3f99b1a77b72a416b413df5
+        02a0  1c00d8c902c94d8038a0f6b5c867e486271f4b1b78daf26e27e078a8d0aef969
+        02c0  26f7bb60ecd7fdaa39794bb7cf4fb0ae3494d71a99f35cbe7e6e6f908a6b280d
+        02e0  18ae693f24cbfb4daf4ff94ef8c0a6b329076013896f945445b6a27298493374
+        0300  729076dc05c5fcfceef427fafb7ab66b96773c2c94e40cbd6fcffe81d9365609
+        0320  0dbe4d01f58b2c96f32b6c1dafaed5395fccb06747325ceeb66473dc2537dc9d
+        0340  1f13900ef210ea0ce415aef36af03439e6682e41e5cdccbe11c800150d6a1f16
+        0360  fad89767bb6c97961c42cb70564cfb9dde79a1e808edf5f758089fa09cd5a1e5
+        0380  3109c4fda3dbac387d3090622a405789474518297bc6f1c95946e13a78b4e724
+        03a0  dbb2622d58e2fd6cb6d68b5408e33248bbb8c1b9129a4f84f595a4df3eda0b20
+        03c0  79d71ea423f4ec9a3184141d6a6597a078bfb284c1536800eb4be6b638abe273
+        03e0  1350cb3de56359202311dfa2831d827bfd9801cc6218f86c4e1c454a7238deee
+        0400  d7136d02f37743d7a45515e43dc077ae623d1487e6d50b6246e65fdc5eaff2fd
+        0420  307f63fb52a0e65cc15269b635070b0ead13f0275b9ae9fe2cbd0b28fd8a2573
+        0440  72fe64696973a1d8e397970f84003eb59163370762c34cadee50ef6f5ca76548
+        0460  2bad8f61647c39e1a8f4227be69c1d3c3745c63b6d08e25c8ef15ff8dcbe04f7
+        0480  e2331ae6ffda86dafae02d8bd962859ba1185f3b12063045f04aa993b9546b7d
+        04a0  db96f06e62bc6d14755f4839e4c03a7f55b9956aefe321353f8c6f8a9a0ca9c9
+        04c0  cf13442d0434e34446826f60f4bd7be0edd26b2cf277be1740e5428831076a3b
+        04e0  476b61ea12b7483c12ba585ac3838f024480480596fc78439b5e4eb878a891fa
+        0500  9648cd0d624621b5f4cfb110981e451d790c5f6e7c08a564387b22beab4e8ee1
+        0520  a506274ca75408032554c1209a14c247baed2ecd0aa619211bc0c230f1c0392e
+        0540  c8341e68a4da9f899bf6d9b572b35bf7011ff1f7ce27f26f86c19734a9425481
+        0560  c82524dcfe2bd60b943b5c7657fa551269440b928b8927ea14788ff5c3e5e219
+        0580  509b4e43c6d3d99674c54405acd64ebe54f14bb3f98d48304ae947ced391cb14
+        05a0  f272b5eb65ac05607e06ffeb345a22b4469626413c04cfefb47f66d023db48f7
+        05c0  a60b191a9d4e3dd44d41a430d69b52cf9d931363227d9bbff9760ab8055a62bc
+        05e0  118b5e9c4440c362794e8b793f369b7dfc86da066c086fbfe82798f787d82e70
+        0600  c369f6846daa23cd06951f31005495ff56f6e0dd39b7badc1506c1d1382baa78
+        0620  fc592eeb07999cbffe512aee2e2003b05753682fa00b4a6d6a43fa1aefc860ff
+        0640  69ab1b506f63ea1d40ec33a1ce89b0e4a7b58b1b34c8d019bc91b4e8ab34135a
+        0660  85b14498257d1070c3f7113649613c605560f37cde22f972d559118930a17892
+        0680  e2a920e6feda2303feaf3c40dcdb9f5bb4de4edccb07b563b782661f3e143b40
+        06a0  950295bc7e1d13ff0e0189be4d7eb4b2da2e2e7fef409db4d9955812cbfcd3cb
+        06c0  f627040bbdda6d9e18126b6b41235802fa8f8e8a53fd5e9d29d9fa719cb1985a
+        06e0  2a6c6bc7867973dc808e8cb016709064f02e4185402ad40ac7054a10b18c4b87
+        0700  5f3a5eddb6cef6ccd21e390c830e0c2e3fcabb393c2bca853c42bfb915fc9857
+        0720  531fbb005134c78250d1620122ba4c8b0e6e25721681d91251b1726da860a5e5
+        0740  c11678e0e975d05ac0d26c18b4e80fec2e7b7f7ebfeac905fd5565dd5d0d4a59
+        0760  d56b063e1c99c6017f1e344dbebe3262cfb844357fe54460992fe86efa7a71bc
+        0780  03fe05fc203e81d5f907e4ba939759cb168b24167d2e0826f6bc1a66445c7066
+    certificate   : PEM — save to a file, inspect with  openssl x509 -text -noout -in FILE
+        -----BEGIN CERTIFICATE-----
+        MIIVMjCCCC+gAwIBAgIQG/z1lFWR41dDxiL0ANwsKjALBglghkgBZQMEAxIwFzEV
+        MBMGA1UEAwwMSW9ULUxvY2FsLUNBMB4XDTI2MTAxODEwMDIzM1oXDTI3MTAxODEw
+        MDIzM1owGjEYMBYGA1UEAwwPR2F0ZXdheS1Ob2RlLTAxMIIHsjALBglghkgBZQME
+        AxIDggehAAUPWfEiTtEhY25r+n+8wexZSfcVB7UVguh6PQMgQ32c8JvupjrluCb/
+        GdrshmIkhZnmun0eLiKVl9poE732pip25R21+jCb5GR/HJZzVdCao048a+Zo72Bz
+        Zaq3r3djhFII2UjytcF/cPTPbg8WVXpBUahobru2dujEZf+u7RNe0qor1ohWfv9l
+        ENCQg2HxVzC5LcqI2rf5Ez6BK7Po44YkXZJPrfsE9gryeCeT1ijbdug6JRChx3MB
+        q8lwjRhJ56zMwYPOu/VYb7WJN4MfToU43kBC0uSbhnjQMVH9pQpFH6lEb8xq1Jq/
+        iqqYKVf/RKQeMyJJBZ7HOeeyEgKSTMuQMgSZyAKSEITsRu/6qAC8PuIrPd6pskd0
+        OEMxD/sg8WPSfwAOgXyTdtwtUvl2c4xO4w20NIArJVGggDRWnmg0upe1PNozWnT+
+        blxtQAt3WEFRCEybOZn8pbcWa3/4tkxyXnFMwDfVgc0Hae5/4hcGeWgG8V4tSEUo
+        2esu5KHzzy7VyAU8pdbS2b0bOt9B4hiV8LtuZH/uIMhKEqobVCUI5/ileGIXYJ6c
+        Cjzr7HybIp7mpAST07h5ca68xJWAc+tU4iUZ+pGScADLUrbOw0bkCt/dGuV8vW0k
+        UPmvEexENDhL0kN/7gcItZIqTSLN1meY6TkMiFmoPUd1ek3yHuIZK1nt8mQ92aX+
+        L8B+8W7Eh53BZvci9hdzP1qDuXOlfyqsW8NanNCN8l/TwqQxMH1dS2ehIKXggQ0F
+        fdFis34h2zi48/pnvj8KXOpXeJ7047r5AH8gonSOJGtGSmROtaF3xK2qFHAkR6xM
+        IhUHcDkDgS6QH++az4GLSuylAUv5ShyzQ1uPI5nYY3Lca0LDjS57FkuzJfP5mxp3
+        typBa0E99RwA2MkCyU2AOKD2tchn5IYnH0sbeNrybifgeKjQrvlpJve7YOzX/ao5
+        eUu3z0+wrjSU1xqZ81y+fm5vkIprKA0Yrmk/JMv7Ta9P+U74wKazKQdgE4lvlFRF
+        tqJymEkzdHKQdtwFxfz87vQn+vt6tmuWdzwslOQMvW/P/oHZNlYJDb5NAfWLLJbz
+        K2wdr67VOV/MsGdHMlzutmRz3CU33J0fE5AO8hDqDOQVrvNq8DQ55mguQeXNzL4R
+        yAAVDWofFvrYl2e7bJeWHELLcFZM+53eeaHoCO3191gIn6Cc1aHlMQnE/aPbrDh9
+        MJBiKkBXiUdFGCl7xvHJWUbhOni05yTbsmItWOL9bLbWi1QI4zJIu7jBuRKaT4T1
+        laTfPtoLIHnXHqQj9OyaMYQUHWpll6B4v7KEwVNoAOtL5rY4q+JzE1DLPeVjWSAj
+        Ed+igx2Ce/2YAcxiGPhsThxFSnI43u7XE20C83dD16RVFeQ9wHeuYj0Uh+bVC2JG
+        5l/cXq/y/TB/Y/tSoOZcwVJptjUHCw6tE/AnW5rp/iy9Cyj9iiVzcv5kaWlzodjj
+        l5cPhAA+tZFjNwdiw0yt7lDvb1ynZUgrrY9hZHw54aj0InvmnB08N0XGO20I4lyO
+        8V/43L4E9+IzGub/2oba+uAti9lihZuhGF87EgYwRfBKqZO5VGt925bwbmK8bRR1
+        X0g55MA6f1W5lWrv4yE1P4xvipoMqcnPE0QtBDTjREaCb2D0vXvg7dJrLPJ3vhdA
+        5UKIMQdqO0drYeoSt0g8ErpYWsODjwJEgEgFlvx4Q5teTrh4qJH6lkjNDWJGIbX0
+        z7EQmB5FHXkMX258CKVkOHsivqtOjuGlBidMp1QIAyVUwSCaFMJHuu0uzQqmGSEb
+        wMIw8cA5Lsg0Hmik2p+Jm/bZtXKzW/cBH/H3zifyb4bBlzSpQlSByCUk3P4r1guU
+        O1x2V/pVEmlEC5KLiSfqFHiP9cPl4hlQm05DxtPZlnTFRAWs1k6+VPFLs/mNSDBK
+        6UfO05HLFPJytetlrAVgfgb/6zRaIrRGliZBPATP77R/ZtAj20j3pgsZGp1OPdRN
+        QaQw1ptSz52TE2MifZu/+XYKuAVaYrwRi16cREDDYnlOi3k/Npt9/IbaBmwIb7/o
+        J5j3h9gucMNp9oRtqiPNBpUfMQBUlf9W9uDdObe63BUGwdE4K6p4/Fku6weZnL/+
+        USruLiADsFdTaC+gC0ptakP6Gu/IYP9pqxtQb2PqHUDsM6HOibDkp7WLGzTI0Bm8
+        kbToqzQTWoWxRJglfRBww/cRNklhPGBVYPN83iL5ctVZEYkwoXiS4qkg5v7aIwP+
+        rzxA3NufW7TeTtzLB7Vjt4JmHz4UO0CVApW8fh0T/w4Bib5NfrSy2i4uf+9AnbTZ
+        lVgSy/zTy/YnBAu92m2eGBJra0EjWAL6j46KU/1enSnZ+nGcsZhaKmxrx4Z5c9yA
+        joywFnCQZPAuQYVAKtQKxwVKELGMS4dfOl7dts72zNIeOQyDDgwuP8q7OTwryoU8
+        Qr+5FfyYV1MfuwBRNMeCUNFiASK6TIsObiVyFoHZElGxcm2oYKXlwRZ44Ol10FrA
+        0mwYtOgP7C57f36/6skF/VVl3V0NSlnVawY+HJnGAX8eNE2+vjJiz7hENX/lRGCZ
+        L+hu+npxvAP+BfwgPoHV+QfkupOXWcsWiyQWfS4IJva8GmZEXHBmMAsGCWCGSAFl
+        AwQDEgOCDO4A1A6wvWDy8c03okG2UcV7znorEhKMiHb1z6AIzbnOiQgAIpA3y//y
+        ufsGshAHga2QHy0jrOoEQUIgjRROMmSrNpgTcR0Ezg3+WdYALFo8PpUp+tRHQJ+i
+        RW3802c9cUUyKMIfXMnaLlfjEXcN1KPF9yyXywzjwS6UaB8goXwWQvvUIXVAh2Ky
+        +mXHgqR82kEiwIKNWzPWL9/a/LlKVB1FLrWSJ6DrBDtvM9XG0U2NJiaRC7dvPBOG
+        peaAHzlksHLI47gGv0Ruvd7Qf+b94RnqaPdfqybfG0XShDUsJrFJfNWatcj2jNwb
+        GIsL3hkJiRMSJ+eaDrgK17Cgpz5T6HOul4CRltZ3iFRe5UHE1nx/RC2YLeR7uC5n
+        wOZLU958WQEqoDfSmYc4IzhwBV6g1Voyj+mjTeEPRUbds7CnJnBTVXDdPkdDrcJ5
+        uFGctLFy7XmeosVtq06PXOmFwJcrwHXPMu808xa/Pc4qDPWg8EMSAmt8WcLGTE34
+        XXn5ZfFR2rfnWaHKpM7+psT4cnFPAUEx0c0xKv/8jQbiMirSsOYNqsPnftgzw1yS
+        Mu5aluNRErTPvzJU5P9/Xsl5B+vRN68ZjxXX62kdKGXcHgr7wSYotaQV9gYEGTe6
+        HtXxMXuGM3SqaPO+mSFkmxdDCruKaDuT9h+yavBGHGWc/aYz5RDmSHj/+e2ASTao
+        xypv1nVlrOJBGQvd7DwNZkiwk7XjhfQStzkOJSaIDDvlKndF2DoCZsxbfhp8QVMH
+        BFPe3t7TYvQpNHhtvaH1dMRB6ddNjJor/CNAxmJFruP2cS57L1WydH7IMLjT3uBP
+        VOcpsnd3p555Dgnmpx7UXltv6VZJJMlpRsbeAVEI4fo5YLn9DpMlPR6erxLo+Vq8
+        nINwopTdvxDXjmcNXVGnZzSDgBM1v1l4xXSBJGSy9alcX3GlWSGJAtCLK/9vLmke
+        2zAMb4l9NONoWE17LHJFG6lKl5++YszN6m5nsWAEcIVDKDUorNtedqTpz7EUtoRR
+        Bmh1AeGAXtajmjhxMDIU26VD2rPappPUFVNdjGwlOTti+Xqq8cIJlI/y/nuk//NV
+        IuQjaX0nqpvJRg790PBdHY6a1GFUv5siiKk1AwLfkJWg0FLQVLrIYis0gZCXki2h
+        gNXhOgbbY46oUqhhbfSbgwuWqTx1O9Kz3MAMesVyhOJ7+rrm+I0nGFpcG64Db1nl
+        5627bybGdLKzAAmFl4/86hW5mH6bXi19NQTJ2SMHU8xwRFXJfd3QNdI6xDJSgxO/
+        gIg8Ufblc4ro7OYAA20F7VF9VVCtV0776rs9OxrwaB/bsEAcFlMiIOoPzbimMYTu
+        TM3UbeHYfhfr+vyAoyiqndAp2wbrz496PPHW1rjyXC5yJ9qgNLAz8GUD2WC9XHRY
+        R41ockOqx6+y/8/KyBkK+q8pM+ckCZHJyR577fQ0nApVZS/9D3/vRtvRcmcWhJdq
+        cwDSyD7oMYO+mrmGWCkLPkJaABCQ0RwVoJPMD2jnqaJTkQ1BUsiVwwFzLbJ8d/rx
+        Yf6YoqW3GAJcLuU/JsQAUl7il+BVop5BbJ+jl+GBGkLT0HJUhJ38RkTuXL9QhURJ
+        xn89+fwZmF0spgTQjY972oUsrYdwE4iQ2ZLMgrZzFegIRYbeOKC0zM5pYDNlB/Pz
+        Ezw5vrMqFgytH1v7MTObkOfhVNBj6o17lzDmlNrLWmxEJ5O4CQhzEAUqGD7y9CVl
+        4yYkUsiIV3/kiG04R3S2XCEwvaJ4QhoLZPmpjzTqGpsAA6BM9BAyqsoifk433u0a
+        NipjcBofA20IbV/vw0lQj7QZ8AQtI04k/BGcmLA/B3lL/IvHRiyH9SjuQigsFcOQ
+        ScLORDOp7I2H9t6CNEtOob7THH1kwvM6yiDjmULlU9dJ48nxkzPhWla7x7+cIfad
+        T0UHEwFr1tAdH/h7dkdQ8QH9wEL0Fkg31eKcTUsi/+pU9XR7/zz/sBr6SRpj6F7o
+        Ivcc0svoNWy2FQAzpiWu42N6JJGWDLaHgDi76ytJKDz7Fx37pf6MQ9c1GHQtsYcy
+        3rD/zO/RJZVbJIM8ZQOfB8z5nftRvTsYzFJSqZo18xexXVOI2v/ltw637FXH2h4J
+        Gr9tN8ep2bp8g5LaTgEhfcspNgFw1aJlB9FD/8RqAfCgD22fqNmo5n3qxqZo60dm
+        uKe6dhlWHf69F+IaiXzePBDQfHBLLhnNaLAgaqU/SYkjFdqQXdr6GP6LGxmwDpPK
+        vnBNU1ulpUTCShUgI7cwsYdkovvKw93bkhX5luUI5DCMiQMZhmMXshLVc7UpGHp+
+        nQ2YES1prhqC40UujMQQpJUBfenJV+IKpmNGwoqsfPpHnYziudYcuXWoNUUFG6gs
+        cEFmDQHpjQzFtrf9e1RGed9FRJfis2ivg8GPXJMsMCSSo/gmoqzYmI0tg9wnpJNS
+        nWksT91vVtd05vAG8Mm7pz6Uha4Dgj2fNVmwD/0Zg+NpmnIgIsDjplpVUtdGIYW5
+        jmfVAxidvQ37gpaU46rg/UogyLn8q0y5N59C76E/Dmf2Li/GKOHr1pWvd6xF5S+f
+        zifSa4uOK1E3HCxP6rMXeOmP6CQFf4LohfIC36aXLnvmQ7kVtJEbCY/t991AfgGG
+        UdYLeBUSILRKrIMHLScoT/O63QwC2qPq5lyrCNBgwiJK5FnihFgEz7GiVhRBikpy
+        krim5VUAOWQUjxy3Jrjw8gOlEXnCLC8SRO/6JD8QXxQOAFUVoACPoks/dvjhBZB7
+        DSCpkYHnan+drMuEYmGhazGhxRg/L/MfEiKLL1bpnG7Qbg7KW4b6AnhSEiQPMZko
+        LcvSRHZ/ziz9wlPeufCiikxx8eEZFwpnLGs6UlIq0Jg9n3nhUE611NQOdEWiHdPG
+        w0Im5/Z1wuCRjuLQ5S7LsSVTXfMRGiLXoxbpcNlHlSG9b39/rKceXxb5S3lWpkVN
+        7ZApjbAjBmoUPYVYVs9CzNQEjDxSwlJB5JYWu+r4GXNM7bvbdWvJ99guqUCq4pBG
+        Q5qFNW24nVoRM784zNWA/bxduZLpzCfKpCe8ASZWcmD0lInipR4hwH+rtuQfPSnt
+        XDx68EkX4TFMDNW0qoBz8NNt8MFnqB+H2VetdEdGwxuh2JqnceUVISpJ3SgJgGBa
+        6cau750G2HryAExw4alWQVErtcnl+APV/ti6/XMCHQKhL2NUBRmTKLNNd2f1Hx2t
+        WrxPJRuk8wPN9S20WbVrmfMSeoRi+rS3VvsMtzCoYl15vwfn7q+/DTGB89WZ3T6H
+        S+z+7MJVweMfSmvsyIN/ynQQmW7+ZxLRrcDiZvqmZEsUbI0xmFddTTL/Wzr3q0/W
+        I1MEhZZ/MWvdY4OjIdUanHtVXP+3u54ZTUiJRLIg5NfjDdvT63q+Kl+p4fYx/Ibi
+        vluOZSYBgnt7jdiYWQ2aQczrsZMZpS9dm820T0HvEKFZQEsjX67/ldLTVA4tvZbO
+        +9vvr2AO3xfMiunfZ/w5cMLUi+6aV6PKhKR5gpOu897SVgcqHr198Qnu2acQ7Vrj
+        mYuIxCArKJ0vGXpDTtu7z6HicBr7J1iGltp66TaKurumhvwqVwmDFR6BrWI9VQiJ
+        6q7IP3C0hViyNWn0bW0HsPHNXNFwkA0UweU+fLZPtgKk9pOSCQI3ZZGZNPZI1jOx
+        HzgMt4pDwrDJV6o02Bx1a0p2YDFa6EqFvvmkZLvsTfHNzHVxvVa7jL4SJnDsAI3N
+        F28vByWEzP9UzbNy+KOO98lSaXW8/wzJCIBRjcS0k4hS+F+UgHGIEZ0n954gI65n
+        mmq7exsYhzV1WzRaKphg4x5GeRQ9nqXRQIkcMrru+ZX+e3T7A1bam1qa/SO+MMcV
+        2/aVZQFqVrIdy6WH2vMATZvVT0FAYOTxScWtuPMHEp50jnTtMPV1Fw5UH02pbAOV
+        g/UjQ+cHsum6/Ys45mVqL+2XtPgaGIBLC69/l5/VFRGJZz5hF/67gmSg/xaMpQyt
+        /6BwOr8PNtHnWgGcxrNMI6+yDY75gO3pp+C5qXmlzee6xBBtro0dyUzZJVn2Czab
+        TE6Pq5fdnjYs4dMs4ftfpCJTbbf8nKRYsPQAAaPH6kA3xlfqjMgB/CXPWde0AukL
+        86SuKFZ75zK7BpWG6RspGmVX2zigyVdZfv8OdMii5Jls4g2GL85ib8fSnmyISSnM
+        NnfH2TiJ8d9pr0XW2YCRnEauLKV3z15CrYUSlOPU1NjY1VNcxjThelUIHEKEz0qR
+        pUuCbu+LQPE/u4lx39fNpku0BGcCBtOk4GuVNrjMH0dXPHkC3k8RatzJwBoRBTeS
+        Bk4k/YCMEGPkXpMt5/ADPhgXPvXFdTwcjbWic0po6hM1gOoO9m8nhbIKDCAhNJnG
+        N3qg0O76Aw00NVBSaJKkur4hMjNISlFicXaCqscvQ3CAh930Fyltdoisy+IAAAAA
+        Bw0YJCsz
+        -----END CERTIFICATE-----
+    transcript SHA-256 (after Gateway certificate): 8635454fa67525652c8608ab94a3c140e2c47270a6e0e8fa8c9bddd3bf932235
+
+══════════════════════════════════════
+  SERVER   Step 13  : Verify Gateway certificate against baked-in CA public key  [Internal]
+══════════════════════════════════════
+    ┌─ certificate check — ML-DSA-65, against the baked-in CA public key
+    │  trust anchor  : CA public key, 1952 bytes, SHA-256 2c3fe55ac00797edc54939300c1bbe6d3940649eb9ca1947d2a08be90e13696d
+    │  1. structure  : ✓ well-formed — 5430 bytes = TBSCertificate 2099 B + signatureValue 3309 B
+    │  2. issuer     : ✓ CN=IoT-Local-CA — the CA this node trusts
+    │  3. subject    : ✓ CN=Gateway-Node-01 — the peer we expect
+    │  4. subject key: ✓ 1952 bytes raw (ML-DSA-65 expects 1952) — SHA-256 e9dfb308edff03f614f5e7fd639469a14dac1e22fd8040e927b9e721723dd727
+    │  5. CA signature: ✓ ML-DSA-65 (OID 2.16.840.1.101.3.4.3.18), 3309-byte signature over the 2099-byte TBS verifies under the CA key
+    │  6. validity   : ✓ 2026-10-18 10:02:33 UTC -> 2027-10-18 10:02:33 UTC, now inside (336 days left)
+    └─ ACCEPTED — subject key extracted for later use
+  [SRV]  Gateway certificate verified against baked-in CA public key ✓
+    Gateway's public key (1952 bytes, SHA-256 e9dfb308edff03f614f5e7fd639469a14dac1e22fd8040e927b9e721723dd727) is now the key its CertVerify must match
+
+══════════════════════════════════════
+  SERVER   Step 13  : Send CertVerify (proof of key possession)  [Server → Gateway]
+══════════════════════════════════════
+    why: a certificate is public; this signature shows we hold the matching secret key
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "server" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (70 bytes)
+    │  role label     : "server" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 8635454fa67525652c8608ab94a3c140e2c47270a6e0e8fa8c9bddd3bf932235
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts 92c972e5787fd86ef96370d4a0b2ab70...
+    └─ signed with this node's secret key (never sent)
+    → sent MSG_CERT_VERIFY (0x09): 3311 B payload + 5 B frame header = 3316 B on the wire
+    transcript SHA-256 (after Server CertVerify): f6586ce9315546cbf8e18ee3f6445edc404a74b1649474b5ac6d319bd0ab51cc
+
+══════════════════════════════════════
+  SERVER   Step 13  : Receive CertVerify (proof of key possession)  [Gateway → Server]
+══════════════════════════════════════
+    ← received MSG_CERT_VERIFY (0x09): 3311 B payload + 5 B frame header
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "gateway" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (71 bytes)
+    │  role label     : "gateway" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 f6586ce9315546cbf8e18ee3f6445edc404a74b1649474b5ac6d319bd0ab51cc
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs, and the Server's CertVerify
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 e9dfb308edff03f614f5e7fd639469a14dac1e22fd8040e927b9e721723dd727
+    └─ VALID — the peer holds the secret key for its certificate
+  [SRV]  Gateway proved possession of its certificate's key ✓
+    transcript SHA-256 (after Gateway CertVerify — feeds the Finished HMACs): 5bf219c93d9499b7ee5bf57b2d9eb984d1cec4cd867bfa794425ab2100a15bc1
+  [SRV]  Mutual authentication complete ✓ — both sides proved identity from the same CA
+
+══════════════════════════════════════
+  SERVER   Step 14  : Send Finished (HMAC proof)  [Server → Gateway]
+══════════════════════════════════════
+  [SRV]  Server HMAC proof sent
+  [HEX] HMAC (32 bytes): E3 46 71 83 01 27 F6 A7 ...
+
+══════════════════════════════════════
+  SERVER   Step 15  : Receive Finished (HMAC proof)  [Gateway → Server]
+══════════════════════════════════════
+  [SRV]  Gateway HMAC proof verified ✓
+  [HEX] HMAC (32 bytes): 23 ED CB 6E AC 26 D2 5A ...
+
+  ╔══════════════════════════════════════╗
+  ║    HANDSHAKE COMPLETE ✓                ║
+  ╚══════════════════════════════════════╝
+  [SRV] gateway Gateway-Node-01 connected (PQ connection, from 127.0.0.1)
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #0
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #0
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #1
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #1
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #2
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #2
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #3
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #3
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #4
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #4
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #5
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #5
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #6
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #6
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #7
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #7
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #8
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #8
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #9
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #9
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #10
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #10
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #11
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #11
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #12
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #12
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #13
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #13
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #14
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #14
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #15
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #15
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #16
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #16
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #17
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #17
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #18
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #18
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #19
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #19
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #20
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #20
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #21
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #21
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #22
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #22
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #23
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #23
+  [SRV] <- from Client-Node-01 (device hop PQ; via gateway Gateway-Node-01, PQ connection): hello from the ESP32 #24
+  [SRV] -> to Client-Node-01 via gateway Gateway-Node-01, PQ connection: echo: hello from the ESP32 #24
+[NET] Connection closed by peer
+  [SRV] gateway Gateway-Node-01 PQ connection closed
