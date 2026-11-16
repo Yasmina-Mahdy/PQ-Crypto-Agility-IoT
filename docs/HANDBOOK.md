@@ -644,7 +644,9 @@ then start the gateway in mode A. Full steps and the error table: `docs/esp32_pq
 ### 20.9 Step 7. The FPGA (hardware demo)
 
 1. Load the designs once: `docs/BOARD_BRINGUP.md` (AES-GCM, stage 2 with DMA) and `hal_keccak/QUICKSTART.md`
-   (`sudo sh hal_keccak/board/setup_on_board.sh /tmp/keccak`). Check: `sudo scripts/fpga_swap.sh status`.
+   (`sudo sh hal_keccak/board/setup_on_board.sh /tmp/keccak`). Then install AES-GCM as the xmutil app `aes`, so its
+   overlay sets the 100 MHz PL clock it needs: `sudo sh hal/board/setup_aes_on_board.sh`
+   (see `docs/fpga_swap_board_hang.md`). Check: `sudo scripts/fpga_swap.sh status`.
 2. Self-checks: `sudo tools/run_hw_checks.sh`, and the Keccak stages `sudo ./keccak_board_test`.
 3. Run the gateway with `--aes-hw` (records on the accelerator) and, in router mode, `--fpga-swap` (switch AES ↔
    Keccak around PQ handshakes; `/fpga` in the console shows the state). Without `--aes-hw` records are encrypted in

@@ -163,7 +163,7 @@ static int dev_init_locked(void) {
         return CRYPTO_ERR_BACKEND;
     }
 
-    int fd = open("/dev/mem", O_RDWR | O_SYNC);
+    int fd = open("/dev/mem", O_RDWR | O_SYNC | O_CLOEXEC);
     if (fd < 0) return CRYPTO_ERR_BACKEND;
     void *g = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE, MAP_SHARED, fd, AES_GCM_BASE);
     void *m = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE, MAP_SHARED, fd, AES_GCM_DMA_BASE);
@@ -171,14 +171,14 @@ static int dev_init_locked(void) {
 
     char path[64];
     snprintf(path, sizeof path, "/dev/%s", AES_GCM_UDMABUF);
-    int bfd = open(path, O_RDWR | (cached ? 0 : O_SYNC));   /* O_SYNC: uncached (write-combine) mapping */
+    int bfd = open(path, O_RDWR | O_CLOEXEC | (cached ? 0 : O_SYNC));   /* O_SYNC: uncached (write-combine) mapping */
     int fcpu = -1, fdev = -1;
     if (cached) {
         char sp[128];
         snprintf(sp, sizeof sp, "/sys/class/u-dma-buf/%s/sync_for_cpu", AES_GCM_UDMABUF);
-        fcpu = open(sp, O_WRONLY);
+        fcpu = open(sp, O_WRONLY | O_CLOEXEC);
         snprintf(sp, sizeof sp, "/sys/class/u-dma-buf/%s/sync_for_device", AES_GCM_UDMABUF);
-        fdev = open(sp, O_WRONLY);
+        fdev = open(sp, O_WRONLY | O_CLOEXEC);
         if (fcpu < 0 || fdev < 0) {
             fprintf(stderr, "aes_gcm_dma: AES_GCM_DMA_CACHED=1 but sync_for_cpu/sync_for_device cannot be opened\n");
             if (fcpu >= 0) close(fcpu);

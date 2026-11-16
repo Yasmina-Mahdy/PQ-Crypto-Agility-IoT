@@ -404,7 +404,7 @@ int keccak_hw_open(void) {
     g_busy = 0;
     g_pns[0] = g_pns[1] = g_pns[2] = g_pns[3] = 0; g_pcalls = 0;
 
-    memfd = open("/dev/mem", O_RDWR | O_SYNC);
+    memfd = open("/dev/mem", O_RDWR | O_SYNC | O_CLOEXEC);
     if (memfd < 0) {
         snprintf(g_err, sizeof g_err, "open /dev/mem: %s (run as root?)", strerror(errno));
         goto out;
@@ -428,7 +428,7 @@ int keccak_hw_open(void) {
         read_sysfs_ul(ud, "size", &size) == 0) {
         char dev[96];
         snprintf(dev, sizeof dev, "/dev/%s", ud);
-        bfd = open(dev, O_RDWR | O_SYNC);       /* O_SYNC => uncached mapping */
+        bfd = open(dev, O_RDWR | O_SYNC | O_CLOEXEC);   /* O_SYNC => uncached mapping */
         if (bfd < 0) {
             snprintf(g_err, sizeof g_err, "open %s: %s", dev, strerror(errno));
             goto out;

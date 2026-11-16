@@ -92,7 +92,7 @@ static int hw_open(hw_dev_t *dev) {
         pthread_mutex_lock(&g_regs_lock);
         r = atomic_load_explicit(&g_regs, memory_order_relaxed);
         if (!r) {
-            int fd = open("/dev/mem", O_RDWR | O_SYNC);
+            int fd = open("/dev/mem", O_RDWR | O_SYNC | O_CLOEXEC);
             if (fd < 0) {
                 pthread_mutex_unlock(&g_regs_lock);
                 return CRYPTO_ERR_BACKEND;
