@@ -11,4 +11,6 @@
 | 20261022_200631_stage3b | **3b** (pipelined core), sync_mode 2 | cached | all tests (test_standalone, diag_nonzero x3, hal_hw_test AXI-Lite + DMA, run_hw_checks 20, error paths, 113-run soak) pass; benchmarks x2 and DMA phase profile x2. Summary: `docs/aes_gcm_hw_results_stage3b.txt` |
 | 20261022_220638_hd_part2 | **3b**, feat/hal-dispatch @ 0b70930 | cached | Directive B part 2 and 3: hw_crypto_api_crosscheck (3654 checks x 3 thresholds x seeds 1,2, per-path counts, 0 SW fallbacks) and the AXI-Lite vs DMA threshold sweep (`part3_threshold_*.txt`) |
 
+| 20261115_esp32_router_cloud_pq | full chain, software crypto, hybrid-risk-architecture @ ff7a8f5 / 9b09c40 | n/a | real ESP32 (pq_kem_sig) over Wi-Fi -> KR260 router gateway -> two AWS servers; risk engine chose PQ (vitals rho 19.7); ESP32 PQ handshake ~0.63 s, echo round trip median 230 ms. See its README |
+
 `MANIFEST.txt`: bitstream hashes (the .bit/.bin files themselves are not in git).
