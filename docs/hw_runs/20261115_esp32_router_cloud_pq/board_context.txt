@@ -1,0 +1,14 @@
+ff7a8f5
+{
+ "device_id": "Client-Node-01",
+ "device_class": "bedside-monitor",
+ "certificate_serial": "bound-by-name",
+ "stream_types": ["device-heartbeat", "patient-vitals-numerics"],
+ "registry_version": "2026-10-29-proposed",
+ "issued_by": "test-issuer",
+ "issued_on": "2026-11-15",
+ "expires_on": "2027-11-15",
+ "signature": "38c2f21869fd529dff39d89151fd92725d706ae25bd813a5e39289da22e72f45461ebca7a4d0d537ef2df16a40ae73beb2da65eb87d71fc123d6d085502ff80c"
+}
+6.8.0-1036-xilinx
+Sun Nov 15 14:52:15 UTC 2026
