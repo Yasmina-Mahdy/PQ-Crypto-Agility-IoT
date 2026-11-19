@@ -18,7 +18,8 @@ SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/pqc-checks.XXXXXX")"
 # and the new integration tests. Keep this list in step with the CMake files.
 REQUIRED_TESTS="test_kem test_kdf test_utils test_aead test_hal_equiv test_hal_fallback
 multi_session_stress test_seq_exhaustion test_kdf_binding test_hw_oversize
-test_aead_null test_session_wipe test_e2e_loopback test_multi_thread test_failure_cases"
+test_aead_null test_session_wipe test_e2e_loopback test_multi_thread test_failure_cases
+test_fpga_state test_board_config test_keccak_board test_keccak_suspend test_hal_reprobe test_sw_aes_noinit test_hal_probe_log"
 
 EXTERN_SRC="${EXTERN_DIR:-$REPO/extern}"
 if [ -z "${EXTERN_DIR:-}" ] && [ ! -f "$REPO/extern/libsodium/configure.ac" ]; then
@@ -30,6 +31,8 @@ echo "[checks] copying repo to $SCRATCH"
 tar -C "$REPO" --exclude=.git --exclude=./extern --exclude=./build --exclude='./data' -cf - . | tar -C "$SCRATCH" -xf -
 mkdir -p "$SCRATCH/extern"
 cp -a "$EXTERN_SRC/libsodium" "$EXTERN_SRC/liboqs" "$SCRATCH/extern/"
+# wolfSSL (installed headers + libwolfssl.a, small) is only needed by the Crypto API conformance tests; without it that half is SKIPPED loudly
+[ -d "$EXTERN_SRC/wolfssl/install" ] && { mkdir -p "$SCRATCH/extern/wolfssl"; cp -a "$EXTERN_SRC/wolfssl/install" "$SCRATCH/extern/wolfssl/"; }
 
 for lib in extern/libsodium/src/libsodium/.libs/libsodium.a extern/liboqs/build/lib/liboqs.a; do
     [ -f "$SCRATCH/$lib" ] || { echo "[checks] FAIL: $lib not built (build libsodium and liboqs first, or set EXTERN_DIR)"; exit 2; }
@@ -53,3 +56,19 @@ done
 [ "$missing" -eq 0 ] || exit 1
 ran=$(grep -Ec "Test +#[0-9]+:" "$SCRATCH/ctest.log")
 echo "[checks] OK: $ran tests passed (required: $(echo $REQUIRED_TESTS | wc -w))"
+
+# W10 benchmark tool: tiny pc dry run into a temp folder, then the schema check (CSV columns, no empty/NaN values,
+# median within min/max, skipped.csv reasons, metadata complete). Never touches hardware (--board pc).
+echo "[checks] benchmark tool smoke (pc, schema)"
+python3 "$SCRATCH/tools/pq_benchmark.py" --smoke >"$SCRATCH/bench_smoke.log" 2>&1 || { tail -40 "$SCRATCH/bench_smoke.log"; echo "[checks] FAIL: benchmark smoke"; exit 1; }
+tail -1 "$SCRATCH/bench_smoke.log"
+
+# Crypto API: surface check (same functions/signatures/constants in crypto_api.c and crypto_api_wolf.c) and conformance tests
+# (one source, two backends: NIST CAVP + independent vectors, then cross-backend record files in both directions).
+# Without wolfSSL the wolf half prints "SKIPPED: wolfSSL not found" and only the libsodium half runs.
+echo "[checks] Crypto API surface (nm + typed function pointers)"
+bash "$SCRATCH/tools/check_api_surface.sh" >"$SCRATCH/api_surface.log" 2>&1 || { cat "$SCRATCH/api_surface.log"; echo "[checks] FAIL: Crypto API surface check"; exit 1; }
+grep -E "^(PASS|INFO|SKIPPED|API SURFACE)" "$SCRATCH/api_surface.log"
+echo "[checks] Crypto API conformance (libsodium/liboqs vs wolfCrypt, both directions)"
+bash "$SCRATCH/tools/run_conformance.sh" >"$SCRATCH/conformance.log" 2>&1 || { grep -E "FAIL|FAILED|\[|error" "$SCRATCH/conformance.log" | head -60; echo "[checks] FAIL: Crypto API conformance"; exit 1; }
+grep -E "^(RESULT|SKIPPED|checked|CONFORMANCE)" "$SCRATCH/conformance.log"

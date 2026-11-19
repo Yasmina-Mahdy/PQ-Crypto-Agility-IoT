@@ -6,14 +6,17 @@
  *           u-dma-buf device (/dev/udmabuf0, see board/keccak.dtsi); fallback is
  *           a fixed reserved region through /dev/mem (KECCAK_PHYS_BASE/SIZE).
  *           The region MUST be below 2 GB (DMA only reaches low DDR here).
- * Registers: /dev/mem at KECCAK_DMA_BASE / KECCAK_IP_BASE (needs root).
+ * Registers: /dev/mem at the board's Keccak bases (needs root). The bases, the DMA address width and the buffer name
+ *           come from the board config (hal/board_config.h, PQ_BOARD); a board without Keccak addresses (pynqz2
+ *           today) is refused before /dev/mem is opened, never given the KR260 addresses.
  *
  * Build with -DKECCAK_SIM to get a host-only simulation of this layer that
  * computes the result with keccak_sw.c (used to test the HAL logic off-board).
  *
  * Environment overrides:
- *   KECCAK_DMA_BASE, KECCAK_IP_BASE   hex base addresses
- *   KECCAK_UDMABUF                    u-dma-buf device name (default udmabuf0)
+ *   KECCAK_DMA_BASE, KECCAK_IP_BASE   base addresses (hex or decimal) instead of the board's; both are needed
+ *                                     for a board whose preset is unset; a bad value is refused
+ *   KECCAK_UDMABUF                    u-dma-buf device name (default: the board config's keccak_udmabuf)
  *   KECCAK_PHYS_BASE, KECCAK_PHYS_SIZE  use /dev/mem region instead
  *   KECCAK_TIMEOUT_MS                 per-transfer timeout (default 500)
  *   KECCAK_SAFE=1                     old path: byte copies, every register written each call
@@ -138,6 +141,13 @@ void keccak_hw_close(void) {
     g_open = 0; g_sim_busy = 0; lk_release();
     pthread_mutex_unlock(&g_lock);
 }
+int keccak_hw_close_if_idle(void) {
+    pthread_mutex_lock(&g_lock);
+    if (g_sim_busy) { pthread_mutex_unlock(&g_lock); return KECCAK_E_BUSY; }
+    g_open = 0; lk_release();
+    pthread_mutex_unlock(&g_lock);
+    return KECCAK_OK;
+}
 int  keccak_hw_is_open(void) { pthread_mutex_lock(&g_lock); int o = g_open; pthread_mutex_unlock(&g_lock); return o; }
 int  keccak_hw_busy(void) { pthread_mutex_lock(&g_lock); int b = g_sim_busy; pthread_mutex_unlock(&g_lock); return b; }
 size_t keccak_hw_max_input(void) { return (4u << 20) - OUT_AREA; }
@@ -203,8 +213,10 @@ int keccak_hw_finish(uint8_t *out) {
 #include <errno.h>
 #include <time.h>
 #include <sys/mman.h>
+#include "../hal/board_config.h"
 
 static volatile uint32_t *g_dma, *g_ip;
+static int       g_msb = 1;     /* DMA is built with 64-bit addresses: write the *_MSB registers (board config; 32-bit has none) */
 static uint8_t  *g_buf;
 static uintptr_t g_phys;
 static size_t    g_bufsize;
@@ -229,6 +241,11 @@ static inline uint32_t rd(volatile uint32_t *base, unsigned off) {
 static inline void wr(volatile uint32_t *base, unsigned off, uint32_t v) {
     base[off >> 2] = v;
     __sync_synchronize();
+}
+
+/* The upper 32 address bits: only a DMA built with 64-bit addressing has these registers. */
+static inline void wr_msb(unsigned off) {
+    if (g_msb) wr(g_dma, off, 0);
 }
 
 uint32_t keccak_hw_reg_read(int block, unsigned off) {
@@ -373,8 +390,8 @@ void keccak_hw_dma_reset(void) {
     wr(g_dma, DMA_S2MM_DMASR, DMASR_IRQ_CLEAR);
 }
 
-void keccak_hw_close(void) {
-    pthread_mutex_lock(&g_lock);
+/* Caller holds g_lock. */
+static void close_locked(void) {
     if (g_open) {
         if (g_prof && g_pcalls)
             fprintf(stderr, "keccak_hw profile (%s path): %llu calls, avg us/call: "
@@ -388,7 +405,20 @@ void keccak_hw_close(void) {
         g_dma = g_ip = NULL; g_buf = NULL; g_open = 0; g_busy = 0;
     }
     lk_release();
+}
+
+void keccak_hw_close(void) {
+    pthread_mutex_lock(&g_lock);
+    close_locked();
     pthread_mutex_unlock(&g_lock);
+}
+
+int keccak_hw_close_if_idle(void) {
+    pthread_mutex_lock(&g_lock);
+    if (g_busy) { pthread_mutex_unlock(&g_lock); return KECCAK_E_BUSY; }   /* checked and closed under one lock hold */
+    close_locked();
+    pthread_mutex_unlock(&g_lock);
+    return KECCAK_OK;
 }
 
 int keccak_hw_open(void) {
@@ -404,25 +434,28 @@ int keccak_hw_open(void) {
     g_busy = 0;
     g_pns[0] = g_pns[1] = g_pns[2] = g_pns[3] = 0; g_pcalls = 0;
 
+    /* Board config first: no /dev/mem, no mapping, no register access unless the addresses are known. */
+    const pq_board_t *board = pq_board_get();
+    unsigned long dma_base = 0, ip_base = 0;
+    if (pq_keccak_bases(board, &dma_base, &ip_base, g_err, sizeof g_err) != 0) goto out;
+    g_msb = board->dma_addr_bits > 32;
+
     memfd = open("/dev/mem", O_RDWR | O_SYNC | O_CLOEXEC);
     if (memfd < 0) {
         snprintf(g_err, sizeof g_err, "open /dev/mem: %s (run as root?)", strerror(errno));
         goto out;
     }
-    uintptr_t dma_base = env_ul("KECCAK_DMA_BASE", KECCAK_DMA_BASE_DEFAULT);
-    uintptr_t ip_base  = env_ul("KECCAK_IP_BASE",  KECCAK_IP_BASE_DEFAULT);
     g_dma = map_phys(memfd, dma_base, KECCAK_MAP_SIZE);
     g_ip  = map_phys(memfd, ip_base,  KECCAK_MAP_SIZE);
     if (!g_dma || !g_ip) {
         snprintf(g_err, sizeof g_err, "mmap registers failed (bitstream loaded? base %#lx/%#lx)",
-                 (unsigned long)dma_base, (unsigned long)ip_base);
+                 dma_base, ip_base);
         goto out;
     }
 
     /* DMA buffer: u-dma-buf first, /dev/mem region as fallback */
     unsigned long phys = 0, size = 0;
-    const char *ud = getenv("KECCAK_UDMABUF");
-    if (!ud || !*ud) ud = "udmabuf0";
+    const char *ud = pq_keccak_udmabuf(board);
     if (!getenv("KECCAK_PHYS_BASE") &&
         read_sysfs_ul(ud, "phys_addr", &phys) == 0 &&
         read_sysfs_ul(ud, "size", &size) == 0) {
@@ -478,7 +511,7 @@ static int drain_fifo(void) {
         if (lanes == 0) break;
         wr(g_dma, DMA_S2MM_DMACR, DMACR_RS);
         wr(g_dma, DMA_S2MM_DA, (uint32_t)(g_phys + g_bufsize - OUT_AREA));
-        wr(g_dma, DMA_S2MM_DA_MSB, 0);
+        wr_msb(DMA_S2MM_DA_MSB);
         wr(g_dma, DMA_S2MM_LENGTH, lanes * 8u);
         uint64_t t0 = now_ms();
         while (!(rd(g_dma, DMA_S2MM_DMASR) & (DMASR_IOC_IRQ | DMASR_ERRORS)))
@@ -543,12 +576,12 @@ static int run_safe(int mode, const uint8_t *in, size_t inlen,
     /* arm the receive side first so the output FIFO can never overflow */
     wr(g_dma, DMA_S2MM_DMACR, DMACR_RS);
     wr(g_dma, DMA_S2MM_DA, out_pa);
-    wr(g_dma, DMA_S2MM_DA_MSB, 0);
+    wr_msb(DMA_S2MM_DA_MSB);
     wr(g_dma, DMA_S2MM_LENGTH, (uint32_t)out_bytes);
 
     wr(g_dma, DMA_MM2S_DMACR, DMACR_RS);
     wr(g_dma, DMA_MM2S_SA, in_pa);
-    wr(g_dma, DMA_MM2S_SA_MSB, 0);
+    wr_msb(DMA_MM2S_SA_MSB);
     wr(g_dma, DMA_MM2S_LENGTH, (uint32_t)inlen);
     if (g_prof) p2 = now_ns();
 
@@ -638,10 +671,10 @@ static int start_core(int mode, const uint8_t *in, size_t inlen,
     if (!g_rs_ready) {
         wr(g_dma, DMA_S2MM_DMACR, DMACR_RS);
         wr(g_dma, DMA_S2MM_DA, (uint32_t)(g_phys + out_off));
-        wr(g_dma, DMA_S2MM_DA_MSB, 0);
+        wr_msb(DMA_S2MM_DA_MSB);
         wr(g_dma, DMA_MM2S_DMACR, DMACR_RS);
         wr(g_dma, DMA_MM2S_SA, (uint32_t)g_phys);
-        wr(g_dma, DMA_MM2S_SA_MSB, 0);
+        wr_msb(DMA_MM2S_SA_MSB);
         g_rs_ready = 1;
     }
     if (g_mode_c != mode)            { g_ip[KECCAK_REG_MODE >> 2] = (uint32_t)mode;      g_mode_c = mode; }

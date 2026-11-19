@@ -11,3 +11,9 @@ stage2 gcm_stage2_dma.bit  e10854f555645f779ddf5f0df131bad47ad718e20cd0ffa5c61e9
 # fpga0 state after load: operating
 # .bit/.bin files are NOT committed; sha256 above identify them.
 2026-10-22T20:05Z gcm_stage3b_pipe.bit sha256=8af29de4f4d173af305d2ff579394f78ee00e20be7381c603bf46464fa17e332 ; gcm_stage3b_bootgen.bin sha256=539c7ce925e953afa21b93edf439fee81d6519e4be7c195dc986e6a7949e902f (stage 3b pipelined core; files not in git)
+
+# PYNQ-Z2 AES-GCM (Z2 design: GCM core 0x40000000, AXI DMA 0x40400000, fclk0 100 MHz)
+2026-11-17 aes_gcm_pynq_wrapper.bit sha256=9a1e45e8856eb4f0777a4666f7b7ca0d6941b62fe9f3486f684e0166522f5d81 ; aes_gcm_pynq_wrapper.hwh sha256=2aef4047602072b44c549061ee95c16c1e354e4e4e8109da676ebf90f6ceb238
+#   build commit: unknown, ask B (Vivado project not in this repo; bit header only says Vivado 2022.1, part 7z020clg400, built 2026/11/17 18:12:02)
+#   location: PC ~/Downloads/aes_gcm_pynq_wrapper.{bit,hwh} and PYNQ-Z2 ~/pq/ (identical sha256); NOT in git
+#   run: docs/hw_runs/2026-11-17_pynqz2/ (hal_hw_test 200 1 -> 808 pass / 0 fail on AXI-Lite and DMA)

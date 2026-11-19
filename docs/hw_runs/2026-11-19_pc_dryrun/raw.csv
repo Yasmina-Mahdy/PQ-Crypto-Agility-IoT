@@ -1,0 +1,52 @@
+board,section,op,backend,backend_detail,algorithm,direction,size_bytes,aad_bytes,sessions,alignment,window_s,repeat,repeats,value,unit,lat_p50_us,lat_p99_us,cpu_fraction,ops,wall_s,check,sw_backend,note,dry_run
+pc,aes_grid,aes,libsodium,libsodium 1.0.23 beforenm/afternm,AES-256-GCM,enc,64,0,1,aligned64,0.050,1,1,976.353,MB/s,0.059,0.118,1.000,762776,0.0500,pass,libsodium,none,yes
+pc,aes_grid,aes,libsodium,libsodium 1.0.23 beforenm/afternm,AES-256-GCM,enc,64,0,4,aligned64,0.050,1,1,2377.27,MB/s,0.119,0.198,3.998,1857247,0.0500,pass,libsodium,none,yes
+pc,aes_grid,aes,libsodium,libsodium 1.0.23 beforenm/afternm,AES-256-GCM,enc,4096,0,1,aligned64,0.050,1,1,7501.93,MB/s,0.541,1.053,1.000,91577,0.0500,pass,libsodium,none,yes
+pc,aes_grid,aes,libsodium,libsodium 1.0.23 beforenm/afternm,AES-256-GCM,enc,4096,0,4,aligned64,0.050,1,1,23427.9,MB/s,0.580,1.133,4.002,285987,0.0500,pass,libsodium,none,yes
+pc,aes_grid,aes,wolfcrypt,wolfCrypt 5.9.2 wc_AesGcmEncrypt,AES-256-GCM,enc,64,0,1,aligned64,0.050,1,1,64.4285,MB/s,0.948,1.504,1.001,50335,0.0500,pass,libsodium,none,yes
+pc,aes_grid,aes,wolfcrypt,wolfCrypt 5.9.2 wc_AesGcmEncrypt,AES-256-GCM,enc,64,0,4,aligned64,0.050,1,1,246.98,MB/s,0.991,1.545,4.001,192957,0.0500,pass,libsodium,none,yes
+pc,aes_grid,aes,wolfcrypt,wolfCrypt 5.9.2 wc_AesGcmEncrypt,AES-256-GCM,enc,4096,0,1,aligned64,0.050,1,1,87.1463,MB/s,43.188,65.949,1.000,1064,0.0500,pass,libsodium,none,yes
+pc,aes_grid,aes,wolfcrypt,wolfCrypt 5.9.2 wc_AesGcmEncrypt,AES-256-GCM,enc,4096,0,4,aligned64,0.050,1,1,308.581,MB/s,47.492,69.736,3.990,3770,0.0500,pass,libsodium,none,yes
+pc,aes_grid,aes,openssl,OpenSSL 3.5.5 27 Jan 2026 EVP context reused,AES-256-GCM,enc,64,0,1,aligned64,0.050,1,1,622.381,MB/s,0.098,0.143,1.000,486236,0.0500,pass,libsodium,none,yes
+pc,aes_grid,aes,openssl,OpenSSL 3.5.5 27 Jan 2026 EVP context reused,AES-256-GCM,enc,64,0,4,aligned64,0.050,1,1,1611.9,MB/s,0.144,0.271,4.003,1259300,0.0500,pass,libsodium,none,yes
+pc,aes_grid,aes,openssl,OpenSSL 3.5.5 27 Jan 2026 EVP context reused,AES-256-GCM,enc,4096,0,1,aligned64,0.050,1,1,7081.7,MB/s,0.570,0.793,1.001,86447,0.0500,pass,libsodium,none,yes
+pc,aes_grid,aes,openssl,OpenSSL 3.5.5 27 Jan 2026 EVP context reused,AES-256-GCM,enc,4096,0,4,aligned64,0.050,1,1,24485.2,MB/s,0.630,0.919,3.998,298896,0.0500,pass,libsodium,none,yes
+pc,openssl_speed,aes,openssl_speed,OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026),AES-256-GCM,enc,4096,0,1,n/a,1.0,1,1,6596.96,MB/s,n/a,n/a,n/a,n/a,1.0,n/a (external tool),libsodium,openssl speed -mr,yes
+pc,openssl_speed,aes,openssl_speed,OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026) -multi 2,AES-256-GCM,enc,4096,0,2,n/a,1.0,1,1,13073.1,MB/s,n/a,n/a,n/a,n/a,1.0,n/a (external tool),libsodium,openssl speed -mr,yes
+pc,aes_sweeps,aes,libsodium,libsodium 1.0.23 beforenm/afternm,AES-256-GCM,enc,1024,0,1,aligned64,0.050,1,1,5426.92,MB/s,0.174,0.314,1.000,264987,0.0500,pass,libsodium,none,yes
+pc,aes_sweeps,aes,libsodium,libsodium 1.0.23 beforenm/afternm,AES-256-GCM,dec,1024,0,1,aligned64,0.050,1,1,5766.08,MB/s,0.170,0.259,1.000,281548,0.0500,pass,libsodium,none,yes
+pc,aes_sweeps,aes,libsodium,libsodium 1.0.23 beforenm/afternm,AES-256-GCM,enc,1024,16,1,aligned64,0.050,1,1,5885.23,MB/s,0.173,0.216,1.000,287365,0.0500,pass,libsodium,none,yes
+pc,aes_sweeps,aes,libsodium,libsodium 1.0.23 beforenm/afternm,AES-256-GCM,enc,1024,64,1,aligned64,0.050,1,1,5454.1,MB/s,0.175,0.313,1.001,266314,0.0500,pass,libsodium,none,yes
+pc,aes_sweeps,aes,libsodium,libsodium 1.0.23 beforenm/afternm,AES-256-GCM,enc,1024,0,1,offset+1,0.050,1,1,4680.74,MB/s,0.179,0.314,1.001,228552,0.0500,pass,libsodium,none,yes
+pc,aes_sweeps,aes,wolfcrypt,wolfCrypt 5.9.2 wc_AesGcmEncrypt,AES-256-GCM,enc,1024,0,1,aligned64,0.050,1,1,89.4922,MB/s,11.022,14.223,1.001,4370,0.0500,pass,libsodium,none,yes
+pc,aes_sweeps,aes,wolfcrypt,wolfCrypt 5.9.2 wc_AesGcmEncrypt,AES-256-GCM,dec,1024,0,1,aligned64,0.050,1,1,62.8491,MB/s,15.995,19.530,1.000,3069,0.0500,pass,libsodium,none,yes
+pc,aes_sweeps,aes,wolfcrypt,wolfCrypt 5.9.2 wc_AesGcmEncrypt,AES-256-GCM,enc,1024,16,1,aligned64,0.050,1,1,91.0908,MB/s,10.986,13.200,1.000,4448,0.0500,pass,libsodium,none,yes
+pc,aes_sweeps,aes,wolfcrypt,wolfCrypt 5.9.2 wc_AesGcmEncrypt,AES-256-GCM,enc,1024,64,1,aligned64,0.050,1,1,88.3565,MB/s,11.249,13.216,1.000,4315,0.0500,pass,libsodium,none,yes
+pc,aes_sweeps,aes,wolfcrypt,wolfCrypt 5.9.2 wc_AesGcmEncrypt,AES-256-GCM,enc,1024,0,1,offset+1,0.050,1,1,67.6731,MB/s,13.572,20.300,0.999,3305,0.0500,pass,libsodium,none,yes
+pc,aes_sweeps,aes,openssl,OpenSSL 3.5.5 27 Jan 2026 EVP context reused,AES-256-GCM,enc,1024,0,1,aligned64,0.050,1,1,4718.08,MB/s,0.215,0.227,1.001,230376,0.0500,pass,libsodium,none,yes
+pc,aes_sweeps,aes,openssl,OpenSSL 3.5.5 27 Jan 2026 EVP context reused,AES-256-GCM,dec,1024,0,1,aligned64,0.050,1,1,4323.17,MB/s,0.204,0.485,1.000,211093,0.0500,pass,libsodium,none,yes
+pc,aes_sweeps,aes,openssl,OpenSSL 3.5.5 27 Jan 2026 EVP context reused,AES-256-GCM,enc,1024,16,1,aligned64,0.050,1,1,3407.17,MB/s,0.281,0.520,1.001,166366,0.0500,pass,libsodium,none,yes
+pc,aes_sweeps,aes,openssl,OpenSSL 3.5.5 27 Jan 2026 EVP context reused,AES-256-GCM,enc,1024,64,1,aligned64,0.050,1,1,4350.72,MB/s,0.224,0.363,1.000,212438,0.0500,pass,libsodium,none,yes
+pc,aes_sweeps,aes,openssl,OpenSSL 3.5.5 27 Jan 2026 EVP context reused,AES-256-GCM,enc,1024,0,1,offset+1,0.050,1,1,4674.1,MB/s,0.216,0.272,1.001,228228,0.0500,pass,libsodium,none,yes
+pc,keccak,keccak,keccak_sw,hal_keccak/keccak_sw.c portable sponge,SHA3-256,hash,64,0,1,aligned64,0.050,1,1,210.751,MB/s,0.258,0.655,1.001,164649,0.0500,pass,libsodium,none,yes
+pc,keccak,keccak,keccak_sw,hal_keccak/keccak_sw.c portable sponge,SHA3-256,hash,64,0,4,aligned64,0.050,1,1,711.792,MB/s,0.327,0.504,4.003,556091,0.0500,pass,libsodium,none,yes
+pc,keccak,keccak,keccak_sw,hal_keccak/keccak_sw.c portable sponge,SHA3-256,hash,4096,0,1,aligned64,0.050,1,1,475.036,MB/s,7.471,12.178,1.001,5799,0.0500,pass,libsodium,none,yes
+pc,keccak,keccak,keccak_sw,hal_keccak/keccak_sw.c portable sponge,SHA3-256,hash,4096,0,4,aligned64,0.050,1,1,1747.66,MB/s,7.604,13.922,4.004,21337,0.0500,pass,libsodium,none,yes
+pc,keccak,keccak,keccak_sw,hal_keccak/keccak_sw.c portable sponge,SHAKE128,hash,64,0,1,aligned64,0.050,1,1,223.57,MB/s,0.256,0.423,1.000,174665,0.0500,pass,libsodium,none,yes
+pc,keccak,keccak,keccak_sw,hal_keccak/keccak_sw.c portable sponge,SHAKE128,hash,64,0,4,aligned64,0.050,1,1,747.508,MB/s,0.294,0.510,4.005,583994,0.0500,pass,libsodium,none,yes
+pc,keccak,keccak,keccak_sw,hal_keccak/keccak_sw.c portable sponge,SHAKE128,hash,4096,0,1,aligned64,0.050,1,1,642.998,MB/s,6.074,9.917,1.001,7850,0.0500,pass,libsodium,none,yes
+pc,keccak,keccak,keccak_sw,hal_keccak/keccak_sw.c portable sponge,SHAKE128,hash,4096,0,4,aligned64,0.050,1,1,2455.73,MB/s,6.147,10.346,4.004,29981,0.0500,pass,libsodium,none,yes
+pc,keccak,keccak,keccak_openssl,OpenSSL 3.5.5 27 Jan 2026 EVP SHA3 (extra software reference),SHA3-256,hash,64,0,1,aligned64,0.050,1,1,180.164,MB/s,0.341,0.455,1.000,140754,0.0500,pass,libsodium,none,yes
+pc,keccak,keccak,keccak_openssl,OpenSSL 3.5.5 27 Jan 2026 EVP SHA3 (extra software reference),SHA3-256,hash,64,0,4,aligned64,0.050,1,1,448.007,MB/s,0.524,1.058,4.001,350008,0.0500,pass,libsodium,none,yes
+pc,keccak,keccak,keccak_openssl,OpenSSL 3.5.5 27 Jan 2026 EVP SHA3 (extra software reference),SHA3-256,hash,4096,0,1,aligned64,0.050,1,1,699.032,MB/s,5.650,9.359,1.000,8534,0.0500,pass,libsodium,none,yes
+pc,keccak,keccak,keccak_openssl,OpenSSL 3.5.5 27 Jan 2026 EVP SHA3 (extra software reference),SHA3-256,hash,4096,0,4,aligned64,0.050,1,1,2756.27,MB/s,5.686,9.677,3.996,33648,0.0500,pass,libsodium,none,yes
+pc,keccak,keccak,keccak_openssl,OpenSSL 3.5.5 27 Jan 2026 EVP SHA3 (extra software reference),SHAKE128,hash,64,0,1,aligned64,0.050,1,1,167.121,MB/s,0.356,0.607,1.000,130564,0.0500,pass,libsodium,none,yes
+pc,keccak,keccak,keccak_openssl,OpenSSL 3.5.5 27 Jan 2026 EVP SHA3 (extra software reference),SHAKE128,hash,64,0,4,aligned64,0.050,1,1,452.626,MB/s,0.542,1.053,3.998,353617,0.0500,pass,libsodium,none,yes
+pc,keccak,keccak,keccak_openssl,OpenSSL 3.5.5 27 Jan 2026 EVP SHA3 (extra software reference),SHAKE128,hash,4096,0,1,aligned64,0.050,1,1,720.884,MB/s,4.639,7.709,1.000,8800,0.0500,pass,libsodium,none,yes
+pc,keccak,keccak,keccak_openssl,OpenSSL 3.5.5 27 Jan 2026 EVP SHA3 (extra software reference),SHAKE128,hash,4096,0,4,aligned64,0.050,1,1,2772.16,MB/s,4.753,7.996,4.001,33842,0.0500,pass,libsodium,none,yes
+pc,pq,kem,liboqs_sw,liboqs 0.15.0,ML-KEM-768,keygen,0,0,1,n/a,0.050,1,1,117288,ops/s,7.651,19.804,1.000,5865,0.0500,pass,libsodium,none,yes
+pc,pq,kem,liboqs_sw,liboqs 0.15.0,ML-KEM-768,encaps,0,0,1,n/a,0.050,1,1,117312,ops/s,7.908,20.638,1.001,5866,0.0500,pass,libsodium,none,yes
+pc,pq,kem,liboqs_sw,liboqs 0.15.0,ML-KEM-768,decaps,0,0,1,n/a,0.050,1,1,104983,ops/s,9.387,10.763,1.001,5250,0.0500,pass,libsodium,none,yes
+pc,pq,sig,liboqs_sw,liboqs 0.15.0,ML-DSA-65,keygen,0,0,1,n/a,0.050,1,1,38559.4,ops/s,25.453,27.720,1.001,1928,0.0500,pass,libsodium,none,yes
+pc,pq,sig,liboqs_sw,liboqs 0.15.0,ML-DSA-65,sign,0,0,1,n/a,0.050,1,1,13962.2,ops/s,53.590,219.562,1.001,699,0.0501,pass,libsodium,none,yes
+pc,pq,sig,liboqs_sw,liboqs 0.15.0,ML-DSA-65,verify,0,0,1,n/a,0.050,1,1,39094.2,ops/s,24.920,29.040,1.001,1955,0.0500,pass,libsodium,none,yes

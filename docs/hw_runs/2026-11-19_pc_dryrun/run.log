@@ -1,0 +1,32 @@
+
+$ build/pqbench/pqbench list --board pc
+
+$ build/pqbench/pqbench run --board pc --op aes --backend libsodium --sizes 64,4096 --sessions 1,4 --variants enc:0:a --seconds 0.05 --repeats 1
+[pqbench] board=pc op=aes backend=libsodium HAL software AES backend: libsodium
+
+$ build/pqbench/pqbench run --board pc --op aes --backend wolfcrypt --sizes 64,4096 --sessions 1,4 --variants enc:0:a --seconds 0.05 --repeats 1
+[pqbench] board=pc op=aes backend=wolfcrypt HAL software AES backend: libsodium
+
+$ build/pqbench/pqbench run --board pc --op aes --backend openssl --sizes 64,4096 --sessions 1,4 --variants enc:0:a --seconds 0.05 --repeats 1
+[pqbench] board=pc op=aes backend=openssl HAL software AES backend: libsodium
+
+$ build/pqbench/pqbench run --board pc --op aes --backend libsodium --sizes 1024 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.05 --repeats 1
+[pqbench] board=pc op=aes backend=libsodium HAL software AES backend: libsodium
+
+$ build/pqbench/pqbench run --board pc --op aes --backend wolfcrypt --sizes 1024 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.05 --repeats 1
+[pqbench] board=pc op=aes backend=wolfcrypt HAL software AES backend: libsodium
+
+$ build/pqbench/pqbench run --board pc --op aes --backend openssl --sizes 1024 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.05 --repeats 1
+[pqbench] board=pc op=aes backend=openssl HAL software AES backend: libsodium
+
+$ build/pqbench/pqbench run --board pc --op keccak --backend keccak_sw --sizes 64,4096 --sessions 1,4 --seconds 0.05 --repeats 1
+[pqbench] board=pc op=keccak backend=keccak_sw HAL software AES backend: libsodium
+
+$ build/pqbench/pqbench run --board pc --op keccak --backend keccak_openssl --sizes 64,4096 --sessions 1,4 --seconds 0.05 --repeats 1
+[pqbench] board=pc op=keccak backend=keccak_openssl HAL software AES backend: libsodium
+
+$ build/pqbench/pqbench run --board pc --op kem --backend liboqs_sw --seconds 0.05 --repeats 1
+[pqbench] board=pc op=kem backend=liboqs_sw HAL software AES backend: libsodium
+
+$ build/pqbench/pqbench run --board pc --op sig --backend liboqs_sw --seconds 0.05 --repeats 1
+[pqbench] board=pc op=sig backend=liboqs_sw HAL software AES backend: libsodium

@@ -23,7 +23,13 @@
 
 /* Map registers + DMA buffer and reset the DMA. Idempotent. */
 int  keccak_hw_open(void);
-void keccak_hw_close(void);
+void keccak_hw_close(void);      /* unconditional: unmaps even under a job in flight (teardown only) */
+/* Close ONLY if no job is in flight, decided under the same lock that every register access takes, so a job that
+ * starts right after cannot be unmapped (it simply finds the driver closed). KECCAK_OK = closed (or was already);
+ * KECCAK_E_BUSY = an asynchronous job is still in flight: nothing was changed, the mapping stays valid and
+ * keccak_hw_finish still completes the job. A synchronous keccak_hw_run holds the lock for the whole job, so this
+ * waits for it (at most one transfer timeout). */
+int  keccak_hw_close_if_idle(void);
 int  keccak_hw_is_open(void);
 int  keccak_hw_busy(void);       /* 1 while a started job has not been finished */
 

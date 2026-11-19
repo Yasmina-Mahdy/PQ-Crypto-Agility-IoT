@@ -25,6 +25,7 @@
 #include "hal.h"
 #include "aes_gcm_regs.h"
 #include "aes_gcm_dma.h"
+#include "board_config.h"
 
 /* accelerator registers not (yet) in aes_gcm_regs.h - see docs/aes_gcm_regs_h.patch */
 #ifndef AES_CTRL_DECRYPT
@@ -40,8 +41,8 @@
 #define AES_STATUS_ERR     (1u << 5)
 #endif
 #ifndef AES_REG_AAD_LEN
-#define AES_REG_AAD_LEN    (AES_GCM_BASE + 0x6C)
-#define AES_REG_MSG_LEN    (AES_GCM_BASE + 0x70)
+#define AES_REG_AAD_LEN    (0x6C)
+#define AES_REG_MSG_LEN    (0x70)
 #endif
 
 /* AXI DMA 7.1 simple-mode registers (PG021) */
@@ -75,6 +76,7 @@ typedef struct {
     uint8_t  *buf;                    /* CPU view of the DMA buffer */
     uint64_t  buf_phys;               /* bus address of the DMA buffer */
     size_t    buf_size;
+    int       dma_bits;               /* 32/64: at 32 the DMA has no *_MSB registers (never written) */
     int       cached;                 /* buffer mapped cacheable: explicit cache maintenance needed */
     int       fd_sync_cpu, fd_sync_dev;   /* sysfs sync_for_cpu / sync_for_device (cached mode) */
 } dma_dev_t;
@@ -88,13 +90,18 @@ int      aes_gcm_sim_dma_buffer(uint8_t **virt, uint64_t *phys, size_t *size);
 
 static int dev_open(dma_dev_t *d) {
     memset(d, 0, sizeof *d);
+    const pq_board_t *board = pq_board_get();            /* NULL: unknown PQ_BOARD, refuse */
+    if (!board) return CRYPTO_ERR_BACKEND;
+    d->dma_bits = board->dma_addr_bits;
+    if (pq_id_check_mode())                              /* warn-only; the sim checks on every open */
+        pq_aes_id_report(aes_gcm_sim_read(AES_REG_ID), aes_gcm_sim_read(AES_REG_VERSION));
     return aes_gcm_sim_dma_buffer(&d->buf, &d->buf_phys, &d->buf_size) ? CRYPTO_ERR_BACKEND : CRYPTO_OK;
 }
 static void dev_close(dma_dev_t *d) { (void)d; }
 static int dev_sync_for_device(dma_dev_t *d, size_t off, size_t len) { (void)d; (void)off; (void)len; return CRYPTO_OK; }
 static int dev_sync_for_cpu(dma_dev_t *d, size_t off, size_t len)    { (void)d; (void)off; (void)len; return CRYPTO_OK; }
-static void     gcm_wr(dma_dev_t *d, unsigned long r, uint32_t v) { (void)d; aes_gcm_sim_write((uint32_t)(r - AES_GCM_BASE), v); }
-static uint32_t gcm_rd(dma_dev_t *d, unsigned long r) { (void)d; return aes_gcm_sim_read((uint32_t)(r - AES_GCM_BASE)); }
+static void     gcm_wr(dma_dev_t *d, unsigned long r, uint32_t v) { (void)d; aes_gcm_sim_write((uint32_t)r, v); }
+static uint32_t gcm_rd(dma_dev_t *d, unsigned long r) { (void)d; return aes_gcm_sim_read((uint32_t)r); }
 static void     dma_wr(dma_dev_t *d, uint32_t off, uint32_t v) { (void)d; aes_gcm_sim_dma_write(off, v); }
 static uint32_t dma_rd(dma_dev_t *d, uint32_t off) { (void)d; return aes_gcm_sim_dma_read(off); }
 
@@ -108,9 +115,9 @@ void hal_aes_gcm_dma_unmap(void) { }
 #include <pthread.h>
 #include <stdatomic.h>
 
-static int read_sysfs_u64(const char *attr, uint64_t *out) {
+static int read_sysfs_u64(const char *ub, const char *attr, uint64_t *out) {
     char path[128], txt[64];
-    snprintf(path, sizeof path, "/sys/class/u-dma-buf/%s/%s", AES_GCM_UDMABUF, attr);
+    snprintf(path, sizeof path, "/sys/class/u-dma-buf/%s/%s", ub, attr);
     FILE *f = fopen(path, "r");
     if (!f) return -1;
     int ok = fgets(txt, sizeof txt, f) != NULL;
@@ -143,8 +150,11 @@ static pthread_mutex_t g_dev_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static int dev_init_locked(void) {
     memset(&g_dev, 0, sizeof g_dev);
+    const pq_board_t *board = pq_board_get();   /* NULL: unknown PQ_BOARD, never guess an address */
+    if (!board) return CRYPTO_ERR_BACKEND;
+    const char *ub = pq_aes_udmabuf(board);
     uint64_t phys, size, smode;
-    if (read_sysfs_u64("phys_addr", &phys) || read_sysfs_u64("size", &size)) return CRYPTO_ERR_BACKEND;
+    if (read_sysfs_u64(ub, "phys_addr", &phys) || read_sysfs_u64(ub, "size", &size)) return CRYPTO_ERR_BACKEND;
 
     /* The buffer is mapped with O_SYNC and accessed with memset/memcpy. That only works in
      * u-dma-buf sync_mode 2 (write-combine = Normal non-cacheable memory, verified on the KR260).
@@ -153,31 +163,31 @@ static int dev_init_locked(void) {
      * mode 3 is untested. Refuse to run in any other mode, before touching any device. */
     const int cached = cached_requested();
     /* write-combine mode (default): sync_mode must be 2. cached mode: 0, 1 or 2 (mapping is cacheable without O_SYNC). */
-    if (read_sysfs_u64("sync_mode", &smode) || (cached ? smode > 2 : smode != 2)) {
+    if (read_sysfs_u64(ub, "sync_mode", &smode) || (cached ? smode > 2 : smode != 2)) {
         static _Atomic int warned;
         if (!atomic_exchange(&warned, 1))
             fprintf(stderr, "aes_gcm_dma: /sys/class/u-dma-buf/%s/sync_mode is %s, it must be %s: "
                             "run  echo 2 > /sys/class/u-dma-buf/%s/sync_mode  (see docs/stage2_bringup_plan.md)\n",
-                    AES_GCM_UDMABUF, read_sysfs_u64("sync_mode", &smode) ? "unreadable" : (smode == 0 ? "0" : smode == 1 ? "1" : smode == 3 ? "3" : "unsupported"),
-                    cached ? "0, 1 or 2 (AES_GCM_DMA_CACHED=1)" : "2 (write-combine)", AES_GCM_UDMABUF);
+                    ub, read_sysfs_u64(ub, "sync_mode", &smode) ? "unreadable" : (smode == 0 ? "0" : smode == 1 ? "1" : smode == 3 ? "3" : "unsupported"),
+                    cached ? "0, 1 or 2 (AES_GCM_DMA_CACHED=1)" : "2 (write-combine)", ub);
         return CRYPTO_ERR_BACKEND;
     }
 
     int fd = open("/dev/mem", O_RDWR | O_SYNC | O_CLOEXEC);
     if (fd < 0) return CRYPTO_ERR_BACKEND;
-    void *g = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE, MAP_SHARED, fd, AES_GCM_BASE);
-    void *m = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE, MAP_SHARED, fd, AES_GCM_DMA_BASE);
+    void *g = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE, MAP_SHARED, fd, (off_t)board->aes_base);
+    void *m = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE, MAP_SHARED, fd, (off_t)board->dma_base);
     close(fd);
 
     char path[64];
-    snprintf(path, sizeof path, "/dev/%s", AES_GCM_UDMABUF);
+    snprintf(path, sizeof path, "/dev/%s", ub);
     int bfd = open(path, O_RDWR | O_CLOEXEC | (cached ? 0 : O_SYNC));   /* O_SYNC: uncached (write-combine) mapping */
     int fcpu = -1, fdev = -1;
     if (cached) {
         char sp[128];
-        snprintf(sp, sizeof sp, "/sys/class/u-dma-buf/%s/sync_for_cpu", AES_GCM_UDMABUF);
+        snprintf(sp, sizeof sp, "/sys/class/u-dma-buf/%s/sync_for_cpu", ub);
         fcpu = open(sp, O_WRONLY | O_CLOEXEC);
-        snprintf(sp, sizeof sp, "/sys/class/u-dma-buf/%s/sync_for_device", AES_GCM_UDMABUF);
+        snprintf(sp, sizeof sp, "/sys/class/u-dma-buf/%s/sync_for_device", ub);
         fdev = open(sp, O_WRONLY | O_CLOEXEC);
         if (fcpu < 0 || fdev < 0) {
             fprintf(stderr, "aes_gcm_dma: AES_GCM_DMA_CACHED=1 but sync_for_cpu/sync_for_device cannot be opened\n");
@@ -201,6 +211,9 @@ static int dev_init_locked(void) {
         if (fdev >= 0) close(fdev);
         return CRYPTO_ERR_BACKEND;
     }
+    if (pq_id_check_mode())                    /* before first use; warn-only, never fails */
+        pq_aes_id_report(((volatile uint32_t *)g)[AES_REG_ID / 4], ((volatile uint32_t *)g)[AES_REG_VERSION / 4]);
+    g_dev.dma_bits = board->dma_addr_bits;
     g_dev.cached = cached; g_dev.fd_sync_cpu = fcpu; g_dev.fd_sync_dev = fdev;
     g_buf_fd = bfd;                                   /* kept open */
     g_dev.gcm = g; g_dev.dma = m; g_dev.buf = b; g_dev.buf_phys = phys; g_dev.buf_size = (size_t)size;
@@ -261,8 +274,8 @@ static int dev_sync_for_device(dma_dev_t *d, size_t off, size_t len) {
 static int dev_sync_for_cpu(dma_dev_t *d, size_t off, size_t len) {
     return d->cached ? dev_sync(d->fd_sync_cpu, d->buf_size, off, len, 2) : CRYPTO_OK;
 }
-static void     gcm_wr(dma_dev_t *d, unsigned long r, uint32_t v) { d->gcm[(r - AES_GCM_BASE) / 4] = v; }
-static uint32_t gcm_rd(dma_dev_t *d, unsigned long r) { return d->gcm[(r - AES_GCM_BASE) / 4]; }
+static void     gcm_wr(dma_dev_t *d, unsigned long r, uint32_t v) { d->gcm[r / 4] = v; }
+static uint32_t gcm_rd(dma_dev_t *d, unsigned long r) { return d->gcm[r / 4]; }
 static void     dma_wr(dma_dev_t *d, uint32_t off, uint32_t v) { d->dma[off / 4] = v; }
 static uint32_t dma_rd(dma_dev_t *d, uint32_t off) { return d->dma[off / 4]; }
 #endif
@@ -333,6 +346,9 @@ static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], in
     if (aad_len) memcpy(d->buf, aad, aad_len);
     if (len)     memcpy(d->buf + PAD16(aad_len), in, len);
     uint64_t in_pa = d->buf_phys, out_pa = d->buf_phys + out_off;
+    /* a 32-bit DMA cannot address above 4 GiB (and has no MSB register to say so) */
+    if (d->dma_bits == 32 && (in_pa + in_len > 0x100000000ULL || out_pa + out_len > 0x100000000ULL))
+        return CRYPTO_ERR_UNSUPPORTED;
 
     /* cached mode: flush the input, and any dirty line left in the output area by an earlier
      * operation's wipe, so nothing is written back over the device's output later */
@@ -341,7 +357,7 @@ static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], in
     /* 1. arm S2MM first so no output beat waits on an unarmed channel */
     dma_wr(d, DMA_S2MM_DMACR, DMACR_RS);
     dma_wr(d, DMA_S2MM_DA, (uint32_t)out_pa);
-    dma_wr(d, DMA_S2MM_DA_MSB, (uint32_t)(out_pa >> 32));
+    if (d->dma_bits == 64) dma_wr(d, DMA_S2MM_DA_MSB, (uint32_t)(out_pa >> 32));   /* no MSB register at 32 bits */
     dma_wr(d, DMA_S2MM_LENGTH, (uint32_t)out_len);
 
     /* 2. accelerator: session + lengths, then STREAM */
@@ -360,7 +376,7 @@ static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], in
     if (in_len) {
         dma_wr(d, DMA_MM2S_DMACR, DMACR_RS);
         dma_wr(d, DMA_MM2S_SA, (uint32_t)in_pa);
-        dma_wr(d, DMA_MM2S_SA_MSB, (uint32_t)(in_pa >> 32));
+        if (d->dma_bits == 64) dma_wr(d, DMA_MM2S_SA_MSB, (uint32_t)(in_pa >> 32));
         dma_wr(d, DMA_MM2S_LENGTH, (uint32_t)in_len);
     }
 

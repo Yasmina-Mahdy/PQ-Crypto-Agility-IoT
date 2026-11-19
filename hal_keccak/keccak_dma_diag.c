@@ -19,12 +19,14 @@
 #include <time.h>
 #include <sys/mman.h>
 #include "keccak_regs.h"
+#include "../hal/board_config.h"
 
 #define OUT_OFF   0x1000u            /* output area inside the buffer */
 #define DUMP_BYTES 128u
 
 static volatile uint8_t *g_dma, *g_ip, *g_buf;
 static uintptr_t g_phys;
+static int g_msb = 1;     /* board config: 32-bit DMA has no *_MSB registers */
 
 static uint32_t rd(volatile uint8_t *b, unsigned o) { return *(volatile uint32_t *)(b + o); }
 static void     wr(volatile uint8_t *b, unsigned o, uint32_t v) { *(volatile uint32_t *)(b + o) = v; }
@@ -65,7 +67,7 @@ static void run(const char *label, unsigned mode, const uint8_t *msg, unsigned i
     while (rd(g_ip, KECCAK_REG_STATUS) & KECCAK_ST_NOT_EMPTY) {   /* drain stale output */
         wr(g_dma, DMA_S2MM_DMACR, DMACR_RS);
         wr(g_dma, DMA_S2MM_DA, (uint32_t)(g_phys + OUT_OFF));
-        wr(g_dma, DMA_S2MM_DA_MSB, 0);
+        if (g_msb) wr(g_dma, DMA_S2MM_DA_MSB, 0);
         wr(g_dma, DMA_S2MM_LENGTH, 8);
         if (wait_ioc(DMA_S2MM_DMASR)) break;
         wr(g_dma, DMA_S2MM_DMASR, DMASR_IRQ_CLEAR);
@@ -85,11 +87,11 @@ static void run(const char *label, unsigned mode, const uint8_t *msg, unsigned i
     wr(g_ip, KECCAK_REG_OUT_LANES, lanes);
     wr(g_dma, DMA_S2MM_DMACR, DMACR_RS);
     wr(g_dma, DMA_S2MM_DA, (uint32_t)(g_phys + OUT_OFF));
-    wr(g_dma, DMA_S2MM_DA_MSB, 0);
+    if (g_msb) wr(g_dma, DMA_S2MM_DA_MSB, 0);
     wr(g_dma, DMA_S2MM_LENGTH, out_bytes);
     wr(g_dma, DMA_MM2S_DMACR, DMACR_RS);
     wr(g_dma, DMA_MM2S_SA, (uint32_t)g_phys);
-    wr(g_dma, DMA_MM2S_SA_MSB, 0);
+    if (g_msb) wr(g_dma, DMA_MM2S_SA_MSB, 0);
     wr(g_dma, DMA_MM2S_LENGTH, inlen);
     int t1 = wait_ioc(DMA_S2MM_DMASR);
     int t2 = wait_ioc(DMA_MM2S_DMASR);
@@ -109,16 +111,26 @@ static void run(const char *label, unsigned mode, const uint8_t *msg, unsigned i
 }
 
 int main(void) {
+    /* addresses, DMA width and buffer name from the board config (PQ_BOARD, KECCAK_DMA_BASE/KECCAK_IP_BASE overrides) */
+    const pq_board_t *board = pq_board_get();
+    unsigned long dma_base = 0, ip_base = 0;
+    char why[300];
+    if (pq_keccak_bases(board, &dma_base, &ip_base, why, sizeof why) != 0) { fprintf(stderr, "keccak_dma_diag: %s\n", why); return 2; }
+    g_msb = board->dma_addr_bits > 32;
+    const char *ud_name = pq_keccak_udmabuf(board);
+    char ud_dev[96], ud_sys[160];
+    snprintf(ud_dev, sizeof ud_dev, "/dev/%s", ud_name);
+    snprintf(ud_sys, sizeof ud_sys, "/sys/class/u-dma-buf/%s/phys_addr", ud_name);
     int mem = open("/dev/mem", O_RDWR | O_SYNC);
-    int ub  = open("/dev/udmabuf0", O_RDWR | O_SYNC);
-    if (mem < 0 || ub < 0) { perror("open /dev/mem or /dev/udmabuf0 (run as root, module loaded?)"); return 2; }
+    int ub  = open(ud_dev, O_RDWR | O_SYNC);
+    if (mem < 0 || ub < 0) { perror("open /dev/mem or the u-dma-buf device (run as root, module loaded?)"); return 2; }
     unsigned long phys = 0;
-    FILE *f = fopen("/sys/class/u-dma-buf/udmabuf0/phys_addr", "r");
-    if (!f || fscanf(f, "%lx", &phys) != 1) { fprintf(stderr, "cannot read phys_addr\n"); return 2; }
+    FILE *f = fopen(ud_sys, "r");
+    if (!f || fscanf(f, "%lx", &phys) != 1) { fprintf(stderr, "cannot read %s\n", ud_sys); return 2; }
     fclose(f);
     g_phys = phys;
-    g_dma = map(mem, KECCAK_DMA_BASE_DEFAULT, KECCAK_MAP_SIZE);
-    g_ip  = map(mem, KECCAK_IP_BASE_DEFAULT,  KECCAK_MAP_SIZE);
+    g_dma = map(mem, dma_base, KECCAK_MAP_SIZE);
+    g_ip  = map(mem, ip_base,  KECCAK_MAP_SIZE);
     g_buf = map(ub, 0, 0x10000);
     printf("buffer phys 0x%lx; expected SHA3-256(\"abc\") = 3a985da74fe225b2 045c172d6bd390bd 855f086e3e9d525b 46bfe24511431532\n", phys);
 

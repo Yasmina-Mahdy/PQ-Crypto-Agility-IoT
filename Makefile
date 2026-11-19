@@ -7,7 +7,7 @@ WOLFSSL_INC := extern/wolfssl/install/include
 WOLFSSL_LIB := extern/wolfssl/install/lib
 
 CC      = gcc
-CFLAGS  = -Wall -Wextra -std=gnu11
+CFLAGS  = -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64
 # -lcrypto here is NOT for ca.h/X.509 (server.c has no ca.h dependency at all
 # — see below) — it's because this project's liboqs build has
 # OQS_USE_SHA2_OPENSSL=ON, so liboqs itself links libcrypto for SHA2
@@ -46,6 +46,18 @@ HAL_SRCS = \
     hal/aes_gcm_hw.c \
     hal/aes_gcm_dma.c \
     hal/fpga_personality.c
+
+# Optional OpenSSL software AES-GCM fallback (used only where libsodium's AES-GCM is unavailable, e.g.
+# PYNQ-Z2). HAL_OPENSSL=auto (default): on if <openssl/evp.h> compiles; 0: off, 1: force on.
+# -lcrypto is already in LDFLAGS. Without it the HAL behaves exactly as before.
+HAL_OPENSSL ?= auto
+ifeq ($(HAL_OPENSSL),auto)
+HAL_OPENSSL := $(shell echo '\#include <openssl/evp.h>' | $(CC) -E -x c - >/dev/null 2>&1 && echo 1 || echo 0)
+endif
+ifeq ($(HAL_OPENSSL),1)
+CFLAGS   += -DHAL_SW_AES_OPENSSL
+HAL_SRCS += hal/aes_gcm_sw_openssl.c
+endif
 
 CRYPTO_SRCS = \
     Crypto/src/crypto_api.c \
