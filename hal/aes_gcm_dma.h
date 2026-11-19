@@ -9,17 +9,13 @@
  * Returns CRYPTO_ERR_UNSUPPORTED if the request does not fit the DMA buffer.
  *
  * Board setup (see docs/aes_gcm_dma_design.md):
- *   - AXI DMA S_AXI_LITE at AES_GCM_DMA_BASE (Vivado Address Editor)
- *   - u-dma-buf device /dev/udmabuf0 (contiguous, mapped uncached via O_SYNC)
+ *   - AXI DMA S_AXI_LITE at the board's dma_base (board_config.h; Vivado Address Editor)
+ *   - u-dma-buf device /dev/<board's aes_udmabuf, default udmabuf0; env AES_GCM_UDMABUF overrides>
+ *     (contiguous, mapped uncached via O_SYNC)
+ *   - board = PQ_BOARD=kr260|pynqz2 (default kr260); the 32-bit DMA of the PYNQ-Z2 has no *_MSB registers
  */
 #include "hal.h"
 
-#ifndef AES_GCM_DMA_BASE
-#define AES_GCM_DMA_BASE   0xA0010000UL   /* placeholder until the BD assigns it */
-#endif
-#ifndef AES_GCM_UDMABUF
-#define AES_GCM_UDMABUF    "udmabuf0"
-#endif
 
 int hal_aes_gcm_dma_encrypt(session_ctx_t *ctx,
                             const uint8_t *pt,  size_t pt_len,

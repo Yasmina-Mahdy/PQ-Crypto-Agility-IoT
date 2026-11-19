@@ -90,7 +90,7 @@ int main(int argc, char **argv)
     for (int i = 0; i < swaps; i++) {
         double k = swap_to("keccak");
         if (hal_keccak_init(KECCAK_BACKEND_HW) != KECCAK_BACKEND_HW) { fprintf(stderr, "Keccak self-test failed\n"); return 1; }
-        hal_keccak_hw_suspend();
+        if (hal_keccak_hw_suspend() != 0) { fprintf(stderr, "Keccak still busy: not swapping to AES-GCM\n"); return 1; }
         double a = swap_to("aes");
         if (hal_aes_gcm_hw_probe() != CRYPTO_OK) { fprintf(stderr, "AES-GCM known-answer test failed\n"); return 1; }
         hal_hw_lock_try(); hal_aes_gcm_hw_detach_locked(); hal_hw_unlock();
@@ -112,7 +112,7 @@ int main(int argc, char **argv)
     hal_keccak_init(KECCAK_BACKEND_SW);
     double pq_sw = pq_handshake_ms(20);
     printf("   SHA-3 on the FPGA %.2f ms (%lu FPGA calls), in software %.2f ms\n", pq_hw, ks1.hw_calls - ks0.hw_calls, pq_sw);
-    hal_keccak_hw_suspend();
+    if (hal_keccak_hw_suspend() != 0) { fprintf(stderr, "Keccak still busy: not swapping to AES-GCM\n"); return 1; }
 
     printf("== 3. AES-GCM records\n");
     swap_to("aes");

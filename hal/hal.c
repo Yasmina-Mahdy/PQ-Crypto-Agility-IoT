@@ -20,8 +20,14 @@
  * again in this process.
  *
  * If a hardware path returns CRYPTO_ERR_BACKEND (timeout, STATUS.ERR, DMA error) the accelerator is considered
- * failed for the rest of the process: that call and all later ones are served by SW (the failed call left seq_num
- * untouched and its output wiped, so the SW retry is safe). There is no accelerator reset sequence (F5).
+ * failed: that call and all later ones are served by SW (the failed call left seq_num untouched and its output
+ * wiped, so the SW retry is safe). There is no accelerator reset sequence (F5), so the HAL RE-PROBES it with a
+ * backoff instead of trusting it again at once: the first retry 1 s after the failure, then 2, 4, 8, 16 and 30 s
+ * (cap) after each failed probe. A probe is the same known-answer test as hal_aes_gcm_hw_probe(); it runs only
+ * inside a BACKEND_HW call that already holds the hardware lock, i.e. between jobs, never under one (a call that
+ * finds the accelerator busy is served by SW without probing). A passing probe returns AES to the hardware and
+ * resets the backoff. Only BACKEND_HW sessions ever reach this code, so a software-only build is unaffected.
+ * AES_GCM_REPROBE=0 restores the old "SW for the rest of the process" behaviour.
  *
  * Because both paths share one register file, ONE mutex (pthread_mutex_trylock)
  * covers both: a call that finds the accelerator busy is served by the SW backend
@@ -45,6 +51,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdatomic.h>
+#include <time.h>
 #include <sodium.h>
 #include "aes_gcm_dma.h"
 #include "fpga_state.h"
@@ -64,7 +71,18 @@ static hal_dma_init_fn   g_dma_init = hal_aes_gcm_dma_init;
 /* The state below is only touched while g_hw_lock is held (and by the test hooks). */
 enum { DMA_UNPROBED, DMA_OK, DMA_UNAVAILABLE };
 static int    g_dma_state = DMA_UNPROBED;
-static int    g_hw_failed;     /* a hardware path timed out / reported an error: SW only from now on */
+static int    g_hw_failed;     /* a hardware path timed out / reported an error: SW until a re-probe passes */
+/* Re-probe backoff (all under g_hw_lock). Times are milliseconds on g_now_ms (CLOCK_MONOTONIC unless a test sets one). */
+#define HAL_REPROBE_FIRST_MS 1000
+#define HAL_REPROBE_CAP_MS   30000
+static int      g_reprobe_on = 1;
+static uint64_t g_reprobe_next_ms;
+static uint64_t g_reprobe_interval_ms = HAL_REPROBE_FIRST_MS;
+static unsigned g_reprobe_count;
+static uint64_t real_now_ms(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u; }
+static uint64_t (*g_now_ms)(void) = real_now_ms;
+void hal_set_clock_for_test(uint64_t (*now_ms)(void)) { g_now_ms = now_ms ? now_ms : real_now_ms; }
+unsigned hal_reprobe_count(void) { return g_reprobe_count; }
 static _Atomic int g_hw_attached = 1;   /* 0 while the AES-GCM bitstream is not (known to be) loaded */
 static int    g_cfg_loaded;
 static size_t g_dma_min = HAL_DMA_MIN_BYTES_DEFAULT;
@@ -155,6 +173,8 @@ void hal_hw_lock_reset_for_test(int enable) { lk_reset(); g_lk_enabled = enable;
 static void load_config(void) {
     g_cfg_loaded = 1;
     g_dma_min = HAL_DMA_MIN_BYTES_DEFAULT;
+    const char *rp = getenv("AES_GCM_REPROBE");
+    g_reprobe_on = !(rp && !strcmp(rp, "0"));
     const char *e = getenv("AES_GCM_DMA_MIN_BYTES");
     if (!e || !*e) return;
     char *end;
@@ -190,6 +210,7 @@ void hal_set_hw_backends_for_test(hal_hw_encrypt_fn axi_enc, hal_hw_decrypt_fn a
     g_dma_state = DMA_UNPROBED;     /* re-probe and re-read the environment */
     g_cfg_loaded = 0;
     g_hw_failed = 0;
+    g_reprobe_interval_ms = HAL_REPROBE_FIRST_MS; g_reprobe_next_ms = 0; g_reprobe_count = 0;
     atomic_store(&g_hw_attached, 1);
     hal_hw_lock_reset_for_test(0);  /* stand-ins touch no hardware: no lock file unless a test re-enables it */
 }
@@ -198,7 +219,13 @@ void hal_set_hw_backends_for_test(hal_hw_encrypt_fn axi_enc, hal_hw_decrypt_fn a
  * accelerator may be wedged and there is no reset sequence, so stop using it in this process (F5, option 4). */
 static void hw_mark_failed(int code) {
     g_hw_failed = 1;
-    fprintf(stderr, "hal: hardware backend failed (code %d); using the SW backend for the rest of this process\n", code);
+    g_reprobe_interval_ms = HAL_REPROBE_FIRST_MS;
+    g_reprobe_next_ms = g_now_ms() + g_reprobe_interval_ms;
+    if (!g_cfg_loaded) load_config();
+    if (g_reprobe_on)
+        fprintf(stderr, "hal: hardware backend failed (code %d); using the SW backend, re-probing the hardware in %u s\n", code, HAL_REPROBE_FIRST_MS / 1000);
+    else
+        fprintf(stderr, "hal: hardware backend failed (code %d); using the SW backend for the rest of this process\n", code);
 }
 
 static int dma_unavailable_stub(void) { return CRYPTO_ERR_BACKEND; }
@@ -220,8 +247,20 @@ void hal_aes_gcm_hw_detach_locked(void) {
     g_dma_state = DMA_UNPROBED;
 }
 
-/* One encrypt through a hardware path vs the software backend, same key / IV / AAD. 0 = identical. */
-static int probe_one(hal_hw_encrypt_fn hw, size_t pt_len) {
+static const char *probe_err_name(int rc) {
+    switch (rc) {
+    case CRYPTO_ERR_BACKEND:     return "backend error: timeout, STATUS.ERR or DMA error";
+    case CRYPTO_ERR_UNSUPPORTED: return "unsupported request";
+    case CRYPTO_ERR_INVALID:     return "invalid input";
+    case CRYPTO_ERR_AUTH:        return "authentication failure";
+    default:                     return "general error";
+    }
+}
+
+/* One encrypt through a hardware path vs the software backend, same key / IV / AAD. 0 = identical.
+ * This is the only vector the probe runs per path (encrypt only; decrypt and NIST vectors are not probed).
+ * On failure it says on stderr which path, which operation and which vector (silent when it passes). */
+static int probe_one(const char *path, hal_hw_encrypt_fn hw, size_t pt_len) {
     session_ctx_t a, b;
     memset(&a, 0, sizeof a);
     for (int i = 0; i < 32; i++) a.aes_key_enc[i] = (uint8_t)(0x11 * i + 3);
@@ -233,13 +272,60 @@ static int probe_one(hal_hw_encrypt_fn hw, size_t pt_len) {
     for (size_t i = 0; i < pt_len; i++) pt[i] = (uint8_t)(i * 13 + 1);
     for (size_t i = 0; i < sizeof ad; i++) ad[i] = (uint8_t)(0xC0 + i);
     size_t l1 = 0, l2 = 0;
+    char vec[80];
+    snprintf(vec, sizeof vec, "probe vector (%zu-byte plaintext, %zu-byte AAD, seq 41)", pt_len, sizeof ad);
     memset(c1, 0, sizeof c1);
-    if (hw(&a, pt, pt_len, ad, sizeof ad, c1, &l1) != CRYPTO_OK) return -1;
-    if (hal_aes_gcm_sw_encrypt(&b, pt, pt_len, ad, sizeof ad, c2, &l2) != CRYPTO_OK) return -1;
+    int r1 = hw(&a, pt, pt_len, ad, sizeof ad, c1, &l1);
+    if (r1 != CRYPTO_OK) {
+        fprintf(stderr, "hal: AES-GCM probe failed: path=%s op=hardware encrypt returned %d (%s) vector=%s\n",
+                path, r1, probe_err_name(r1), vec);
+        return -1;
+    }
+    int r2 = hal_aes_gcm_sw_encrypt(&b, pt, pt_len, ad, sizeof ad, c2, &l2);
+    if (r2 != CRYPTO_OK) {
+        fprintf(stderr, "hal: AES-GCM probe failed: path=%s op=software reference (%s) encrypt returned %d (%s) vector=%s\n",
+                path, hal_sw_aes_backend_name(), r2, probe_err_name(r2), vec);
+        return -1;
+    }
     int same = l1 == l2 && memcmp(c1, c2, l1) == 0;
+    if (!same) {
+        if (l1 != l2) {
+            fprintf(stderr, "hal: AES-GCM probe failed: path=%s op=output length mismatch (hardware %zu, reference %zu bytes) vector=%s\n",
+                    path, l1, l2, vec);
+        } else {
+            size_t i = 0;
+            while (i < l1 && c1[i] == c2[i]) i++;
+            if (i < pt_len)
+                fprintf(stderr, "hal: AES-GCM probe failed: path=%s op=ciphertext mismatch (first difference at ciphertext byte %zu of %zu) vector=%s\n",
+                        path, i, pt_len, vec);
+            else
+                fprintf(stderr, "hal: AES-GCM probe failed: path=%s op=tag mismatch (first difference at tag byte %zu of 16; ciphertext identical) vector=%s\n",
+                        path, i - pt_len, vec);
+        }
+    }
     sodium_memzero(&a, sizeof a);
     sodium_memzero(&b, sizeof b);
     return same ? 0 : -1;
+}
+
+/* The known-answer test proper. The caller holds the hardware lock (g_hw_lock + flock). */
+static int probe_locked(void) {
+    if (!g_cfg_loaded) load_config();
+    g_dma_state = DMA_UNPROBED;
+    int rc = probe_one("AXI-Lite", g_hw_enc, 16);                   /* AXI-Lite: one block */
+    int dma = rc == 0 && g_dma_init() == CRYPTO_OK;
+    g_dma_state = dma ? DMA_OK : DMA_UNAVAILABLE;
+    if (rc == 0 && dma) rc = probe_one("DMA", g_dma_enc, 200);  /* DMA: several blocks plus a partial one */
+    if (rc == 0) {
+        g_hw_failed = 0;
+        g_reprobe_interval_ms = HAL_REPROBE_FIRST_MS;       /* recovered: the next failure starts the backoff again */
+        atomic_store(&g_hw_attached, 1);
+    } else {
+        atomic_store(&g_hw_attached, 0);
+    }
+    fprintf(stderr, "hal: AES-GCM hardware known-answer test %s%s\n", rc == 0 ? "passed" : "FAILED",
+            rc == 0 ? (dma ? " (AXI-Lite and DMA)" : " (AXI-Lite; no DMA buffer)") : " - using the software backend");
+    return rc == 0 ? CRYPTO_OK : CRYPTO_ERR_BACKEND;
 }
 
 int hal_aes_gcm_hw_probe(void) {
@@ -255,22 +341,31 @@ int hal_aes_gcm_hw_probe(void) {
         if (lk != 0) usleep(1000);
     }
     if (lk != 0) { fprintf(stderr, "hal: AES-GCM probe could not take the hardware lock (%d)\n", lk); return CRYPTO_ERR_BACKEND; }
-    if (!g_cfg_loaded) load_config();
-    g_dma_state = DMA_UNPROBED;
-    int rc = probe_one(g_hw_enc, 16);                   /* AXI-Lite: one block */
-    int dma = rc == 0 && g_dma_init() == CRYPTO_OK;
-    g_dma_state = dma ? DMA_OK : DMA_UNAVAILABLE;
-    if (rc == 0 && dma) rc = probe_one(g_dma_enc, 200);  /* DMA: several blocks plus a partial one */
-    if (rc == 0) {
-        g_hw_failed = 0;
-        atomic_store(&g_hw_attached, 1);
-    } else {
-        atomic_store(&g_hw_attached, 0);
-    }
+    int rc = probe_locked();
     hal_hw_unlock();
-    fprintf(stderr, "hal: AES-GCM hardware known-answer test %s%s\n", rc == 0 ? "passed" : "FAILED",
-            rc == 0 ? (dma ? " (AXI-Lite and DMA)" : " (AXI-Lite; no DMA buffer)") : " - using the software backend");
-    return rc == 0 ? CRYPTO_OK : CRYPTO_ERR_BACKEND;
+    return rc;
+}
+
+/* After a hardware failure: look again when the backoff allows. Caller holds the hardware lock (so no job is in
+ * flight) and g_hw_failed is set. A failed probe doubles the interval up to the cap; a passing one clears
+ * g_hw_failed (and resets the interval) so the request that triggered it already runs on the hardware. */
+static void reprobe_locked(void) {
+    if (!g_cfg_loaded) load_config();
+    if (!g_reprobe_on) return;
+    uint64_t now = g_now_ms();
+    if (now < g_reprobe_next_ms) return;
+    g_reprobe_count++;
+    int rc = CRYPTO_ERR_BACKEND;
+    if (fpga_state_is("aes") != 0) {                     /* not while the loader says another design is loaded */
+        int was_attached = atomic_load(&g_hw_attached);
+        rc = probe_locked();
+        if (rc != CRYPTO_OK) atomic_store(&g_hw_attached, was_attached);   /* a failed re-probe is not a bitstream switch */
+        else fprintf(stderr, "hal: AES-GCM hardware is back - using it again\n");
+    }
+    if (rc != CRYPTO_OK) {
+        g_reprobe_interval_ms = g_reprobe_interval_ms * 2 > HAL_REPROBE_CAP_MS ? HAL_REPROBE_CAP_MS : g_reprobe_interval_ms * 2;
+        g_reprobe_next_ms = now + g_reprobe_interval_ms;
+    }
 }
 
 int hal_aes_gcm_encrypt(session_ctx_t *ctx,
@@ -283,6 +378,7 @@ int hal_aes_gcm_encrypt(session_ctx_t *ctx,
     int lk = (ctx->backend == BACKEND_HW) ? hal_hw_lock_try() : -1;
     if (lk == 0) {
         int ret = CRYPTO_ERR_UNSUPPORTED, path = -1;
+        if (g_hw_failed) reprobe_locked();
         if (!g_hw_failed && atomic_load(&g_hw_attached)) {
             if (want_dma(pt_len, ad_len)) {
                 ret = g_dma_enc(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out);
@@ -321,6 +417,7 @@ int hal_aes_gcm_decrypt(session_ctx_t *ctx,
     int lk = (ctx->backend == BACKEND_HW) ? hal_hw_lock_try() : -1;
     if (lk == 0) {
         int ret = CRYPTO_ERR_UNSUPPORTED, path = -1;
+        if (g_hw_failed) reprobe_locked();
         if (!g_hw_failed && atomic_load(&g_hw_attached)) {
             if (want_dma(ct_len >= 16 ? ct_len - 16 : 0, ad_len)) {
                 ret = g_dma_dec(ctx, ct, ct_len, ad, ad_len, pt_out, pt_len_out);

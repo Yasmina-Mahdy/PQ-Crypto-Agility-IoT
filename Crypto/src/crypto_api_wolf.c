@@ -28,6 +28,9 @@
 #ifdef WOLFSSL_HAVE_MLKEM
 #include <wolfssl/wolfcrypt/wc_mlkem.h>
 #endif
+#ifndef WC_NO_RNG
+#include <wolfssl/wolfcrypt/random.h>   /* a full wolfSSL build (not the device config) needs an RNG for X25519 blinding */
+#endif
 
 #include "Crypto/include/crypto_api.h"
 #include "trust/include/trust_anchor.h"
@@ -36,6 +39,11 @@
 static void wipe(void *p, size_t n) { volatile uint8_t *v = p; while (n--) *v++ = 0; }
 
 /* ── session ─────────────────────────────────────────────────────────────── */
+
+/* crypto_api.h declares this for the HAL backends of crypto_api.c. This implementation has no HAL and no
+ * accelerator: every session is BACKEND_SW whatever is requested (session_init below). Provided so that code
+ * calling it links against either implementation. */
+void crypto_set_default_backend(backend_t backend) { (void)backend; }
 
 int session_init(session_ctx_t *ctx, kem_mode_t kem_mode, sig_mode_t sig_mode, uint8_t *session_id)
 {
@@ -142,6 +150,13 @@ int kem_decapsulate(session_ctx_t *ctx, uint8_t *ciphertext, uint8_t *sk, uint8_
     int rc = CRYPTO_ERR_GENERAL;
     if (wc_curve25519_init(&priv) != 0) return CRYPTO_ERR_GENERAL;
     if (wc_curve25519_init(&pub) != 0) { wc_curve25519_free(&priv); return CRYPTO_ERR_GENERAL; }
+#ifndef WC_NO_RNG
+    /* Only in a full wolfSSL build: with blinding (the default) wc_curve25519_shared_secret_ex fails with MISSING_RNG_E
+     * unless the private key carries an RNG. The device config defines WC_NO_RNG and compiles this out. */
+    WC_RNG rng;
+    if (wc_InitRng(&rng) != 0) { wc_curve25519_free(&priv); wc_curve25519_free(&pub); return CRYPTO_ERR_GENERAL; }
+    wc_curve25519_set_rng(&priv, &rng);
+#endif
     if (wc_curve25519_import_private_ex(sk, X25519_SK_SIZE, &priv, EC25519_LITTLE_ENDIAN) == 0 &&
         wc_curve25519_import_public_ex(ciphertext, X25519_PK_SIZE, &pub, EC25519_LITTLE_ENDIAN) == 0 &&
         wc_curve25519_shared_secret_ex(&priv, &pub, secret_out, &outlen, EC25519_LITTLE_ENDIAN) == 0 &&
@@ -150,6 +165,9 @@ int kem_decapsulate(session_ctx_t *ctx, uint8_t *ciphertext, uint8_t *sk, uint8_
     }
     wc_curve25519_free(&priv);
     wc_curve25519_free(&pub);
+#ifndef WC_NO_RNG
+    wc_FreeRng(&rng);
+#endif
     return rc;
 }
 
@@ -260,24 +278,28 @@ int hmac_sha256(const uint8_t *key, size_t key_len, const uint8_t *data, size_t 
 
 /* ── signatures (via the trust backend) ──────────────────────────────────── */
 
+/* crypto_api.c answers CRYPTO_ERR_INVALID for a sig_mode that is neither SIG_CLASSICAL nor SIG_PQ; the trust backend
+ * would silently treat an unknown value as one of them */
+static int sig_mode_ok(sig_mode_t m) { return m == SIG_CLASSICAL || m == SIG_PQ; }
+
 int sign(session_ctx_t *ctx, uint8_t *message, size_t msg_len, uint8_t *sk,
          uint8_t *signature_out, size_t *signature_len_out)
 {
-    if (!ctx || !message || !sk || !signature_out || !signature_len_out) return CRYPTO_ERR_INVALID;
+    if (!ctx || !message || !sk || !signature_out || !signature_len_out || !sig_mode_ok(ctx->sig_mode)) return CRYPTO_ERR_INVALID;
     return trust_backend_sign(ctx->sig_mode, sk, message, msg_len, signature_out, signature_len_out) == 0
                ? CRYPTO_OK : CRYPTO_ERR_GENERAL;
 }
 
 int sig_keygen(session_ctx_t *ctx, uint8_t *pk, uint8_t *sk)
 {
-    if (!ctx || !pk || !sk) return CRYPTO_ERR_INVALID;
+    if (!ctx || !pk || !sk || !sig_mode_ok(ctx->sig_mode)) return CRYPTO_ERR_INVALID;
     return trust_backend_keygen(ctx->sig_mode, pk, sk) == 0 ? CRYPTO_OK : CRYPTO_ERR_GENERAL;
 }
 
 int verify(session_ctx_t *ctx, uint8_t *message, size_t msg_len, uint8_t *pk,
            uint8_t *signature, size_t signature_len)
 {
-    if (!ctx || !message || !pk || !signature) return CRYPTO_ERR_INVALID;
+    if (!ctx || !message || !pk || !signature || !sig_mode_ok(ctx->sig_mode)) return CRYPTO_ERR_INVALID;
     return trust_backend_verify(ctx->sig_mode, pk, trust_sig_pk_len(ctx->sig_mode), message, msg_len,
                                 signature, signature_len) == 0 ? CRYPTO_OK : CRYPTO_ERR_AUTH;
 }
@@ -293,11 +315,17 @@ static void make_iv(uint8_t iv[12], const uint8_t seed[12], uint64_t seq)
 int aead_encrypt(session_ctx_t *ctx, uint8_t *plaintext, size_t plaintext_len,
                  uint8_t *ciphertext_out, size_t *ciphertext_len_out, uint8_t *ad, size_t ad_len)
 {
-    if (!ctx || !ciphertext_out || !ciphertext_len_out || (!plaintext && plaintext_len)) return CRYPTO_ERR_INVALID;
+    if (!ctx || !ciphertext_out || !ciphertext_len_out || (!plaintext && plaintext_len) || (!ad && ad_len)) return CRYPTO_ERR_INVALID;
+    /* as crypto_api.c / the HAL (crypto_api.h): a request above AEAD_MAX_PLAINTEXT_BYTES is refused before any work;
+     * wolfCrypt's length arguments are 32 bit, so more than that is refused too instead of being truncated */
+    if ((uint64_t)plaintext_len > AEAD_MAX_PLAINTEXT_BYTES || (uint64_t)plaintext_len > 0xFFFFFFFFu || (uint64_t)ad_len > 0xFFFFFFFFu) return CRYPTO_ERR_INVALID;
+    /* crypto_api.h SEQUENCE EXHAUSTION: the last counter value is never used (an IV must not repeat); nothing is
+     * written and the counter is left alone, the session must be re-keyed */
+    if (ctx->seq_num_enc == UINT64_MAX) return CRYPTO_ERR_INVALID;
     uint8_t iv[12];
     make_iv(iv, ctx->iv_seed_enc, ctx->seq_num_enc);
     Aes aes;
-    int rc = CRYPTO_ERR_AUTH;
+    int rc = CRYPTO_ERR_GENERAL;      /* a library failure says nothing about the peer or the data (crypto_api.h, error codes) */
     if (wc_AesInit(&aes, NULL, INVALID_DEVID) != 0) return rc;
     if (wc_AesGcmSetKey(&aes, ctx->aes_key_enc, 32) == 0 &&
         wc_AesGcmEncrypt(&aes, ciphertext_out, plaintext, (word32)plaintext_len, iv, 12,
@@ -313,20 +341,25 @@ int aead_encrypt(session_ctx_t *ctx, uint8_t *plaintext, size_t plaintext_len,
 int aead_decrypt(session_ctx_t *ctx, uint8_t *ciphertext, size_t ciphertext_len,
                  uint8_t *plaintext_out, size_t *plaintext_len_out, uint8_t *ad, size_t ad_len)
 {
-    if (!ctx || !ciphertext || !plaintext_out || !plaintext_len_out || ciphertext_len < AES_GCM_TAG_SIZE)
+    if (!ctx || !ciphertext || !plaintext_out || !plaintext_len_out || (!ad && ad_len)) return CRYPTO_ERR_INVALID;
+    if ((uint64_t)ciphertext_len > AEAD_MAX_PLAINTEXT_BYTES + AES_GCM_TAG_SIZE || (uint64_t)ciphertext_len > 0xFFFFFFFFu || (uint64_t)ad_len > 0xFFFFFFFFu)
         return CRYPTO_ERR_INVALID;
+    /* shorter than a tag cannot authenticate: AUTH, as crypto_api.c (libsodium path) */
+    if (ciphertext_len < AES_GCM_TAG_SIZE) return CRYPTO_ERR_AUTH;
     size_t pt_len = ciphertext_len - AES_GCM_TAG_SIZE;
     uint8_t iv[12];
     make_iv(iv, ctx->iv_seed_dec, ctx->seq_num_dec);
     Aes aes;
     int rc = CRYPTO_ERR_AUTH;
-    if (wc_AesInit(&aes, NULL, INVALID_DEVID) != 0) return rc;
+    if (wc_AesInit(&aes, NULL, INVALID_DEVID) != 0) return CRYPTO_ERR_GENERAL;
     if (wc_AesGcmSetKey(&aes, ctx->aes_key_dec, 32) == 0 &&
         wc_AesGcmDecrypt(&aes, plaintext_out, ciphertext, (word32)pt_len, iv, 12,
                          ciphertext + pt_len, AES_GCM_TAG_SIZE, ad, (word32)ad_len) == 0) {
         *plaintext_len_out = pt_len;
         ctx->seq_num_dec++;
         rc = CRYPTO_OK;
+    } else {
+        wipe(plaintext_out, pt_len);   /* crypto_api.h: no plaintext is released on failure; libsodium overwrites the buffer too */
     }
     wc_AesFree(&aes);
     return rc;

@@ -35,7 +35,8 @@ typedef struct {
     int  (*quiesce_aes)(void);           /* take the AES hardware lock, detach; 0 = lock held */
     void (*release_aes)(void);           /* release that lock (the hardware stays detached) */
     int  (*attach_aes)(void);            /* known-answer test; 0 = AES hardware in use again */
-    void (*suspend_keccak)(void);        /* stop using the Keccak hardware */
+    int  (*suspend_keccak)(void);        /* stop using the Keccak hardware; 0 = done, non-zero = a Keccak job is still in flight:
+                                          * NOT suspended, the switch is abandoned (nothing is loaded, AES is put back) */
     int  (*attach_keccak)(void);         /* self-test; 0 = Keccak hardware in use again */
     int  (*load)(fpga_design_t d);       /* load that bitstream; 0 = loaded */
 } fpga_ops_t;

@@ -2,12 +2,27 @@
 set(SODIUM_A ${CMAKE_SOURCE_DIR}/extern/libsodium/src/libsodium/.libs/libsodium.a)
 set(SODIUM_INC ${CMAKE_SOURCE_DIR}/extern/libsodium/src/libsodium/include)
 
-foreach(test_name aead aead_len_cap hal_equiv hal_fallback hal_dispatch hal_probe seq_exhaustion hw_oversize aead_null session_wipe)
+foreach(test_name aead aead_len_cap hal_equiv hal_fallback hal_reprobe hal_dispatch hal_probe hal_probe_log seq_exhaustion hw_oversize aead_null session_wipe)
     add_executable(test_${test_name} test_${test_name}.c)
     target_link_libraries(test_${test_name} PRIVATE crypto_api hal ${SODIUM_A})
     target_include_directories(test_${test_name} PRIVATE ${SODIUM_INC})
     add_test(NAME test_${test_name} COMMAND test_${test_name})
 endforeach()
+
+# Software AES-GCM chooser: OpenSSL fallback forced on (libsodium is the reference). Only when the hal
+# library was built with the optional OpenSSL fallback.
+if(HAL_HAVE_OPENSSL_FALLBACK)
+    add_executable(test_sw_aes_chooser test_sw_aes_chooser.c)
+    target_link_libraries(test_sw_aes_chooser PRIVATE hal ${SODIUM_A})
+    target_include_directories(test_sw_aes_chooser PRIVATE ${SODIUM_INC})
+    add_test(NAME test_sw_aes_chooser COMMAND test_sw_aes_chooser)
+endif()
+
+# The chooser initialises libsodium itself (the program below never calls sodium_init)
+add_executable(test_sw_aes_noinit test_sw_aes_noinit.c)
+target_link_libraries(test_sw_aes_noinit PRIVATE hal ${SODIUM_A})
+target_include_directories(test_sw_aes_noinit PRIVATE ${SODIUM_INC})
+add_test(NAME test_sw_aes_noinit COMMAND test_sw_aes_noinit)
 
 # Multi-session stress (SW backend, single-threaded skeleton)
 add_executable(multi_session_stress multi_session_stress.c)
@@ -29,11 +44,41 @@ target_include_directories(test_outbox PRIVATE ${CMAKE_SOURCE_DIR} ${SODIUM_INC}
 target_link_libraries(test_outbox PRIVATE ${SODIUM_A} Threads::Threads)
 add_test(NAME test_outbox COMMAND test_outbox)
 
+# State file values (hal/fpga_state.h), incl. "combined"
+add_executable(test_fpga_state test_fpga_state.c)
+target_include_directories(test_fpga_state PRIVATE ${CMAKE_SOURCE_DIR}/hal)
+add_test(NAME test_fpga_state COMMAND test_fpga_state)
+
 # FPGA bitstream switching policy and safety (hal/fpga_personality.c) against a fake FPGA
 add_executable(test_fpga_personality test_fpga_personality.c ${CMAKE_SOURCE_DIR}/hal/fpga_personality.c)
 target_include_directories(test_fpga_personality PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(test_fpga_personality PRIVATE Threads::Threads)
 add_test(NAME test_fpga_personality COMMAND test_fpga_personality)
+
+# Board config (hal/board_config.h): presets, runtime selection, 32-bit DMA (no MSB writes), ID check, bad PQ_BOARD
+add_executable(test_board_config test_board_config.c
+    ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c)
+target_compile_definitions(test_board_config PRIVATE AES_GCM_HW_SIM)
+target_include_directories(test_board_config PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
+target_link_libraries(test_board_config PRIVATE Threads::Threads)
+add_test(NAME test_board_config COMMAND test_board_config)
+
+# Keccak driver (the REAL hal_keccak/keccak_hw.c, no -DKECCAK_SIM) against fake hardware: open("/dev/mem") and mmap are
+# replaced inside the test, so no register or device is touched. Board config addresses, refusal for an unset board,
+# no *_MSB writes at 32-bit DMA width, env overrides, buffer name. FORTIFY is off so open() is not redirected.
+add_executable(test_keccak_board test_keccak_board.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_hw.c)
+target_compile_options(test_keccak_board PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
+target_include_directories(test_keccak_board PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak)
+target_link_libraries(test_keccak_board PRIVATE Threads::Threads)
+add_test(NAME test_keccak_board COMMAND test_keccak_board)
+
+# Keccak suspend/resume/re-probe never unmap the register window under a job in flight (real driver, fake window;
+# hal_keccak.c is #included so the test can read its static state). FORTIFY off so open() is not redirected.
+add_executable(test_keccak_suspend test_keccak_suspend.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_hw.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_sw.c)
+target_compile_options(test_keccak_suspend PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
+target_include_directories(test_keccak_suspend PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak)
+target_link_libraries(test_keccak_suspend PRIVATE Threads::Threads)
+add_test(NAME test_keccak_suspend COMMAND test_keccak_suspend)
 
 # Backend error paths against a fake register file (AES_GCM_HW_SIM: no /dev/mem)
 add_executable(test_hal_backend_sim test_hal_backend_sim.c

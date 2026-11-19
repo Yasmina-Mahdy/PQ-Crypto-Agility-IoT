@@ -5,13 +5,14 @@
  * aes_gcm_regs.h
  *
  * AXI register map for the AES-GCM hardware accelerator.
- * This is the CPU-facing interface — byte offsets from AES_GCM_BASE
+ * This is the CPU-facing interface — byte OFFSETS from the core's base address
  * that the HAL writes to over the AXI bus.
  *
  * The AXI wrapper translates these offsets into the gcm.v internal
  * register bus (cs/we/address/write_data).
  *
- * Base address: placeholder — update from Vivado Address Editor.
+ * Base address: NOT here any more — it is per board and chosen at run time (board_config.h,
+ * PQ_BOARD=kr260|pynqz2). The AES_REG_* values below are offsets from that base.
  * All registers are 32-bit wide.
  * Byte ordering: HAL byte-swaps (htobe32/be32toh), RTL passes through.
  * See docs/byte_order_decision.md.
@@ -26,24 +27,19 @@
  */
 
 /* ----------------------------------------------------------------
- * Base address — UPDATE THIS after Vivado assigns it
- * ---------------------------------------------------------------- */
-#define AES_GCM_BASE    0xA0000000UL
-
-/* ----------------------------------------------------------------
  * KEY registers — 256-bit AES key, 8 x 32-bit words
  * KEY0 = most significant 32 bits of key
  * KEY7 = least significant 32 bits of key
  * Maps to gcm.v KEY0–KEY7 (internal addresses 0x10–0x17)
  * ---------------------------------------------------------------- */
-#define AES_REG_KEY0            (AES_GCM_BASE + 0x00)
-#define AES_REG_KEY1            (AES_GCM_BASE + 0x04)
-#define AES_REG_KEY2            (AES_GCM_BASE + 0x08)
-#define AES_REG_KEY3            (AES_GCM_BASE + 0x0C)
-#define AES_REG_KEY4            (AES_GCM_BASE + 0x10)
-#define AES_REG_KEY5            (AES_GCM_BASE + 0x14)
-#define AES_REG_KEY6            (AES_GCM_BASE + 0x18)
-#define AES_REG_KEY7            (AES_GCM_BASE + 0x1C)
+#define AES_REG_KEY0            (0x00)
+#define AES_REG_KEY1            (0x04)
+#define AES_REG_KEY2            (0x08)
+#define AES_REG_KEY3            (0x0C)
+#define AES_REG_KEY4            (0x10)
+#define AES_REG_KEY5            (0x14)
+#define AES_REG_KEY6            (0x18)
+#define AES_REG_KEY7            (0x1C)
 
 /* ----------------------------------------------------------------
  * BLOCK registers — 128-bit data, 4 x 32-bit words
@@ -54,10 +50,10 @@
  * Maps to gcm.v BLOCK0–BLOCK3 (internal addresses 0x20–0x23)
  * BLOCK0 = most significant 32 bits
  * ---------------------------------------------------------------- */
-#define AES_REG_BLOCK0          (AES_GCM_BASE + 0x20)
-#define AES_REG_BLOCK1          (AES_GCM_BASE + 0x24)
-#define AES_REG_BLOCK2          (AES_GCM_BASE + 0x28)
-#define AES_REG_BLOCK3          (AES_GCM_BASE + 0x2C)
+#define AES_REG_BLOCK0          (0x20)
+#define AES_REG_BLOCK1          (0x24)
+#define AES_REG_BLOCK2          (0x28)
+#define AES_REG_BLOCK3          (0x2C)
 
 /* ----------------------------------------------------------------
  * NONCE registers — 128-bit IV, 4 x 32-bit words
@@ -68,16 +64,16 @@
  *   NONCE3 = 0x00000001  (J0 initial counter — ALWAYS write this value)
  * Maps to gcm.v NONCE0–NONCE3 (internal addresses 0x30–0x33)
  * ---------------------------------------------------------------- */
-#define AES_REG_NONCE0          (AES_GCM_BASE + 0x30)
-#define AES_REG_NONCE1          (AES_GCM_BASE + 0x34)
-#define AES_REG_NONCE2          (AES_GCM_BASE + 0x38)
-#define AES_REG_NONCE3          (AES_GCM_BASE + 0x3C)  /* write 0x00000001 for 96-bit IV */
+#define AES_REG_NONCE0          (0x30)
+#define AES_REG_NONCE1          (0x34)
+#define AES_REG_NONCE2          (0x38)
+#define AES_REG_NONCE3          (0x3C)  /* write 0x00000001 for 96-bit IV */
 
 /* ----------------------------------------------------------------
  * CTRL register — control bits (write only)
  * Maps to gcm.v CTRL (internal address 0x08)
  * ---------------------------------------------------------------- */
-#define AES_REG_CTRL            (AES_GCM_BASE + 0x40)
+#define AES_REG_CTRL            (0x40)
 #define AES_CTRL_INIT           (1u << 0)   /* start key schedule + H computation */
 #define AES_CTRL_NEXT           (1u << 1)   /* encrypt current BLOCK registers */
 #define AES_CTRL_DONE           (1u << 2)   /* finalize — compute authentication tag */
@@ -86,7 +82,7 @@
  * STATUS register — read only
  * Maps to gcm.v STATUS (internal address 0x09)
  * ---------------------------------------------------------------- */
-#define AES_REG_STATUS          (AES_GCM_BASE + 0x44)
+#define AES_REG_STATUS          (0x44)
 #define AES_STATUS_READY        (1u << 0)   /* core is idle and ready */
 #define AES_STATUS_VALID        (1u << 1)   /* ciphertext block is ready to read */
 
@@ -96,10 +92,22 @@
  * TAG0 = most significant 32 bits
  * Maps to gcm.v TAG0–TAG3 (internal addresses 0x40–0x43)
  * ---------------------------------------------------------------- */
-#define AES_REG_TAG0            (AES_GCM_BASE + 0x48)
-#define AES_REG_TAG1            (AES_GCM_BASE + 0x4C)
-#define AES_REG_TAG2            (AES_GCM_BASE + 0x50)
-#define AES_REG_TAG3            (AES_GCM_BASE + 0x54)
+#define AES_REG_TAG0            (0x48)
+#define AES_REG_TAG1            (0x4C)
+#define AES_REG_TAG2            (0x50)
+#define AES_REG_TAG3            (0x54)
+
+/* ----------------------------------------------------------------
+ * ID / VERSION (W1, docs/HW_PLAN_2026-11.md) -- NOT in today's bitstreams.
+ * ID reads "AGCM" (ASCII, 'A' in bits 31:24 = 0x4147434D, the same byte order as the data words;
+ * assumed, the RTL is not final). The HAL only reads it when PQ_ID_CHECK=warn and never fails on it.
+ * ---------------------------------------------------------------- */
+#define AES_REG_ID              0x78
+#define AES_REG_VERSION         0x7C
+#define AES_ID_AGCM             0x4147434Du
+
+/* Soft reset (CTRL bit 5, W1). Defined only; the HAL does not issue it yet. */
+#define AES_CTRL_SOFT_RESET     (1u << 5)
 
 /* ----------------------------------------------------------------
  * Register index constants (AXI offset / 4)
