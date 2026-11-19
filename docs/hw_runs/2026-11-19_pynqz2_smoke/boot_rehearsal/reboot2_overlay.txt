@@ -1,0 +1,2 @@
+overlay loaded, fclk0 MHz 100.0
+operating
