@@ -193,19 +193,15 @@ hasnt "$T/h3.gw.log"  "type_not_in_manifest"                             "H3 gat
 hasnt "$T/h3.gw.log"  "unlisted_type_enrolled"                           "H3 gateway: no alert per use"
 has   "$T/h3.dev.log" "STREAM_ACCEPT id=1"                               "H3 device: the enrolled type is accepted by name"
 
-echo "== I. wear counts what a side RECEIVES, and the device asks for its own wear rekey (P0-4)"
+echo "== I. wear counts what the gateway RECEIVES; only the gateway starts the wear rekey (P0-4)"
 sed 's/"bytes_limit": 4294967296/"bytes_limit": 8000/; s/"request_fraction": 0.9/"request_fraction": 0.5/' risk_v2/config/policy.json > "$T/policy_wear.json"
 grep -q '"bytes_limit": 8000' "$T/policy_wear.json" && ok "I test policy: 8000-byte wear limit" || bad "I test policy: 8000-byte wear limit"
 # I1: only the gateway has the small limit. It sends 64 B a second (~900 B in the run), the device ~450 B/s: the gateway's own sends cannot reach the 4000 B request point.
 l2_pair i1 30 --manifest "$T/device.json" $RISK --policy "$T/policy_wear.json" --jev-work "$T/jev_i1" -- --synth --synth-speed 20 --open-stream device-heartbeat
 has   "$T/i1.gw.log"  "key wear limit reached"                         "I1 gateway: traffic received from the device alone triggers the wear rekey"
-hasnt "$T/i1.dev.log" "key wear limit reached"                         "I1 device: its own limit (default, 4 GiB) not reached"
 has   "$T/i1.gw.log"  "New session keys active"                        "I1 gateway: the wear rekey completed"
-# I2: only the device has the small limit: it asks for the rekey (reason 0x04), same modes.
-l2_pair i2 30 --manifest "$T/device.json" $RISK --jev-work "$T/jev_i2" -- --synth --synth-speed 20 --policy "$T/policy_wear.json" --open-stream device-heartbeat
-has   "$T/i2.dev.log" "key wear limit reached"                         "I2 device: its own wear limit triggers a rekey request"
-has   "$T/i2.gw.log"  "Reason        : 0x04"                          "I2 gateway: rekey request with reason 0x04 (wear)"
-hasnt "$T/i2.gw.log"  "key wear limit reached"                         "I2 gateway: its own limit (default) not reached"
+hasnt "$T/i1.dev.log" "REKEY FLOW (requested by the Server)"         "I1 device: never asks for a rekey itself"
+hasnt "$T/i1.gw.log"  "Rekey request from the peer refused"            "I1 gateway: no peer rekey request to refuse"
 
 echo "== J. fixed clock (--now) and a live policy reload (SIGHUP): a type just below rho = 1 escalates with reason policy_reload (P1-5)"
 manifest "$T/asset.json" "Client-Node-01" "asset-tag" '"equipment-asset-scan"'
@@ -232,17 +228,6 @@ PQ_PKI_DIR="$T/pki" timeout 14 "$T/gateway" --l2 "unix:$JG,$JD" --manifest "$T/a
 jgw=$!
 sleep 3; kill -HUP $jgw; sleep 9; kill $jgw 2>/dev/null; wait $jgw 2>/dev/null
 has "$T/j2.gw.log" "policy/registry unusable"                           "J gateway: a bad policy file at start fails closed (every stream PQ-required)"
-
-echo "== L. key age limit (P1-6): off by default; with wear.key_age_seconds the gateway rekeys an old key, same modes"
-sed 's/"wear": {/"wear": {"key_age_seconds": 4, /' risk_v2/config/policy.json > "$T/policy_age.json"
-grep -q '"key_age_seconds": 4' "$T/policy_age.json" && ok "L test policy: 4-second key age" || bad "L test policy: 4-second key age"
-l2_pair l1 22 --manifest "$T/device.json" $RISK --policy "$T/policy_age.json" --jev-work "$T/jev_l1" -- --open-stream device-heartbeat
-has   "$T/l1.gw.log"  "key age limit reached"                          "L1 gateway: an old key triggers a rekey"
-has   "$T/l1.gw.log"  "New session keys active"                        "L1 gateway: the age rekey completed"
-has   "$T/l1.dev.log" "STREAM_ACCEPT id=1"                             "L1 device: its stream was accepted and the session kept running"
-hasnt "$T/l1.gw.log"  "a stream needs PQ"                              "L1 gateway: the age rekey did not change the mode"
-l2_pair l2 16 --manifest "$T/device.json" $RISK --jev-work "$T/jev_l2" -- --open-stream device-heartbeat
-hasnt "$T/l2.gw.log"  "key age limit reached"                          "L2 gateway: with the shipped policy (age off) no age rekey"
 
 echo
 if [ "$fail" = 0 ]; then echo "test-risk-e2e: ALL PASSED"; else echo "test-risk-e2e: FAILURES (logs in $T)"; fi

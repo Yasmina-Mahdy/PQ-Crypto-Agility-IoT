@@ -142,8 +142,10 @@ The receiver accepts only its own expected sequence number: replays, reordering 
 Full duplex: either side may send at any time. The maximum plaintext is 1500 B.
 
 **Rekey (short flow, opt 7.*):** `REKEY_REQUEST` (new modes, reason) → `REKEY_ACK` → a new key exchange and
-mutual authentication (steps 6–13c) → `REKEY_DONE`. Either side may ask; if both ask at once the gateway wins.
-Reasons used: 0x01 policy/peer, 0x02 console `/rekey`, 0x03 **risk escalation to PQ**, 0x04 **key wear**.
+mutual authentication (steps 6–13c) → `REKEY_DONE`. **Only the gateway starts a rekey**: a server or device changes
+what it sends (opens or adjusts streams) and the gateway's risk engine decides whether that needs a rekey. A peer's
+`REKEY_REQUEST` is refused with `REKEY_ACK accepted=0` and the session carries on unchanged.
+Reasons used: 0x02 gateway console `/rekey`, 0x03 **risk escalation to PQ**, 0x04 **key wear**.
 Records sent under the old keys before the ACK are still delivered.
 
 **Renegotiation:** the gateway sends `HELLO_REQUEST` (0x23), the peer answers with a fresh `GATEWAY_HELLO`, and the
@@ -153,9 +155,9 @@ down.
 **Lifecycle:** single-peer mode runs one session at a time (`--reconnect` re-dials with backoff). Router mode runs
 one session per device and up to two per server (section 10). Session end closes the risk engine session.
 
-**Console** (`--console`): a typed line is sent as a record; `/rekey [pq|classical]`, `/renegotiate`.
+**Console** (`--console`): a typed line is sent as a record. Gateway only: `/rekey [pq|classical]`, `/renegotiate`.
 
-**Go deeper:** `session-management/data_channel.h`, `gateway.c` (`request_rekey`, `handle_rekey_request`,
+**Go deeper:** `session-management/data_channel.h`, `gateway.c` (`request_rekey`, `refuse_peer_rekey`,
 `request_renegotiation`, `data_loop`), `tests/test_seq_exhaustion.c`, `tests/test_session_wipe.c`.
 
 ---
@@ -232,9 +234,7 @@ All numbers live in `risk_v2/config/policy.json`: curve, horizons, `y`, `q`, wea
 a PLACEHOLDER until the data owner signs it off.** Optional policy fields (defaults keep every existing result):
 - `tier_rule` — `{recoverable|partial|irreversible: {one-off|recurring: low|moderate|high}}`, all 6 cells. Absent = the
   built-in rule (the higher of the two single-axis tiers). Incomplete or invalid tables are refused at load.
-- `wear.key_age_seconds` — default 0 (off). A key older than this gets a same-mode rekey (reason 0x04). It bounds how long
-  a *stolen* session key is useful (classical key compromise); it is not about quantum risk and never changes the mode.
-- `wear_rekey_fresh_exchange` — **reserved, not implemented**: every wear/age rekey runs a full fresh key exchange (the
+- `wear_rekey_fresh_exchange` — **reserved, not implemented**: every wear rekey runs a full fresh key exchange (the
   `true` behaviour). A derive-only key update (HKDF, no new KEM) needs a protocol change on the gateway, `server.c`,
   `device_session.c` and the ESP32 firmware at once, so it is left for a decision; the field is parsed and carried only.
 
@@ -261,9 +261,10 @@ Named constants (not policy): `RV2_DAYS_PER_YEAR` 365.25, `RV2_SECONDS_PER_DAY` 
   Validation comes first: a bad file is rejected and the old policy and registry stay. Tick, reload and enrolment all send
   their escalation events through **one** gateway path (`rv2_gw_events`), so no event is dropped and a session escalates once.
   `--now YYYY-MM-DD` fixes the engine clock (tests and demos; logged loudly at start).
-- **Key wear and age:** bytes and records per key are counted in **both directions** on the gateway (device hops
-  included) and on `server.c`; at the policy limit (or `key_age_seconds`) the side that notices rekeys in the same mode
-  (fresh exchange, reason 0x04). This never changes the mode.
+- **Key wear:** bytes and records per key are counted in **both directions** by the gateway only (single-peer sessions
+  and router device hops; router server hops are not counted). At the policy limit the gateway rekeys in the same mode
+  (fresh exchange, reason 0x04). This never changes the mode. There is no key age limit: a policy naming
+  `wear.key_age_seconds` is refused as an unknown field.
 - **Decision log:** every decision is logged with all intermediate values (`[RV2] ev=... rho=... mode=...`). The
   engine never logs key material.
 
@@ -494,7 +495,7 @@ device firmware without the stream layer, a foreign manifest, and no manifest).
 | Phase 7 module e2e (real `enroll_type.py`, mock JEV) | part of the above | 10/10 |
 | JEV tooling (Python) | `python3 -m unittest discover -s tools/risk_v2/jev/tests` | 43 OK (1 skipped) |
 | Tracker consistency | `tools/risk_v2/status_check.sh` | PASS (111 IDs) |
-| **Whole system, real binaries** | `make test-risk-e2e` (sections A–L: streams, JEV down/up, restart keeps enrolled types, named open of an enrolled type, wear both directions, `--now` + SIGHUP reload, key age) | all passed (2026-11-19, WSL) |
+| **Whole system, real binaries** | `make test-risk-e2e` (sections A–J: streams, JEV down/up, restart keeps enrolled types, named open of an enrolled type, wear both directions, `--now` + SIGHUP reload) | all passed (2026-11-19, WSL) |
 | **Router, per-stream decisions** | `make test-router-streams` (4 devices on one router: Classical-only, known PQ, JEV-labelled PQ, and the firmware session code with the stream layer) | all passed (2026-11-19, WSL) |
 | **Fleet simulation** | `make test-fleet` (8 devices, 2 servers, 60 s: no drop, every decision equals the Python oracle, PQ only on PQ hops); `make sim-fleet FLEET_ARGS="12 3 --duration 90 --seed 7 --jev mock"` writes `build/sim-fleet/decisions.csv` + `summary.txt` | passed (2026-11-19, WSL) |
 | Synthetic demo data | `make test-synth` | passed |
@@ -543,7 +544,7 @@ is never a result.
   (`equipment-asset-scan`: rho = 1.086 under the shipped curve, so PQ, while `expected_modes.json` says Classical; the
   4 unit + 1 crypto tests that fail are this one case and stay failing until the data owner decides, then update the
   expectation **or** the label, never both); D-3 (7 empty label combinations; `tests/risk_v2/fixtures/registry_full_grid.json`
-  covers all 24 for testing without touching the catalogue); D-5 (`y` = 0); D-6 (horizon sources); D-7 (key age value);
+  covers all 24 for testing without touching the catalogue); D-5 (`y` = 0); D-6 (horizon sources); D-7 (key age: dropped, no age limit);
   D-8 (pure vs hybrid "PQ"); 7 label disagreements; 3 Unsure types; S3 authorship. See `docs/risk_v2/STATE.md`, `DECISIONS.md`.
   `policy.json` itself is hash-frozen for the JEV evaluation (`frozen.json`), so its `_notes` were not edited; the new
   fields are documented here.
@@ -714,8 +715,7 @@ New in the audit fixes (all optional, defaults = old behaviour):
 | `--max-pending N` | parked `undefined` streams per session (1..4, default 4) |
 | `--bg-slots N` | queued labelling jobs kept while JEV is down (1..8, default 8) |
 | `--jev-timeout S` / `--jev-retry S` | one labelling job's time limit (default 120) / retry interval |
-Policy fields `tier_rule` and `wear.key_age_seconds`: section 7. `server` takes `--policy FILE` (its wear limits and key age),
-`--synth`, `--route-to NAME` (a route label on every data record, so a router can relay it). Calendar re-evaluation runs every
+Policy field `tier_rule`: section 7. `server` takes `--synth`, `--route-to NAME` (a route label on every data record, so a router can relay it). Calendar re-evaluation runs every
 `min(60 s, policy calendar_tick_hours)`.
 
 ### 20.8 Step 6. The device
