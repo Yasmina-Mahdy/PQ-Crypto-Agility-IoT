@@ -33,7 +33,7 @@ test_hal_probe_log injects hardware error / ciphertext / tag / length faults on 
 HEAD 25cbaac redeployed and rebuilt: pynq_smoke ALL PASSED (probe 0, openssl, 0 fallbacks); hal_hw_test 20 1: AXI-Lite 88/88, DMA 88/88; 64 KiB DMA 131.28 MB/s; zero "probe failed" lines in either log. Logs in partC/.
 
 ## Push
-See the last section of the final message / git log; result recorded there.
+DONE. `bash tools/run_all_checks.sh` green on HEAD 2b97b48 (34/34). 15 commits (everything since origin/hybrid-risk-architecture, incl. the earlier W5 board-config work) checked first: no credentials (only the words "password auth" in a comment and `secret_key` in a liboqs test), no binaries, no file over 500 KB; nothing from the board's ~/REVISION. `git push -u origin pynqz2-w5-board-config` (no force, only this branch): new branch created on origin, exit 0. This report was committed after that push and pushed as a second plain push.
 
 ## Left alone / not done
 wolfCrypt backend (optional, not needed). Saturday's W6 items (Keccak suspend, AES re-probe, aligned copies, soft reset). The board is left booted, setup.sh run, overlay loaded (fpga0 operating), idle, SSH working.
