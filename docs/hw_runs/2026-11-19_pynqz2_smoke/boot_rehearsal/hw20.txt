@@ -1,0 +1,3 @@
+timeout: the monitored command dumped core
+Bus error (core dumped)
+exit=135

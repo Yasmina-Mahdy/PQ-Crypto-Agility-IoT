@@ -51,6 +51,14 @@ int hal_aes_gcm_sw_decrypt(session_ctx_t *ctx,
                              const uint8_t *ad,  size_t ad_len,
                              uint8_t *pt_out,   size_t *pt_len_out);
 
+/* Software AES-GCM chooser (aes_gcm_sw.c): libsodium wherever its AES works, else OpenSSL if built in
+ * (-DHAL_SW_AES_OPENSSL). hal_sw_aes_backend_name(): "libsodium", "openssl" or "none" (neither usable).
+ * hal_sw_aes_force_openssl_for_test(1): unit tests only, use OpenSSL although libsodium's AES works
+ * (no-op when OpenSSL is not compiled in: check hal_sw_aes_openssl_compiled()). Not thread-safe. */
+const char *hal_sw_aes_backend_name(void);
+int  hal_sw_aes_openssl_compiled(void);
+void hal_sw_aes_force_openssl_for_test(int on);
+
 int hal_aes_gcm_hw_encrypt(session_ctx_t *ctx,
                              const uint8_t *pt,  size_t pt_len,
                              const uint8_t *ad,  size_t ad_len,
@@ -105,6 +113,11 @@ typedef int (*hal_dma_init_fn)(void);
 void hal_set_hw_backends_for_test(hal_hw_encrypt_fn axi_enc, hal_hw_decrypt_fn axi_dec,
                                   hal_hw_encrypt_fn dma_enc, hal_hw_decrypt_fn dma_dec,
                                   hal_dma_init_fn dma_init);
+
+/* Re-probe after a hardware failure (see hal.c): test hooks. hal_set_clock_for_test replaces the monotonic
+ * millisecond clock the backoff uses (NULL restores the real one); hal_reprobe_count() = probes attempted. */
+void     hal_set_clock_for_test(uint64_t (*now_ms)(void));
+unsigned hal_reprobe_count(void);
 
 /* ================================================================
  * Hardware lock shared by every user of the accelerator's register file and DMA buffer: an in-process mutex

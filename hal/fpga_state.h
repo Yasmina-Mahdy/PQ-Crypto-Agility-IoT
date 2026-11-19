@@ -13,6 +13,12 @@
  *   file present   a HAL touches the hardware only if the file names its own design
  *   file absent    no loader in use: old behaviour (the HAL tries the hardware, then self-tests)
  *
+ * Values: "aes", "keccak", "none", and "combined" = ONE bitstream holding both designs at
+ * non-overlapping addresses (no swapping): both HALs may touch the hardware. Before "combined" was
+ * known, fpga_state_is() compared the file text only with the asked-for name, so "combined" matched
+ * neither "aes" nor "keccak" and both HALs silently stayed in software. Any other text is still
+ * "not this design" (0).
+ *
  * Path: $PQ_FPGA_STATE_FILE, default /run/pq_fpga_personality. Header only.
  */
 
@@ -38,6 +44,8 @@ static inline int fpga_state_is(const char *design)
     if (!fgets(t, sizeof t, f)) t[0] = '\0';
     fclose(f);
     t[strcspn(t, " \t\r\n")] = '\0';
+    if (strcmp(t, "combined") == 0)                       /* both designs are loaded together */
+        return strcmp(design, "aes") == 0 || strcmp(design, "keccak") == 0;
     return strcmp(t, design) == 0;
 }
 

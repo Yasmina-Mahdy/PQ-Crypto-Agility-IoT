@@ -94,7 +94,10 @@ static void maybe_reenable(void) {
     if (ts.tv_sec - LD(g_last_probe) < (time_t)g_retry_s) return;
     if (pthread_mutex_trylock(&g_probe_lock) != 0) return;
     ST(g_last_probe, ts.tv_sec);
-    keccak_hw_close();
+    if (keccak_hw_close_if_idle() != KECCAK_OK) {    /* an asynchronous job is in flight: never unmap under it, ask again later */
+        pthread_mutex_unlock(&g_probe_lock);
+        return;
+    }
     if (hw_bringup() == KECCAK_OK) {
         ST(g_fail_run, 0);
         ST(g_backend, KECCAK_BACKEND_HW);
@@ -146,22 +149,46 @@ keccak_backend_t hal_keccak_init(keccak_backend_t req) {
 }
 
 /* Bitstream switching (hal/fpga_personality.c). Suspend: from now on every call is served in software, the
- * retry timer is off, a job in progress finishes (up to ~1 s), then the FPGA mapping is dropped. Resume: open
- * and self-test the FPGA again (only once the Keccak design is loaded); KECCAK_OK = it is used again. */
-void hal_keccak_hw_suspend(void) {
+ * retry timer is off, a job in progress gets up to ~1 s to finish (KECCAK_SUSPEND_WAIT_MS overrides, for tests),
+ * then the FPGA mapping is dropped - but ONLY if the engine is idle at that moment (checked and unmapped under
+ * the driver lock). If a job is still in flight the suspend is ABANDONED: nothing is unmapped, the previous
+ * state (g_suspended, g_hw_ok, backend) is restored, the driver keeps using the hardware and KECCAK_E_BUSY is
+ * returned; the caller must not load another bitstream and may ask again later. No retry loop here.
+ * Resume: open and self-test the FPGA again (only once the Keccak design is loaded); KECCAK_OK = it is used
+ * again; KECCAK_E_BUSY = a job is in flight, nothing changed. */
+int hal_keccak_hw_suspend(void) {
+    unsigned wait_ms = 1000;
+    const char *e = getenv("KECCAK_SUSPEND_WAIT_MS");
+    if (e && *e) wait_ms = (unsigned)strtoul(e, NULL, 0);
+    int prev_susp = LD(g_suspended), prev_ok = __atomic_load_n(&g_hw_ok, __ATOMIC_RELAXED);
+    keccak_backend_t prev_be = LD(g_backend);
     ST(g_suspended, 1);
     __atomic_store_n(&g_hw_ok, 0, __ATOMIC_RELAXED);
     ST(g_backend, KECCAK_BACKEND_SW);
-    for (int i = 0; i < 1000 && keccak_hw_busy(); i++) usleep(1000);
+    for (unsigned i = 0; i < wait_ms && keccak_hw_busy(); i++) usleep(1000);
     pthread_mutex_lock(&g_probe_lock);               /* not while maybe_reenable is bringing it up */
-    keccak_hw_close();
+    int rc = keccak_hw_close_if_idle();
+    if (rc != KECCAK_OK) {                           /* abandon: leave everything as it was */
+        __atomic_store_n(&g_hw_ok, prev_ok, __ATOMIC_RELAXED);
+        ST(g_backend, prev_be);
+        ST(g_suspended, prev_susp);
+    }
     pthread_mutex_unlock(&g_probe_lock);
+    if (rc != KECCAK_OK) {
+        fprintf(stderr, "hal_keccak: suspend refused - a Keccak job is still in flight, hardware stays in use\n");
+        return KECCAK_E_BUSY;
+    }
+    return KECCAK_OK;
 }
 
 int hal_keccak_hw_resume(void) {
     if (!g_want_hw) { ST(g_suspended, 0); return KECCAK_E_NODEV; }
     pthread_mutex_lock(&g_probe_lock);
-    keccak_hw_close();
+    if (keccak_hw_close_if_idle() != KECCAK_OK) {    /* a job is in flight: do not unmap under it, change nothing */
+        pthread_mutex_unlock(&g_probe_lock);
+        fprintf(stderr, "hal_keccak: resume refused - a Keccak job is still in flight\n");
+        return KECCAK_E_BUSY;
+    }
     int rc = hw_bringup();
     if (rc == KECCAK_OK) {
         ST(g_fail_run, 0);

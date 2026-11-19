@@ -13,8 +13,11 @@
  * Data path:  DDR --MM2S--> keccak_0.s_axis ... keccak_0.m_axis --S2MM--> DDR
  * Control  :  PS  --AXI-Lite--> keccak_0 regs (mode, out_lanes), DMA regs
  *
- * If Vivado re-assigns addresses, override at run time with the env vars
- * KECCAK_DMA_BASE / KECCAK_IP_BASE (hex) instead of editing this file.
+ * The driver does NOT read the two defaults below any more: the base addresses come from the per-board config
+ * (hal/board_config.h: pq_board_t.keccak_dma_base / keccak_ip_base; the PYNQ-Z2 has none yet). The values stay here
+ * as the KR260 documentation and as the reference the board-config test compares the KR260 preset with.
+ * If Vivado re-assigns addresses, override at run time with the env vars KECCAK_DMA_BASE / KECCAK_IP_BASE
+ * instead of editing this file.
  */
 
 /* ---------------- base addresses ---------------- */
@@ -78,6 +81,16 @@
 #define DMASR_ERR_IRQ            (1u << 14)
 #define DMASR_ERRORS             (DMASR_DMAINTERR | DMASR_DMASLVERR | DMASR_DMADECERR)
 #define DMASR_IRQ_CLEAR          (DMASR_IOC_IRQ | DMASR_DLY_IRQ | DMASR_ERR_IRQ)
+
+/* ---------------- ID / VERSION (W1) -- TODO, offsets NOT finalised ----------------
+ * B (RTL) has not fixed where the Keccak ID and VERSION registers live. Do NOT guess: these are
+ * placeholders that mean "unset", and nothing reads them. Fill in once B hands over the final map
+ * (docs/HW_PLAN_2026-11.md W1), then add the check next to the AES one (hal/board_config.h).
+ * TODO(B/W1): KECCAK_REG_ID_OFFSET, KECCAK_REG_VERSION_OFFSET, KECCAK_ID_VALUE */
+#define KECCAK_REG_UNSET         0xFFFFFFFFu
+#define KECCAK_REG_ID_OFFSET     KECCAK_REG_UNSET   /* TODO(B/W1) */
+#define KECCAK_REG_VERSION_OFFSET KECCAK_REG_UNSET  /* TODO(B/W1) */
+#define KECCAK_ID_VALUE          KECCAK_REG_UNSET   /* TODO(B/W1) */
 
 /* DMA only has 32-bit address bits wired in this design (HP0 low DDR 0..2GB) */
 #define KECCAK_DMA_ADDR_LIMIT    0x80000000UL

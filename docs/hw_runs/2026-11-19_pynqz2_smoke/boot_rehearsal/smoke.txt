@@ -1,0 +1,8 @@
+libsodium 1.0.22: crypto_aead_aes256gcm_is_available() = 0
+hal_sw_aes_openssl_compiled() = 1
+hal_sw_aes_backend_name()     = openssl
+hal_aes_gcm_hw_probe() = -4
+  FAIL: hardware known-answer probe passed, hardware attached
+hal: AES-GCM probe failed: path=AXI-Lite op=hardware encrypt returned -4 (backend error: timeout, STATUS.ERR or DMA error) vector=probe vector (16-byte plaintext, 13-byte AAD, seq 41)
+hal: AES-GCM hardware known-answer test FAILED - using the software backend
+exit=1

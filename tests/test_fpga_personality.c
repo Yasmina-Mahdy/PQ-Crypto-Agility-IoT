@@ -9,7 +9,8 @@
  * Policy:
  *   start unknown -> AES; PQ pending -> Keccak; none pending for grace -> AES; at least dwell between
  *   switches under thrashing traffic; a failed load / failed self-test -> software (none), retried later;
- *   a busy AES accelerator -> switch abandoned, nothing changed; manual requests; wait_ms joins the batch.
+ *   a busy AES accelerator -> switch abandoned, nothing changed; a busy Keccak accelerator (suspend refused) ->
+ *   switch abandoned, nothing loaded, AES put back; manual requests; wait_ms joins the batch.
  */
 #include <pthread.h>
 #include <stdio.h>
@@ -23,16 +24,17 @@ static int failures;
 
 static atomic_int loaded = FPGA_NONE, aes_attached, keccak_attached, aes_lock, loading;
 static atomic_int violations, aes_uses, keccak_uses;
-static atomic_int fail_load, fail_selftest, aes_busy, load_ms = 80;
+static atomic_int fail_load, fail_selftest, aes_busy, keccak_busy, load_ms = 80, loads;
 
 static int  q_aes(void)       { if (atomic_load(&aes_busy)) return -1; atomic_store(&aes_lock, 1); atomic_store(&aes_attached, 0); return 0; }
 static void r_aes(void)       { atomic_store(&aes_lock, 0); }
 static int  a_aes(void)       { if (atomic_load(&loaded) != FPGA_AES || atomic_load(&fail_selftest)) return -1; atomic_store(&aes_attached, 1); return 0; }
-static void s_keccak(void)    { atomic_store(&keccak_attached, 0); }
+static int  s_keccak(void)    { if (atomic_load(&keccak_busy)) return -1; atomic_store(&keccak_attached, 0); return 0; }
 static int  a_keccak(void)    { if (atomic_load(&loaded) != FPGA_KECCAK || atomic_load(&fail_selftest)) return -1; atomic_store(&keccak_attached, 1); return 0; }
 static int  load(fpga_design_t d)
 {
     atomic_store(&loading, 1);
+    atomic_fetch_add(&loads, 1);
     if (atomic_load(&aes_attached) || atomic_load(&keccak_attached) || !atomic_load(&aes_lock)) atomic_fetch_add(&violations, 1);
     atomic_store(&loaded, FPGA_NONE);                 /* mid-load: nothing valid in the fabric */
     usleep((useconds_t)atomic_load(&load_ms) * 1000);
@@ -134,6 +136,27 @@ int main(void)
     CHECK(wait_cur(FPGA_KECCAK, 1500), "  ...switches once it is free");
     fpga_pq_end();
     CHECK(wait_cur(FPGA_AES, 1500), "  ...and back");
+
+    /* the Keccak accelerator stays busy (suspend refused): nothing is loaded, the current design stays in use */
+    usleep(400 * 1000);
+    atomic_store(&keccak_busy, 1);
+    f0 = fails(); s1 = swaps();
+    int l0 = atomic_load(&loads);
+    fpga_pq_begin();                                   /* AES -> Keccak while the Keccak engine reports a job in flight */
+    usleep(250 * 1000);
+    CHECK(fails() > f0 && swaps() == s1 && atomic_load(&loads) == l0, "Keccak busy (AES -> Keccak): switch abandoned, no bitstream loaded");
+    CHECK(cur() == FPGA_AES && atomic_load(&aes_attached) && atomic_load(&aes_lock) == 0, "  ...AES still loaded, re-attached, lock released");
+    atomic_store(&keccak_busy, 0);
+    CHECK(wait_cur(FPGA_KECCAK, 1500), "  ...switches once Keccak is idle");
+    atomic_store(&keccak_busy, 1);                     /* now Keccak -> AES with the Keccak engine busy */
+    fpga_pq_end();
+    f0 = fails(); s1 = swaps(); l0 = atomic_load(&loads);
+    usleep(1200 * 1000);
+    CHECK(fails() > f0 && swaps() == s1 && atomic_load(&loads) == l0, "Keccak busy (Keccak -> AES): abandoned, nothing loaded");
+    CHECK(cur() == FPGA_KECCAK && atomic_load(&keccak_attached) && !atomic_load(&aes_attached) && atomic_load(&aes_lock) == 0,
+          "  ...Keccak design still loaded and attached (not suspended), AES lock released");
+    atomic_store(&keccak_busy, 0);
+    CHECK(wait_cur(FPGA_AES, 3000), "  ...back to AES-GCM once Keccak is idle");
 
     /* manual mode */
     fpga_request(FPGA_KECCAK);
