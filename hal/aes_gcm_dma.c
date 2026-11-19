@@ -32,6 +32,7 @@
 #include "aes_gcm_dma.h"
 #include "board_config.h"
 #include "dma_irq.h"
+#include "dma_buf.h"
 
 /* accelerator registers not (yet) in aes_gcm_regs.h - see docs/aes_gcm_regs_h.patch */
 #ifndef AES_CTRL_DECRYPT
@@ -162,7 +163,8 @@ static int dev_init_locked(void) {
     uint64_t phys, size, smode;
     if (read_sysfs_u64(ub, "phys_addr", &phys) || read_sysfs_u64(ub, "size", &size)) return CRYPTO_ERR_BACKEND;
 
-    /* The buffer is mapped with O_SYNC and accessed with memset/memcpy. That only works in
+    /* The buffer is accessed ONLY through hal/dma_buf.h (aligned 32-bit loads/stores, no memcpy/memset on the mapping:
+     * audit F2), so no access can fault on Device memory any more. The sync_mode check below stays as it is. It only works in
      * u-dma-buf sync_mode 2 (write-combine = Normal non-cacheable memory, verified on the KR260).
      * Mode 1 maps it as Device memory, where glibc's memset (DC ZVA) and unaligned memcpy fault
      * with SIGBUS; mode 0 keeps the CPU cache on and this backend does no cache maintenance;
@@ -351,9 +353,9 @@ static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], in
         return CRYPTO_ERR_UNSUPPORTED;
 
     /* input buffer: AAD | pad | data | pad */
-    memset(d->buf, 0, in_len);
-    if (aad_len) memcpy(d->buf, aad, aad_len);
-    if (len)     memcpy(d->buf + PAD16(aad_len), in, len);
+    pq_dmabuf_zero(d->buf, in_len);                       /* aligned word accesses only on the DMA buffer (audit F2) */
+    if (aad_len) pq_dmabuf_write(d->buf, aad, aad_len);
+    if (len)     pq_dmabuf_write(d->buf + PAD16(aad_len), in, len);
     uint64_t in_pa = d->buf_phys, out_pa = d->buf_phys + out_off;
     /* a 32-bit DMA cannot address above 4 GiB (and has no MSB register to say so) */
     if (d->dma_bits == 32 && (in_pa + in_len > 0x100000000ULL || out_pa + out_len > 0x100000000ULL))
@@ -441,13 +443,13 @@ static int dma_encrypt_impl(session_ctx_t *ctx,
     const uint8_t *res;
     ret = dma_gcm(&d, ctx->aes_key_enc, iv, 0, ad, ad_len, pt, pt_len, &res, irq);
     if (ret == CRYPTO_OK) {
-        memcpy(ct_out, res, pt_len);
-        memcpy(ct_out + pt_len, res + PAD16(pt_len), TAG_BYTES);
+        pq_dmabuf_read(ct_out, res, pt_len);
+        pq_dmabuf_read(ct_out + pt_len, res + PAD16(pt_len), TAG_BYTES);
         *ct_len_out = pt_len + TAG_BYTES;
         ctx->seq_num_enc++;
     }
     if (ret != CRYPTO_ERR_UNSUPPORTED)                  /* buffer was used (size checked) */
-        memset(d.buf, 0, PAD16(ad_len) + PAD16(pt_len)); /* don't leave plaintext in it */
+        pq_dmabuf_zero(d.buf, PAD16(ad_len) + PAD16(pt_len)); /* don't leave plaintext in it */
     dev_close(&d);
     return ret;
 }
@@ -469,23 +471,24 @@ static int dma_decrypt_impl(session_ctx_t *ctx,
     ret = dma_gcm(&d, ctx->aes_key_dec, iv, 1, ad, ad_len, ct, pt_len, &res, irq);
     if (ret == CRYPTO_OK) {
         /* Constant-time tag comparison; plaintext leaves the DMA buffer only on a match */
-        uint8_t diff = 0;
-        for (int i = 0; i < TAG_BYTES; i++) diff |= res[PAD16(pt_len) + i] ^ ct[pt_len + i];
+        uint8_t diff = 0, hw_tag[TAG_BYTES];
+        pq_dmabuf_read(hw_tag, res + PAD16(pt_len), TAG_BYTES);
+        for (int i = 0; i < TAG_BYTES; i++) diff |= hw_tag[i] ^ ct[pt_len + i];
         if (diff) {
             ret = CRYPTO_ERR_AUTH;
         } else {
-            memcpy(pt_out, res, pt_len);
+            pq_dmabuf_read(pt_out, res, pt_len);
             *pt_len_out = pt_len;
             ctx->seq_num_dec++;
         }
-        memset(d.buf, 0, PAD16(ad_len) + PAD16(pt_len));   /* don't leave data in the buffer */
-        memset((uint8_t *)res, 0, PAD16(pt_len) + TAG_BYTES);
+        pq_dmabuf_zero(d.buf, PAD16(ad_len) + PAD16(pt_len));   /* don't leave data in the buffer */
+        pq_dmabuf_zero((uint8_t *)res, PAD16(pt_len) + TAG_BYTES);
     } else if (ret != CRYPTO_ERR_UNSUPPORTED) {
         /* The transfer failed part-way (timeout / DMA or core error): the output area can
          * hold unauthenticated plaintext, so wipe everything the operation used. */
         size_t in_len  = PAD16(ad_len) + PAD16(pt_len);
         size_t out_off = (in_len + 63) & ~(size_t)63;
-        memset(d.buf, 0, out_off + PAD16(pt_len) + TAG_BYTES);
+        pq_dmabuf_zero(d.buf, out_off + PAD16(pt_len) + TAG_BYTES);
     }
     dev_close(&d);
     return ret;

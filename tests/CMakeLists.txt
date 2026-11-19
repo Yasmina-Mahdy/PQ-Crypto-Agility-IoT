@@ -96,6 +96,14 @@ target_include_directories(test_aes_dma_irq PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SO
 target_link_libraries(test_aes_dma_irq PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
 add_test(NAME test_aes_dma_irq COMMAND test_aes_dma_irq)
 
+# Audit F2: every access to the DMA buffer is one aligned 32-bit load/store (hal/dma_buf.h). The AES DMA code is built in
+# simulation with access tracing (-DPQ_DMABUF_TRACE) and checked at odd offsets/lengths against libsodium.
+add_executable(test_dma_buf test_dma_buf.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c)
+target_compile_definitions(test_dma_buf PRIVATE AES_GCM_HW_SIM PQ_DMABUF_TRACE)
+target_include_directories(test_dma_buf PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
+target_link_libraries(test_dma_buf PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
+add_test(NAME test_dma_buf COMMAND test_dma_buf)
+
 add_executable(test_keccak_irq test_keccak_irq.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_hw.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_sw.c)
 target_compile_options(test_keccak_irq PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
 target_include_directories(test_keccak_irq PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak ${SODIUM_INC})
