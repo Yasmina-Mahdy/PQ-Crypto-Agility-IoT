@@ -293,11 +293,17 @@ static void make_iv(uint8_t iv[12], const uint8_t seed[12], uint64_t seq)
 int aead_encrypt(session_ctx_t *ctx, uint8_t *plaintext, size_t plaintext_len,
                  uint8_t *ciphertext_out, size_t *ciphertext_len_out, uint8_t *ad, size_t ad_len)
 {
-    if (!ctx || !ciphertext_out || !ciphertext_len_out || (!plaintext && plaintext_len)) return CRYPTO_ERR_INVALID;
+    if (!ctx || !ciphertext_out || !ciphertext_len_out || (!plaintext && plaintext_len) || (!ad && ad_len)) return CRYPTO_ERR_INVALID;
+    /* as crypto_api.c / the HAL (crypto_api.h): a request above AEAD_MAX_PLAINTEXT_BYTES is refused before any work;
+     * wolfCrypt's length arguments are 32 bit, so more than that is refused too instead of being truncated */
+    if ((uint64_t)plaintext_len > AEAD_MAX_PLAINTEXT_BYTES || (uint64_t)plaintext_len > 0xFFFFFFFFu || (uint64_t)ad_len > 0xFFFFFFFFu) return CRYPTO_ERR_INVALID;
+    /* crypto_api.h SEQUENCE EXHAUSTION: the last counter value is never used (an IV must not repeat); nothing is
+     * written and the counter is left alone, the session must be re-keyed */
+    if (ctx->seq_num_enc == UINT64_MAX) return CRYPTO_ERR_INVALID;
     uint8_t iv[12];
     make_iv(iv, ctx->iv_seed_enc, ctx->seq_num_enc);
     Aes aes;
-    int rc = CRYPTO_ERR_AUTH;
+    int rc = CRYPTO_ERR_GENERAL;      /* a library failure says nothing about the peer or the data (crypto_api.h, error codes) */
     if (wc_AesInit(&aes, NULL, INVALID_DEVID) != 0) return rc;
     if (wc_AesGcmSetKey(&aes, ctx->aes_key_enc, 32) == 0 &&
         wc_AesGcmEncrypt(&aes, ciphertext_out, plaintext, (word32)plaintext_len, iv, 12,
