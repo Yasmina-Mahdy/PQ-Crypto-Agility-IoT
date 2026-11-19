@@ -54,3 +54,9 @@ done
 [ "$missing" -eq 0 ] || exit 1
 ran=$(grep -Ec "Test +#[0-9]+:" "$SCRATCH/ctest.log")
 echo "[checks] OK: $ran tests passed (required: $(echo $REQUIRED_TESTS | wc -w))"
+
+# W10 benchmark tool: tiny pc dry run into a temp folder, then the schema check (CSV columns, no empty/NaN values,
+# median within min/max, skipped.csv reasons, metadata complete). Never touches hardware (--board pc).
+echo "[checks] benchmark tool smoke (pc, schema)"
+python3 "$SCRATCH/tools/pq_benchmark.py" --smoke >"$SCRATCH/bench_smoke.log" 2>&1 || { tail -40 "$SCRATCH/bench_smoke.log"; echo "[checks] FAIL: benchmark smoke"; exit 1; }
+tail -1 "$SCRATCH/bench_smoke.log"
