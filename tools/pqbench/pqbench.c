@@ -48,7 +48,8 @@
 #include "oqs_sha3_hw.h"
 #endif
 
-/* The DMA-IRQ path does not exist in the HAL yet (W7). If it lands with these names, the harness picks it up. */
+/* The interrupt-driven DMA path (hal/dma_irq.h, hal_aes_gcm_dma_irq_*) is in the HAL now; the references stay weak so an older
+ * HAL without it still links and the row is skipped with a reason. */
 extern int hal_aes_gcm_dma_irq_encrypt(session_ctx_t *, const uint8_t *, size_t, const uint8_t *, size_t, uint8_t *, size_t *) __attribute__((weak));
 extern int hal_aes_gcm_dma_irq_decrypt(session_ctx_t *, const uint8_t *, size_t, const uint8_t *, size_t, uint8_t *, size_t *) __attribute__((weak));
 
@@ -229,13 +230,22 @@ static int uio_count(char *names, size_t nn) {
     closedir(d); return c;
 }
 static int dmai_avail(char *why, size_t n, char *d, size_t dn) {
-    snprintf(d, dn, "HAL DMA with UIO interrupt wait, board %s", G.board);
+    snprintf(d, dn, "HAL DMA with UIO interrupt wait (hal_aes_gcm_dma_irq_*), board %s", G.board);
+    if (!strcmp(G.board, "pc")) {
+        snprintf(why, n, "board=pc: dry run, hardware and /dev/uio* are never opened (the interrupt path itself runs against a fake UIO device in ctest: test_dma_irq, test_aes_dma_irq, test_keccak_irq)");
+        return 0;
+    }
     aes_hw_probe_once();
     if (!g_aes_dma) { snprintf(why, n, "DMA path not usable: %s", g_aes_dma_why[0] ? g_aes_dma_why : g_aes_why); return 0; }
-    char nm[300]; int c = uio_count(nm, sizeof nm);
-    if (c == 0) { snprintf(why, n, "no UIO node in /sys/class/uio (no .dtbo for the DMA loaded)"); return 0; }
     if (!hal_aes_gcm_dma_irq_encrypt || !hal_aes_gcm_dma_irq_decrypt) {
-        snprintf(why, n, "%d UIO node(s) present (%s) but the HAL has no interrupt-wait path (hal_aes_gcm_dma_irq_*; W7 not merged)", c, nm); return 0;
+        snprintf(why, n, "this HAL has no interrupt-wait path (hal_aes_gcm_dma_irq_* missing)"); return 0;
+    }
+    if (!hal_aes_gcm_dma_irq_available()) {            /* looks the UIO device up BY NAME (board config aes_uio, env AES_GCM_UIO) */
+        char nm[300]; int c = uio_count(nm, sizeof nm);
+        snprintf(why, n, "%s; /sys/class/uio has %d node(s)%s%s (the .dtbo must give the AES DMA interrupt node linux,uio-name = \"%s\", or set AES_GCM_UIO)",
+                 hal_aes_gcm_dma_irq_why()[0] ? hal_aes_gcm_dma_irq_why() : "interrupt path unavailable", c, c ? ":" : "", nm,
+                 pq_aes_uio(pq_board_get()) ? pq_aes_uio(pq_board_get()) : "?");
+        return 0;
     }
     return 1;
 }
@@ -258,6 +268,17 @@ static int hw_op_with(hw_enc_fn ef, hw_dec_fn df, Sess *s, int dec, const uint8_
 }
 static int axi_op(Sess *s, int dec, const uint8_t iv[12], const uint8_t *aad, size_t aadn, const uint8_t *in, size_t n, uint8_t *out) { return hw_op_with(hal_aes_gcm_hw_encrypt, hal_aes_gcm_hw_decrypt, s, dec, iv, aad, aadn, in, n, out); }
 static int dmap_op(Sess *s, int dec, const uint8_t iv[12], const uint8_t *aad, size_t aadn, const uint8_t *in, size_t n, uint8_t *out) { return hw_op_with(hal_aes_gcm_dma_encrypt, hal_aes_gcm_dma_decrypt, s, dec, iv, aad, aadn, in, n, out); }
+/* One line in run.log per session: what the interrupt path did so far (cumulative): jobs, finished while polling (fast),
+ * slept, woken by the interrupt (irq), done-but-no-interrupt at the timeout (missed), nothing completed (timeouts). */
+static void dmai_close(Sess *s) {
+    static unsigned long last_jobs; dma_irq_stats_t st;
+    (void)s;
+    hal_aes_gcm_dma_irq_get_stats(&st);
+    if (st.jobs == last_jobs) return;
+    last_jobs = st.jobs;
+    fprintf(stderr, "dma_irq stats (cumulative): jobs=%lu fast=%lu slept=%lu irq=%lu missed_irq=%lu timeouts=%lu spurious=%lu rearms=%lu\n",
+            st.jobs, st.fast, st.slept, st.irq, st.missed, st.timeouts, st.spurious, st.rearms);
+}
 static int dmai_op(Sess *s, int dec, const uint8_t iv[12], const uint8_t *aad, size_t aadn, const uint8_t *in, size_t n, uint8_t *out) {
     if (!hal_aes_gcm_dma_irq_encrypt || !hal_aes_gcm_dma_irq_decrypt) return -1;
     return hw_op_with(hal_aes_gcm_dma_irq_encrypt, hal_aes_gcm_dma_irq_decrypt, s, dec, iv, aad, aadn, in, n, out);
@@ -270,7 +291,7 @@ static const AesBackend AES_BACKENDS[] = {
     { "openssl_scalar",  0, ossl_scalar_avail, ossl_open, ossl_close, ossl_op },
     { "axi_lite",        1, axi_avail,  hw_open,   hw_close,   axi_op },
     { "dma_poll",        1, dmap_avail, hw_open,   hw_close,   dmap_op },
-    { "dma_irq",         1, dmai_avail, hw_open,   hw_close,   dmai_op },
+    { "dma_irq",         1, dmai_avail, hw_open,   dmai_close, dmai_op },
 };
 #define N_AES (sizeof AES_BACKENDS / sizeof *AES_BACKENDS)
 

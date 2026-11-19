@@ -21,7 +21,7 @@ read: /run/pq_fpga_personality). Then, from the repo root, ONE command per bitst
   AES bitstream loaded  -> AXI-Lite and DMA poll rows are filled in, Keccak rows are skipped (state file says "aes").
   Keccak bitstream      -> the other way round.   "combined" bitstream -> both (give the Keccak addresses if they are not
   the board preset (pynqz2: none yet):  --keccak-dma-base 0xA0020000 --keccak-ip-base 0xA0030000).
-  Once the W7 interrupt path and a .dtbo exist, the DMA IRQ rows fill in with the SAME command (no code change; see
+  Now that the W7 interrupt path is in the HAL, the DMA IRQ rows fill in with the SAME command once a .dtbo with the UIO node exists (no code change; see
   `--list-backends` for what is detected). Use --out DIR to keep two bitstreams' results apart (default
   docs/hw_runs/<date>_kr260; an existing folder gets a _2, _3 ... suffix). sudo makes the output files root-owned:
   `sudo chown -R $USER docs/hw_runs` afterwards.
@@ -43,7 +43,8 @@ What gets skipped, and why (decided by real checks at run time, nothing is hardc
   libsodium AES     crypto_aead_aes256gcm_is_available()==0  (PYNQ-Z2 Cortex-A9: no AES instructions)
   openssl_scalar    not an ARM CPU (it runs OPENSSL_armcap=0, ARM only)
   AXI-Lite / DMA    board=pc, host not an ARM board, state file names another design, or hal_aes_gcm_hw_probe() fails
-  DMA IRQ           no UIO node in /sys/class/uio (no .dtbo), or the HAL has no interrupt-wait path yet
+  DMA IRQ           board=pc (the interrupt path is tested against a fake UIO device in ctest instead), or no UIO device with the
+                    board's aes_uio name in /sys/class/uio (no .dtbo; AES_GCM_UIO overrides the name)
   Keccak hardware   state file says another design / Keccak self-test fails; on the PYNQ-Z2 also "no Keccak addresses"
                     (board_config.h has none yet; give --keccak-dma-base/--keccak-ip-base when B delivers the bitstream)
   hardware-on KEM/DSA  needs the Keccak hardware above (liboqs SHA-3 callbacks -> Keccak HAL)
