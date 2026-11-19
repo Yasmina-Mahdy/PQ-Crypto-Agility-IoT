@@ -7,7 +7,7 @@ WOLFSSL_INC := extern/wolfssl/install/include
 WOLFSSL_LIB := extern/wolfssl/install/lib
 
 CC      = gcc
-CFLAGS  = -Wall -Wextra -std=gnu11
+CFLAGS  = -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64
 # -lcrypto here is NOT for ca.h/X.509 (server.c has no ca.h dependency at all
 # — see below) — it's because this project's liboqs build has
 # OQS_USE_SHA2_OPENSSL=ON, so liboqs itself links libcrypto for SHA2
