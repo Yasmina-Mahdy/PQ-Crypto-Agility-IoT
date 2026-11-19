@@ -18,6 +18,9 @@
  *   --text T          message text (default "hello from the device"); "#<n>" is appended
  *   --spoof-from NAME also send one message labelled FROM NAME (the gateway must refuse it)
  *   --gw ADDR         with --listen: accept a session only from this gateway address
+ *   --open-stream T   (P1-9) speak the risk-v2 stream layer and open stream T (a type in this device's manifest); repeatable, up to 4. Messages
+ *                     then ride on the first ACCEPTED stream: [stream][route label][payload]. Without it the device has no stream layer.
+ *   --open-undefined NAME:DEVICE:FIELD,FIELD:DEPARTMENT   open an "undefined" stream the gateway has labelled by JEV (same syntax as server.c)
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,6 +33,7 @@
 #include "session-management/device_session.h"
 #include "session-management/l2_link.h"
 #include "session-management/route.h"
+#include "risk_v2/include/rv2_wire.h"
 #include "trust/include/trust_anchor.h"
 
 static int fd_write(void *io, const uint8_t *b, size_t n)
@@ -69,6 +73,8 @@ static struct {
     const char *to, *text, *spoof;
     l2_addr_t   gw;
     int         gw_set;
+    const char *stream_arg[4];             /* --open-stream / --open-undefined, in order */
+    int         stream_undef[4], nstreams;
 } o = { .count = 3, .interval_ms = 200, .stay_s = -1, .text = "hello from the device" };
 
 /* Print one received record. */
@@ -90,6 +96,13 @@ static int send_msg(dev_session_t *d, uint8_t kind, const char *name, const char
 {
     uint8_t buf[1500];
     size_t n;
+    if (o.nstreams) {                                   /* stream layer: the message rides on the first accepted stream */
+        uint32_t id = dev_stream_first_accepted(d);
+        if (!id) return -1;
+        if (name) { n = route_encode(buf, sizeof buf - 4, kind, name, 0, 0, 0, text, strlen(text)); if (!n) return -1; }
+        else { n = strlen(text); if (n > sizeof buf - 4) return -1; memcpy(buf, text, n); }
+        return dev_stream_send(d, id, buf, n);
+    }
     if (name) {
         n = route_encode(buf, sizeof buf, kind, name, 0, 0, 0, text, strlen(text));
         if (!n) return -1;
@@ -106,12 +119,25 @@ static int run_session(int fd)
     dev_io_t io = { .write = fd_write, .read = fd_read, .log = say, .io = &fd };
     dev_session_t *d = dev_new(&io);
     if (!d) return 1;
+    if (o.nstreams) dev_enable_streams(d);              /* offer WIRE_CAP_STREAMS in our hello */
 
     int rc = dev_handshake(d);
     if (rc) { printf("  [DEV] handshake FAILED: %s\n", dev_strerror(rc)); dev_free(d); return 1; }
     int kem, sig;
     dev_modes(d, &kem, &sig);
     printf("  [DEV] session up: KEM=%s SIG=%s\n", mode_name(kem), sig == SIG_PQ ? "PQ" : "classical");
+    for (int i = 0; i < o.nstreams; i++) {
+        int ok;
+        if (o.stream_undef[i]) {
+            char name[RV2_WIRE_MAX_TYPE + 1]; rv2_wire_desc desc;
+            ok = rv2_wire_parse_undefined_spec(o.stream_arg[i], name, sizeof name, &desc) == 0 && dev_stream_open_undefined(d, (uint32_t)i + 1, name, &desc) == 0;
+            if (ok) printf("  [DEV] STREAM_OPEN id=%d type=undefined (proposed '%s')\n", i + 1, name);
+        } else {
+            ok = dev_stream_open(d, (uint32_t)i + 1, o.stream_arg[i]) == 0;
+            if (ok) printf("  [DEV] STREAM_OPEN id=%d type=%s\n", i + 1, o.stream_arg[i]);
+        }
+        if (!ok) { printf("  [DEV] could not open stream %d\n", i + 1); dev_free(d); return 1; }
+    }
 
     if (o.spoof) {
         char t[96];
@@ -124,7 +150,7 @@ static int run_session(int fd)
     long next_send = now_ms(), stay_until = 0;
     for (;;) {
         long now = now_ms();
-        if (sent < o.count && now >= next_send) {
+        if (sent < o.count && now >= next_send && (!o.nstreams || dev_stream_first_accepted(d))) {
             char msg[256];
             snprintf(msg, sizeof msg, "%s #%d", o.text, sent);
             char dest[ROUTE_NAME_MAX + 1];
@@ -139,6 +165,7 @@ static int run_session(int fd)
         if (sent == o.count && now >= stay_until && !o.loop) break;
 
         long wait = sent < o.count ? next_send - now : (o.loop ? 1000 : stay_until - now);
+        if (o.nstreams && !dev_stream_first_accepted(d) && (wait <= 0 || wait > 50)) wait = 50;   /* waiting for the gateway to ACCEPT a stream */
         if (wait < 0) wait = 0;
         struct pollfd p = { .fd = fd, .events = POLLIN };
         if (poll(&p, 1, (int)wait) <= 0) continue;
@@ -168,6 +195,9 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--stay") && v)       { o.stay_s = atoi(v); i++; }
         else if (!strcmp(a, "--text") && v)       { o.text = v; i++; }
         else if (!strcmp(a, "--spoof-from") && v) { o.spoof = v; i++; }
+        else if ((!strcmp(a, "--open-stream") || !strcmp(a, "--open-undefined")) && v && o.nstreams < 4) {
+            o.stream_undef[o.nstreams] = !strcmp(a, "--open-undefined"); o.stream_arg[o.nstreams++] = v; i++;
+        }
         else if (!strcmp(a, "--gw") && v) {
             if (l2_parse_addr(v, &o.gw) < 0) { fprintf(stderr, "bad --gw address '%s'\n", v); return 2; }
             o.gw_set = 1; i++;

@@ -56,6 +56,10 @@
  *   ./server --l2 <iface | unix:OWN,PEER> [--open-stream TYPE]... [--open-undefined NAME:DEVICE:FIELD,FIELD:DEPT]...
  *            (--l2: this process plays the DEVICE; build it with the device's trust, see scripts/test_risk_e2e.sh)
  *   e.g.  ./server 9000
+ * Synthetic demo data: --synth [--synth-seed N] [--synth-episode S] [--synth-speed X]. Each stream, once the gateway has
+ * accepted it, carries generated records of its type (ECG waveform, SpO2 pleth, vitals, pump status, alarms, ...) at the
+ * type's own cadence; --synth-episode S makes the patient deteriorate S seconds in (raises physiological alarms),
+ * --synth-speed X sends X times as often. See session-management/synth_data.h and tools/synth_demo.c.
  * Risk v2 stream layer: on in every single session (WIRE_CAP_STREAMS in the hello); --no-streams turns it off
  * (behaves like device firmware without the stream layer). --router sessions never use it.
  * Reads its secret key from $PQ_PKI_DIR (default ./pki)/server_identity_*.key.
@@ -97,9 +101,13 @@
 #include "trust/include/trust_anchor.h"
 #include "trust/include/cert_verify.h"
 #include "risk_v2/include/rv2_wire.h"
+#include "risk_v2/include/rv2_wear.h"
+#include "risk_v2/include/rv2_core.h"
 #include "trust/include/der_min.h"
 #include "session-management/route.h"
 #include "session-management/outbox.h"
+#include "session-management/synth_data.h"
+#include "session-management/synth_data.c"   /* demo data generator, compiled in so every build line of server.c keeps working */
 #include <pthread.h>
 #ifdef TRUST_NODE_CERT_STORE
 #  include "client_console.h"
@@ -125,7 +133,14 @@ static int         g_rv2_streams = 1;   /* offer WIRE_CAP_STREAMS in the hello a
 static const char *g_rv2_types[4];      /* --open-stream <type> / --open-undefined <spec>, up to 4 */
 static int         g_rv2_undef[4];      /* 1: g_rv2_types[i] is an --open-undefined spec */
 static int         g_rv2_ntypes = 0;
+static const char *g_srv_policy = "risk_v2/config/policy.json";   /* --policy FILE: only its wear limits are read here (P0-4) */
+static const char *g_route_to;          /* --route-to NAME: every data record carries a route.h "to: NAME" label, so a router gateway can relay it */
 static int         g_rv2_device = 0;    /* --l2: this peer plays the device */
+/* --synth: once a stream is accepted, generate synthetic data for its type and send it at the type's own cadence. */
+static int         g_synth = 0;
+static uint64_t    g_synth_seed = 1;
+static int         g_synth_episode = -1;   /* --synth-episode S: a patient deterioration S seconds into the session */
+static double      g_synth_speed = 1.0;    /* --synth-speed X: send X times as often (wear and load demos) */
 
 /* ── Internal state machine ──────────────────────────────────────────── */
 typedef enum {
@@ -206,8 +221,21 @@ typedef struct {
     int             rv2_on, rv2_ctl;    /* stream layer active; last record was a control message */
     uint32_t        rv2_cur;            /* stream the last data record arrived on */
 
+    /* --synth: one generator per opened stream slot (a single one when the stream layer is off) */
+    synth_patient_t synth_pt;
+    synth_stream_t  synth_st[4];
+    int             synth_live[4], synth_n;
+    uint64_t        synth_sent[4], synth_bytes[4], synth_report_ms;
+
     char            peer_name[64];      /* the gateway's certificate name, once verified */
+    rv2_wear        wear;               /* bytes/records this side protected under the current key, both directions (P0-4) */
+    int             wear_init, wear_rekey;   /* limits loaded; a wear rekey is due */
+    double          key_age_s;          /* policy wear.key_age_seconds (0 = off) */
+    uint64_t        key_since_ms;       /* when the current keys were installed (monotonic) */
+    uint64_t        open_ms[8];         /* device role: monotonic ms at which our stream i+1 was opened (for "time to ACCEPT") */
 } srv_ctx_t;
+static void srv_wear(srv_ctx_t *s, size_t bytes);
+static uint64_t srv_mono_ms(void);
 
 /* ── Logging helpers ─────────────────────────────────────────────────── */
 static void log_step(int step, const char *desc) {
@@ -596,21 +624,7 @@ static int step15_recv_finished(srv_ctx_t *s) {
  * has JEV label); otherwise it is the Server (opens server-initiated streams). Logic lives in risk_v2/src/wire.
  * ══════════════════════════════════════════════════════════════════════ */
 /* "name:device:field,field:department" -> name + declaration. 0 ok, -1 malformed. */
-static int rv2_parse_undefined(const char *spec, char *name, size_t cap, rv2_wire_desc *d) {
-    char buf[512], *parts[4];
-    int k = 0;
-    snprintf(buf, sizeof(buf), "%s", spec);
-    for (char *t = buf, *c; k < 4 && t; t = c) { c = strchr(t, ':'); if (c) *c++ = '\0'; parts[k++] = t; }
-    if (k != 4) return -1;
-    memset(d, 0, sizeof(*d));
-    snprintf(name, cap, "%s", parts[0]);
-    snprintf(d->device, sizeof(d->device), "%s", parts[1]);
-    snprintf(d->department, sizeof(d->department), "%s", parts[3]);
-    for (char *f = strtok(parts[2], ","); f && d->n_fields < RV2_WIRE_DESC_FIELDS; f = strtok(NULL, ","))
-        snprintf(d->fields[d->n_fields++], sizeof(d->fields[0]), "%s", f);
-    d->present = 1;
-    return 0;
-}
+#define rv2_parse_undefined rv2_wire_parse_undefined_spec
 
 static int rv2_srv_open_streams(srv_ctx_t *s) {
     for (int i = 0; i < g_rv2_ntypes; i++) {
@@ -633,10 +647,27 @@ static int rv2_srv_open_streams(srv_ctx_t *s) {
             printf("  [SRV] → STREAM_OPEN id=%u type=%s\n", id, g_rv2_types[i]);
         }
         if (dc_send(s->conn_fd, &s->sess, rec, n, NULL) < 0) { log_err("risk: STREAM_OPEN send failed"); return -1; }
+        srv_wear(s, n);
+        if (g_rv2_device && i < 8) s->open_ms[i] = srv_mono_ms();
         rv2_wire_peer_note_request(&s->rv2p, id);
     }
     return 0;
 }
+
+/* P0-4: wear accounting for this side's keys. Both directions count (a key protects what it seals AND what it opens). Limits come from the
+ * policy's wear section (defaults: 2^32 bytes, 2^20 records, request at 0.9). It only ever asks for a SAME-MODE rekey (reason 0x04). */
+static void srv_wear(srv_ctx_t *s, size_t bytes) {
+    if (!s->wear_init) {
+        rv2_policy pol; char err[200];
+        if (rv2_policy_load(g_srv_policy, &pol, err, sizeof err) == 0) { rv2_wear_init(&s->wear, pol.wear_bytes_limit, pol.wear_records_limit, pol.wear_request_fraction); s->key_age_s = pol.wear_key_age_seconds; }
+        else rv2_wear_init(&s->wear, RV2_WEAR_DEFAULT_BYTES, RV2_WEAR_DEFAULT_RECORDS, RV2_WEAR_DEFAULT_FRACTION);
+        s->wear_init = 1;
+    }
+    rv2_wear_state st = rv2_wear_add(&s->wear, bytes, 1);
+    if (st == RV2_WEAR_REQUEST || st == RV2_WEAR_AT_LIMIT) s->wear_rekey = 1;
+}
+static uint64_t srv_mono_ms(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u; }
+static void srv_wear_rekeyed(srv_ctx_t *s) { rv2_wear_reset(&s->wear); s->wear_rekey = 0; s->key_since_ms = srv_mono_ms(); }
 
 static int rv2_srv_send_data(srv_ctx_t *s, const char *str, size_t n) {
     uint32_t id = s->rv2_cur && rv2_wire_peer_accepted(&s->rv2p, s->rv2_cur) ? s->rv2_cur : rv2_wire_peer_first_accepted(&s->rv2p);
@@ -646,8 +677,108 @@ static int rv2_srv_send_data(srv_ctx_t *s, const char *str, size_t n) {
     size_t rl = rv2_wire_put_record(rec, sizeof(rec), id, (const uint8_t *)str, n);
     uint64_t seq;
     if (!rl || dc_send(s->conn_fd, &s->sess, rec, rl, &seq) < 0) { log_err("send on stream failed"); return -1; }
+    srv_wear(s, rl);
     printf("\n  [SRV] →  Sent on stream %u (seq=%llu): \"%.*s\"\n", id, (unsigned long long)seq, (int)(n > 60 ? 60 : n), str);
     return 0;
+}
+
+/* ── --synth: synthetic data for the opened streams ─────────────────────────────────────────────────── */
+static uint64_t synth_now(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
+}
+
+/* Stream type and (for --open-undefined) the declared field list of slot i. With the stream layer off there is one
+ * slot: the first --open-stream type, else the vitals. */
+static void synth_slot_type(int i, char *name, size_t ncap, char *fields, size_t fcap) {
+    fields[0] = '\0';
+    snprintf(name, ncap, "%s", "patient-vitals-numerics");
+    if (i >= g_rv2_ntypes) return;
+    if (!g_rv2_undef[i]) { snprintf(name, ncap, "%s", g_rv2_types[i]); return; }
+    rv2_wire_desc d;
+    char proposed[RV2_WIRE_MAX_TYPE + 1];
+    if (rv2_parse_undefined(g_rv2_types[i], proposed, sizeof(proposed), &d) < 0) return;
+    snprintf(name, ncap, "%s", proposed);
+    size_t o = 0;
+    for (size_t k = 0; k < d.n_fields && o + 1 < fcap; k++) o += (size_t)snprintf(fields + o, fcap - o, "%s%s", k ? "," : "", d.fields[k]);
+}
+
+static void synth_begin(srv_ctx_t *s) {
+    uint64_t now = synth_now();
+    memset(s->synth_live, 0, sizeof(s->synth_live));
+    memset(s->synth_sent, 0, sizeof(s->synth_sent));
+    memset(s->synth_bytes, 0, sizeof(s->synth_bytes));
+    s->synth_n = s->rv2_on ? g_rv2_ntypes : 1;
+    s->synth_report_ms = now;
+    synth_patient_init(&s->synth_pt, g_synth_seed);
+    if (g_synth_episode >= 0) synth_patient_episode(&s->synth_pt, now + (uint64_t)g_synth_episode * 1000u);
+    printf("  [SYNTH] synthetic data on (seed %llu, speed x%.1f%s)\n", (unsigned long long)g_synth_seed, g_synth_speed,
+           g_synth_episode >= 0 ? ", patient deterioration scheduled" : "");
+}
+
+/* Send what is due on every accepted stream. A stream starts generating when the gateway accepts it. */
+static int synth_pump(srv_ctx_t *s) {
+    uint64_t now = synth_now();
+    for (int i = 0; i < s->synth_n; i++) {
+        uint32_t id = (g_rv2_device ? 0u : RV2_STREAM_SERVER_BIT) | (uint32_t)(i + 1);
+        if (s->rv2_on && !rv2_wire_peer_accepted(&s->rv2p, id)) continue;
+        synth_stream_t *st = &s->synth_st[i];
+        if (!s->synth_live[i]) {
+            char name[64], fields[256];
+            synth_slot_type(i, name, sizeof(name), fields, sizeof(fields));
+            int known = synth_stream_init(st, &s->synth_pt, name, fields, 0, g_synth_seed * 31u + (uint64_t)i + 1u, now);
+            if (g_synth_speed > 0.0 && g_synth_speed != 1.0) {
+                uint32_t p = (uint32_t)((double)st->period_ms / g_synth_speed);
+                st->period_ms = p ? p : 1; st->next_ms = now + st->period_ms;
+            }
+            s->synth_live[i] = 1;
+            printf("  [SYNTH] stream %u (%s): generating %s data, one record every %u ms\n", id, name, known ? "modelled" : "generic", st->period_ms);
+        }
+        if (now < synth_due_ms(st)) continue;
+        uint8_t data[SYNTH_MAX_RECORD + 1], rec[DC_MAX_PLAINTEXT];
+        size_t n = synth_next(st, now, data, sizeof(data));
+        if (!n) continue;                                   /* nothing to report (e.g. no alarm) */
+        const uint8_t *out = data; size_t ol = n;
+        uint8_t lab[DC_MAX_PLAINTEXT];
+        if (g_route_to) {                                   /* P1-1: [stream id][route label][payload] */
+            size_t ll = route_encode(lab, sizeof(lab) - 4, ROUTE_TO, g_route_to, 0, 0, 0, data, n);
+            if (!ll) { log_err("synth: record does not fit with a route label"); return -1; }
+            out = lab; ol = ll;
+        }
+        if (s->rv2_on) {
+            ol = rv2_wire_put_record(rec, sizeof(rec), id, out, ol);
+            out = rec;
+            if (!ol) { log_err("synth: record does not fit"); return -1; }
+        }
+        uint64_t seq;
+        if (dc_send(s->conn_fd, &s->sess, out, ol, &seq) < 0) { log_err("synth: send failed"); return -1; }
+        srv_wear(s, ol);
+        s->synth_sent[i]++; s->synth_bytes[i] += ol;
+        if (s->synth_sent[i] <= 2)
+            printf("  [SYNTH] → stream %u seq=%llu: %.*s%s\n", id, (unsigned long long)seq, n > 110 ? 110 : (int)n, (const char *)data, n > 110 ? " ..." : "");
+    }
+    if (now >= s->synth_report_ms + 5000) {                 /* a quiet running total instead of a line per record */
+        s->synth_report_ms = now;
+        for (int i = 0; i < s->synth_n; i++)
+            if (s->synth_live[i]) printf("  [SYNTH] %-34s sent %llu records, %llu bytes\n", s->synth_st[i].type,
+                                         (unsigned long long)s->synth_sent[i], (unsigned long long)s->synth_bytes[i]);
+    }
+    return 0;
+}
+
+/* poll() timeout until the next stream is due (at most 250 ms so a late STREAM_ACCEPT starts a stream promptly). */
+static int synth_poll_ms(const srv_ctx_t *s) {
+    if (!g_synth) return -1;
+    uint64_t now = synth_now();
+    int best = 250;
+    for (int i = 0; i < s->synth_n; i++) {
+        if (!s->synth_live[i]) continue;
+        uint64_t due = synth_due_ms(&s->synth_st[i]);
+        int w = due <= now ? 0 : (int)(due - now);
+        if (w < best) best = w;
+    }
+    return best;
 }
 
 static int rv2_srv_deliver(srv_ctx_t *s, const uint8_t *pt, size_t len, uint64_t seq) {
@@ -655,14 +786,23 @@ static int rv2_srv_deliver(srv_ctx_t *s, const uint8_t *pt, size_t len, uint64_t
     if (rv2_wire_get_record(pt, len, &id, &d, &dl) < 0) { log_err("risk: record shorter than a stream id — closing"); return -1; }
     if (id != 0) {
         s->rv2_ctl = 0; s->rv2_cur = id;
-        printf("  [SRV] ←  stream %u (seq=%llu): \"%.*s\"\n", id, (unsigned long long)seq, (int)dl, (const char *)d);
+        route_msg_t rm;
+        if (dl && d[0] == ROUTE_MAGIC && route_decode(d, dl, &rm) == 0 && rm.kind == ROUTE_FROM)   /* behind a router gateway: [stream][route label][payload] */
+            printf("  [SRV] ←  stream %u (seq=%llu) from %s (their hop %s): \"%.*s\"\n", id, (unsigned long long)seq, rm.name, rm.kem == KEM_PQ ? "PQ" : "classical",
+                   (int)rm.data_len, (const char *)rm.data);
+        else
+            printf("  [SRV] ←  stream %u (seq=%llu): \"%.*s\"\n", id, (unsigned long long)seq, (int)dl, (const char *)d);
         return 0;
     }
     s->rv2_ctl = 1;
     rv2_wire_ctl c;
     int op = rv2_wire_peer_on_ctl(&s->rv2p, d, dl, &c);
     if (op < 0) { log_err("risk: malformed or unsolicited control message — closing"); return -1; }
-    if (op == RV2_OP_ACCEPT) printf("  [SRV] ←  STREAM_ACCEPT id=%u\n", c.id);
+    if (op == RV2_OP_ACCEPT) {
+        if (g_rv2_device && c.id >= 1 && c.id <= 8 && s->open_ms[c.id - 1])
+            printf("  [SRV] ←  STREAM_ACCEPT id=%u (%llu ms after OPEN)\n", c.id, (unsigned long long)(srv_mono_ms() - s->open_ms[c.id - 1]));
+        else printf("  [SRV] ←  STREAM_ACCEPT id=%u\n", c.id);
+    }
     else if (op == RV2_OP_REFUSE) printf("  [SRV] ←  STREAM_REFUSE id=%u reason=%s\n", c.id, rv2_wire_reason_name(c.reason));
     return 0;
 }
@@ -674,6 +814,7 @@ static int send_encrypted_payload(srv_ctx_t *s, const char *plaintext_str, size_
         log_err("send_encrypted_payload failed");
         return -1;
     }
+    srv_wear(s, pt_len);
     printf("\n  [SRV] →  Sent encrypted payload (seq=%llu): \"%.*s\"\n",
            (unsigned long long)seq, (int)(pt_len > 60 ? 60 : pt_len), plaintext_str);
     return 0;
@@ -691,6 +832,7 @@ static int deliver_payload(srv_ctx_t *s, const uint8_t *frame, size_t len) {
     if (rc == DC_ERR_MALFORMED) { log_err("malformed encrypted record — closing");               return -1; }
     if (rc < 0)                 { log_err("aead_decrypt failed");                                return -1; }
     s->rx_seq = s->sess.seq_num_dec;
+    srv_wear(s, pt_len);
     if (s->rv2_on) return rv2_srv_deliver(s, plaintext, pt_len, seq);
 
     printf("  [SRV] ←  Received encrypted payload (seq=%llu): \"%s\"\n",
@@ -769,6 +911,7 @@ static int handle_rekey_request(srv_ctx_t *s, const uint8_t *req_buf, size_t req
     msg_rekey_done_t done = { .active = 0x01 };
     if (NET_SEND(s->conn_fd, MSG_REKEY_DONE, &done) < 0) return -1;
     log_info("New session keys active ✓");
+    srv_wear_rekeyed(s);
     printf("  └──────────────────────────────────────────────────────┘\n");
     return 0;
 }
@@ -865,6 +1008,7 @@ static int request_rekey(srv_ctx_t *s,
     msg_rekey_done_t done = { .active = 0x01 };
     if (NET_SEND(s->conn_fd, MSG_REKEY_DONE, &done) < 0) return -1;
     log_info("New session keys active ✓");
+    srv_wear_rekeyed(s);
     printf("  └──────────────────────────────────────────────────────┘\n");
     return 0;
 }
@@ -882,6 +1026,7 @@ static int renegotiate(srv_ctx_t *s) {
     printf("\n  ┌─ RENEGOTIATION (Gateway asked for a new handshake) ─┐\n");
     s->transcript_initialized = 0;              /* fresh transcript: this is a new handshake */
     if (run_handshake(s) < 0) return -1;
+    srv_wear_rekeyed(s);
     log_info("Renegotiation complete — new session keys active ✓");
     printf("  └────────────────────────────────────────────────────┘\n");
     return 0;
@@ -903,13 +1048,14 @@ static int data_loop(srv_ctx_t *s) {
     int round = 0;
     s->rv2_on = g_rv2_streams;          /* we offered WIRE_CAP_STREAMS: the gateway runs the stream layer */
     if (s->rv2_on && rv2_srv_open_streams(s) < 0) return -1;
+    if (g_synth) synth_begin(s);
 
     for (;;) {
         struct pollfd fds[2] = {
             { .fd = s->conn_fd,   .events = POLLIN },
             { .fd = STDIN_FILENO, .events = POLLIN },
         };
-        int pr = poll(fds, console_open ? 2 : 1, -1);
+        int pr = poll(fds, console_open ? 2 : 1, synth_poll_ms(s));
         if (pr < 0) {
             if (errno == EINTR) continue;
             perror("poll");
@@ -927,11 +1073,12 @@ static int data_loop(srv_ctx_t *s) {
             } else if (rc < 0) {
                 return -1;
             } else {
-                if (s->rv2_ctl) continue;      /* control message: no data ACK */
-                char reply[64];
-                round++;
-                snprintf(reply, sizeof(reply), "Server ACK — round %d", round);
-                if (send_encrypted_payload(s, reply, strlen(reply)) < 0) return -1;
+                if (!s->rv2_ctl && !g_synth) {   /* a control message gets no data ACK; with --synth the data stream is the traffic */
+                    char reply[64];
+                    round++;
+                    snprintf(reply, sizeof(reply), "Server ACK — round %d", round);
+                    if (send_encrypted_payload(s, reply, strlen(reply)) < 0) return -1;
+                }
             }
         }
 
@@ -954,6 +1101,20 @@ static int data_loop(srv_ctx_t *s) {
                 } else if (n > 0 && send_encrypted_payload(s, line, (size_t)n) < 0) return -1;
             }
         }
+
+        if (s->wear_init && s->key_age_s > 0 && !s->wear_rekey) {   /* P1-6: this side's key is too old */
+            if (!s->key_since_ms) s->key_since_ms = srv_mono_ms();
+            if ((double)(srv_mono_ms() - s->key_since_ms) >= s->key_age_s * 1000.0) { log_info("risk: key age limit reached \u2014 rekeying (same modes)"); s->wear_rekey = 1; }
+        }
+        if (s->wear_rekey) {                                  /* P0-4: this side's own key reached its wear limit: same-mode rekey, reason 0x04 */
+            log_info("risk: key wear limit reached — rekeying (same modes)");
+            s->wear_rekey = 0;
+            int rr = request_rekey(s, s->kem_mode, s->sig_mode, 0x04);
+            if (rr == 2) { if (renegotiate(s) < 0) return -1; }
+            else if (rr < 0) return -1;
+        }
+
+        if (g_synth && synth_pump(s) < 0) return -1;
     }
     return 0;
 }
@@ -1482,6 +1643,12 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--reconnect")) reconnect = 1;
         else if (!strcmp(argv[i], "--console"))   g_console = 1;
         else if (!strcmp(argv[i], "--open-stream") && i + 1 < argc && g_rv2_ntypes < 4) g_rv2_types[g_rv2_ntypes++] = argv[++i];
+        else if (!strcmp(argv[i], "--policy") && i + 1 < argc) g_srv_policy = argv[++i];
+        else if (!strcmp(argv[i], "--route-to") && i + 1 < argc) g_route_to = argv[++i];
+        else if (!strcmp(argv[i], "--synth"))       g_synth = 1;
+        else if (!strcmp(argv[i], "--synth-seed") && i + 1 < argc)    g_synth_seed = (uint64_t)atoll(argv[++i]);
+        else if (!strcmp(argv[i], "--synth-episode") && i + 1 < argc) g_synth_episode = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--synth-speed") && i + 1 < argc)   g_synth_speed = atof(argv[++i]);
         else if (!strcmp(argv[i], "--no-streams"))  g_rv2_streams = 0;   /* act like device firmware without the stream layer (tests) */
         else if (!strcmp(argv[i], "--open-undefined") && i + 1 < argc && g_rv2_ntypes < 4) { g_rv2_undef[g_rv2_ntypes] = 1; g_rv2_types[g_rv2_ntypes++] = argv[++i]; }
         else if (!strcmp(argv[i], "--router"))    router = 1;

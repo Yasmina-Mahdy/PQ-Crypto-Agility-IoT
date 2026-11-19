@@ -61,6 +61,9 @@ struct dev_session {
     wc_Sha256       transcript;
     uint8_t        *buf;                    /* one frame payload, heap (too big for the stack) */
     int             established;
+    int             streams;                /* dev_enable_streams: offer and speak the risk-v2 stream layer */
+    rv2_wire_peer   peer;                   /* which of our streams the gateway answered */
+    uint32_t        last_stream;            /* stream of the last data record dev_recv returned */
 };
 
 #define BUF_SIZE (CERT_MSG_HEADER_SIZE + MAX_CERT_DER_SIZE)
@@ -261,7 +264,7 @@ int dev_handshake(dev_session_t *d)
     msg_gateway_hello_t hello;
     memset(&hello, 0, sizeof(hello));
     hello.version = PROTO_VERSION;
-    hello.supported_kem = DEV_KEM_CAPS;
+    hello.supported_kem = DEV_KEM_CAPS | (d->streams ? WIRE_CAP_STREAMS : 0);
     hello.supported_sig = DEV_SIG_CAPS;
     if (generate_nonce(d->nonce_peer) != CRYPTO_OK) return DEV_ERR_CRYPTO;
     memcpy(hello.nonce, d->nonce_peer, NONCE_SIZE);
@@ -413,7 +416,24 @@ int dev_recv(dev_session_t *d, uint8_t *pt, size_t cap)
                 logf_(d, "record failed to decrypt (forged, or keys out of step)");
                 return -1;
             }
-            return (int)out;
+            if (!d->streams) return (int)out;
+            {   /* stream layer: [stream_id][payload] */
+                uint32_t id; const uint8_t *data; size_t dl;
+                if (rv2_wire_get_record(pt, out, &id, &data, &dl) < 0) { logf_(d, "record shorter than a stream id"); return -1; }
+                if (id != 0) { memmove(pt, data, dl); d->last_stream = id; return (int)dl; }
+                {   /* control stream: ACCEPT / REFUSE answer our OPENs */
+                    rv2_wire_ctl c;
+                    int op = rv2_wire_peer_on_ctl(&d->peer, data, dl, &c);
+                    if (op < 0) { logf_(d, "malformed or unsolicited control message"); return -1; }
+                    if (op == RV2_OP_ACCEPT || op == RV2_OP_REFUSE) {
+                        char m[96];
+                        if (op == RV2_OP_ACCEPT) snprintf(m, sizeof m, "STREAM_ACCEPT id=%u", c.id);
+                        else snprintf(m, sizeof m, "STREAM_REFUSE id=%u reason=%s", c.id, rv2_wire_reason_name(c.reason));
+                        logf_(d, m);
+                    }
+                    return 0;
+                }
+            }
         }
         if (type == MSG_REKEY_REQUEST) {
             if (n != sizeof(msg_rekey_request_t)) { logf_(d, "malformed rekey request"); return -1; }
@@ -425,6 +445,46 @@ int dev_recv(dev_session_t *d, uint8_t *pt, size_t cap)
         /* HELLO_REQUEST, errors, anything else: ignored */
         return 0;
     }
+}
+
+void dev_enable_streams(dev_session_t *d) { if (d) d->streams = 1; }
+
+static int ctl_send(dev_session_t *d, uint32_t id, const uint8_t *rec, size_t n)
+{
+    if (!d || !d->established || !d->streams || !n || id < 1 || id > 8) return -1;
+    if (dev_send(d, rec, n) != 0) return -1;
+    rv2_wire_peer_note_request(&d->peer, id);
+    return 0;
+}
+
+int dev_stream_open(dev_session_t *d, uint32_t id, const char *type)
+{
+    uint8_t rec[RV2_WIRE_CTL_MAX];
+    return ctl_send(d, id, rec, rv2_wire_build_open(rec, sizeof rec, id, 0, type));
+}
+
+int dev_stream_open_undefined(dev_session_t *d, uint32_t id, const char *proposed_name, const rv2_wire_desc *desc)
+{
+    uint8_t rec[RV2_WIRE_CTL_MAX];
+    return ctl_send(d, id, rec, rv2_wire_build_open_undefined(rec, sizeof rec, id, proposed_name, desc));
+}
+
+int dev_stream_state(const dev_session_t *d, uint32_t id)
+{
+    if (!d) return 0;
+    for (size_t i = 0; i < d->peer.n; i++) if (d->peer.id[i] == id) return d->peer.st[i] == 2 ? 1 : d->peer.st[i] == 3 ? 2 : 0;
+    return 0;
+}
+
+uint32_t dev_stream_first_accepted(const dev_session_t *d) { return d ? rv2_wire_peer_first_accepted(&d->peer) : 0; }
+uint32_t dev_last_stream(const dev_session_t *d) { return d ? d->last_stream : 0; }
+
+int dev_stream_send(dev_session_t *d, uint32_t id, const uint8_t *data, size_t len)
+{
+    uint8_t rec[REC_MAX_PT];
+    if (!d || !d->established || !d->streams || !rv2_wire_peer_accepted(&d->peer, id)) return -1;
+    size_t n = rv2_wire_put_record(rec, sizeof rec, id, data, len);
+    return n ? dev_send(d, rec, n) : -1;
 }
 
 void dev_modes(const dev_session_t *d, int *kem, int *sig)

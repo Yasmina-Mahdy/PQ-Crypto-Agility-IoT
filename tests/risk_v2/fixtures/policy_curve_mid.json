@@ -1,0 +1,104 @@
+{
+ "policy_version": "grid-curve-mid",
+ "curve_epoch": "2026-10-30",
+ "arrival_curve": [
+  [
+   0,
+   0.0
+  ],
+  [
+   1,
+   0.0058
+  ],
+  [
+   2,
+   0.0252
+  ],
+  [
+   3,
+   0.0597
+  ],
+  [
+   5,
+   0.1593
+  ],
+  [
+   7,
+   0.2741
+  ],
+  [
+   10,
+   0.4359
+  ],
+  [
+   12,
+   0.5274
+  ],
+  [
+   15,
+   0.6387
+  ],
+  [
+   20,
+   0.7672
+  ],
+  [
+   25,
+   0.8471
+  ],
+  [
+   30,
+   0.8973
+  ],
+  [
+   40,
+   0.9507
+  ],
+  [
+   50,
+   0.9746
+  ],
+  [
+   60,
+   0.9861
+  ],
+  [
+   70,
+   0.992
+  ],
+  [
+   80,
+   0.9952
+  ]
+ ],
+ "horizon_years": {
+  "ephemeral": 0.02,
+  "short-term": 1,
+  "long-term": 10,
+  "permanent": 50
+ },
+ "q": {
+  "low": 0.5,
+  "moderate": 0.2,
+  "high": 0.05
+ },
+ "y_years": 0,
+ "saturation_threshold": 0.99,
+ "calendar_tick_hours": 24,
+ "wear": {
+  "bytes_limit": 4294967296,
+  "records_limit": 1048576,
+  "request_fraction": 0.9
+ },
+ "wear_rekey_fresh_exchange": false,
+ "_arrival_model": {
+  "source": "policy.json _arrival_model alternative reading 'mid' (midpoint)",
+  "params": {
+   "mu": 2.5148,
+   "sigma": 0.7257
+  },
+  "survey_offset_years_ASSUMED": 1.0,
+  "note": "test fixture; extended to year 80"
+ },
+ "_notes": "Test fixture for the sensitivity grid (decision D-1). Not a policy to deploy."
+}
