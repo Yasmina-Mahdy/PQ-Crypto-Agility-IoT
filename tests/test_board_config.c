@@ -5,6 +5,7 @@
  *   (a) default == the old KR260 values        (b) PYNQ-Z2 preset
  *   (c) no *_MSB DMA write at 32-bit width     (d) ID check never fails (off by default, warn-only)
  *   (e) [state file "combined": test_fpga_state]  (f) unknown PQ_BOARD is rejected
+ *   (h) per-engine UIO interrupt devices (names, DMA channel) and their env overrides
  *   (g) Keccak bases: KR260 preset, PYNQ-Z2 unset -> refusal, env overrides parse, bad ones refused
  *       (the driver-level checks, with fake registers, are in test_keccak_board)
  */
@@ -173,6 +174,19 @@ int main(void) {
     setenv("KECCAK_UDMABUF", "udmabuf7", 1);
     CHECK("udmabuf: KECCAK_UDMABUF wins", !strcmp(pq_keccak_udmabuf(&PQ_BOARD_KR260), "udmabuf7"));
     unsetenv("KECCAK_UDMABUF");
+
+    printf("\n[h] per-engine UIO interrupt devices\n");
+    unsetenv("AES_GCM_UIO"); unsetenv("KECCAK_UIO");
+    CHECK("both boards name an AES and a Keccak UIO device (looked up by name in /sys/class/uio)",
+          PQ_BOARD_KR260.aes_uio && PQ_BOARD_KR260.keccak_uio && PQ_BOARD_PYNQZ2.aes_uio && PQ_BOARD_PYNQZ2.keccak_uio &&
+          strcmp(PQ_BOARD_KR260.aes_uio, PQ_BOARD_KR260.keccak_uio) != 0 && strcmp(PQ_BOARD_PYNQZ2.aes_uio, PQ_BOARD_PYNQZ2.keccak_uio) != 0);
+    CHECK("each engine has its own entry and both wait on S2MM (channel 0)",
+          PQ_BOARD_KR260.aes_irq_chan == 0 && PQ_BOARD_KR260.keccak_irq_chan == 0 && PQ_BOARD_PYNQZ2.aes_irq_chan == 0 && PQ_BOARD_PYNQZ2.keccak_irq_chan == 0);
+    CHECK("pq_aes_uio / pq_keccak_uio return the board's names", !strcmp(pq_aes_uio(&PQ_BOARD_KR260), PQ_BOARD_KR260.aes_uio) && !strcmp(pq_keccak_uio(&PQ_BOARD_PYNQZ2), PQ_BOARD_PYNQZ2.keccak_uio));
+    setenv("AES_GCM_UIO", "my_aes", 1); setenv("KECCAK_UIO", "my_kec", 1);
+    CHECK("AES_GCM_UIO / KECCAK_UIO override per engine", !strcmp(pq_aes_uio(&PQ_BOARD_KR260), "my_aes") && !strcmp(pq_keccak_uio(&PQ_BOARD_KR260), "my_kec"));
+    unsetenv("AES_GCM_UIO"); unsetenv("KECCAK_UIO");
+    CHECK("the existing KR260 values are unchanged (AES core, DMA, udmabuf, 64-bit)", PQ_BOARD_KR260.aes_base == 0xA0000000UL && PQ_BOARD_KR260.dma_base == 0xA0010000UL && PQ_BOARD_KR260.dma_addr_bits == 64 && !strcmp(PQ_BOARD_KR260.aes_udmabuf, "udmabuf0"));
 
     printf("\n%d/%d passed\n", tests_passed, tests_run);
     return tests_passed == tests_run ? 0 : 1;

@@ -30,6 +30,13 @@
  * addresses yet (0 = unset): there is no PYNQ Keccak bitstream, and a KR260 address on the PYNQ bus can hang it.
  * With an unset board the Keccak hardware refuses to start (software Keccak keeps working) unless BOTH
  * KECCAK_DMA_BASE and KECCAK_IP_BASE are given. It never falls back to the KR260 addresses.
+ *
+ * Interrupt-driven DMA completion (OFF by default, polling stays the default; see hal/dma_irq.h). Each engine has
+ * its own UIO interrupt device, found by NAME in /sys/class/uio/uioN/name (never by number):
+ *   AES_GCM_DMA_IRQ=1        AES-GCM DMA waits for the interrupt (after a short poll) instead of polling only
+ *   KECCAK_IRQ=1             Keccak DMA likewise
+ *   AES_GCM_UIO=<name>, KECCAK_UIO=<name>   UIO name instead of the board's aes_uio / keccak_uio
+ *   PQ_IRQ_POLL_US, PQ_IRQ_TIMEOUT_FLOOR_MS   tuning (poll window before sleeping; floor of the sleep timeout)
  */
 
 #include <errno.h>
@@ -50,6 +57,10 @@ typedef struct {
     unsigned      fclk0_mhz;       /* expected PL clock fclk0 (checked by the loader, informational here) */
     unsigned long keccak_dma_base; /* AXI DMA of the Keccak design; 0 = UNSET (no Keccak hardware on this board yet) */
     unsigned long keccak_ip_base;  /* keccak_0 AXI-Lite; 0 = UNSET */
+    const char   *aes_uio;         /* name of the AES DMA interrupt device in /sys/class/uio/uioN/name; NULL = none */
+    const char   *keccak_uio;      /* same for the Keccak DMA (a combined bitstream has one UIO device per engine) */
+    int           aes_irq_chan;    /* DMA channel whose IOC interrupt the UIO device carries: 0 = S2MM (output complete), 1 = MM2S */
+    int           keccak_irq_chan;
 } pq_board_t;
 
 /* KR260 = the default; every value is what the HAL used before this file existed.
@@ -57,12 +68,15 @@ typedef struct {
  * bitstream). Keccak buffer: udmabuf0 as in hal_keccak (the combined design moves it to udmabuf1). */
 static const pq_board_t PQ_BOARD_KR260  = { "kr260",  0xA0000000UL, 0xA0010000UL, "udmabuf0", "udmabuf0", 64, 100,
                                           /* Keccak: the values hal_keccak/keccak_regs.h always had (KECCAK_*_BASE_DEFAULT) */
-                                          0xA0000000UL, 0xA0010000UL };
+                                          0xA0000000UL, 0xA0010000UL,
+                                          /* UIO names the .dtbo must give its interrupt nodes (linux,uio-name); S2MM interrupt */
+                                          "aes_dma", "keccak_dma", 0, 0 };
 /* PYNQ-Z2: AES-GCM core 0x40000000, axi_dma_0 0x40400000, 32-bit DMA, udmabuf0 (AES, 1 MiB),
  * udmabuf1 (Keccak), fclk0 100 MHz. No UIO nodes: /dev/mem + polling. */
 static const pq_board_t PQ_BOARD_PYNQZ2 = { "pynqz2", 0x40000000UL, 0x40400000UL, "udmabuf0", "udmabuf1", 32, 100,
                                           /* Keccak addresses UNSET on purpose: B has not delivered a PYNQ Keccak bitstream */
-                                          0, 0 };
+                                          0, 0,
+                                          "aes_dma", "keccak_dma", 0, 0 };
 
 /* The selection lives in one weak symbol, so every translation unit that includes this header
  * (aes_gcm_hw.c, aes_gcm_dma.c, ...) shares it after linking. */
@@ -168,6 +182,18 @@ static inline const char *pq_keccak_udmabuf(const pq_board_t *b)
 {
     const char *e = getenv("KECCAK_UDMABUF");
     return (e && *e) ? e : b->keccak_udmabuf;
+}
+
+/* UIO device name for an engine's DMA interrupt: AES_GCM_UIO / KECCAK_UIO if set, else the board's (may be NULL). */
+static inline const char *pq_aes_uio(const pq_board_t *b)
+{
+    const char *e = getenv("AES_GCM_UIO");
+    return (e && *e) ? e : (b ? b->aes_uio : NULL);
+}
+static inline const char *pq_keccak_uio(const pq_board_t *b)
+{
+    const char *e = getenv("KECCAK_UIO");
+    return (e && *e) ? e : (b ? b->keccak_uio : NULL);
 }
 
 /* ---- ID register check (AES core; see aes_gcm_regs.h AES_REG_ID) ----
