@@ -319,20 +319,25 @@ int aead_encrypt(session_ctx_t *ctx, uint8_t *plaintext, size_t plaintext_len,
 int aead_decrypt(session_ctx_t *ctx, uint8_t *ciphertext, size_t ciphertext_len,
                  uint8_t *plaintext_out, size_t *plaintext_len_out, uint8_t *ad, size_t ad_len)
 {
-    if (!ctx || !ciphertext || !plaintext_out || !plaintext_len_out || ciphertext_len < AES_GCM_TAG_SIZE)
+    if (!ctx || !ciphertext || !plaintext_out || !plaintext_len_out || (!ad && ad_len)) return CRYPTO_ERR_INVALID;
+    if ((uint64_t)ciphertext_len > AEAD_MAX_PLAINTEXT_BYTES + AES_GCM_TAG_SIZE || (uint64_t)ciphertext_len > 0xFFFFFFFFu || (uint64_t)ad_len > 0xFFFFFFFFu)
         return CRYPTO_ERR_INVALID;
+    /* shorter than a tag cannot authenticate: AUTH, as crypto_api.c (libsodium path) */
+    if (ciphertext_len < AES_GCM_TAG_SIZE) return CRYPTO_ERR_AUTH;
     size_t pt_len = ciphertext_len - AES_GCM_TAG_SIZE;
     uint8_t iv[12];
     make_iv(iv, ctx->iv_seed_dec, ctx->seq_num_dec);
     Aes aes;
     int rc = CRYPTO_ERR_AUTH;
-    if (wc_AesInit(&aes, NULL, INVALID_DEVID) != 0) return rc;
+    if (wc_AesInit(&aes, NULL, INVALID_DEVID) != 0) return CRYPTO_ERR_GENERAL;
     if (wc_AesGcmSetKey(&aes, ctx->aes_key_dec, 32) == 0 &&
         wc_AesGcmDecrypt(&aes, plaintext_out, ciphertext, (word32)pt_len, iv, 12,
                          ciphertext + pt_len, AES_GCM_TAG_SIZE, ad, (word32)ad_len) == 0) {
         *plaintext_len_out = pt_len;
         ctx->seq_num_dec++;
         rc = CRYPTO_OK;
+    } else {
+        wipe(plaintext_out, pt_len);   /* crypto_api.h: no plaintext is released on failure; libsodium overwrites the buffer too */
     }
     wc_AesFree(&aes);
     return rc;
