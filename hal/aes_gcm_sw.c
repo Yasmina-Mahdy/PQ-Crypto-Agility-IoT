@@ -1,6 +1,9 @@
 /*
  * hal/aes_gcm_sw.c
- * SW backend: wraps libsodium AES-256-GCM.
+ * SW backend: libsodium AES-256-GCM, or - only when libsodium's AES is unavailable on this CPU
+ * (crypto_aead_aes256gcm_is_available() == 0, e.g. PYNQ-Z2) and the build has OpenSSL
+ * (-DHAL_SW_AES_OPENSSL) - OpenSSL EVP AES-256-GCM (aes_gcm_sw_openssl.c).
+ * Where libsodium's AES works nothing changes: it is always used. The choice is made per call.
  *
  * IV construction — must match crypto_api.c's aead_encrypt exactly:
  *   iv[0..3]  = iv_seed[0..3]             (fixed field, unchanged)
@@ -17,11 +20,38 @@
 #include <string.h>
 #include <sodium.h>
 #include "hal.h"
+#ifdef HAL_SW_AES_OPENSSL
+#include "aes_gcm_sw_openssl.h"
+#endif
 
 static void build_iv(const uint8_t *iv_seed, uint64_t seq_num, uint8_t iv[12]) {
     memcpy(iv, iv_seed, 12);
     for (int i = 0; i < 8; i++)
         iv[4 + i] ^= ((seq_num >> (i * 8)) & 0xFF);
+}
+
+/* Test hook: force the OpenSSL path although libsodium's AES works. Off by default; no environment
+ * variable on purpose (a stray variable must never silently change the production backend). */
+static volatile int g_force_openssl;
+void hal_sw_aes_force_openssl_for_test(int on) { g_force_openssl = on; }
+
+int hal_sw_aes_openssl_compiled(void) {
+#ifdef HAL_SW_AES_OPENSSL
+    return 1;
+#else
+    return 0;
+#endif
+}
+
+#ifdef HAL_SW_AES_OPENSSL
+static int use_openssl(void) { return g_force_openssl || !crypto_aead_aes256gcm_is_available(); }
+#else
+static int use_openssl(void) { return 0; }
+#endif
+
+const char *hal_sw_aes_backend_name(void) {
+    if (use_openssl()) return "openssl";
+    return crypto_aead_aes256gcm_is_available() ? "libsodium" : "none";
 }
 
 int hal_aes_gcm_sw_encrypt(session_ctx_t *ctx,
@@ -35,6 +65,14 @@ int hal_aes_gcm_sw_encrypt(session_ctx_t *ctx,
     uint8_t iv[12];
     build_iv(ctx->iv_seed_enc, ctx->seq_num_enc, iv);
 
+#ifdef HAL_SW_AES_OPENSSL
+    if (use_openssl()) {
+        if (hal_ossl_gcm_encrypt(ctx->aes_key_enc, iv, ad, ad_len, pt, pt_len, ct_out) != 0) return CRYPTO_ERR_GENERAL;
+        *ct_len_out = pt_len + 16;
+        ctx->seq_num_enc++;
+        return CRYPTO_OK;
+    }
+#endif
     unsigned long long ct_len_ull = 0;
     int ret = crypto_aead_aes256gcm_encrypt(
         ct_out, &ct_len_ull,
@@ -59,6 +97,16 @@ int hal_aes_gcm_sw_decrypt(session_ctx_t *ctx,
     uint8_t iv[12];
     build_iv(ctx->iv_seed_dec, ctx->seq_num_dec, iv);
 
+#ifdef HAL_SW_AES_OPENSSL
+    if (use_openssl()) {
+        /* same as libsodium: a message shorter than the tag is an authentication failure */
+        if (ct_len < 16 || hal_ossl_gcm_decrypt(ctx->aes_key_dec, iv, ad, ad_len, ct, ct_len, pt_out) != 0)
+            return CRYPTO_ERR_AUTH;
+        *pt_len_out = ct_len - 16;
+        ctx->seq_num_dec++;
+        return CRYPTO_OK;
+    }
+#endif
     unsigned long long pt_len_ull = 0;
     int ret = crypto_aead_aes256gcm_decrypt(
         pt_out, &pt_len_ull,
