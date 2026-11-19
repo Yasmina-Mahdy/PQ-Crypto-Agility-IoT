@@ -260,24 +260,28 @@ int hmac_sha256(const uint8_t *key, size_t key_len, const uint8_t *data, size_t 
 
 /* ── signatures (via the trust backend) ──────────────────────────────────── */
 
+/* crypto_api.c answers CRYPTO_ERR_INVALID for a sig_mode that is neither SIG_CLASSICAL nor SIG_PQ; the trust backend
+ * would silently treat an unknown value as one of them */
+static int sig_mode_ok(sig_mode_t m) { return m == SIG_CLASSICAL || m == SIG_PQ; }
+
 int sign(session_ctx_t *ctx, uint8_t *message, size_t msg_len, uint8_t *sk,
          uint8_t *signature_out, size_t *signature_len_out)
 {
-    if (!ctx || !message || !sk || !signature_out || !signature_len_out) return CRYPTO_ERR_INVALID;
+    if (!ctx || !message || !sk || !signature_out || !signature_len_out || !sig_mode_ok(ctx->sig_mode)) return CRYPTO_ERR_INVALID;
     return trust_backend_sign(ctx->sig_mode, sk, message, msg_len, signature_out, signature_len_out) == 0
                ? CRYPTO_OK : CRYPTO_ERR_GENERAL;
 }
 
 int sig_keygen(session_ctx_t *ctx, uint8_t *pk, uint8_t *sk)
 {
-    if (!ctx || !pk || !sk) return CRYPTO_ERR_INVALID;
+    if (!ctx || !pk || !sk || !sig_mode_ok(ctx->sig_mode)) return CRYPTO_ERR_INVALID;
     return trust_backend_keygen(ctx->sig_mode, pk, sk) == 0 ? CRYPTO_OK : CRYPTO_ERR_GENERAL;
 }
 
 int verify(session_ctx_t *ctx, uint8_t *message, size_t msg_len, uint8_t *pk,
            uint8_t *signature, size_t signature_len)
 {
-    if (!ctx || !message || !pk || !signature) return CRYPTO_ERR_INVALID;
+    if (!ctx || !message || !pk || !signature || !sig_mode_ok(ctx->sig_mode)) return CRYPTO_ERR_INVALID;
     return trust_backend_verify(ctx->sig_mode, pk, trust_sig_pk_len(ctx->sig_mode), message, msg_len,
                                 signature, signature_len) == 0 ? CRYPTO_OK : CRYPTO_ERR_AUTH;
 }
