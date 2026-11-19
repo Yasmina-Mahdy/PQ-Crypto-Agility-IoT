@@ -5,6 +5,8 @@
  *   (a) default == the old KR260 values        (b) PYNQ-Z2 preset
  *   (c) no *_MSB DMA write at 32-bit width     (d) ID check never fails (off by default, warn-only)
  *   (e) [state file "combined": test_fpga_state]  (f) unknown PQ_BOARD is rejected
+ *   (g) Keccak bases: KR260 preset, PYNQ-Z2 unset -> refusal, env overrides parse, bad ones refused
+ *       (the driver-level checks, with fake registers, are in test_keccak_board)
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -132,6 +134,45 @@ int main(void) {
     CHECK("  ...DMA backend refuses (CRYPTO_ERR_BACKEND)", dma_enc() == CRYPTO_ERR_BACKEND);
     CHECK("  ...and not a single register was written", gcm_writes == 0 && dma_writes == 0);
     CHECK("  ...pq_board_select(\"kr260\") recovers", pq_board_select("kr260") == 0 && axi_enc() == CRYPTO_OK);
+
+    printf("\n[g] Keccak bases: presets, refusal for an unset board, env overrides\n");
+    unsetenv("PQ_BOARD"); unsetenv("KECCAK_DMA_BASE"); unsetenv("KECCAK_IP_BASE"); unsetenv("KECCAK_UDMABUF");
+    pq_board_reset();
+    unsigned long kd = 1, ki = 1; char why[300];
+    CHECK("KR260 preset: DMA 0xA0000000, IP 0xA0010000 (the Keccak driver's old defaults)",
+          PQ_BOARD_KR260.keccak_dma_base == 0xA0000000UL && PQ_BOARD_KR260.keccak_ip_base == 0xA0010000UL);
+    CHECK("PYNQ-Z2 preset: Keccak addresses UNSET (0)", PQ_BOARD_PYNQZ2.keccak_dma_base == 0 && PQ_BOARD_PYNQZ2.keccak_ip_base == 0);
+    CHECK("kr260: pq_keccak_bases returns the preset", pq_keccak_bases(&PQ_BOARD_KR260, &kd, &ki, why, sizeof why) == 0 && kd == 0xA0000000UL && ki == 0xA0010000UL);
+    kd = ki = 0x1234000UL;
+    CHECK("pynqz2 unset: refused", pq_keccak_bases(&PQ_BOARD_PYNQZ2, &kd, &ki, why, sizeof why) == -1);
+    CHECK("  ...message says \"no Keccak addresses for pynqz2\", one line", strstr(why, "no Keccak addresses for pynqz2") && !strchr(why, '\n'));
+    CHECK("  ...outputs untouched (no KR260 fallback)", kd == 0x1234000UL && ki == 0x1234000UL);
+    CHECK("unknown board (NULL): refused", pq_keccak_bases(NULL, &kd, &ki, why, sizeof why) == -1);
+    setenv("KECCAK_DMA_BASE", "0x43C00000", 1);
+    CHECK("pynqz2 with only DMA given: still refused", pq_keccak_bases(&PQ_BOARD_PYNQZ2, &kd, &ki, why, sizeof why) == -1);
+    setenv("KECCAK_IP_BASE", "1136721920", 1);          /* decimal 0x43C10000 */
+    CHECK("pynqz2 with both (hex + decimal): accepted", pq_keccak_bases(&PQ_BOARD_PYNQZ2, &kd, &ki, why, sizeof why) == 0 && kd == 0x43C00000UL && ki == 0x43C10000UL);
+    CHECK("kr260: both overridden", pq_keccak_bases(&PQ_BOARD_KR260, &kd, &ki, why, sizeof why) == 0 && kd == 0x43C00000UL && ki == 0x43C10000UL);
+    unsetenv("KECCAK_IP_BASE");
+    CHECK("kr260: only DMA overridden, IP stays the preset", pq_keccak_bases(&PQ_BOARD_KR260, &kd, &ki, why, sizeof why) == 0 && kd == 0x43C00000UL && ki == 0xA0010000UL);
+    static const char *bad[] = { "xyz", "0x", "0", "0x43C00123", "12abc", "-4096", "0x1000000000000000000000", " 0x43C00000", "0x43C00000 " };
+    for (unsigned i = 0; i < sizeof bad / sizeof *bad; i++) {
+        char lbl[120]; snprintf(lbl, sizeof lbl, "bad KECCAK_DMA_BASE=\"%s\" refused with a message", bad[i]);
+        setenv("KECCAK_DMA_BASE", bad[i], 1);
+        int r = pq_keccak_bases(&PQ_BOARD_KR260, &kd, &ki, why, sizeof why);
+        CHECK(lbl, r == -1 && strstr(why, "KECCAK_DMA_BASE") && strstr(why, "refused"));
+    }
+    setenv("KECCAK_DMA_BASE", "0xA0000000", 1); setenv("KECCAK_IP_BASE", "garbage", 1);
+    CHECK("bad KECCAK_IP_BASE refused (names the variable)", pq_keccak_bases(&PQ_BOARD_KR260, &kd, &ki, why, sizeof why) == -1 && strstr(why, "KECCAK_IP_BASE"));
+    setenv("KECCAK_DMA_BASE", "0x43C00000", 1); setenv("KECCAK_IP_BASE", "0x43C08000", 1);
+    CHECK("overlapping 64 KB windows refused", pq_keccak_bases(&PQ_BOARD_PYNQZ2, &kd, &ki, why, sizeof why) == -1 && strstr(why, "overlap"));
+    setenv("KECCAK_DMA_BASE", "", 1); setenv("KECCAK_IP_BASE", "", 1);
+    CHECK("empty overrides are 'unset': kr260 preset", pq_keccak_bases(&PQ_BOARD_KR260, &kd, &ki, why, sizeof why) == 0 && kd == 0xA0000000UL);
+    unsetenv("KECCAK_DMA_BASE"); unsetenv("KECCAK_IP_BASE");
+    CHECK("udmabuf: board's name (kr260 udmabuf0, pynqz2 udmabuf1)", !strcmp(pq_keccak_udmabuf(&PQ_BOARD_KR260), "udmabuf0") && !strcmp(pq_keccak_udmabuf(&PQ_BOARD_PYNQZ2), "udmabuf1"));
+    setenv("KECCAK_UDMABUF", "udmabuf7", 1);
+    CHECK("udmabuf: KECCAK_UDMABUF wins", !strcmp(pq_keccak_udmabuf(&PQ_BOARD_KR260), "udmabuf7"));
+    unsetenv("KECCAK_UDMABUF");
 
     printf("\n%d/%d passed\n", tests_passed, tests_run);
     return tests_passed == tests_run ? 0 : 1;
