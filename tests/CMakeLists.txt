@@ -63,6 +63,15 @@ target_include_directories(test_board_config PRIVATE ${CMAKE_SOURCE_DIR}/hal ${S
 target_link_libraries(test_board_config PRIVATE Threads::Threads)
 add_test(NAME test_board_config COMMAND test_board_config)
 
+# Keccak driver (the REAL hal_keccak/keccak_hw.c, no -DKECCAK_SIM) against fake hardware: open("/dev/mem") and mmap are
+# replaced inside the test, so no register or device is touched. Board config addresses, refusal for an unset board,
+# no *_MSB writes at 32-bit DMA width, env overrides, buffer name. FORTIFY is off so open() is not redirected.
+add_executable(test_keccak_board test_keccak_board.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_hw.c)
+target_compile_options(test_keccak_board PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
+target_include_directories(test_keccak_board PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak)
+target_link_libraries(test_keccak_board PRIVATE Threads::Threads)
+add_test(NAME test_keccak_board COMMAND test_keccak_board)
+
 # Backend error paths against a fake register file (AES_GCM_HW_SIM: no /dev/mem)
 add_executable(test_hal_backend_sim test_hal_backend_sim.c
     ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c
