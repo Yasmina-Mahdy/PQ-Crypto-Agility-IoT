@@ -453,8 +453,9 @@ static void t_sig(void) {
     if (rc == CRYPTO_OK) info("verify with signature_len = 10 of a valid 64-byte signature returns OK (the length is ignored by this backend)");
     else CK(rc == CRYPTO_ERR_AUTH, "short signature_len: rc=%d (expected AUTH)", rc);
     c.sig_mode = (sig_mode_t)9;
-    rc = sign(&c, m, 5, sk2, s2, &sl);
-    info("sign with an unknown sig_mode returns %d", rc);
+    CK(sign(&c, m, 5, sk2, s2, &sl) == CRYPTO_ERR_INVALID, "sign with an unknown sig_mode -> INVALID");
+    CK(verify(&c, m, 5, pk2, s2, 64) == CRYPTO_ERR_INVALID, "verify with an unknown sig_mode -> INVALID");
+    CK(sig_keygen(&c, pk2, sk2) == CRYPTO_ERR_INVALID, "sig_keygen with an unknown sig_mode -> INVALID");
     group_end();
 
     group("signatures_pq_mldsa65");
