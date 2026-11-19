@@ -1,0 +1,4 @@
+6.6.10-xilinx-v2024.1-g3c0eca68c652
+OpenSSL 3.0.2 15 Mar 2022 (Library: OpenSSL 3.0.2 15 Mar 2022)
+gcc (Ubuntu 11.2.0-19ubuntu1) 11.2.0
+operating
