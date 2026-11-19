@@ -48,7 +48,7 @@ echo "# hal_hw_test runs: $N, vectors per run: $VEC, extra args: '${EXTRA}'"
 echo
 
 gcc -O0 -g -o "$BUILD_DIR/test_standalone" "$ROOT/tools/test_standalone.c" || { echo "BUILD FAILED: test_standalone"; exit 3; }
-gcc -O2 -Wall -o "$BUILD_DIR/hal_hw_test" "$ROOT/hal/hal_hw_test.c" "$ROOT/hal/aes_gcm_hw.c" "$ROOT/hal/aes_gcm_dma.c" \
+gcc -O2 -Wall -D_FILE_OFFSET_BITS=64 -o "$BUILD_DIR/hal_hw_test" "$ROOT/hal/hal_hw_test.c" "$ROOT/hal/aes_gcm_hw.c" "$ROOT/hal/aes_gcm_dma.c" \
     -I"$ROOT/hal" -lcrypto || { echo "BUILD FAILED: hal_hw_test"; exit 3; }
 
 echo "== test_standalone x3 =="
