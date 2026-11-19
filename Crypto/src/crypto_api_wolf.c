@@ -40,6 +40,11 @@ static void wipe(void *p, size_t n) { volatile uint8_t *v = p; while (n--) *v++ 
 
 /* ── session ─────────────────────────────────────────────────────────────── */
 
+/* crypto_api.h declares this for the HAL backends of crypto_api.c. This implementation has no HAL and no
+ * accelerator: every session is BACKEND_SW whatever is requested (session_init below). Provided so that code
+ * calling it links against either implementation. */
+void crypto_set_default_backend(backend_t backend) { (void)backend; }
+
 int session_init(session_ctx_t *ctx, kem_mode_t kem_mode, sig_mode_t sig_mode, uint8_t *session_id)
 {
     if (!ctx || !session_id) return CRYPTO_ERR_INVALID;

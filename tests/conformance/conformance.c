@@ -265,6 +265,8 @@ static void t_session(void) {
     CK(session_init(&c, KEM_PQ, SIG_CLASSICAL, id) == CRYPTO_OK, "session_init OK");
     CK(c.kem_mode == KEM_PQ && c.sig_mode == SIG_CLASSICAL, "modes stored");
     CK(c.backend == BACKEND_SW, "default backend is BACKEND_SW");
+    crypto_set_default_backend(BACKEND_SW);                        /* declared in the header: both implementations must link it */
+    CK(session_init(&c, KEM_PQ, SIG_CLASSICAL, id) == CRYPTO_OK && c.backend == BACKEND_SW, "crypto_set_default_backend(BACKEND_SW): new sessions are BACKEND_SW");
     CK(!memcmp(c.session_id, id, 16), "session_id copied");
     { static const uint8_t z[32]; CK(!memcmp(c.aes_key_enc, z, 32) && !memcmp(c.aes_key_dec, z, 32) && c.seq_num_enc == 0 && c.seq_num_dec == 0, "keys and counters start at zero (the struct is cleared)"); }
     memset(c.aes_key_enc, 0x11, 32); memset(c.aes_key_dec, 0x22, 32); memset(c.iv_seed_enc, 0x33, 12); memset(c.iv_seed_dec, 0x44, 12);
