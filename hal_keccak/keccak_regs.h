@@ -79,6 +79,16 @@
 #define DMASR_ERRORS             (DMASR_DMAINTERR | DMASR_DMASLVERR | DMASR_DMADECERR)
 #define DMASR_IRQ_CLEAR          (DMASR_IOC_IRQ | DMASR_DLY_IRQ | DMASR_ERR_IRQ)
 
+/* ---------------- ID / VERSION (W1) -- TODO, offsets NOT finalised ----------------
+ * B (RTL) has not fixed where the Keccak ID and VERSION registers live. Do NOT guess: these are
+ * placeholders that mean "unset", and nothing reads them. Fill in once B hands over the final map
+ * (docs/HW_PLAN_2026-11.md W1), then add the check next to the AES one (hal/board_config.h).
+ * TODO(B/W1): KECCAK_REG_ID_OFFSET, KECCAK_REG_VERSION_OFFSET, KECCAK_ID_VALUE */
+#define KECCAK_REG_UNSET         0xFFFFFFFFu
+#define KECCAK_REG_ID_OFFSET     KECCAK_REG_UNSET   /* TODO(B/W1) */
+#define KECCAK_REG_VERSION_OFFSET KECCAK_REG_UNSET  /* TODO(B/W1) */
+#define KECCAK_ID_VALUE          KECCAK_REG_UNSET   /* TODO(B/W1) */
+
 /* DMA only has 32-bit address bits wired in this design (HP0 low DDR 0..2GB) */
 #define KECCAK_DMA_ADDR_LIMIT    0x80000000UL
 
