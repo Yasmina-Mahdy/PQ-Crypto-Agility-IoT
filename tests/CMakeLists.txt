@@ -18,6 +18,12 @@ if(HAL_HAVE_OPENSSL_FALLBACK)
     add_test(NAME test_sw_aes_chooser COMMAND test_sw_aes_chooser)
 endif()
 
+# The chooser initialises libsodium itself (the program below never calls sodium_init)
+add_executable(test_sw_aes_noinit test_sw_aes_noinit.c)
+target_link_libraries(test_sw_aes_noinit PRIVATE hal ${SODIUM_A})
+target_include_directories(test_sw_aes_noinit PRIVATE ${SODIUM_INC})
+add_test(NAME test_sw_aes_noinit COMMAND test_sw_aes_noinit)
+
 # Multi-session stress (SW backend, single-threaded skeleton)
 add_executable(multi_session_stress multi_session_stress.c)
 target_link_libraries(multi_session_stress PRIVATE crypto_api hal ${SODIUM_A})
