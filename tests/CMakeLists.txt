@@ -80,6 +80,15 @@ target_include_directories(test_keccak_suspend PRIVATE ${CMAKE_SOURCE_DIR}/hal $
 target_link_libraries(test_keccak_suspend PRIVATE Threads::Threads)
 add_test(NAME test_keccak_suspend COMMAND test_keccak_suspend)
 
+# Interrupt-driven DMA completion (hal/dma_irq.h), OFF by default in the HAL. Fake UIO device (socketpair modelling the
+# kernel's uio_pdrv_genirq re-arm rule) and fake DMA/engine registers; no board. test_dma_irq: the wait logic alone;
+# test_aes_dma_irq: aes_gcm_dma.c in simulation + hal.c failure/re-probe; test_keccak_irq: the real Keccak driver on a
+# fake window, plus AES and Keccak waiting at the same time.
+add_executable(test_dma_irq test_dma_irq.c)
+target_include_directories(test_dma_irq PRIVATE ${CMAKE_SOURCE_DIR}/hal)
+target_link_libraries(test_dma_irq PRIVATE Threads::Threads)
+add_test(NAME test_dma_irq COMMAND test_dma_irq)
+
 # Backend error paths against a fake register file (AES_GCM_HW_SIM: no /dev/mem)
 add_executable(test_hal_backend_sim test_hal_backend_sim.c
     ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c
@@ -150,6 +159,16 @@ if(HAVE_TSAN)
     target_link_options(test_outbox_tsan PRIVATE -fsanitize=thread)
     target_link_libraries(test_outbox_tsan PRIVATE ${SODIUM_A} Threads::Threads)
     add_test(NAME test_outbox_tsan COMMAND test_outbox_tsan)
+
+    # the interrupt-wait logic and the AES interrupt path under ThreadSanitizer (the Keccak one replaces open/mmap, which
+    # TSan itself intercepts, so it is not run under TSan)
+    add_executable(test_dma_irq_tsan test_dma_irq.c)
+    target_include_directories(test_dma_irq_tsan PRIVATE ${CMAKE_SOURCE_DIR}/hal)
+    target_compile_options(test_dma_irq_tsan PRIVATE -fsanitize=thread -g)
+    target_link_options(test_dma_irq_tsan PRIVATE -fsanitize=thread)
+    target_link_libraries(test_dma_irq_tsan PRIVATE Threads::Threads)
+    add_test(NAME test_dma_irq_tsan COMMAND test_dma_irq_tsan)
+
 
     add_executable(test_fpga_personality_tsan test_fpga_personality.c ${CMAKE_SOURCE_DIR}/hal/fpga_personality.c)
     target_include_directories(test_fpga_personality_tsan PRIVATE ${CMAKE_SOURCE_DIR})
