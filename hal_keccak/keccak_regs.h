@@ -13,8 +13,11 @@
  * Data path:  DDR --MM2S--> keccak_0.s_axis ... keccak_0.m_axis --S2MM--> DDR
  * Control  :  PS  --AXI-Lite--> keccak_0 regs (mode, out_lanes), DMA regs
  *
- * If Vivado re-assigns addresses, override at run time with the env vars
- * KECCAK_DMA_BASE / KECCAK_IP_BASE (hex) instead of editing this file.
+ * The driver does NOT read the two defaults below any more: the base addresses come from the per-board config
+ * (hal/board_config.h: pq_board_t.keccak_dma_base / keccak_ip_base; the PYNQ-Z2 has none yet). The values stay here
+ * as the KR260 documentation and as the reference the board-config test compares the KR260 preset with.
+ * If Vivado re-assigns addresses, override at run time with the env vars KECCAK_DMA_BASE / KECCAK_IP_BASE
+ * instead of editing this file.
  */
 
 /* ---------------- base addresses ---------------- */
