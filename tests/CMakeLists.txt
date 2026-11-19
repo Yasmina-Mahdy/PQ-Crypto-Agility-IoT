@@ -29,6 +29,11 @@ target_include_directories(test_outbox PRIVATE ${CMAKE_SOURCE_DIR} ${SODIUM_INC}
 target_link_libraries(test_outbox PRIVATE ${SODIUM_A} Threads::Threads)
 add_test(NAME test_outbox COMMAND test_outbox)
 
+# State file values (hal/fpga_state.h), incl. "combined"
+add_executable(test_fpga_state test_fpga_state.c)
+target_include_directories(test_fpga_state PRIVATE ${CMAKE_SOURCE_DIR}/hal)
+add_test(NAME test_fpga_state COMMAND test_fpga_state)
+
 # FPGA bitstream switching policy and safety (hal/fpga_personality.c) against a fake FPGA
 add_executable(test_fpga_personality test_fpga_personality.c ${CMAKE_SOURCE_DIR}/hal/fpga_personality.c)
 target_include_directories(test_fpga_personality PRIVATE ${CMAKE_SOURCE_DIR})
