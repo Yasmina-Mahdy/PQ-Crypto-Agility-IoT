@@ -20,8 +20,19 @@
  * Other knobs (all optional):
  *   AES_GCM_UDMABUF=<name>   AES DMA buffer (u-dma-buf name) instead of the board's
  *   PQ_ID_CHECK=off|warn     ID register check before first use of the AES core (default off)
+ *   KECCAK_DMA_BASE=<addr>, KECCAK_IP_BASE=<addr>
+ *                            Keccak register bases (hex or decimal, non-zero, 4 KB aligned) instead of the
+ *                            board's; needed for a bitstream whose addresses differ from the preset (a
+ *                            combined AES+Keccak design). A bad value is refused, never ignored.
+ *   KECCAK_UDMABUF=<name>    Keccak DMA buffer (u-dma-buf name) instead of the board's
+ *
+ * Keccak: the KR260 preset holds the addresses the Keccak driver always used. The PYNQ-Z2 preset has NO Keccak
+ * addresses yet (0 = unset): there is no PYNQ Keccak bitstream, and a KR260 address on the PYNQ bus can hang it.
+ * With an unset board the Keccak hardware refuses to start (software Keccak keeps working) unless BOTH
+ * KECCAK_DMA_BASE and KECCAK_IP_BASE are given. It never falls back to the KR260 addresses.
  */
 
+#include <errno.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -37,15 +48,21 @@ typedef struct {
     int           dma_addr_bits;   /* 32 or 64: the DMA is built with that address width; at 32
                                     * there are no *_MSB registers and the HAL must not write them */
     unsigned      fclk0_mhz;       /* expected PL clock fclk0 (checked by the loader, informational here) */
+    unsigned long keccak_dma_base; /* AXI DMA of the Keccak design; 0 = UNSET (no Keccak hardware on this board yet) */
+    unsigned long keccak_ip_base;  /* keccak_0 AXI-Lite; 0 = UNSET */
 } pq_board_t;
 
 /* KR260 = the default; every value is what the HAL used before this file existed.
  * fclk0: 100 MHz is the AES design's clock (the Keccak design runs at 250 MHz in its own
  * bitstream). Keccak buffer: udmabuf0 as in hal_keccak (the combined design moves it to udmabuf1). */
-static const pq_board_t PQ_BOARD_KR260  = { "kr260",  0xA0000000UL, 0xA0010000UL, "udmabuf0", "udmabuf0", 64, 100 };
+static const pq_board_t PQ_BOARD_KR260  = { "kr260",  0xA0000000UL, 0xA0010000UL, "udmabuf0", "udmabuf0", 64, 100,
+                                          /* Keccak: the values hal_keccak/keccak_regs.h always had (KECCAK_*_BASE_DEFAULT) */
+                                          0xA0000000UL, 0xA0010000UL };
 /* PYNQ-Z2: AES-GCM core 0x40000000, axi_dma_0 0x40400000, 32-bit DMA, udmabuf0 (AES, 1 MiB),
  * udmabuf1 (Keccak), fclk0 100 MHz. No UIO nodes: /dev/mem + polling. */
-static const pq_board_t PQ_BOARD_PYNQZ2 = { "pynqz2", 0x40000000UL, 0x40400000UL, "udmabuf0", "udmabuf1", 32, 100 };
+static const pq_board_t PQ_BOARD_PYNQZ2 = { "pynqz2", 0x40000000UL, 0x40400000UL, "udmabuf0", "udmabuf1", 32, 100,
+                                          /* Keccak addresses UNSET on purpose: B has not delivered a PYNQ Keccak bitstream */
+                                          0, 0 };
 
 /* The selection lives in one weak symbol, so every translation unit that includes this header
  * (aes_gcm_hw.c, aes_gcm_dma.c, ...) shares it after linking. */
@@ -100,6 +117,57 @@ static inline const char *pq_aes_udmabuf(const pq_board_t *b)
 {
     const char *e = getenv("AES_GCM_UDMABUF");
     return (e && *e) ? e : b->aes_udmabuf;
+}
+
+/* ---- Keccak register bases ----
+ * Parse one address override: hex or decimal, fully consumed, non-zero, 4 KB aligned (mmap needs a page). */
+static inline int pq_parse_addr(const char *s, unsigned long *out)
+{
+    if (!s || *s < '0' || *s > '9') return -1;      /* no sign, no leading blank: strtoul would wrap "-4096" */
+    char *end = NULL;
+    errno = 0;
+    unsigned long v = strtoul(s, &end, 0);
+    if (errno != 0 || end == s || *end != '\0' || v == 0 || (v & 0xFFFul) != 0) return -1;
+    *out = v;
+    return 0;
+}
+
+/* The Keccak DMA and IP bases for board `b`: the board's preset, each replaced by its env override when set.
+ * 0 = ok. -1 = refused, with a one-line reason in `why`: unknown board, a bad override, no addresses for this
+ * board (unset preset and not both overrides given), or overlapping windows. Never invents an address. */
+static inline int pq_keccak_bases(const pq_board_t *b, unsigned long *dma, unsigned long *ip, char *why, size_t n)
+{
+    const char *ed = getenv("KECCAK_DMA_BASE"), *ei = getenv("KECCAK_IP_BASE");
+    unsigned long d, i;
+    if (!b) { snprintf(why, n, "PQ_BOARD is not a known board (kr260, pynqz2): Keccak hardware refused"); return -1; }
+    d = b->keccak_dma_base; i = b->keccak_ip_base;
+    if (ed && *ed && pq_parse_addr(ed, &d) != 0) {
+        snprintf(why, n, "KECCAK_DMA_BASE=\"%s\" is not a valid address (hex or decimal, non-zero, 4 KB aligned): Keccak hardware refused", ed);
+        return -1;
+    }
+    if (ei && *ei && pq_parse_addr(ei, &i) != 0) {
+        snprintf(why, n, "KECCAK_IP_BASE=\"%s\" is not a valid address (hex or decimal, non-zero, 4 KB aligned): Keccak hardware refused", ei);
+        return -1;
+    }
+    if (!d || !i) {
+        snprintf(why, n, "no Keccak addresses for %s (not set in the board config; set both KECCAK_DMA_BASE and KECCAK_IP_BASE "
+                         "once the bitstream's addresses are known): Keccak hardware refused", b->name);
+        return -1;
+    }
+    unsigned long gap = d > i ? d - i : i - d;
+    if (gap < 0x10000ul) {                      /* the driver maps a 64 KB window at each base */
+        snprintf(why, n, "Keccak DMA base %#lx and IP base %#lx overlap (64 KB windows): Keccak hardware refused", d, i);
+        return -1;
+    }
+    *dma = d; *ip = i;
+    return 0;
+}
+
+/* Keccak DMA buffer name: KECCAK_UDMABUF if set, else the board's. */
+static inline const char *pq_keccak_udmabuf(const pq_board_t *b)
+{
+    const char *e = getenv("KECCAK_UDMABUF");
+    return (e && *e) ? e : b->keccak_udmabuf;
 }
 
 /* ---- ID register check (AES core; see aes_gcm_regs.h AES_REG_ID) ----
