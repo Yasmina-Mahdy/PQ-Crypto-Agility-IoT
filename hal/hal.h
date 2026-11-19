@@ -114,6 +114,11 @@ void hal_set_hw_backends_for_test(hal_hw_encrypt_fn axi_enc, hal_hw_decrypt_fn a
                                   hal_hw_encrypt_fn dma_enc, hal_hw_decrypt_fn dma_dec,
                                   hal_dma_init_fn dma_init);
 
+/* Re-probe after a hardware failure (see hal.c): test hooks. hal_set_clock_for_test replaces the monotonic
+ * millisecond clock the backoff uses (NULL restores the real one); hal_reprobe_count() = probes attempted. */
+void     hal_set_clock_for_test(uint64_t (*now_ms)(void));
+unsigned hal_reprobe_count(void);
+
 /* ================================================================
  * Hardware lock shared by every user of the accelerator's register file and DMA buffer: an in-process mutex
  * (trylock) followed by flock(LOCK_EX|LOCK_NB) on /run/aes_gcm_hw.lock (env AES_GCM_LOCKFILE overrides). Never
