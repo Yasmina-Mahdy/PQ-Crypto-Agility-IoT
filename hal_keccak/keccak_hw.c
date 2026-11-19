@@ -19,6 +19,10 @@
  *   KECCAK_UDMABUF                    u-dma-buf device name (default: the board config's keccak_udmabuf)
  *   KECCAK_PHYS_BASE, KECCAK_PHYS_SIZE  use /dev/mem region instead
  *   KECCAK_TIMEOUT_MS                 per-transfer timeout (default 500)
+ *   KECCAK_IRQ=1                      interrupt-driven completion (hal/dma_irq.h): IOC_IrqEn on the S2MM channel, a short
+ *                                     poll, then a sleep on the engine's UIO device (board config keccak_uio, env
+ *                                     KECCAK_UIO, found by name). OFF by default; keccak_hw_run_irq/start_irq force it
+ *                                     for one call. KECCAK_SAFE=1 always polls.
  *   KECCAK_SAFE=1                     old path: byte copies, every register written each call
  *   KECCAK_PROFILE=1                  per-phase timers, printed at close
  *   KECCAK_WIDE=0                     8-byte instead of 16-byte buffer accesses
@@ -204,6 +208,14 @@ int keccak_hw_finish(uint8_t *out) {
     return rc;
 }
 
+int keccak_hw_run_irq(int mode, const uint8_t *in, size_t inlen, uint8_t *out, unsigned out_lanes) { return keccak_hw_run(mode, in, inlen, out, out_lanes); }
+int keccak_hw_start_irq(int mode, const uint8_t *in, size_t inlen, unsigned out_lanes) { return keccak_hw_start(mode, in, inlen, out_lanes); }
+int keccak_hw_irq_available(void) { return 0; }
+void keccak_hw_irq_get_stats(dma_irq_stats_t *out) { memset(out, 0, sizeof *out); }
+void keccak_hw_irq_reset_for_test(int fd, unsigned poll_us, unsigned floor_ms, unsigned bytes_per_ms, void (*hook)(void *, int), void *hook_arg) {
+    (void)fd; (void)poll_us; (void)floor_ms; (void)bytes_per_ms; (void)hook; (void)hook_arg;
+}
+
 #else
 /* ------------------------------------------------------------------ */
 /* real hardware                                                        */
@@ -227,6 +239,11 @@ static int g_safe;              /* KECCAK_SAFE=1: old path (byte copies, every r
 static int g_prof;              /* KECCAK_PROFILE=1: per-phase timers, printed at close */
 static uint64_t g_pns[4], g_pcalls;
 static int g_rs_ready;          /* DMA run bits + address registers programmed since last reset */
+static dma_irq_t g_irq;         /* interrupt-driven completion (opt-in): this engine's UIO device */
+static int g_irq_inited, g_irq_default;   /* KECCAK_IRQ=1 asked for it by default (read at open) */
+static int g_dmacr_irq;         /* IOC_IrqEn is set in the cached S2MM_DMACR */
+static int g_job_irq;           /* the job in flight waits for the interrupt */
+static size_t g_job_bytes;      /* its size, for the sleep timeout */
 static int g_clean;             /* last call left the core FIFO empty and overflow clear */
 static int g_mode_c = -1, g_lanes_c = -1;   /* last MODE / OUT_LANES written */
 static int g_busy;              /* a started job has not been finished yet */
@@ -253,7 +270,7 @@ uint32_t keccak_hw_reg_read(int block, unsigned off) {
 }
 void keccak_hw_reg_write(int block, unsigned off, uint32_t v) {
     wr(block ? g_ip : g_dma, off, v);
-    g_rs_ready = 0; g_clean = 0; g_mode_c = g_lanes_c = -1;     /* caller may have changed anything */
+    g_rs_ready = 0; g_clean = 0; g_mode_c = g_lanes_c = -1; g_dmacr_irq = 0;    /* caller may have changed anything */
 }
 uintptr_t keccak_hw_buf_phys(void) { return g_phys; }
 size_t keccak_hw_max_input(void) { return g_bufsize > OUT_AREA ? g_bufsize - OUT_AREA : 0; }
@@ -380,7 +397,7 @@ static void dump_regs(const char *why) {
 void keccak_hw_dma_reset(void) {
     wr(g_dma, DMA_MM2S_DMACR, DMACR_RESET);
     wr(g_dma, DMA_S2MM_DMACR, DMACR_RESET);
-    g_rs_ready = 0; g_clean = 0; g_mode_c = g_lanes_c = -1;
+    g_rs_ready = 0; g_clean = 0; g_mode_c = g_lanes_c = -1; g_dmacr_irq = 0;
     uint64_t t0 = now_ms();
     while ((rd(g_dma, DMA_MM2S_DMACR) & DMACR_RESET) ||
            (rd(g_dma, DMA_S2MM_DMACR) & DMACR_RESET)) {
@@ -431,6 +448,7 @@ int keccak_hw_open(void) {
     g_safe = env_ul("KECCAK_SAFE", 0) != 0;
     g_prof = env_ul("KECCAK_PROFILE", 0) != 0;
     g_wide = env_ul("KECCAK_WIDE", 1) != 0;
+    g_irq_default = env_ul("KECCAK_IRQ", 0) == 1;
     g_busy = 0;
     g_pns[0] = g_pns[1] = g_pns[2] = g_pns[3] = 0; g_pcalls = 0;
 
@@ -532,6 +550,34 @@ static int wait_ioc(unsigned sr_off, const char *what) {
     }
 }
 
+static uint32_t irq_status(void *c) { (void)c; return rd(g_dma, DMA_S2MM_DMASR); }
+
+/* Completion of the job in flight: polling (default), or short poll + sleep on the UIO interrupt. The interrupt
+ * status is cleared by finish_core's write of DMASR_IRQ_CLEAR afterwards. */
+static int wait_done(const char *what) {
+    if (!g_job_irq) return wait_ioc(DMA_S2MM_DMASR, what);
+    int w = dma_irq_wait(&g_irq, irq_status, NULL, g_job_bytes);
+    if (w >= 0) return KECCAK_OK;
+    dump_regs(what);
+    return w == DMA_IRQ_ERR ? KECCAK_E_DMA : KECCAK_E_TIMEOUT;
+}
+
+/* Attach this engine's UIO device on first use (caller holds g_lock). NULL = none (reason in g_err). */
+static dma_irq_t *irq_get(void) {
+    if (!g_irq_inited) { dma_irq_init(&g_irq); g_irq_inited = 1; }
+    if (g_irq.fd < 0) {
+        char why[200];
+        const pq_board_t *b = pq_board_get();
+        if (dma_irq_attach(&g_irq, b ? pq_keccak_uio(b) : NULL, why, sizeof why) != 0) {
+            snprintf(g_err, sizeof g_err, "interrupt mode unavailable: %s", why);
+            static int warned;
+            if (!warned) { warned = 1; fprintf(stderr, "hal_keccak: %s\n", g_err); }
+            return NULL;
+        }
+    }
+    return &g_irq;
+}
+
 /* original path, kept for A/B timing and as a fallback: KECCAK_SAFE=1 */
 static int run_safe(int mode, const uint8_t *in, size_t inlen,
                     uint8_t *out, unsigned out_lanes) {
@@ -630,8 +676,10 @@ done:
  * start_nolock / finish_nolock are the two halves of a call; keccak_hw_run runs both under
  * one lock hold, keccak_hw_start / keccak_hw_finish expose them for asynchronous use.
  */
+/* irq_req: 0 = poll, 1 = interrupt (KECCAK_E_NODEV if there is no UIO device), 2 = as KECCAK_IRQ says (falls back to
+ * polling if the device is missing) */
 static int start_core(int mode, const uint8_t *in, size_t inlen,
-                      unsigned out_lanes, int prof) {
+                      unsigned out_lanes, int prof, int irq_req) {
     int rc;
     if (mode < 0 || mode >= KECCAK_NUM_MODES || inlen == 0 ||
         out_lanes < 1 || out_lanes > KECCAK_MAX_OUT_LANES) return KECCAK_E_ARG;
@@ -660,6 +708,12 @@ static int start_core(int mode, const uint8_t *in, size_t inlen,
     }
     g_clean = 0;
 
+    int use_irq = irq_req == 1 || (irq_req == 2 && g_irq_default);
+    if (use_irq && !irq_get()) {
+        if (irq_req == 1) return KECCAK_E_NODEV;
+        use_irq = 0;                                    /* asked for by default only: keep polling */
+    }
+
     size_t out_off = g_bufsize - OUT_AREA;
     size_t out_bytes = (size_t)out_lanes * 8;
 
@@ -668,14 +722,24 @@ static int start_core(int mode, const uint8_t *in, size_t inlen,
     __sync_synchronize();
     uint64_t p1 = g_job_prof ? now_ns() : 0;
 
+    if (use_irq && dma_irq_arm(&g_irq) != 0) {          /* drain an old event, re-enable the interrupt BEFORE the job */
+        snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+        g_dirty = 1;
+        return KECCAK_E_NODEV;
+    }
     if (!g_rs_ready) {
-        wr(g_dma, DMA_S2MM_DMACR, DMACR_RS);
+        wr(g_dma, DMA_S2MM_DMACR, DMACR_RS | (use_irq ? DMA_DMACR_IOC_IRQEN : 0));
+        g_dmacr_irq = use_irq;
         wr(g_dma, DMA_S2MM_DA, (uint32_t)(g_phys + out_off));
         wr_msb(DMA_S2MM_DA_MSB);
         wr(g_dma, DMA_MM2S_DMACR, DMACR_RS);
         wr(g_dma, DMA_MM2S_SA, (uint32_t)g_phys);
         wr_msb(DMA_MM2S_SA_MSB);
         g_rs_ready = 1;
+    }
+    if (g_dmacr_irq != use_irq) {                       /* the cached S2MM_DMACR has the other interrupt setting */
+        wr(g_dma, DMA_S2MM_DMACR, DMACR_RS | (use_irq ? DMA_DMACR_IOC_IRQEN : 0));
+        g_dmacr_irq = use_irq;
     }
     if (g_mode_c != mode)            { g_ip[KECCAK_REG_MODE >> 2] = (uint32_t)mode;      g_mode_c = mode; }
     if (g_lanes_c != (int)out_lanes) { g_ip[KECCAK_REG_OUT_LANES >> 2] = out_lanes;      g_lanes_c = (int)out_lanes; }
@@ -686,6 +750,7 @@ static int start_core(int mode, const uint8_t *in, size_t inlen,
     __sync_synchronize();
 
     g_job_lanes = out_lanes;
+    g_job_irq = use_irq; g_job_bytes = inlen + out_bytes;
     g_job_p0 = p0; g_job_p1 = p1; g_job_p2 = g_job_prof ? now_ns() : 0;
     g_busy = 1;
     return KECCAK_OK;
@@ -694,9 +759,9 @@ static int start_core(int mode, const uint8_t *in, size_t inlen,
 /* The flock taken by a successful start is dropped when the job ends, whatever the outcome. A failed start
  * drops it too, unless it failed with E_BUSY because another job of this process still holds it. */
 static int start_nolock(int mode, const uint8_t *in, size_t inlen,
-                        unsigned out_lanes, int prof) {
+                        unsigned out_lanes, int prof, int irq_req) {
     int was_held = g_lk_held;
-    int rc = start_core(mode, in, inlen, out_lanes, prof);
+    int rc = start_core(mode, in, inlen, out_lanes, prof, irq_req);
     if (rc != KECCAK_OK && !was_held) lk_release();
     return rc;
 }
@@ -708,7 +773,7 @@ static int finish_core(uint8_t *out) {
     size_t out_off = g_bufsize - OUT_AREA;
     size_t out_bytes = (size_t)g_job_lanes * 8;
 
-    if ((rc = wait_ioc(DMA_S2MM_DMASR, "S2MM wait")) != KECCAK_OK) { g_dirty = 1; return rc; }
+    if ((rc = wait_done("S2MM wait")) != KECCAK_OK) { g_dirty = 1; return rc; }
     uint64_t p3 = g_job_prof ? now_ns() : 0;
 
     uint32_t got = rd(g_dma, DMA_S2MM_LENGTH);
@@ -747,7 +812,7 @@ int keccak_hw_run(int mode, const uint8_t *in, size_t inlen,
                   uint8_t *out, unsigned out_lanes) {
     if (g_safe) return run_safe(mode, in, inlen, out, out_lanes);
     if (pthread_mutex_trylock(&g_lock) != 0) return KECCAK_E_BUSY;
-    int rc = start_nolock(mode, in, inlen, out_lanes, 1);
+    int rc = start_nolock(mode, in, inlen, out_lanes, 1, 2);
     if (rc == KECCAK_OK) rc = finish_nolock(out);
     pthread_mutex_unlock(&g_lock);
     return rc;
@@ -756,9 +821,45 @@ int keccak_hw_run(int mode, const uint8_t *in, size_t inlen,
 int keccak_hw_start(int mode, const uint8_t *in, size_t inlen, unsigned out_lanes) {
     if (g_safe) return KECCAK_E_BUSY;
     if (pthread_mutex_trylock(&g_lock) != 0) return KECCAK_E_BUSY;
-    int rc = start_nolock(mode, in, inlen, out_lanes, 0);
+    int rc = start_nolock(mode, in, inlen, out_lanes, 0, 2);
     pthread_mutex_unlock(&g_lock);
     return rc;
+}
+
+/* Same as keccak_hw_run / keccak_hw_start, but this job waits for the interrupt whatever KECCAK_IRQ says (not with
+ * KECCAK_SAFE=1). KECCAK_E_NODEV if the engine's UIO device is missing. */
+int keccak_hw_run_irq(int mode, const uint8_t *in, size_t inlen, uint8_t *out, unsigned out_lanes) {
+    if (g_safe) return run_safe(mode, in, inlen, out, out_lanes);
+    if (pthread_mutex_trylock(&g_lock) != 0) return KECCAK_E_BUSY;
+    int rc = start_nolock(mode, in, inlen, out_lanes, 1, 1);
+    if (rc == KECCAK_OK) rc = finish_nolock(out);
+    pthread_mutex_unlock(&g_lock);
+    return rc;
+}
+int keccak_hw_start_irq(int mode, const uint8_t *in, size_t inlen, unsigned out_lanes) {
+    if (g_safe) return KECCAK_E_BUSY;
+    if (pthread_mutex_trylock(&g_lock) != 0) return KECCAK_E_BUSY;
+    int rc = start_nolock(mode, in, inlen, out_lanes, 0, 1);
+    pthread_mutex_unlock(&g_lock);
+    return rc;
+}
+int keccak_hw_irq_available(void) {
+    pthread_mutex_lock(&g_lock);
+    int ok = irq_get() != NULL;
+    pthread_mutex_unlock(&g_lock);
+    return ok;
+}
+void keccak_hw_irq_get_stats(dma_irq_stats_t *out) { pthread_mutex_lock(&g_lock); *out = g_irq.st; pthread_mutex_unlock(&g_lock); }
+void keccak_hw_irq_reset_for_test(int fd, unsigned poll_us, unsigned floor_ms, unsigned bytes_per_ms, void (*hook)(void *, int), void *hook_arg) {
+    pthread_mutex_lock(&g_lock);
+    if (g_irq_inited) dma_irq_detach(&g_irq);
+    dma_irq_init(&g_irq); g_irq_inited = 1;
+    g_irq.fd = fd;
+    if (poll_us != (unsigned)-1) g_irq.poll_us = poll_us;
+    if (floor_ms) g_irq.floor_ms = floor_ms;
+    if (bytes_per_ms) g_irq.bytes_per_ms = bytes_per_ms;
+    g_irq.hook = hook; g_irq.hook_arg = hook_arg;
+    pthread_mutex_unlock(&g_lock);
 }
 
 int keccak_hw_poll(void) {
