@@ -38,7 +38,7 @@ which sets `PQ_BOARD=pynqz2` itself (`sudo env PQ_BOARD=pynqz2 ... timeout`).
 | 64 KiB, run 1 (`200 1`) | 15.73 | 3.99 | 130.68 |
 | 64 KiB, run 2 (`20 2`) | 15.54 | 3.98 | 131.04 |
 | 64 KiB, run 3 (`20 3`) | 15.70 | 4.05 | 132.68 |
-Reference (2026-11-?? last run): 64 KiB OpenSSL 15.80, AXI-Lite 4.03, DMA 133.35. DMA varied about 1.5% between these runs.
+Reference (previous run, commit 348afcf): 64 KiB OpenSSL 15.80, AXI-Lite 4.03, DMA 133.35. DMA varied about 1.5% between these runs.
 
 ## Notes
 - `hal_hw_test` still prints "SW backend (aes_gcm_sw.c) cannot work on this CPU" when libsodium AES is 0; that text is
