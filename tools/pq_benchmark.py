@@ -57,6 +57,14 @@ AES backends 7.3 minutes (`--board pc`, full default). The KR260 has up to 7 AES
 scalar and `openssl speed` variants: plan on 15-20 minutes per bitstream (estimate, not measured). --quick: about 5 seconds on
 the PC. Hardware cells at 32 sessions / 64 KiB are serialised, so they take longer than the window (every session does at least
 one call).
+Session counts: the AES grid runs sessions {1, 2, 4, 8, 16, 32} by default (--sessions 1,4,16 overrides: positive integers up to 64,
+sorted and de-duplicated, anything else is refused; --quick keeps its 1 and 4). One session = one thread with its own key, IV seed and
+counter; all sessions share the one AES engine (hardware calls queue on a mutex, they do not spin). The `openssl speed` anchor stays at
+1 and 2 sessions (-multi N starts N processes); other session counts compare with the in-harness OpenSSL row. Time of the AES grid =
+backends x sizes x sessions x repeats x (window 0.3 s + ~0.05 s setup): on the PYNQ-Z2 (6 AES backends, 7 sizes, 5 repeats) about
+441 s with six session counts against 147 s with {1, 2}, i.e. the extra session counts add ~5 minutes to the 15-20 minutes of a full
+board run (a 32-session AXI-Lite cell at 64 KiB needs 32 x 16 ms = 0.5 s per repeat because every session makes at least one call:
++1 s per cell, negligible). Cost drivers: --repeats (5), --seconds (0.3), the number of sizes and of session counts.
 
 How one measurement works: see tools/pqbench/pqbench.c (header comment) and the README.md written into every run folder.
 """
@@ -68,7 +76,22 @@ BIN = os.path.join(BUILD_DIR, "pqbench")
 TOOL_VERSION = "1"
 SECTIONS = ["aes_grid", "openssl_speed", "aes_sweeps", "keccak", "pq"]
 FULL_SIZES = [16, 64, 256, 1024, 4096, 16384, 65536]
-FULL_SESSIONS = [1, 2, 4, 8, 16, 32]
+FULL_SESSIONS = [1, 2, 4, 8, 16, 32]      # the plan's matrix; default of a full run
+MAX_SESSIONS = 64                           # sanity bound: one thread per session (the boards have 2 cores)
+
+
+def parse_sessions(text):
+    """--sessions 1,4,16 -> [1, 4, 16]. Positive integers only, at most MAX_SESSIONS; the list is sorted and de-duplicated."""
+    out = set()
+    for tok in text.split(","):
+        tok = tok.strip()
+        if not re.fullmatch(r"[0-9]+", tok):
+            raise ValueError("%r is not a positive integer" % tok)
+        v = int(tok)
+        if v < 1 or v > MAX_SESSIONS:
+            raise ValueError("%d is outside 1..%d" % (v, MAX_SESSIONS))
+        out.add(v)
+    return sorted(out)
 AES_BACKENDS = ["libsodium", "wolfcrypt", "openssl", "openssl_scalar", "axi_lite", "dma_poll", "dma_irq"]
 SWEEP_VARIANTS = "enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u"      # dir:aad_bytes:alignment (a = 64-byte aligned, u = +1 byte)
 RAW_COLS = ["board", "section", "op", "backend", "backend_detail", "algorithm", "direction", "size_bytes", "aad_bytes", "sessions",
@@ -302,7 +325,7 @@ def section_speed(ctx, sizes):
     for name, scalar in variants:
         n0 = len(ctx.raw)
         for size in sizes:
-            for sess in (1, 2):
+            for sess in (1, 2):                          # the anchor stays at 1 and 2 (-multi N = N processes); other counts use the in-harness OpenSSL row
                 for rep in range(1, ctx.repeats + 1):
                     cmd = ["openssl", "speed", "-mr", "-seconds", "1", "-bytes", str(size), "-evp", "aes-256-gcm"] + (["-multi", "2"] if sess == 2 else [])
                     env = dict(os.environ)
@@ -389,7 +412,7 @@ def baselines(ctx, summ):
         return float(s["median"]) if s else None
     for variant, hb, sb in (("normal", "openssl", "openssl_speed"), ("scalar", "openssl_scalar", "openssl_speed_scalar")):
         for size in sorted({int(k[5]) for k in summ if k[0] == "openssl_speed" and k[2] == sb}):
-            for sess in (1, 2):
+            for sess in sorted({int(k[7]) for k in summ if k[0] == "openssl_speed"}):    # the sessions the anchor was measured at
                 h, s = get("aes_grid", hb, size, sess), get("openssl_speed", sb, size, sess, al="n/a")
                 if h is None or s is None:
                     continue
@@ -559,7 +582,7 @@ def main():
     ap.add_argument("--keccak-dma-base", help="Keccak AXI DMA base address (hex); sets KECCAK_DMA_BASE")
     ap.add_argument("--keccak-ip-base", help="Keccak core base address (hex); sets KECCAK_IP_BASE")
     ap.add_argument("--sizes", help="override the message sizes (comma list, bytes) of the AES grid, speed anchor and Keccak")
-    ap.add_argument("--sessions", help="override the session counts of the AES grid (comma list)")
+    ap.add_argument("--sessions", help="session counts of the AES grid, comma list of positive integers up to %d, sorted and de-duplicated; default (full run) %s, --quick 1,4" % (MAX_SESSIONS, ",".join(map(str, FULL_SESSIONS))))
     ap.add_argument("--out", help="output folder (default docs/hw_runs/<date>_<board>, pc: <date>_pc_dryrun)")
     ap.add_argument("--validate", metavar="DIR", help="check an existing run folder and exit")
     ap.add_argument("--smoke", action="store_true", help="tiny pc run into a temp folder + validation (used by run_all_checks.sh)")
@@ -583,13 +606,25 @@ def main():
         ctx.repeats, ctx.seconds = 1, 0.05
         sizes, sessions, ksizes, ksess, sweep_sizes, speed_sizes = [64, 4096], [1, 4], [64, 4096], [1, 4], [1024], [4096]
     if args.smoke:
+        # --sessions parsing: sorted, de-duplicated, bounded; bad input refused (part of the suite's smoke test)
+        assert parse_sessions("32,1,4,4,2") == [1, 2, 4, 32] and parse_sessions("16") == [16] and parse_sessions(" 1 , 8 ") == [1, 8]
+        for bad in ("", "0", "-1", "1.5", "a", "1,,2", str(MAX_SESSIONS + 1)):
+            try:
+                parse_sessions(bad)
+            except ValueError:
+                continue
+            sys.exit("pq_benchmark --smoke: parse_sessions accepted %r" % bad)
+        assert FULL_SESSIONS == [1, 2, 4, 8, 16, 32]
         args.board = ctx.board = "pc"; ctx.dry = True
         ctx.seconds = 0.02
         sizes, sessions, ksizes, ksess, sweep_sizes = [64], [1], [64], [1], [1024]
     if args.sizes:
         sizes = ksizes = speed_sizes = [int(x) for x in args.sizes.split(",")]
     if args.sessions:
-        sessions = [int(x) for x in args.sessions.split(",")]
+        try:
+            sessions = parse_sessions(args.sessions)
+        except ValueError as e:
+            ap.error("--sessions: %s" % e)
     only = SECTIONS if not args.only else [s.strip() for s in args.only.split(",")]
     for s in only:
         if s not in SECTIONS:
