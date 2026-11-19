@@ -66,17 +66,13 @@ int rv2_policy_parse(const char *json, rv2_policy *out, char *err, size_t errlen
     p.wear_bytes_limit = n->num;
     if (!(n = need(o, "records_limit", J_NUM)) || !(n->num > 0)) E("policy: wear.records_limit missing or not > 0");
     p.wear_records_limit = n->num;
-    if ((n = rv2_json_get(o, "key_age_seconds"))) {          /* P1-6: optional; 0 = off */
-        if (n->t != J_NUM || n->num < 0) E("policy: wear.key_age_seconds must be a number >= 0 (0 = off)");
-        p.wear_key_age_seconds = n->num;
-    }
     p.wear_request_fraction = RV2_WEAR_DEFAULT_FRACTION;
     if ((n = rv2_json_get(o, "request_fraction"))) {
         if (n->t != J_NUM || !(n->num > 0 && n->num <= 1)) E("policy: wear.request_fraction must be a number in (0,1]");
         p.wear_request_fraction = n->num;
     }
     for (size_t i = 0; i < o->n; i++)
-        if (strcmp(o->keys[i], "bytes_limit") && strcmp(o->keys[i], "records_limit") && strcmp(o->keys[i], "request_fraction") && strcmp(o->keys[i], "key_age_seconds") && o->keys[i][0] != '_') E("policy: unknown field 'wear.%s'", o->keys[i]);
+        if (strcmp(o->keys[i], "bytes_limit") && strcmp(o->keys[i], "records_limit") && strcmp(o->keys[i], "request_fraction") && o->keys[i][0] != '_') E("policy: unknown field 'wear.%s'", o->keys[i]);
     if (!(n = need(root, "wear_rekey_fresh_exchange", J_BOOL))) E("policy: wear_rekey_fresh_exchange missing or not bool");
     p.wear_rekey_fresh_exchange = n->b;
 
