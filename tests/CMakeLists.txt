@@ -9,6 +9,15 @@ foreach(test_name aead aead_len_cap hal_equiv hal_fallback hal_dispatch hal_prob
     add_test(NAME test_${test_name} COMMAND test_${test_name})
 endforeach()
 
+# Software AES-GCM chooser: OpenSSL fallback forced on (libsodium is the reference). Only when the hal
+# library was built with the optional OpenSSL fallback.
+if(HAL_HAVE_OPENSSL_FALLBACK)
+    add_executable(test_sw_aes_chooser test_sw_aes_chooser.c)
+    target_link_libraries(test_sw_aes_chooser PRIVATE hal ${SODIUM_A})
+    target_include_directories(test_sw_aes_chooser PRIVATE ${SODIUM_INC})
+    add_test(NAME test_sw_aes_chooser COMMAND test_sw_aes_chooser)
+endif()
+
 # Multi-session stress (SW backend, single-threaded skeleton)
 add_executable(multi_session_stress multi_session_stress.c)
 target_link_libraries(multi_session_stress PRIVATE crypto_api hal ${SODIUM_A})
