@@ -18,7 +18,8 @@ SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/pqc-checks.XXXXXX")"
 # and the new integration tests. Keep this list in step with the CMake files.
 REQUIRED_TESTS="test_kem test_kdf test_utils test_aead test_hal_equiv test_hal_fallback
 multi_session_stress test_seq_exhaustion test_kdf_binding test_hw_oversize
-test_aead_null test_session_wipe test_e2e_loopback test_multi_thread test_failure_cases"
+test_aead_null test_session_wipe test_e2e_loopback test_multi_thread test_failure_cases
+test_fpga_state test_board_config"
 
 EXTERN_SRC="${EXTERN_DIR:-$REPO/extern}"
 if [ -z "${EXTERN_DIR:-}" ] && [ ! -f "$REPO/extern/libsodium/configure.ac" ]; then
