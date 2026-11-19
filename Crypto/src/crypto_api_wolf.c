@@ -28,6 +28,9 @@
 #ifdef WOLFSSL_HAVE_MLKEM
 #include <wolfssl/wolfcrypt/wc_mlkem.h>
 #endif
+#ifndef WC_NO_RNG
+#include <wolfssl/wolfcrypt/random.h>   /* a full wolfSSL build (not the device config) needs an RNG for X25519 blinding */
+#endif
 
 #include "Crypto/include/crypto_api.h"
 #include "trust/include/trust_anchor.h"
@@ -142,6 +145,13 @@ int kem_decapsulate(session_ctx_t *ctx, uint8_t *ciphertext, uint8_t *sk, uint8_
     int rc = CRYPTO_ERR_GENERAL;
     if (wc_curve25519_init(&priv) != 0) return CRYPTO_ERR_GENERAL;
     if (wc_curve25519_init(&pub) != 0) { wc_curve25519_free(&priv); return CRYPTO_ERR_GENERAL; }
+#ifndef WC_NO_RNG
+    /* Only in a full wolfSSL build: with blinding (the default) wc_curve25519_shared_secret_ex fails with MISSING_RNG_E
+     * unless the private key carries an RNG. The device config defines WC_NO_RNG and compiles this out. */
+    WC_RNG rng;
+    if (wc_InitRng(&rng) != 0) { wc_curve25519_free(&priv); wc_curve25519_free(&pub); return CRYPTO_ERR_GENERAL; }
+    wc_curve25519_set_rng(&priv, &rng);
+#endif
     if (wc_curve25519_import_private_ex(sk, X25519_SK_SIZE, &priv, EC25519_LITTLE_ENDIAN) == 0 &&
         wc_curve25519_import_public_ex(ciphertext, X25519_PK_SIZE, &pub, EC25519_LITTLE_ENDIAN) == 0 &&
         wc_curve25519_shared_secret_ex(&priv, &pub, secret_out, &outlen, EC25519_LITTLE_ENDIAN) == 0 &&
@@ -150,6 +160,9 @@ int kem_decapsulate(session_ctx_t *ctx, uint8_t *ciphertext, uint8_t *sk, uint8_
     }
     wc_curve25519_free(&priv);
     wc_curve25519_free(&pub);
+#ifndef WC_NO_RNG
+    wc_FreeRng(&rng);
+#endif
     return rc;
 }
 
