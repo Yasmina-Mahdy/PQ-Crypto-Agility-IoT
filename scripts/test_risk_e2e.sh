@@ -150,6 +150,100 @@ has "$T/f.gw.log"  "HANDSHAKE COMPLETE"                               "F gateway
 has "$T/f.gw.log"  "Stream layer active"                              "F gateway: stream layer active"
 has "$T/f.srv.log" "STREAM_ACCEPT id=2147483649"                      "F server: its firmware stream accepted (registry + rho)"
 
+echo "== G. synthetic demo data (--synth): each accepted stream carries data of its type"
+manifest "$T/synth.json" "Client-Node-01" "bedside-monitor" '"device-heartbeat", "ecg-waveform-stream", "physiological-alarm"'
+start_mock
+l2_pair g 40 --manifest "$T/synth.json" $RISK --jev-work "$T/jev_g" -- --synth --synth-speed 2 --synth-episode 2 \
+    --open-stream device-heartbeat --open-stream ecg-waveform-stream --open-stream physiological-alarm \
+    --open-undefined "oxygen-saturation-trend:bedside monitor:spo2,heart_rate,patient_id:ICU"
+kill $MOCK 2>/dev/null; wait $MOCK 2>/dev/null; MOCK=
+has "$T/g.dev.log" "synthetic data on"                                "G device: generator on"
+has "$T/g.dev.log" "stream 1 (device-heartbeat): generating modelled" "G device: heartbeat stream generating after STREAM_ACCEPT"
+has "$T/g.dev.log" "stream 2 (ecg-waveform-stream): generating modelled" "G device: ECG stream generating (after the PQ escalation)"
+has "$T/g.dev.log" "stream 4 (oxygen-saturation-trend): generating"   "G device: the JEV-labelled stream generates from its declared fields"
+has "$T/g.gw.log"  'stream 2 (seq=.*"type":"ecg"'                     "G gateway: ECG waveform records arrived"
+has "$T/g.gw.log"  'stream 3 (seq=.*"type":"alarm"'                   "G gateway: a physiological alarm arrived (patient deteriorated)"
+has "$T/g.gw.log"  'stream 4 (seq=.*"spo2":'                          "G gateway: field-based records arrived for the labelled type"
+has "$T/g.dev.log" "ecg-waveform-stream .* sent [0-9]* records"        "G device: running totals reported"
+
+echo "== H. a restart keeps the enrolled types (P0-2): registry hit with JEV down; the next enrolment never overwrites registry-1"
+HW="$T/jev_a"                                    # the work dir section A enrolled oxygen-saturation-trend into
+sum1=$(cksum "$HW/registry-1.json" | cut -d' ' -f1,2)
+l2_pair h1 14 --manifest "$T/device.json" $RISK --jev-work "$HW" -- \
+    --open-undefined "oxygen-saturation-trend:bedside monitor:spo2,heart_rate,patient_id:ICU"
+has   "$T/h1.gw.log"  "newest valid enrolled registry"                "H1 gateway: restarted on the enrolled registry"
+hasnt "$T/h1.gw.log"  "proposed 'oxygen-saturation-trend') -> JEV"    "H1 gateway: no JEV request for the enrolled type (JEV is down)"
+has   "$T/h1.dev.log" "STREAM_ACCEPT id=1"                            "H1 device: the enrolled type is a registry hit after the restart"
+start_mock
+l2_pair h2 25 --manifest "$T/device.json" $RISK --jev-work "$HW" -- \
+    --open-undefined "infusion-dose-trend:infusion pump:drug_name,rate,patient_id:Oncology"
+kill $MOCK 2>/dev/null; wait $MOCK 2>/dev/null; MOCK=
+has "$T/h2.gw.log" "labelled, registry updated"                       "H2 gateway: a second type enrolled after the restart"
+sum1b=$(cksum "$HW/registry-1.json" | cut -d' ' -f1,2)
+[ "$sum1" = "$sum1b" ] && ok "H2 registry-1.json byte-identical after the second enrolment" || bad "H2 registry-1.json byte-identical after the second enrolment"
+grep -q "oxygen-saturation-trend" "$HW/registry-2.json" && grep -q "infusion-dose-trend" "$HW/registry-2.json" \
+    && ok "H2 registry-2.json holds both types" || bad "H2 registry-2.json holds both types"
+
+echo "-- H3 (P1-3): after the restart the device opens the enrolled type by NAME; it is not in its signed manifest, JEV is down"
+ls "$HW"/registry-*.enrolled_for.json >/dev/null 2>&1 && ok "H3 enrolled_for files saved next to the registries" || bad "H3 enrolled_for files saved next to the registries"
+l2_pair h3 14 --manifest "$T/device.json" $RISK --jev-work "$HW" -- --open-stream oxygen-saturation-trend
+has   "$T/h3.gw.log"  "enrolled_for: 2 (device, type) pair(s) loaded"   "H3 gateway: both enrolled pairs reloaded"
+has   "$T/h3.gw.log"  "admitted=enrolled_for"                           "H3 gateway: the named OPEN is admitted as enrolled_for"
+hasnt "$T/h3.gw.log"  "type_not_in_manifest"                             "H3 gateway: no type_not_in_manifest refusal"
+hasnt "$T/h3.gw.log"  "unlisted_type_enrolled"                           "H3 gateway: no alert per use"
+has   "$T/h3.dev.log" "STREAM_ACCEPT id=1"                               "H3 device: the enrolled type is accepted by name"
+
+echo "== I. wear counts what a side RECEIVES, and the device asks for its own wear rekey (P0-4)"
+sed 's/"bytes_limit": 4294967296/"bytes_limit": 8000/; s/"request_fraction": 0.9/"request_fraction": 0.5/' risk_v2/config/policy.json > "$T/policy_wear.json"
+grep -q '"bytes_limit": 8000' "$T/policy_wear.json" && ok "I test policy: 8000-byte wear limit" || bad "I test policy: 8000-byte wear limit"
+# I1: only the gateway has the small limit. It sends 64 B a second (~900 B in the run), the device ~450 B/s: the gateway's own sends cannot reach the 4000 B request point.
+l2_pair i1 30 --manifest "$T/device.json" $RISK --policy "$T/policy_wear.json" --jev-work "$T/jev_i1" -- --synth --synth-speed 20 --open-stream device-heartbeat
+has   "$T/i1.gw.log"  "key wear limit reached"                         "I1 gateway: traffic received from the device alone triggers the wear rekey"
+hasnt "$T/i1.dev.log" "key wear limit reached"                         "I1 device: its own limit (default, 4 GiB) not reached"
+has   "$T/i1.gw.log"  "New session keys active"                        "I1 gateway: the wear rekey completed"
+# I2: only the device has the small limit: it asks for the rekey (reason 0x04), same modes.
+l2_pair i2 30 --manifest "$T/device.json" $RISK --jev-work "$T/jev_i2" -- --synth --synth-speed 20 --policy "$T/policy_wear.json" --open-stream device-heartbeat
+has   "$T/i2.dev.log" "key wear limit reached"                         "I2 device: its own wear limit triggers a rekey request"
+has   "$T/i2.gw.log"  "Reason        : 0x04"                          "I2 gateway: rekey request with reason 0x04 (wear)"
+hasnt "$T/i2.gw.log"  "key wear limit reached"                         "I2 gateway: its own limit (default) not reached"
+
+echo "== J. fixed clock (--now) and a live policy reload (SIGHUP): a type just below rho = 1 escalates with reason policy_reload (P1-5)"
+manifest "$T/asset.json" "Client-Node-01" "asset-tag" '"equipment-asset-scan"'
+sed 's/"low": 0.50/"low": 0.55/' risk_v2/config/policy.json > "$T/policy_live.json"     # rho of equipment-asset-scan: 0.988 (Classical)
+JG="$T/j.g.sock"; JD="$T/j.d.sock"
+PQ_PKI_DIR="$T/pki" timeout 40 "$T/gateway" --l2 "unix:$JG,$JD" --manifest "$T/asset.json" $RISK --policy "$T/policy_live.json" --now 2026-11-19 --jev-work "$T/jev_j" >"$T/j.gw.log" 2>&1 &
+jgw=$!
+sleep 1
+PQ_PKI_DIR="$T/pki" timeout 38 "$T/device" --l2 "unix:$JD,$JG" --open-stream equipment-asset-scan >"$T/j.dev.log" 2>&1 &
+jdev=$!
+sleep 10
+has "$T/j.gw.log" "FIXED at this date"                                  "J gateway: --now is logged loudly"
+has "$T/j.dev.log" "STREAM_ACCEPT id=1"                                 "J device: the stream is accepted under the starting policy"
+hasnt "$T/j.gw.log" "a stream needs PQ"                                 "J gateway: still Classical before the reload"
+sed -i 's/"low": 0.55/"low": 0.50/' "$T/policy_live.json"               # the curve/q now give rho = 1.086
+kill -HUP $jgw
+sleep 10
+kill $jgw $jdev 2>/dev/null; wait $jgw $jdev 2>/dev/null
+has "$T/j.gw.log" "SIGHUP: policy"                                      "J gateway: SIGHUP reloaded the policy"
+has "$T/j.gw.log" "reason=policy_reload"                                "J gateway: the engine escalates with reason policy_reload"
+has "$T/j.gw.log" "New session keys active"                             "J gateway: the session rekeyed to PQ"
+echo '{ this is not json' > "$T/policy_live.json"
+PQ_PKI_DIR="$T/pki" timeout 14 "$T/gateway" --l2 "unix:$JG,$JD" --manifest "$T/asset.json" $RISK --policy "$T/policy_live.json" --now 2026-11-19 --jev-work "$T/jev_j" >"$T/j2.gw.log" 2>&1 &
+jgw=$!
+sleep 3; kill -HUP $jgw; sleep 9; kill $jgw 2>/dev/null; wait $jgw 2>/dev/null
+has "$T/j2.gw.log" "policy/registry unusable"                           "J gateway: a bad policy file at start fails closed (every stream PQ-required)"
+
+echo "== L. key age limit (P1-6): off by default; with wear.key_age_seconds the gateway rekeys an old key, same modes"
+sed 's/"wear": {/"wear": {"key_age_seconds": 4, /' risk_v2/config/policy.json > "$T/policy_age.json"
+grep -q '"key_age_seconds": 4' "$T/policy_age.json" && ok "L test policy: 4-second key age" || bad "L test policy: 4-second key age"
+l2_pair l1 22 --manifest "$T/device.json" $RISK --policy "$T/policy_age.json" --jev-work "$T/jev_l1" -- --open-stream device-heartbeat
+has   "$T/l1.gw.log"  "key age limit reached"                          "L1 gateway: an old key triggers a rekey"
+has   "$T/l1.gw.log"  "New session keys active"                        "L1 gateway: the age rekey completed"
+has   "$T/l1.dev.log" "STREAM_ACCEPT id=1"                             "L1 device: its stream was accepted and the session kept running"
+hasnt "$T/l1.gw.log"  "a stream needs PQ"                              "L1 gateway: the age rekey did not change the mode"
+l2_pair l2 16 --manifest "$T/device.json" $RISK --jev-work "$T/jev_l2" -- --open-stream device-heartbeat
+hasnt "$T/l2.gw.log"  "key age limit reached"                          "L2 gateway: with the shipped policy (age off) no age rekey"
+
 echo
 if [ "$fail" = 0 ]; then echo "test-risk-e2e: ALL PASSED"; else echo "test-risk-e2e: FAILURES (logs in $T)"; fi
 exit "$fail"

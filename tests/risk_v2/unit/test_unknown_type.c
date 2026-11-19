@@ -111,6 +111,12 @@ int main(void) {
       { char longtype[RV2_WIRE_MAX_TYPE + 1]; memset(longtype, 'a', RV2_WIRE_MAX_TYPE); longtype[RV2_WIRE_MAX_TYPE] = 0; memset(bad.device, 'a', 40); memset(bad.department, 'a', 40);
         n = rv2_wire_build_open_desc(b, sizeof b, 3, 0, longtype, &bad);
         CHECK("desc_largest_legal_declaration_fits_under_the_cap", n > 0 && n - 4 - 7 - RV2_WIRE_MAX_TYPE - 2 <= RV2_WIRE_DESC_MAX && !rv2_wire_ctl_parse(b + 4, n - 4, &c) && c.desc.n_fields == 8); }
+      { rv2_wire_desc k = d; k.has_direction = 1; k.direction = 0; k.has_kind = 1; k.kind = 1; k.has_retention = 1; k.retention = 2;
+        n = rv2_wire_build_open_desc(b, sizeof b, 3, 0, "new-thing", &k);
+        CHECK("desc_keys_5_6_7_roundtrip_through_builder_and_decoder", n > 0 && !rv2_wire_ctl_parse(b + 4, n - 4, &c) && c.desc.has_direction && c.desc.direction == 0 && c.desc.kind == 1 &&
+              c.desc.retention == 2 && !strcmp(c.desc.data_class, "event"));
+        k.kind = 4; CHECK("desc_builder_rejects_kind_4", rv2_wire_build_open_desc(b, sizeof b, 3, 0, "x", &k) == 0);
+        k.kind = 1; k.retention = -1; CHECK("desc_builder_rejects_retention_minus_1", rv2_wire_build_open_desc(b, sizeof b, 3, 0, "x", &k) == 0); }
       CHECK("desc_proto_version_is_2", RV2_WIRE_PROTO_VERSION == 2); }
     { rv2_wire_desc d = D("mdc:19384", "telemetry", "mdc:16770,patient_id", "ICU"); uint8_t b[RV2_WIRE_CTL_MAX]; d.has_direction = 1; d.direction = 1;
       size_t n = rv2_wire_build_open_desc(b, sizeof b, 3, 0, "new-thing", &d);
@@ -124,8 +130,32 @@ int main(void) {
       CHECK("cbor_minimal_valid_declaration_parses", TAIL(okc, sizeof okc) == 0 && c.desc.present && !strcmp(c.desc.department, "i"));
       m[0] = okc[0]; m[1] = 0x18; m[2] = 0x01; memcpy(m + 3, okc + 2, sizeof okc - 2);   /* key 1 written as 0x18 0x01: not the shortest form; the tail is one byte longer */
       CHECK("cbor_non_shortest_integer_rejected", TAIL(m, sizeof okc + 1) == -1);
-      { uint8_t u[20]; memcpy(u, okc, sizeof okc); u[0] = 0xA5; u[sizeof okc] = 0x06; u[sizeof okc + 1] = 0x00;
+      { uint8_t u[20]; memcpy(u, okc, sizeof okc); u[0] = 0xA5; u[sizeof okc] = 0x08; u[sizeof okc + 1] = 0x00;
         CHECK("cbor_unknown_key_rejected", TAIL(u, sizeof okc + 2) == -1); }
+      /* P1-4: optional keys 5 direction, 6 kind, 7 retention (ascending, each at most once) */
+      { uint8_t u[24]; memcpy(u, okc, sizeof okc); u[0] = 0xA5; u[sizeof okc] = 0x06; u[sizeof okc + 1] = 0x02;
+        CHECK("cbor_key6_kind_bulk_upload_parses_and_sets_the_data_class", TAIL(u, sizeof okc + 2) == 0 && c.desc.has_kind && c.desc.kind == 2 && !strcmp(c.desc.data_class, "log") && !c.desc.has_direction); }
+      { uint8_t u[24]; memcpy(u, okc, sizeof okc); u[0] = 0xA5; u[sizeof okc] = 0x07; u[sizeof okc + 1] = 0x03;
+        CHECK("cbor_key7_retention_permanent_parses_without_key6", TAIL(u, sizeof okc + 2) == 0 && c.desc.has_retention && c.desc.retention == 3 && !c.desc.has_kind && !strcmp(c.desc.data_class, "telemetry")); }
+      { uint8_t u[28]; memcpy(u, okc, sizeof okc); u[0] = 0xA7; size_t o = sizeof okc;
+        u[o++] = 0x05; u[o++] = 0x01; u[o++] = 0x06; u[o++] = 0x03; u[o++] = 0x07; u[o++] = 0x01;
+        CHECK("cbor_all_three_optional_keys_parse", TAIL(u, o) == 0 && c.desc.direction == 1 && c.desc.kind == 3 && c.desc.retention == 1 && !strcmp(c.desc.data_class, "config")); }
+      { uint8_t u[28]; memcpy(u, okc, sizeof okc); u[0] = 0xA6; size_t o = sizeof okc;
+        u[o++] = 0x07; u[o++] = 0x01; u[o++] = 0x06; u[o++] = 0x01;
+        CHECK("cbor_keys_out_of_order_rejected", TAIL(u, o) == -1); }
+      { uint8_t u[28]; memcpy(u, okc, sizeof okc); u[0] = 0xA6; size_t o = sizeof okc;
+        u[o++] = 0x06; u[o++] = 0x01; u[o++] = 0x06; u[o++] = 0x01;
+        CHECK("cbor_repeated_key6_rejected", TAIL(u, o) == -1); }
+      { uint8_t u[24]; memcpy(u, okc, sizeof okc); u[0] = 0xA5; u[sizeof okc] = 0x06; u[sizeof okc + 1] = 0x04;
+        CHECK("cbor_kind_4_rejected", TAIL(u, sizeof okc + 2) == -1); }
+      { uint8_t u[24]; memcpy(u, okc, sizeof okc); u[0] = 0xA5; u[sizeof okc] = 0x07; u[sizeof okc + 1] = 0x04;
+        CHECK("cbor_retention_4_rejected", TAIL(u, sizeof okc + 2) == -1); }
+      { uint8_t u[24]; memcpy(u, okc, sizeof okc); u[0] = 0xA5; u[sizeof okc] = 0x06; u[sizeof okc + 1] = 0x18; u[sizeof okc + 2] = 0x01;   /* 1 written as 0x18 0x01 */
+        CHECK("cbor_kind_not_shortest_integer_rejected", TAIL(u, sizeof okc + 3) == -1); }
+      { uint8_t u[24]; memcpy(u, okc, sizeof okc); u[0] = 0xA5; u[sizeof okc] = 0x06; u[sizeof okc + 1] = 0x61;
+        CHECK("cbor_kind_as_text_rejected", TAIL(u, sizeof okc + 2) == -1); }
+      { uint8_t u[24]; memcpy(u, okc, sizeof okc); u[0] = 0xA6; size_t o = sizeof okc; u[o++] = 0x05; u[o++] = 0x00;
+        CHECK("cbor_map_count_larger_than_the_content_rejected", TAIL(u, o) == -1); }
       { uint8_t u[20]; memcpy(u, okc, sizeof okc); u[11] = 0x02;                       /* key 4 replaced by key 2: repeated and out of order */
         CHECK("cbor_repeated_key_rejected", TAIL(u, sizeof okc) == -1); }
       { uint8_t u[20]; memcpy(u, okc, 9); u[9] = 0xF9; u[10] = 0x3C; u[11] = 0x00; u[12] = 0x04; u[13] = 0x61; u[14] = 'i';   /* a float in the fields array */

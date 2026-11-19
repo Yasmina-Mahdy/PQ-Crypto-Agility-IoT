@@ -18,6 +18,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "session-management/session_ctx.h"
+#include "risk_v2/include/rv2_wire.h"      /* the stream layer codec (risk_v2/src/wire/rv2_wire_codec.c: no engine needed) */
 
 typedef struct {
     /* write all len bytes; 0 on success */
@@ -46,6 +47,27 @@ int  dev_handshake(dev_session_t *d);
  *           -1 on error / closed (also after a failed rekey: the keys may be half switched). */
 int  dev_send(dev_session_t *d, const uint8_t *pt, size_t len);
 int  dev_recv(dev_session_t *d, uint8_t *pt, size_t cap);
+
+/* ---- Risk v2 stream layer (P1-9) ------------------------------------------------------------------------------------
+ * Off by default: a device that never calls dev_enable_streams behaves exactly as before (the gateway then decides its hop from its manifest).
+ * dev_enable_streams(d) BEFORE dev_handshake offers WIRE_CAP_STREAMS in the device's hello. From then on every record carries a stream:
+ * [stream_id 4 LE][payload]; stream 0 is the control stream (OPEN / ACCEPT / REFUSE / CLOSE). The gateway decides each stream when it opens
+ * (registry + rho) and escalates the connection to PQ first if it needs it, so dev_stream_open can be followed by a rekey inside dev_recv.
+ *   dev_stream_open            a named type (it must be in this device's signed manifest, or enrolled for it)
+ *   dev_stream_open_undefined  an "undefined" type: the proposed name plus the declaration (device type, fields, department, optional keys
+ *                              5 direction, 6 kind, 7 retention); the gateway has it labelled by JEV and decides it by rho
+ *   dev_stream_state           0 unknown / not answered yet, 1 accepted, 2 refused
+ *   dev_stream_send            one data record on an ACCEPTED stream (-1 otherwise)
+ *   dev_recv                   with streams on, control records are consumed here (ACCEPT / REFUSE are logged and recorded; it returns 0) and a
+ *                              data record is returned without its stream id; dev_last_stream() tells which stream it came on.
+ * Ids are 1..8 (device-opened ids have the top bit clear). */
+void     dev_enable_streams(dev_session_t *d);
+int      dev_stream_open(dev_session_t *d, uint32_t id, const char *type);
+int      dev_stream_open_undefined(dev_session_t *d, uint32_t id, const char *proposed_name, const rv2_wire_desc *desc);
+int      dev_stream_state(const dev_session_t *d, uint32_t id);
+uint32_t dev_stream_first_accepted(const dev_session_t *d);
+int      dev_stream_send(dev_session_t *d, uint32_t id, const uint8_t *data, size_t len);
+uint32_t dev_last_stream(const dev_session_t *d);
 
 const char *dev_strerror(int code);
 

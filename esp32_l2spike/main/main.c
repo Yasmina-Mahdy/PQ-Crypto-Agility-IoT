@@ -49,6 +49,12 @@
 #ifndef CONFIG_L2_LISTEN_S
 #define CONFIG_L2_LISTEN_S 60
 #endif
+#ifndef CONFIG_L2_STREAM_TYPES
+#define CONFIG_L2_STREAM_TYPES ""
+#endif
+#ifndef CONFIG_L2_UNDEFINED_SPEC
+#define CONFIG_L2_UNDEFINED_SPEC ""
+#endif
 #ifndef CONFIG_L2_SEND_INTERVAL_MS
 #define CONFIG_L2_SEND_INTERVAL_MS 3000
 #endif
@@ -231,6 +237,9 @@ static void run_session(int passive, uint32_t listen_ms)
     dev_session_t *d = dev_new(&io);
     if (!d) { ESP_LOGE(TAG, "out of memory"); return; }
 
+#ifdef CONFIG_L2_STREAMS
+    dev_enable_streams(d);                                      /* offer the risk-v2 stream layer in our hello */
+#endif
     pq_bench_hs_begin();
     int rc = dev_handshake(d);
     pq_bench_hs_end(rc);
@@ -241,6 +250,22 @@ static void run_session(int passive, uint32_t listen_ms)
         return;
     }
 
+#ifdef CONFIG_L2_STREAMS
+    {   /* open the configured streams; the gateway answers each with ACCEPT / REFUSE inside dev_recv below */
+        char types[96]; snprintf(types, sizeof(types), "%s", CONFIG_L2_STREAM_TYPES);
+        uint32_t sid = 1;
+        for (char *save = NULL, *t = strtok_r(types, ",", &save); t && sid <= 4; t = strtok_r(NULL, ",", &save)) {
+            if (dev_stream_open(d, sid, t) != 0) { ESP_LOGE(TAG, "could not open stream %s", t); dev_free(d); return; }
+            ESP_LOGI(TAG, "STREAM_OPEN id=%u type=%s", (unsigned)sid++, t);
+        }
+        if (CONFIG_L2_UNDEFINED_SPEC[0] && sid <= 4) {
+            char name[RV2_WIRE_MAX_TYPE + 1]; rv2_wire_desc desc;
+            if (rv2_wire_parse_undefined_spec(CONFIG_L2_UNDEFINED_SPEC, name, sizeof(name), &desc) != 0 ||
+                dev_stream_open_undefined(d, sid, name, &desc) != 0) { ESP_LOGE(TAG, "bad CONFIG_L2_UNDEFINED_SPEC"); dev_free(d); return; }
+            ESP_LOGI(TAG, "STREAM_OPEN id=%u type=undefined (proposed '%s')", (unsigned)sid, name);
+        }
+    }
+#endif
     static uint8_t pt[1501];
     static uint8_t out[1500];
     const char *dest = CONFIG_L2_DEST_NAME;
@@ -255,7 +280,11 @@ static void run_session(int passive, uint32_t listen_ms)
             if (got > 0) show(pt, got);                         /* 0: a control message (e.g. a rekey) was handled */
         }
         uint32_t t = now_ms(NULL);
+#ifdef CONFIG_L2_STREAMS
+        if (t - last >= CONFIG_L2_SEND_INTERVAL_MS && dev_stream_first_accepted(d)) {   /* no data until the gateway accepted a stream */
+#else
         if (t - last >= CONFIG_L2_SEND_INTERVAL_MS) {
+#endif
             char msg[64];
             int k = snprintf(msg, sizeof(msg), "hello from the ESP32 #%u", n++);
             size_t len = (size_t)k;
@@ -266,7 +295,11 @@ static void run_session(int passive, uint32_t listen_ms)
                 len = route_encode(out, sizeof(out), ROUTE_TO, to, 0, 0, 0, msg, (size_t)k);
                 p = out;
             }
+#ifdef CONFIG_L2_STREAMS
+            if (!len || dev_stream_send(d, dev_stream_first_accepted(d), p, len) != 0) { ESP_LOGW(TAG, "send failed"); break; }
+#else
             if (!len || dev_send(d, p, len) != 0) { ESP_LOGW(TAG, "send failed"); break; }
+#endif
             ESP_LOGI(TAG, "sent encrypted record%s%s: %s", to[0] ? " to " : "", to, msg);
             last = t;
         }

@@ -21,11 +21,30 @@ typedef struct {
     rv2_manifest_verifier verifier;
     rv2_log_fn log; void *log_ctx;
     rv2_escalate_fn escalate; void *escalate_ctx;   /* optional; if NULL the gateway drives rv2_escalation_done() itself */
+    size_t max_pending;                        /* parked "undefined" streams per session; 0 = RV2_MAX_PENDING (the compiled maximum; larger values are clamped to it) */
 } rv2_engine_cfg;
 
 /* NULL only on out-of-memory. err (optional) receives the reason the engine is undecided. */
 rv2_engine *rv2_engine_create(const rv2_engine_cfg *cfg, char *err, size_t errlen);
 void rv2_engine_destroy(rv2_engine *e);
+/* Hours between calendar re-evaluations (policy calendar_tick_hours), 0 if no policy is loaded. */
+double rv2_engine_tick_hours(rv2_engine *e);
+/* P1-3 enrolled_for: (device_id, type) pairs. A type JEV enrolled for a device can be opened by NAME by that device without a re-signed
+ * manifest. The gateway holds no signing key: the manifest stays the device's signed permission list, and an offline re-sign
+ * (enroll_type.py --sign-manifest) makes the permission permanent. add: 0 ok (or already there), -1 bad argument / full.
+ * save writes every pair as JSON; load replaces the list from such a file (0 ok, 1 file absent, -1 invalid: the list is left unchanged). */
+int  rv2_enrolled_for_add(rv2_engine *e, const char *device_id, const char *type);
+int  rv2_enrolled_for_has(rv2_engine *e, const char *device_id, const char *type);
+/* the i-th pair into two buffers of at least 64 bytes: 0, or -1 past the end. rv2_enrolled_for_save (src/adapters/enrolled_io.c, the file-writing
+ * adapter: the core does no file I/O) writes every pair as JSON atomically (temp file + rename): 0 ok, -1 failed. */
+int  rv2_enrolled_for_get(rv2_engine *e, size_t i, char *device, char *type);
+int  rv2_enrolled_for_save(rv2_engine *e, const char *path);
+int  rv2_enrolled_for_load(rv2_engine *e, const char *path, char *err, size_t errlen);
+size_t rv2_enrolled_for_count(rv2_engine *e);
+/* P1-6: 1 if the session's current key is older than policy wear.key_age_seconds (0 = off, never due). The gateway then runs a same-mode rekey
+ * (reason 0x04); the age restarts at rv2_notify_rekeyed. An age limit bounds how long a STOLEN session key is useful (classical key compromise);
+ * it never changes the mode and is not about quantum risk. */
+int  rv2_key_age_due(rv2_engine *e, uint64_t sid);
 int  rv2_engine_decidable(const rv2_engine *e);   /* 1 if both policy and registry are loaded */
 
 /* RV2_ACT_PENDING_LABEL (Phase 7) is returned only by rv2_open_stream_ex(allow_pending=1): the type is not in the registry,
