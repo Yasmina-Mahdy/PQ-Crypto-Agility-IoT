@@ -2816,10 +2816,14 @@ static int gw_quiesce_aes(void)
 }
 static void gw_release_aes(void) { if (g_aes_locked) { g_aes_locked = 0; hal_hw_unlock(); } }
 static int  gw_attach_aes(void)  { return (!g_aes_hw || hal_aes_gcm_hw_probe() == CRYPTO_OK) ? 0 : -1; }
-static void gw_suspend_keccak(void)
+/* 0 = Keccak hardware suspended (or not built in); -1 = a Keccak job is still in flight: not suspended, the caller
+ * (fpga_personality) abandons the switch and the current design and backend stay as they are. */
+static int gw_suspend_keccak(void)
 {
 #ifdef USE_KECCAK_HW
-    hal_keccak_hw_suspend();
+    return hal_keccak_hw_suspend() == 0 ? 0 : -1;
+#else
+    return 0;
 #endif
 }
 static int gw_attach_keccak(void)
@@ -2862,7 +2866,8 @@ static int rt_fpga_setup(int fpga_swap, const char *loaded_opt, const fpga_polic
         if (hal_hw_lock_try() == 0) { hal_aes_gcm_hw_detach_locked(); hal_hw_unlock(); }
         else hal_aes_gcm_hw_detach_locked();
     }
-    if (initial != FPGA_KECCAK && (fpga_swap || initial == FPGA_AES)) gw_suspend_keccak();
+    if (initial != FPGA_KECCAK && (fpga_swap || initial == FPGA_AES) && gw_suspend_keccak() != 0)
+        RLOG("FPGA: Keccak still busy at start-up; it stays in use");
     RLOG("FPGA: %s loaded; records on %s; PQ handshakes' SHA-3 on %s", fpga_design_name(initial),
          g_aes_hw && hal_aes_gcm_hw_attached() ? "the AES-GCM accelerator" : g_aes_hw ? "software until AES-GCM is loaded" : "software (no --aes-hw)",
          initial == FPGA_KECCAK ? "the Keccak accelerator" : fpga_swap ? "Keccak once switched in" : "software");

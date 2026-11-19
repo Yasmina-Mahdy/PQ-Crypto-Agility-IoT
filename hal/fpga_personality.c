@@ -62,7 +62,21 @@ static void do_switch(fpga_design_t target)
         pthread_cond_broadcast(&F.changed);
         return;
     }
-    if (F.ops.suspend_keccak) F.ops.suspend_keccak();
+    if (F.ops.suspend_keccak && F.ops.suspend_keccak() != 0) {
+        /* a Keccak job is still running: never load another bitstream under it. The AES accelerator was detached by
+         * quiesce_aes; give it back (it only was attached if the AES design is the one still loaded) and try later. */
+        printf("  [FPGA] the Keccak accelerator stayed busy -- switch abandoned, retrying later\n");
+        if (F.ops.release_aes) F.ops.release_aes();
+        if (from == FPGA_AES && F.ops.attach_aes && F.ops.attach_aes() != 0)
+            printf("  [FPGA] the AES-GCM accelerator did not pass its self-test again -- AES in software\n");
+        pthread_mutex_lock(&F.mu);
+        F.failures++;
+        F.fail_streak++;
+        F.switching = 0;
+        F.last_swap = now_ms();
+        pthread_cond_broadcast(&F.changed);
+        return;
+    }
     int rc = F.ops.load ? F.ops.load(target) : -1;
     if (F.ops.release_aes) F.ops.release_aes();
     if (rc == 0) {

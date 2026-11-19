@@ -72,6 +72,14 @@ target_include_directories(test_keccak_board PRIVATE ${CMAKE_SOURCE_DIR}/hal ${C
 target_link_libraries(test_keccak_board PRIVATE Threads::Threads)
 add_test(NAME test_keccak_board COMMAND test_keccak_board)
 
+# Keccak suspend/resume/re-probe never unmap the register window under a job in flight (real driver, fake window;
+# hal_keccak.c is #included so the test can read its static state). FORTIFY off so open() is not redirected.
+add_executable(test_keccak_suspend test_keccak_suspend.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_hw.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_sw.c)
+target_compile_options(test_keccak_suspend PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
+target_include_directories(test_keccak_suspend PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak)
+target_link_libraries(test_keccak_suspend PRIVATE Threads::Threads)
+add_test(NAME test_keccak_suspend COMMAND test_keccak_suspend)
+
 # Backend error paths against a fake register file (AES_GCM_HW_SIM: no /dev/mem)
 add_executable(test_hal_backend_sim test_hal_backend_sim.c
     ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c
