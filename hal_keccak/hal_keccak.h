@@ -55,10 +55,13 @@ typedef struct {
 /* Returns the backend actually in use (HW or SW). Safe to call repeatedly. */
 keccak_backend_t hal_keccak_init(keccak_backend_t requested);
 void             hal_keccak_shutdown(void);
-/* Bitstream switching (hal/fpga_personality.c): stop using the FPGA (calls go to software; a job in
- * progress finishes first) / open and self-test it again once the Keccak design is loaded. */
-void             hal_keccak_hw_suspend(void);
-int              hal_keccak_hw_resume(void);   /* KECCAK_OK = FPGA in use again */
+/* Bitstream switching (hal/fpga_personality.c): stop using the FPGA (calls go to software; a job in progress
+ * gets ~1 s to finish) / open and self-test it again once the Keccak design is loaded.
+ * hal_keccak_hw_suspend: KECCAK_OK = suspended, mapping dropped. KECCAK_E_BUSY (-9, keccak_hw.h) = a job is still
+ * in flight after the wait: NOT suspended, nothing unmapped, the previous state is restored and the hardware stays
+ * in use - the caller must not load another bitstream, and may ask again later. */
+int              hal_keccak_hw_suspend(void);
+int              hal_keccak_hw_resume(void);   /* KECCAK_OK = FPGA in use again; KECCAK_E_BUSY = job in flight, nothing changed */
 keccak_backend_t hal_keccak_backend(void);
 void             hal_keccak_get_stats(hal_keccak_stats *s);
 void             hal_keccak_reset_stats(void);

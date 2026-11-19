@@ -141,6 +141,13 @@ void keccak_hw_close(void) {
     g_open = 0; g_sim_busy = 0; lk_release();
     pthread_mutex_unlock(&g_lock);
 }
+int keccak_hw_close_if_idle(void) {
+    pthread_mutex_lock(&g_lock);
+    if (g_sim_busy) { pthread_mutex_unlock(&g_lock); return KECCAK_E_BUSY; }
+    g_open = 0; lk_release();
+    pthread_mutex_unlock(&g_lock);
+    return KECCAK_OK;
+}
 int  keccak_hw_is_open(void) { pthread_mutex_lock(&g_lock); int o = g_open; pthread_mutex_unlock(&g_lock); return o; }
 int  keccak_hw_busy(void) { pthread_mutex_lock(&g_lock); int b = g_sim_busy; pthread_mutex_unlock(&g_lock); return b; }
 size_t keccak_hw_max_input(void) { return (4u << 20) - OUT_AREA; }
@@ -383,8 +390,8 @@ void keccak_hw_dma_reset(void) {
     wr(g_dma, DMA_S2MM_DMASR, DMASR_IRQ_CLEAR);
 }
 
-void keccak_hw_close(void) {
-    pthread_mutex_lock(&g_lock);
+/* Caller holds g_lock. */
+static void close_locked(void) {
     if (g_open) {
         if (g_prof && g_pcalls)
             fprintf(stderr, "keccak_hw profile (%s path): %llu calls, avg us/call: "
@@ -398,7 +405,20 @@ void keccak_hw_close(void) {
         g_dma = g_ip = NULL; g_buf = NULL; g_open = 0; g_busy = 0;
     }
     lk_release();
+}
+
+void keccak_hw_close(void) {
+    pthread_mutex_lock(&g_lock);
+    close_locked();
     pthread_mutex_unlock(&g_lock);
+}
+
+int keccak_hw_close_if_idle(void) {
+    pthread_mutex_lock(&g_lock);
+    if (g_busy) { pthread_mutex_unlock(&g_lock); return KECCAK_E_BUSY; }   /* checked and closed under one lock hold */
+    close_locked();
+    pthread_mutex_unlock(&g_lock);
+    return KECCAK_OK;
 }
 
 int keccak_hw_open(void) {
