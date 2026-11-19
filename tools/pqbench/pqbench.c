@@ -282,13 +282,11 @@ static int kec_precheck(char *why, size_t n) {
     if (!hw_gate(why, n)) return 0;
     int st = fpga_state_is("keccak");
     if (st == 0) { snprintf(why, n, "state file %s says the Keccak design is not loaded", fpga_state_path()); return 0; }
+    /* Same decision the Keccak driver makes (hal/board_config.h): the board's addresses, or both env overrides
+     * (--keccak-dma-base / --keccak-ip-base set them). An unset board (pynqz2 today) is refused here with the reason. */
     const pq_board_t *b = pq_board_get();
-    const char *dma = getenv("KECCAK_DMA_BASE"), *ip = getenv("KECCAK_IP_BASE");
-    if (b && !strcmp(b->name, "pynqz2") && !(dma && *dma && ip && *ip)) {
-        snprintf(why, n, "no Keccak register addresses for board pynqz2: board_config.h has only keccak_udmabuf (%s), and the Keccak HAL default 0xA0000000 is a KR260 address that could hang the PYNQ bus; give --keccak-dma-base/--keccak-ip-base once B delivers the bitstream", b->keccak_udmabuf);
-        return 0;
-    }
-    if (b && !getenv("KECCAK_UDMABUF")) setenv("KECCAK_UDMABUF", b->keccak_udmabuf, 0);   /* the board config's buffer name */
+    unsigned long kd = 0, ki = 0;
+    if (pq_keccak_bases(b, &kd, &ki, why, n) != 0) return 0;
     return 1;
 }
 static int kec_hw_probe_once(void) {
@@ -304,9 +302,12 @@ static int kec_hw_probe_once(void) {
 static int kec_sw_avail(char *why, size_t n, char *d, size_t dn) { (void)why; (void)n; snprintf(d, dn, "hal_keccak/keccak_sw.c portable sponge"); return 1; }
 static int kec_ossl_avail(char *why, size_t n, char *d, size_t dn) { (void)why; (void)n; snprintf(d, dn, "%s EVP SHA3 (extra software reference)", OpenSSL_version(OPENSSL_VERSION)); return 1; }
 static int kec_hw_avail(char *why, size_t n, char *d, size_t dn) {
-    const char *a = getenv("KECCAK_DMA_BASE"), *b = getenv("KECCAK_IP_BASE");
-    snprintf(d, dn, "Keccak HAL hal_keccak_hash on FPGA, board %s, DMA=%s IP=%s buffer=%s", G.board,
-             a ? a : "HAL-default 0xA0000000", b ? b : "HAL-default 0xA0010000", getenv("KECCAK_UDMABUF") ? getenv("KECCAK_UDMABUF") : "HAL-default");
+    const pq_board_t *bd = pq_board_get();
+    unsigned long kd = 0, ki = 0; char w[300];
+    if (pq_keccak_bases(bd, &kd, &ki, w, sizeof w) == 0)
+        snprintf(d, dn, "Keccak HAL hal_keccak_hash on FPGA, board %s, DMA=%#lx IP=%#lx buffer=%s", G.board, kd, ki, pq_keccak_udmabuf(bd));
+    else
+        snprintf(d, dn, "Keccak HAL hal_keccak_hash on FPGA, board %s, no Keccak addresses (%s)", G.board, bd ? bd->name : "unknown board");
     clean(d);
     if (!kec_hw_probe_once()) { snprintf(why, n, "%s", g_kec_why); return 0; }
     return 1;
