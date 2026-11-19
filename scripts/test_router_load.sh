@@ -53,11 +53,11 @@ for s in 1 2 3; do
 done
 WC_SRCS=""
 for n in $(grep -E '^[a-z0-9_]+$' wolfcrypt_min/sources.txt); do WC_SRCS="$WC_SRCS $WOLFSSL_ROOT/wolfcrypt/src/$n.c"; done
-DEVFLAGS="-std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -I. -I./session-management -I./Crypto/include \
+DEVFLAGS="-std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -I. -I./session-management -I./Crypto/include -I./risk_v2/include \
     -I./esp32/components/wolfcrypt_min/include -I./wolfcrypt_min -I$WOLFSSL_ROOT"
 mkdir -p "$T/obj"
 for f in session-management/device_session.c Crypto/src/crypto_api_wolf.c session-management/l2_link.c \
-         session-management/l2_stream.c trust/src/cert_verify.c $TRUST_CORE_SRCS $TRUST_PORT_SRC \
+         session-management/l2_stream.c risk_v2/src/wire/rv2_wire_codec.c trust/src/cert_verify.c $TRUST_CORE_SRCS $TRUST_PORT_SRC \
          trust/src/trust_backend_wolfssl.c $WC_SRCS; do
     $CC $DEVFLAGS -I"$T/gen" -I"$T/gen/dev01" -c "$f" -o "$T/obj/$(echo "$f" | tr '/' '_').o" || { echo "device build failed: $f"; exit 1; }
 done
@@ -68,7 +68,7 @@ done
 PQFLAGS="-DDEVICE_PQ_KEM -DDEVICE_PQ_SIG"
 mkdir -p "$T/obj_pq"
 for f in session-management/device_session.c Crypto/src/crypto_api_wolf.c session-management/l2_link.c \
-         session-management/l2_stream.c trust/src/cert_verify.c $TRUST_CORE_SRCS $TRUST_PORT_SRC \
+         session-management/l2_stream.c risk_v2/src/wire/rv2_wire_codec.c trust/src/cert_verify.c $TRUST_CORE_SRCS $TRUST_PORT_SRC \
          trust/src/trust_backend_wolfssl.c $WC_SRCS; do
     $CC $DEVFLAGS $PQFLAGS -I"$T/gen" -I"$T/gen/dev01" -c "$f" -o "$T/obj_pq/$(echo "$f" | tr '/' '_').o" || { echo "PQ device build failed: $f"; exit 1; }
 done
