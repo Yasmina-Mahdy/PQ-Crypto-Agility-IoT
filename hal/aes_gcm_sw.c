@@ -43,15 +43,24 @@ int hal_sw_aes_openssl_compiled(void) {
 #endif
 }
 
+/* libsodium must be initialised before crypto_aead_aes256gcm_is_available() tells the truth (the CPU feature
+ * detection runs in sodium_init). Do it here, once: sodium_init() is idempotent and thread-safe, so the backend
+ * choice never depends on whether the application initialised libsodium. */
+static int aes_available(void) {
+    static volatile int inited;
+    if (!inited) { if (sodium_init() < 0) return 0; inited = 1; }
+    return crypto_aead_aes256gcm_is_available();
+}
+
 #ifdef HAL_SW_AES_OPENSSL
-static int use_openssl(void) { return g_force_openssl || !crypto_aead_aes256gcm_is_available(); }
+static int use_openssl(void) { return g_force_openssl || !aes_available(); }
 #else
-static int use_openssl(void) { return 0; }
+static int use_openssl(void) { (void)aes_available(); return 0; }
 #endif
 
 const char *hal_sw_aes_backend_name(void) {
     if (use_openssl()) return "openssl";
-    return crypto_aead_aes256gcm_is_available() ? "libsodium" : "none";
+    return aes_available() ? "libsodium" : "none";
 }
 
 int hal_aes_gcm_sw_encrypt(session_ctx_t *ctx,
