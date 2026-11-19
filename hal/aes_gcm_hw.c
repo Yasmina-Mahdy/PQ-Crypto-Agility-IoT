@@ -24,6 +24,7 @@
 #include <time.h>
 #include "hal.h"
 #include "aes_gcm_regs.h"
+#include "board_config.h"
 
 /* Bits added by the RTL fix (STATUS never stale, decrypt). Pending the
  * aes_gcm_regs.h update (docs/aes_gcm_regs_h.patch); these guards become
@@ -41,7 +42,7 @@
 #define AES_STATUS_ERR          (1u << 5)   /* NEXT/DONE without INIT */
 #endif
 #ifndef AES_REG_BLKCFG
-#define AES_REG_BLKCFG          (AES_GCM_BASE + 0x68)  /* next block: [3:0] bytes (0=16), [8] AAD */
+#define AES_REG_BLKCFG          (0x68)  /* next block: [3:0] bytes (0=16), [8] AAD */
 #define AES_BLKCFG_AAD          (1u << 8)
 #endif
 
@@ -61,13 +62,20 @@ uint32_t aes_gcm_sim_read(uint32_t offset);
 void     aes_gcm_sim_write(uint32_t offset, uint32_t value);
 
 typedef int hw_dev_t;
-static int  hw_open(hw_dev_t *dev)  { *dev = 0; return CRYPTO_OK; }
+static int  hw_open(hw_dev_t *dev)
+{
+    *dev = 0;
+    if (!pq_board_get()) return CRYPTO_ERR_BACKEND;      /* unknown PQ_BOARD: refuse */
+    if (pq_id_check_mode())                              /* warn-only; the sim checks on every open */
+        pq_aes_id_report(aes_gcm_sim_read(AES_REG_ID), aes_gcm_sim_read(AES_REG_VERSION));
+    return CRYPTO_OK;
+}
 static void hw_close(hw_dev_t *dev) { (void)dev; }
 void hal_aes_gcm_hw_unmap(void) { }
 static void wr(hw_dev_t *dev, unsigned long reg, uint32_t v)
-{ (void)dev; aes_gcm_sim_write((uint32_t)(reg - AES_GCM_BASE), v); }
+{ (void)dev; aes_gcm_sim_write((uint32_t)reg, v); }
 static uint32_t rd(hw_dev_t *dev, unsigned long reg)
-{ (void)dev; return aes_gcm_sim_read((uint32_t)(reg - AES_GCM_BASE)); }
+{ (void)dev; return aes_gcm_sim_read((uint32_t)reg); }
 
 #else
 #include <sys/mman.h>
@@ -92,19 +100,26 @@ static int hw_open(hw_dev_t *dev) {
         pthread_mutex_lock(&g_regs_lock);
         r = atomic_load_explicit(&g_regs, memory_order_relaxed);
         if (!r) {
+            const pq_board_t *board = pq_board_get();   /* NULL: unknown PQ_BOARD, never guess an address */
+            if (!board) {
+                pthread_mutex_unlock(&g_regs_lock);
+                return CRYPTO_ERR_BACKEND;
+            }
             int fd = open("/dev/mem", O_RDWR | O_SYNC | O_CLOEXEC);
             if (fd < 0) {
                 pthread_mutex_unlock(&g_regs_lock);
                 return CRYPTO_ERR_BACKEND;
             }
             void *base = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE,
-                              MAP_SHARED, fd, AES_GCM_BASE);
+                              MAP_SHARED, fd, (off_t)board->aes_base);
             close(fd);
             if (base == MAP_FAILED) {
                 pthread_mutex_unlock(&g_regs_lock);
                 return CRYPTO_ERR_BACKEND;
             }
             r = (volatile uint32_t *)base;
+            if (pq_id_check_mode())      /* before first use; warn-only, never fails (today's bitstreams have no ID) */
+                pq_aes_id_report(r[AES_REG_ID / 4], r[AES_REG_VERSION / 4]);
             atomic_store_explicit(&g_regs, r, memory_order_release);
         }
         pthread_mutex_unlock(&g_regs_lock);
@@ -125,9 +140,9 @@ void hal_aes_gcm_hw_unmap(void) {
 /* /dev/mem + O_SYNC maps as Device memory: accesses to the same device are
  * not reordered, so no explicit barrier is needed between them. */
 static void wr(hw_dev_t *dev, unsigned long reg, uint32_t v)
-{ (*dev)[(reg - AES_GCM_BASE) / 4] = v; }
+{ (*dev)[reg / 4] = v; }
 static uint32_t rd(hw_dev_t *dev, unsigned long reg)
-{ return (*dev)[(reg - AES_GCM_BASE) / 4]; }
+{ return (*dev)[reg / 4]; }
 #endif
 
 /* bytes -> big-endian register words and back */
