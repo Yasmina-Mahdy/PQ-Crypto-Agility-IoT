@@ -1,0 +1,30 @@
+OpenSSL 3.0.2 15 Mar 2022 (Library: OpenSSL 3.0.2 15 Mar 2022)
+Features	: half thumb fastmult vfp edsp neon vfpv3 tls vfpd32 
+Doing AES-256-GCM for 3s on 16 size blocks: 1989550 AES-256-GCM's in 3.00s
+Doing AES-256-GCM for 3s on 64 size blocks: 598471 AES-256-GCM's in 3.00s
+Doing AES-256-GCM for 3s on 256 size blocks: 167284 AES-256-GCM's in 3.00s
+Doing AES-256-GCM for 3s on 1024 size blocks: 46567 AES-256-GCM's in 3.00s
+Doing AES-256-GCM for 3s on 8192 size blocks: 5970 AES-256-GCM's in 3.00s
+Doing AES-256-GCM for 3s on 16384 size blocks: 2977 AES-256-GCM's in 3.00s
+version: 3.0.2
+built on: Wed Mar 16 08:35:51 2022 UTC
+options: bn(64,32)
+compiler: gcc -fPIC -pthread -Wa,--noexecstack -Wall -Wa,--noexecstack -g -O2 -ffile-prefix-map=/build/openssl-3.0.2=. -fstack-protector-strong -Wformat -Werror=format-security -DOPENSSL_TLS_SECURITY_LEVEL=2 -DOPENSSL_USE_NODELETE -DOPENSSL_PIC -DOPENSSL_BUILDING_OPENSSL -DNDEBUG -D_LARGEFILE_SOURCE -D_FILE_OFFSET_BITS=64 -Wdate-time -D_FORTIFY_SOURCE=2
+CPUINFO: OPENSSL_armcap=0x1
+The 'numbers' are in 1000s of bytes per second processed.
+type             16 bytes     64 bytes    256 bytes   1024 bytes   8192 bytes  16384 bytes
+AES-256-GCM      10610.93k    12767.38k    14274.90k    15894.87k    16302.08k    16258.39k
+Doing AES-256-GCM for 3s on 16 size blocks: 1521590 AES-256-GCM's in 3.00s
+Doing AES-256-GCM for 3s on 64 size blocks: 438715 AES-256-GCM's in 3.00s
+Doing AES-256-GCM for 3s on 256 size blocks: 115226 AES-256-GCM's in 3.00s
+Doing AES-256-GCM for 3s on 1024 size blocks: 29111 AES-256-GCM's in 3.00s
+Doing AES-256-GCM for 3s on 8192 size blocks: 3713 AES-256-GCM's in 3.00s
+Doing AES-256-GCM for 3s on 16384 size blocks: 1861 AES-256-GCM's in 3.00s
+version: 3.0.2
+built on: Wed Mar 16 08:35:51 2022 UTC
+options: bn(64,32)
+compiler: gcc -fPIC -pthread -Wa,--noexecstack -Wall -Wa,--noexecstack -g -O2 -ffile-prefix-map=/build/openssl-3.0.2=. -fstack-protector-strong -Wformat -Werror=format-security -DOPENSSL_TLS_SECURITY_LEVEL=2 -DOPENSSL_USE_NODELETE -DOPENSSL_PIC -DOPENSSL_BUILDING_OPENSSL -DNDEBUG -D_LARGEFILE_SOURCE -D_FILE_OFFSET_BITS=64 -Wdate-time -D_FORTIFY_SOURCE=2
+CPUINFO: OPENSSL_armcap=0x0 env:0
+The 'numbers' are in 1000s of bytes per second processed.
+type             16 bytes     64 bytes    256 bytes   1024 bytes   8192 bytes  16384 bytes
+AES-256-GCM       8115.15k     9359.25k     9832.62k     9936.55k    10138.97k    10163.54k
