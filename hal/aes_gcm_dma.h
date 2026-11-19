@@ -15,6 +15,7 @@
  *   - board = PQ_BOARD=kr260|pynqz2 (default kr260); the 32-bit DMA of the PYNQ-Z2 has no *_MSB registers
  */
 #include "hal.h"
+#include "dma_irq.h"
 
 
 int hal_aes_gcm_dma_encrypt(session_ctx_t *ctx,
@@ -36,3 +37,25 @@ int hal_aes_gcm_dma_init(void);
 /* Unmap the register windows and the buffer and close the descriptors; the next call sets them up
  * again. Only with the HAL hardware lock held (hal.c: bitstream switching). */
 void hal_aes_gcm_dma_unmap(void);
+
+/* Interrupt-driven completion (opt-in, polling stays the default; hal/dma_irq.h, hal.c AES_GCM_DMA_IRQ=1).
+ * Same contract as hal_aes_gcm_dma_encrypt/decrypt, but IOC_IrqEn is set on the S2MM channel and the wait is a short
+ * poll (50 us) followed by a sleep on the AES DMA's UIO device (board config aes_uio, env AES_GCM_UIO, found by name).
+ *   - interrupt missed but the job done at the timeout: counted (stats.missed), result correct
+ *   - nothing completes within the (job-size scaled) timeout: CRYPTO_ERR_BACKEND, like the polling path
+ *   - no such UIO device: CRYPTO_ERR_UNSUPPORTED (reason: hal_aes_gcm_dma_irq_why()) */
+int hal_aes_gcm_dma_irq_encrypt(session_ctx_t *ctx,
+                                const uint8_t *pt,  size_t pt_len,
+                                const uint8_t *ad,  size_t ad_len,
+                                uint8_t *ct_out,   size_t *ct_len_out);
+int hal_aes_gcm_dma_irq_decrypt(session_ctx_t *ctx,
+                                const uint8_t *ct,  size_t ct_len,
+                                const uint8_t *ad,  size_t ad_len,
+                                uint8_t *pt_out,   size_t *pt_len_out);
+int         hal_aes_gcm_dma_irq_available(void);   /* UIO device attached and the DMA usable */
+const char *hal_aes_gcm_dma_irq_why(void);         /* why not, when unavailable */
+void        hal_aes_gcm_dma_irq_get_stats(dma_irq_stats_t *out);
+/* Tests: use this fd as the UIO device (-1: look it up by name); poll_us (-1 keeps the default), floor_ms /
+ * bytes_per_ms (0 keeps the default) shorten the waits; hook = dma_irq_t test hook (may be NULL). */
+void        hal_aes_gcm_dma_irq_reset_for_test(int fd, unsigned poll_us, unsigned floor_ms, unsigned bytes_per_ms,
+                                               void (*hook)(void *, int), void *hook_arg);

@@ -64,9 +64,15 @@
 static pthread_mutex_t   g_hw_lock = PTHREAD_MUTEX_INITIALIZER;
 static hal_hw_encrypt_fn g_hw_enc  = hal_aes_gcm_hw_encrypt;    /* AXI-Lite */
 static hal_hw_decrypt_fn g_hw_dec  = hal_aes_gcm_hw_decrypt;
-static hal_hw_encrypt_fn g_dma_enc = hal_aes_gcm_dma_encrypt;
-static hal_hw_decrypt_fn g_dma_dec = hal_aes_gcm_dma_decrypt;
-static hal_dma_init_fn   g_dma_init = hal_aes_gcm_dma_init;
+/* NULL = the real DMA backend: polling, or interrupt-driven when AES_GCM_DMA_IRQ=1 and the engine's UIO device exists
+ * (g_dma_irq_use, decided in load_config). The test hooks store stand-ins here. */
+static hal_hw_encrypt_fn g_dma_enc;
+static hal_hw_decrypt_fn g_dma_dec;
+static hal_dma_init_fn   g_dma_init;
+static int               g_dma_irq_use;
+static hal_hw_encrypt_fn dma_enc_fn(void) { return g_dma_enc ? g_dma_enc : g_dma_irq_use ? hal_aes_gcm_dma_irq_encrypt : hal_aes_gcm_dma_encrypt; }
+static hal_hw_decrypt_fn dma_dec_fn(void) { return g_dma_dec ? g_dma_dec : g_dma_irq_use ? hal_aes_gcm_dma_irq_decrypt : hal_aes_gcm_dma_decrypt; }
+static int               dma_init_call(void) { return g_dma_init ? g_dma_init() : hal_aes_gcm_dma_init(); }
 
 /* The state below is only touched while g_hw_lock is held (and by the test hooks). */
 enum { DMA_UNPROBED, DMA_OK, DMA_UNAVAILABLE };
@@ -173,6 +179,12 @@ void hal_hw_lock_reset_for_test(int enable) { lk_reset(); g_lk_enabled = enable;
 static void load_config(void) {
     g_cfg_loaded = 1;
     g_dma_min = HAL_DMA_MIN_BYTES_DEFAULT;
+    const char *ir = getenv("AES_GCM_DMA_IRQ");           /* opt-in: interrupt-driven DMA completion (hal/dma_irq.h) */
+    g_dma_irq_use = 0;
+    if (ir && !strcmp(ir, "1") && !g_dma_enc && !g_dma_dec && !g_dma_init) {
+        if (hal_aes_gcm_dma_irq_available()) g_dma_irq_use = 1;
+        else fprintf(stderr, "hal: AES_GCM_DMA_IRQ=1 but interrupt mode is unavailable (%s) - the DMA keeps polling\n", hal_aes_gcm_dma_irq_why());
+    }
     const char *rp = getenv("AES_GCM_REPROBE");
     g_reprobe_on = !(rp && !strcmp(rp, "0"));
     const char *e = getenv("AES_GCM_DMA_MIN_BYTES");
@@ -191,7 +203,7 @@ static int want_dma(size_t msg_len, size_t ad_len) {
     size_t total = (ad_len > SIZE_MAX - msg_len) ? SIZE_MAX : msg_len + ad_len;
     if (total < g_dma_min) return 0;
     if (g_dma_state == DMA_UNPROBED) {
-        int r = g_dma_init();
+        int r = dma_init_call();
         g_dma_state = (r == CRYPTO_OK) ? DMA_OK : DMA_UNAVAILABLE;
         if (r != CRYPTO_OK)
             fprintf(stderr, "hal: DMA backend unavailable (code %d), using AXI-Lite for all messages\n", r);
@@ -204,9 +216,10 @@ void hal_set_hw_backends_for_test(hal_hw_encrypt_fn axi_enc, hal_hw_decrypt_fn a
                                   hal_dma_init_fn dma_init) {
     g_hw_enc   = axi_enc  ? axi_enc  : hal_aes_gcm_hw_encrypt;
     g_hw_dec   = axi_dec  ? axi_dec  : hal_aes_gcm_hw_decrypt;
-    g_dma_enc  = dma_enc  ? dma_enc  : hal_aes_gcm_dma_encrypt;
-    g_dma_dec  = dma_dec  ? dma_dec  : hal_aes_gcm_dma_decrypt;
-    g_dma_init = dma_init ? dma_init : hal_aes_gcm_dma_init;
+    g_dma_enc  = dma_enc;         /* NULL: the real backend */
+    g_dma_dec  = dma_dec;
+    g_dma_init = dma_init;
+    g_dma_irq_use = 0;
     g_dma_state = DMA_UNPROBED;     /* re-probe and re-read the environment */
     g_cfg_loaded = 0;
     g_hw_failed = 0;
@@ -313,9 +326,9 @@ static int probe_locked(void) {
     if (!g_cfg_loaded) load_config();
     g_dma_state = DMA_UNPROBED;
     int rc = probe_one("AXI-Lite", g_hw_enc, 16);                   /* AXI-Lite: one block */
-    int dma = rc == 0 && g_dma_init() == CRYPTO_OK;
+    int dma = rc == 0 && dma_init_call() == CRYPTO_OK;
     g_dma_state = dma ? DMA_OK : DMA_UNAVAILABLE;
-    if (rc == 0 && dma) rc = probe_one("DMA", g_dma_enc, 200);  /* DMA: several blocks plus a partial one */
+    if (rc == 0 && dma) rc = probe_one("DMA", dma_enc_fn(), 200);  /* DMA: several blocks plus a partial one */
     if (rc == 0) {
         g_hw_failed = 0;
         g_reprobe_interval_ms = HAL_REPROBE_FIRST_MS;       /* recovered: the next failure starts the backoff again */
@@ -381,7 +394,7 @@ int hal_aes_gcm_encrypt(session_ctx_t *ctx,
         if (g_hw_failed) reprobe_locked();
         if (!g_hw_failed && atomic_load(&g_hw_attached)) {
             if (want_dma(pt_len, ad_len)) {
-                ret = g_dma_enc(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out);
+                ret = dma_enc_fn()(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out);
                 path = 2;
             }
             if (ret == CRYPTO_ERR_UNSUPPORTED) {    /* small message, no DMA, or too big for its buffer */
@@ -420,7 +433,7 @@ int hal_aes_gcm_decrypt(session_ctx_t *ctx,
         if (g_hw_failed) reprobe_locked();
         if (!g_hw_failed && atomic_load(&g_hw_attached)) {
             if (want_dma(ct_len >= 16 ? ct_len - 16 : 0, ad_len)) {
-                ret = g_dma_dec(ctx, ct, ct_len, ad, ad_len, pt_out, pt_len_out);
+                ret = dma_dec_fn()(ctx, ct, ct_len, ad, ad_len, pt_out, pt_len_out);
                 path = 3;
             }
             if (ret == CRYPTO_ERR_UNSUPPORTED) {
