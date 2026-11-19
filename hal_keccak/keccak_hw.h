@@ -9,6 +9,7 @@
  */
 #include <stdint.h>
 #include <stddef.h>
+#include "../hal/dma_irq.h"
 
 #define KECCAK_OK            0
 #define KECCAK_E_NODEV      -1   /* could not map registers / DMA buffer */
@@ -57,6 +58,19 @@ int  keccak_hw_run(int mode, const uint8_t *in, size_t inlen,
 int  keccak_hw_start(int mode, const uint8_t *in, size_t inlen, unsigned out_lanes);
 int  keccak_hw_poll(void);
 int  keccak_hw_finish(uint8_t *out);
+
+/* Interrupt-driven completion (opt-in: KECCAK_IRQ=1 makes keccak_hw_run/start use it by default; these force it for
+ * one call). A short poll, then a sleep on the engine's UIO device (board config keccak_uio, env KECCAK_UIO, found by
+ * name); see hal/dma_irq.h. Nothing completing within the job-size scaled timeout is KECCAK_E_TIMEOUT (hal_keccak
+ * records it as an FPGA failure and serves the call in software); done-but-no-interrupt is counted as "missed".
+ * KECCAK_E_NODEV if the UIO device is missing. keccak_hw_finish completes a job started with either. */
+int  keccak_hw_run_irq(int mode, const uint8_t *in, size_t inlen, uint8_t *out, unsigned out_lanes);
+int  keccak_hw_start_irq(int mode, const uint8_t *in, size_t inlen, unsigned out_lanes);
+int  keccak_hw_irq_available(void);
+void keccak_hw_irq_get_stats(dma_irq_stats_t *out);
+/* Tests: see hal_aes_gcm_dma_irq_reset_for_test */
+void keccak_hw_irq_reset_for_test(int fd, unsigned poll_us, unsigned floor_ms, unsigned bytes_per_ms,
+                                  void (*hook)(void *, int), void *hook_arg);
 
 /* Largest message keccak_hw_run accepts (DMA buffer size minus output area). */
 size_t keccak_hw_max_input(void);
