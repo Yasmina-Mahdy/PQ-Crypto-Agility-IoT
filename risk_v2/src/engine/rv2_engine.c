@@ -31,7 +31,6 @@ typedef struct rv2_session {
     rv2_stream *streams;
     rv2_pend *pend;
     rv2_wear wear;
-    double key_since_days;         /* when the current key was installed (engine clock) */
     char ef_logged[8][64]; int n_ef_logged;   /* enrolled_for admissions already logged in this session (one line per type) */
     struct rv2_session *next;
 } rv2_session;
@@ -137,16 +136,6 @@ static void admit(rv2_engine *e, rv2_session *s, uint32_t id, const char *type, 
 static int ef_has(rv2_engine *e, const char *dev, const char *type) {
     for (size_t i = 0; i < e->nef; i++) if (!strcmp(e->ef[i].device, dev) && !strcmp(e->ef[i].type, type)) return 1;
     return 0;
-}
-int rv2_key_age_due(rv2_engine *e, uint64_t sid) {
-    int due = 0;
-    if (!e) return 0;
-    rv2_mutex_lock(e->mu);
-    rv2_session *s = find(e, sid);
-    if (s && e->have_policy && e->policy.wear_key_age_seconds > 0)
-        due = (now_days(e) - s->key_since_days) * RV2_SECONDS_PER_DAY >= e->policy.wear_key_age_seconds - 0.001;   /* ms tolerance: the clock is a double of days */
-    rv2_mutex_unlock(e->mu);
-    return due;
 }
 int rv2_enrolled_for_add(rv2_engine *e, const char *dev, const char *type) {
     if (!e || !dev || !type || !dev[0] || !type[0] || strlen(dev) > 63 || strlen(type) > 63) return -1;
@@ -276,7 +265,6 @@ int rv2_open_session(rv2_engine *e, const rv2_session_req *req, rv2_session_resu
     rv2_session *s = calloc(1, sizeof *s);
     if (!s) { rv2_mutex_unlock(e->mu); return -1; }
     wear_init(e, &s->wear);
-    s->key_since_days = now_days(e);
     if (req->start_pq) s->mode = RV2_MODE_PQ;
     s->id = e->next_sid++; s->manifest = *req->manifest; s->device_pq = req->device_pq; s->upstream_pq = req->upstream_pq;
     s->next = e->buckets[s->id % NBUCKETS]; e->buckets[s->id % NBUCKETS] = s;
@@ -583,7 +571,7 @@ int rv2_notify_rekeyed(rv2_engine *e, uint64_t sid) {
     if (!e) return -1;
     rv2_mutex_lock(e->mu);
     rv2_session *s = find(e, sid);
-    if (s) { rv2_wear_reset(&s->wear); s->key_since_days = now_days(e); elog(e, "ev=rekeyed sess=%llu session_mode=%s", (unsigned long long)sid, rv2_mode_name(s->mode)); rc = 0; }   /* mode untouched */
+    if (s) { rv2_wear_reset(&s->wear); elog(e, "ev=rekeyed sess=%llu session_mode=%s", (unsigned long long)sid, rv2_mode_name(s->mode)); rc = 0; }   /* mode untouched */
     rv2_mutex_unlock(e->mu);
     return rc;
 }

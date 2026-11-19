@@ -46,7 +46,6 @@ typedef struct {
     double wear_records_limit;
     double wear_request_fraction;     /* PLACEHOLDER: request a rekey at this fraction of either limit (default 0.9) */
     int    wear_rekey_fresh_exchange;
-    double wear_key_age_seconds;      /* P1-6: 0 = off. A key older than this gets a same-mode rekey (reason 0x04). Never changes the mode. */
     rv2_tier tier_rule[3][2];         /* [reversibility][aggregation] -> tier. Default: the higher of the two single-axis tiers. */
     int    tier_rule_explicit;        /* 1 when policy.json carried a tier_rule table */
     char   warnings[320];             /* non-fatal findings from the loader, ';'-separated */

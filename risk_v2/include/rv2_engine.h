@@ -41,10 +41,6 @@ int  rv2_enrolled_for_get(rv2_engine *e, size_t i, char *device, char *type);
 int  rv2_enrolled_for_save(rv2_engine *e, const char *path);
 int  rv2_enrolled_for_load(rv2_engine *e, const char *path, char *err, size_t errlen);
 size_t rv2_enrolled_for_count(rv2_engine *e);
-/* P1-6: 1 if the session's current key is older than policy wear.key_age_seconds (0 = off, never due). The gateway then runs a same-mode rekey
- * (reason 0x04); the age restarts at rv2_notify_rekeyed. An age limit bounds how long a STOLEN session key is useful (classical key compromise);
- * it never changes the mode and is not about quantum risk. */
-int  rv2_key_age_due(rv2_engine *e, uint64_t sid);
 int  rv2_engine_decidable(const rv2_engine *e);   /* 1 if both policy and registry are loaded */
 
 /* RV2_ACT_PENDING_LABEL (Phase 7) is returned only by rv2_open_stream_ex(allow_pending=1): the type is not in the registry,

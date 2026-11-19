@@ -79,32 +79,10 @@ int main(void) {
       CHECK("calendar_tick_hours_is_readable_from_the_engine", NEAR(rv2_engine_tick_hours(e), 24.0, 1e-12) || rv2_engine_tick_hours(e) > 0);
       rv2_engine_destroy(e); }
 
-    /* ---- P1-6: key age limit. Off by default; when on, an old key is due for a same-mode rekey; the age restarts after the rekey; never a mode change ---- */
-    { CHECK("key_age_default_is_off", !rv2_policy_load(CFG("policy.json"), &P, err, sizeof err) && P.wear_key_age_seconds == 0);
-      harness_reset(); rv2_engine *e = mk_engine(); rv2_session_result sr = open_sess(e, "room-sensor", "device-heartbeat", "", 1, 1);
-      advance_years(0.0001);
-      CHECK("key_age_off_never_due_even_for_an_old_key", !rv2_key_age_due(e, sr.session_id)); rv2_engine_destroy(e);
-      char *t = tu_replace(FIX("policy_acceptance.json"), "\"wear\": {", "\"wear\": {\"key_age_seconds\": 3600, ");
-      CHECK("test_policy_for_key_age_has_the_field", t != NULL);
-      if (t) { FILE *f = fopen(FIX("_tmp_key_age.json"), "w"); if (f) { fputs(t, f); fclose(f); } free(t); }
-      CHECK("key_age_policy_loads_with_the_value", !rv2_policy_load(FIX("_tmp_key_age.json"), &P, err, sizeof err) && P.wear_key_age_seconds == 3600);
-      harness_reset();
-      e = mk_engine_with(FIX("_tmp_key_age.json"), CATALOGUE, 1); sr = open_sess(e, "room-sensor", "device-heartbeat", "", 1, 1);
-      CHECK("key_age_fresh_key_is_not_due", !rv2_key_age_due(e, sr.session_id));
-      g_days += 1800.0 / RV2_SECONDS_PER_DAY;
-      CHECK("key_age_half_the_limit_is_not_due", !rv2_key_age_due(e, sr.session_id));
-      g_days += 1800.0 / RV2_SECONDS_PER_DAY;
-      CHECK("key_age_at_the_limit_is_due", rv2_key_age_due(e, sr.session_id));
-      CHECK("key_age_unknown_session_is_not_due", !rv2_key_age_due(e, 9999));
-      rv2_mode m0; rv2_session_mode(e, sr.session_id, &m0);
-      rv2_notify_rekeyed(e, sr.session_id);
-      rv2_mode m1; rv2_session_mode(e, sr.session_id, &m1);
-      CHECK("key_age_restarts_after_the_rekey_and_never_changes_the_mode", !rv2_key_age_due(e, sr.session_id) && m0 == m1);
-      g_days += 3601.0 / RV2_SECONDS_PER_DAY;
-      CHECK("key_age_due_again_an_hour_after_the_rekey", rv2_key_age_due(e, sr.session_id));
-      rv2_engine_destroy(e); remove(FIX("_tmp_key_age.json"));
-      char *bad = tu_replace(CFG("policy.json"), "\"request_fraction\": 0.9", "\"request_fraction\": 0.9, \"key_age_seconds\": -5");
-      CHECK("key_age_negative_is_rejected", bad && rv2_policy_parse(bad, &P, err, sizeof err) == -1 && strstr(err, "key_age_seconds")); free(bad); }
+    /* ---- No key age limit: keys are replaced on wear (bytes/records) and risk escalation only. A policy that still names
+     *      wear.key_age_seconds is rejected as an unknown field, so an old policy file cannot silently expect a rekey that never happens. ---- */
+    { char *old = tu_replace(CFG("policy.json"), "\"request_fraction\": 0.9", "\"request_fraction\": 0.9, \"key_age_seconds\": 3600");
+      CHECK("key_age_seconds_is_rejected_as_an_unknown_wear_field", old && rv2_policy_parse(old, &P, err, sizeof err) == -1 && strstr(err, "wear.key_age_seconds")); free(old); }
 
     printf("%s\n", tu_fail ? "POLICY CHECK TESTS FAILED" : "policy check tests ok");
     return tu_fail ? 1 : 0;
