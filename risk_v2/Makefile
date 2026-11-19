@@ -1,7 +1,7 @@
 # Risk v2 build: standalone, does not touch root Makefile / v1 targets.
 # Core is portable C11 (no gnu extensions); root repo uses gnu11 (see docs/risk_v2/REPO_MAP.md).
 CC      ?= cc
-CFLAGS  ?= -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -O1
+CFLAGS  ?= -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -O1 -D_FILE_OFFSET_BITS=64
 ROOT    := ..
 INC     := -Iinclude
 BUILD   := build
