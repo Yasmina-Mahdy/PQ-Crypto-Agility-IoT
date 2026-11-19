@@ -14,6 +14,9 @@
  *   3. MM2S: DMACR.RS = 1, SA = in, LENGTH = in length (skipped if 0)
  *   4. wait S2MM DMASR.IOC (and MM2S), check error bits, clear IOC
  *
+ * Completion: polling by default. hal_aes_gcm_dma_irq_encrypt/decrypt use the same sequence but set IOC_IrqEn on the
+ * S2MM channel and wait with dma_irq_wait() (short poll, then sleep on the engine's UIO device; see dma_irq.h).
+ *
  * Built with -DAES_GCM_HW_SIM for co-simulation (hw/aes_gcm/cosim): register
  * accesses and the buffer are provided by the harness.
  */
@@ -22,10 +25,13 @@
 #include <stdio.h>
 #include <time.h>
 #include <stdatomic.h>
+#include <stdlib.h>
+#include <pthread.h>
 #include "hal.h"
 #include "aes_gcm_regs.h"
 #include "aes_gcm_dma.h"
 #include "board_config.h"
+#include "dma_irq.h"
 
 /* accelerator registers not (yet) in aes_gcm_regs.h - see docs/aes_gcm_regs_h.patch */
 #ifndef AES_CTRL_DECRYPT
@@ -331,9 +337,12 @@ static int dma_recover(dma_dev_t *d) {
 /* One GCM operation through the DMA. in/len: PT (encrypt) or CT (decrypt).
  * On success out_blocks points into the DMA buffer: len result bytes,
  * then (at PAD16(len)) the 16-byte tag. */
+typedef struct { dma_dev_t *d; uint32_t sr; } sr_ctx_t;
+static uint32_t sr_read(void *c) { sr_ctx_t *x = c; return dma_rd(x->d, x->sr); }
+
 static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], int decrypt,
                    const uint8_t *aad, size_t aad_len, const uint8_t *in, size_t len,
-                   const uint8_t **out_blocks) {
+                   const uint8_t **out_blocks, dma_irq_t *irq) {
     size_t in_len  = PAD16(aad_len) + PAD16(len);
     size_t out_off = (in_len + 63) & ~(size_t)63;          /* cache-line aligned */
     size_t out_len = PAD16(len) + TAG_BYTES;
@@ -354,8 +363,11 @@ static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], in
      * operation's wipe, so nothing is written back over the device's output later */
     if (dev_sync_for_device(d, 0, out_off + out_len) != CRYPTO_OK) return CRYPTO_ERR_BACKEND;
 
-    /* 1. arm S2MM first so no output beat waits on an unarmed channel */
-    dma_wr(d, DMA_S2MM_DMACR, DMACR_RS);
+    /* interrupt mode: drain an old event and re-enable the interrupt BEFORE the job can raise one */
+    if (irq && dma_irq_arm(irq) != 0) return CRYPTO_ERR_BACKEND;
+
+    /* 1. arm S2MM first so no output beat waits on an unarmed channel (IOC_IrqEn only in interrupt mode) */
+    dma_wr(d, DMA_S2MM_DMACR, DMACR_RS | (irq ? DMA_DMACR_IOC_IRQEN : 0));
     dma_wr(d, DMA_S2MM_DA, (uint32_t)out_pa);
     if (d->dma_bits == 64) dma_wr(d, DMA_S2MM_DA_MSB, (uint32_t)(out_pa >> 32));   /* no MSB register at 32 bits */
     dma_wr(d, DMA_S2MM_LENGTH, (uint32_t)out_len);
@@ -381,7 +393,12 @@ static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], in
     }
 
     /* 4. completion */
-    if (dma_wait(d, DMA_S2MM_DMASR) != CRYPTO_OK) goto fail;
+    if (irq) {
+        sr_ctx_t sc = { d, DMA_S2MM_DMASR };
+        int w = dma_irq_wait(irq, sr_read, &sc, in_len + out_len);
+        if (w < 0) goto fail;                                   /* error bits, timeout with nothing done, no device */
+        dma_wr(d, DMA_S2MM_DMASR, DMASR_IOC);                   /* clear the interrupt status (write 1 to clear) */
+    } else if (dma_wait(d, DMA_S2MM_DMASR) != CRYPTO_OK) goto fail;
     if (in_len && dma_wait(d, DMA_MM2S_DMASR) != CRYPTO_OK) goto fail;
     if (gcm_rd(d, AES_REG_STATUS) & AES_STATUS_ERR) goto fail;
     if (dev_sync_for_cpu(d, out_off, out_len) != CRYPTO_OK) goto fail;   /* invalidate before reading the output */
@@ -407,10 +424,10 @@ int hal_aes_gcm_dma_init(void) {
     return ret;
 }
 
-int hal_aes_gcm_dma_encrypt(session_ctx_t *ctx,
+static int dma_encrypt_impl(session_ctx_t *ctx,
                             const uint8_t *pt,  size_t pt_len,
                             const uint8_t *ad,  size_t ad_len,
-                            uint8_t *ct_out,   size_t *ct_len_out) {
+                            uint8_t *ct_out,   size_t *ct_len_out, dma_irq_t *irq) {
     if (!ctx || !ct_out || !ct_len_out || (ad_len && !ad) || (pt_len && !pt)) return CRYPTO_ERR_INVALID;
     /* The IV is built from seq_num: never wrap it. The last value (UINT64_MAX) is never used,
      * so the counter cannot return to 0 and repeat an IV under the same key. The session must be re-keyed. */
@@ -422,7 +439,7 @@ int hal_aes_gcm_dma_encrypt(session_ctx_t *ctx,
     uint8_t iv[12];
     build_iv(ctx->iv_seed_enc, ctx->seq_num_enc, iv);
     const uint8_t *res;
-    ret = dma_gcm(&d, ctx->aes_key_enc, iv, 0, ad, ad_len, pt, pt_len, &res);
+    ret = dma_gcm(&d, ctx->aes_key_enc, iv, 0, ad, ad_len, pt, pt_len, &res, irq);
     if (ret == CRYPTO_OK) {
         memcpy(ct_out, res, pt_len);
         memcpy(ct_out + pt_len, res + PAD16(pt_len), TAG_BYTES);
@@ -435,10 +452,10 @@ int hal_aes_gcm_dma_encrypt(session_ctx_t *ctx,
     return ret;
 }
 
-int hal_aes_gcm_dma_decrypt(session_ctx_t *ctx,
+static int dma_decrypt_impl(session_ctx_t *ctx,
                             const uint8_t *ct,  size_t ct_len,
                             const uint8_t *ad,  size_t ad_len,
-                            uint8_t *pt_out,   size_t *pt_len_out) {
+                            uint8_t *pt_out,   size_t *pt_len_out, dma_irq_t *irq) {
     if (!ctx || !ct || !pt_len_out || ct_len < TAG_BYTES || (ad_len && !ad)) return CRYPTO_ERR_INVALID;
     size_t pt_len = ct_len - TAG_BYTES;
     if (pt_len && !pt_out) return CRYPTO_ERR_INVALID;
@@ -449,7 +466,7 @@ int hal_aes_gcm_dma_decrypt(session_ctx_t *ctx,
     uint8_t iv[12];
     build_iv(ctx->iv_seed_dec, ctx->seq_num_dec, iv);
     const uint8_t *res;
-    ret = dma_gcm(&d, ctx->aes_key_dec, iv, 1, ad, ad_len, ct, pt_len, &res);
+    ret = dma_gcm(&d, ctx->aes_key_dec, iv, 1, ad, ad_len, ct, pt_len, &res, irq);
     if (ret == CRYPTO_OK) {
         /* Constant-time tag comparison; plaintext leaves the DMA buffer only on a match */
         uint8_t diff = 0;
@@ -472,4 +489,68 @@ int hal_aes_gcm_dma_decrypt(session_ctx_t *ctx,
     }
     dev_close(&d);
     return ret;
+}
+
+int hal_aes_gcm_dma_encrypt(session_ctx_t *ctx, const uint8_t *pt, size_t pt_len, const uint8_t *ad, size_t ad_len,
+                            uint8_t *ct_out, size_t *ct_len_out) {
+    return dma_encrypt_impl(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out, NULL);
+}
+int hal_aes_gcm_dma_decrypt(session_ctx_t *ctx, const uint8_t *ct, size_t ct_len, const uint8_t *ad, size_t ad_len,
+                            uint8_t *pt_out, size_t *pt_len_out) {
+    return dma_decrypt_impl(ctx, ct, ct_len, ad, ad_len, pt_out, pt_len_out, NULL);
+}
+
+/* ----------------------------------------------------------------
+ * Interrupt-driven completion (opt-in; see dma_irq.h). One UIO device for the AES DMA, found by name
+ * (board config aes_uio, env AES_GCM_UIO). Attached on first use; one hardware job at a time (the HAL hardware lock).
+ * ---------------------------------------------------------------- */
+static dma_irq_t        g_aes_irq;
+static int              g_aes_irq_inited;
+static pthread_mutex_t  g_aes_irq_lock = PTHREAD_MUTEX_INITIALIZER;
+static char             g_aes_irq_why[200];
+
+/* Caller does not hold g_aes_irq_lock. NULL = no UIO device (reason in g_aes_irq_why). */
+static dma_irq_t *aes_irq_get(void) {
+    pthread_mutex_lock(&g_aes_irq_lock);
+    if (!g_aes_irq_inited) { dma_irq_init(&g_aes_irq); g_aes_irq_inited = 1; }
+    dma_irq_t *q = &g_aes_irq;
+    if (q->fd < 0) {
+        const pq_board_t *b = pq_board_get();
+        if (dma_irq_attach(q, b ? pq_aes_uio(b) : NULL, g_aes_irq_why, sizeof g_aes_irq_why) != 0) {
+            static _Atomic int warned;
+            if (!atomic_exchange(&warned, 1)) fprintf(stderr, "aes_gcm_dma: interrupt mode unavailable: %s\n", g_aes_irq_why);
+            q = NULL;
+        }
+    }
+    pthread_mutex_unlock(&g_aes_irq_lock);
+    return q;
+}
+
+int hal_aes_gcm_dma_irq_encrypt(session_ctx_t *ctx, const uint8_t *pt, size_t pt_len, const uint8_t *ad, size_t ad_len,
+                                uint8_t *ct_out, size_t *ct_len_out) {
+    dma_irq_t *q = aes_irq_get();
+    if (!q) return CRYPTO_ERR_UNSUPPORTED;          /* no UIO device: the caller (hal.c) serves it another way */
+    return dma_encrypt_impl(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out, q);
+}
+int hal_aes_gcm_dma_irq_decrypt(session_ctx_t *ctx, const uint8_t *ct, size_t ct_len, const uint8_t *ad, size_t ad_len,
+                                uint8_t *pt_out, size_t *pt_len_out) {
+    dma_irq_t *q = aes_irq_get();
+    if (!q) return CRYPTO_ERR_UNSUPPORTED;
+    return dma_decrypt_impl(ctx, ct, ct_len, ad, ad_len, pt_out, pt_len_out, q);
+}
+
+int hal_aes_gcm_dma_irq_available(void) { return aes_irq_get() != NULL && hal_aes_gcm_dma_init() == CRYPTO_OK; }
+const char *hal_aes_gcm_dma_irq_why(void) { return g_aes_irq_why; }
+void hal_aes_gcm_dma_irq_get_stats(dma_irq_stats_t *out) { pthread_mutex_lock(&g_aes_irq_lock); *out = g_aes_irq.st; pthread_mutex_unlock(&g_aes_irq_lock); }
+void hal_aes_gcm_dma_irq_reset_for_test(int fd, unsigned poll_us, unsigned floor_ms, unsigned bytes_per_ms,
+                                        void (*hook)(void *, int), void *hook_arg) {
+    pthread_mutex_lock(&g_aes_irq_lock);
+    if (g_aes_irq_inited) dma_irq_detach(&g_aes_irq);
+    dma_irq_init(&g_aes_irq); g_aes_irq_inited = 1;
+    g_aes_irq.fd = fd;
+    if (poll_us != (unsigned)-1) g_aes_irq.poll_us = poll_us;
+    if (floor_ms) g_aes_irq.floor_ms = floor_ms;
+    if (bytes_per_ms) g_aes_irq.bytes_per_ms = bytes_per_ms;
+    g_aes_irq.hook = hook; g_aes_irq.hook_arg = hook_arg;
+    pthread_mutex_unlock(&g_aes_irq_lock);
 }

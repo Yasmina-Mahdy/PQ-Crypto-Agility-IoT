@@ -89,6 +89,13 @@ target_include_directories(test_dma_irq PRIVATE ${CMAKE_SOURCE_DIR}/hal)
 target_link_libraries(test_dma_irq PRIVATE Threads::Threads)
 add_test(NAME test_dma_irq COMMAND test_dma_irq)
 
+add_executable(test_aes_dma_irq test_aes_dma_irq.c
+    ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c)
+target_compile_definitions(test_aes_dma_irq PRIVATE AES_GCM_HW_SIM)
+target_include_directories(test_aes_dma_irq PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
+target_link_libraries(test_aes_dma_irq PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
+add_test(NAME test_aes_dma_irq COMMAND test_aes_dma_irq)
+
 # Backend error paths against a fake register file (AES_GCM_HW_SIM: no /dev/mem)
 add_executable(test_hal_backend_sim test_hal_backend_sim.c
     ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c
@@ -169,6 +176,15 @@ if(HAVE_TSAN)
     target_link_libraries(test_dma_irq_tsan PRIVATE Threads::Threads)
     add_test(NAME test_dma_irq_tsan COMMAND test_dma_irq_tsan)
 
+
+    add_executable(test_aes_dma_irq_tsan test_aes_dma_irq.c
+        ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c)
+    target_compile_definitions(test_aes_dma_irq_tsan PRIVATE AES_GCM_HW_SIM)
+    target_include_directories(test_aes_dma_irq_tsan PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
+    target_compile_options(test_aes_dma_irq_tsan PRIVATE -fsanitize=thread -g)
+    target_link_options(test_aes_dma_irq_tsan PRIVATE -fsanitize=thread)
+    target_link_libraries(test_aes_dma_irq_tsan PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
+    add_test(NAME test_aes_dma_irq_tsan COMMAND test_aes_dma_irq_tsan)
 
     add_executable(test_fpga_personality_tsan test_fpga_personality.c ${CMAKE_SOURCE_DIR}/hal/fpga_personality.c)
     target_include_directories(test_fpga_personality_tsan PRIVATE ${CMAKE_SOURCE_DIR})
