@@ -66,6 +66,7 @@
  *            --console   (send each stdin line to the server as a record;
  *                         "/renegotiate" instead sends a HelloRequest and runs a new handshake;
  *                         "/rekey [pq|classical]" starts the short rekey)
+ *   hardware: [--aes-hw] [--fpga-swap] [--fpga-loaded aes|keccak|combined] [--fpga-cmd PATH]  (as in router mode)
  *   ./gateway --router --l2 <iface | unix:OWN> --servers FILE [--console] [...]
  *            many devices (layer 2) and many servers (TCP) at once, messages relayed hop by
  *            hop by name -- see "Router mode" below and `./gateway --router` for the options
@@ -3045,6 +3046,28 @@ static int gw_load(fpga_design_t d)
 static int rt_fpga_setup(int fpga_swap, const char *loaded_opt, const fpga_policy_t *pol)
 {
     int st_aes = fpga_state_is("aes"), st_kec = fpga_state_is("keccak");
+    /* One bitstream holding BOTH designs (state file "combined", or --fpga-loaded combined when no loader writes
+     * the state file): records on AES-GCM and PQ handshakes' SHA-3 on Keccak at the same time. Nothing to switch,
+     * so Keccak is never suspended and --fpga-swap does nothing. Each HAL still self-tests and falls back to
+     * software on its own. The Keccak register addresses of a combined design come from the board preset or
+     * KECCAK_DMA_BASE / KECCAK_IP_BASE (hal/board_config.h). */
+    if ((st_aes == 1 && st_kec == 1) || (st_aes < 0 && loaded_opt && !strcmp(loaded_opt, "combined"))) {
+        if (fpga_swap) RLOG("FPGA: combined AES-GCM + Keccak bitstream: nothing to switch, --fpga-swap ignored");
+        if (g_aes_hw) {
+            crypto_set_default_backend(BACKEND_HW);
+            if (gw_attach_aes() < 0) RLOG("FPGA: AES-GCM did not pass its self-test: records in software for now");
+        }
+        if (gw_attach_keccak() < 0) RLOG("FPGA: Keccak did not attach: PQ handshakes' SHA-3 in software");
+#ifdef USE_KECCAK_HW
+        int kec_hw = hal_keccak_backend() == KECCAK_BACKEND_HW;
+#else
+        int kec_hw = 0;
+#endif
+        RLOG("FPGA: combined bitstream; records on %s; PQ handshakes' SHA-3 on %s",
+             g_aes_hw && hal_aes_gcm_hw_attached() ? "the AES-GCM accelerator" : g_aes_hw ? "software (AES-GCM not attached)" : "software (no --aes-hw)",
+             kec_hw ? "the Keccak accelerator" : "software");
+        return 0;
+    }
     fpga_design_t initial = st_aes == 1 ? FPGA_AES : st_kec == 1 ? FPGA_KECCAK : FPGA_NONE;
     if (st_aes < 0 && loaded_opt) initial = !strcmp(loaded_opt, "keccak") ? FPGA_KECCAK : !strcmp(loaded_opt, "aes") ? FPGA_AES : FPGA_NONE;
     if (st_aes < 0 && !loaded_opt && (g_aes_hw || fpga_swap))
@@ -3167,7 +3190,7 @@ static int router_main(int argc, char *argv[])
                         "         [--idle-max S] [--keepalive S] [--pq-ratio R] [--queue N] [--queue-ttl S] [--outbox N]\n"
                         "         [--probe S] [--dial-timeout S] [--device-mode pq|classical|risk]\n"
                         "         [--manifest-dir DIR --manifest-issuer-pk FILE] [--policy F] [--registry F]\n"
-                        "         [--aes-hw] [--fpga-swap] [--fpga-loaded aes|keccak] [--fpga-cmd PATH]\n"
+                        "         [--aes-hw] [--fpga-swap] [--fpga-loaded aes|keccak|combined] [--fpga-cmd PATH]\n"
                         "         [--fpga-dwell S] [--fpga-grace S] [--fpga-wait S]\n");
         return 2;
     }
@@ -3248,6 +3271,10 @@ static int router_main(int argc, char *argv[])
  *   --listen PORT   accept the TCP connection instead of dialing it
  *   --reconnect     after a dropped / failed session, wait and connect (or accept) again
  *   --console       send each line typed on stdin to the server as an encrypted record
+ *   --aes-hw        records on the AES-GCM accelerator (the HAL falls back to software on its own)
+ *   --fpga-swap     AES-GCM by default, Keccak loaded for PQ handshakes (single-design bitstreams)
+ *   --fpga-loaded aes|keccak|combined   what is loaded when no loader wrote the state file
+ *   --fpga-cmd PATH the loader --fpga-swap runs (default scripts/fpga_swap.sh)
  *   risk options    see rv2_cli_option() and the comment at the top of this file
  */
 int main(int argc, char *argv[]) {
@@ -3259,6 +3286,8 @@ int main(int argc, char *argv[]) {
     int         reconnect   = 0;
     int         rc = 0;
     const char *decl_types[2] = { NULL, NULL };   /* stream types declared at connect (optional) */
+    int         fpga_swap = 0;                    /* --fpga-swap: AES-GCM by default, Keccak for PQ handshakes */
+    const char *fpga_loaded = NULL;               /* --fpga-loaded aes|keccak|combined (no state file) */
 #ifdef USE_KECCAK_HW
     /* route liboqs SHA-3/SHAKE (ML-KEM, ML-DSA) through the FPGA; must precede any OQS_* call */
     oqs_sha3_hw_install(KECCAK_BACKEND_AUTO);
@@ -3275,6 +3304,10 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--l2") && i + 1 < argc) { l2_spec = argv[++i]; g_peer_cn = TRUST_ROLE_DEVICE; }
         else if (!strcmp(argv[i], "--reconnect"))          reconnect = 1;
         else if (!strcmp(argv[i], "--console"))            g_console = 1;
+        else if (!strcmp(argv[i], "--aes-hw"))             g_aes_hw = 1;
+        else if (!strcmp(argv[i], "--fpga-swap"))          fpga_swap = 1;
+        else if (!strcmp(argv[i], "--fpga-loaded") && i + 1 < argc) fpga_loaded = argv[++i];
+        else if (!strcmp(argv[i], "--fpga-cmd") && i + 1 < argc)    g_swap_cmd = argv[++i];
         else if (i + 1 < argc && rv2_cli_option(argv[i], argv[i + 1])) i++;
         else if (npos < 8)                                 pos[npos++] = argv[i];
     }
@@ -3289,6 +3322,10 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "The risk engine needs the peer's signed manifest: --manifest FILE (or --manifest-dir DIR)\n"
                         "and --manifest-issuer-pk FILE. Without one every session is refused (fail closed).\n");
         return 2;
+    }
+    if (g_aes_hw || fpga_swap) {                  /* the same hardware set-up as router mode */
+        fpga_policy_t fpol = { .dwell_ms = 2000, .grace_ms = 500, .wait_ms = 0 };
+        if (rt_fpga_setup(fpga_swap, fpga_loaded, &fpol) < 0) return 1;
     }
 
     signal(SIGUSR1,    handle_sigusr1);
