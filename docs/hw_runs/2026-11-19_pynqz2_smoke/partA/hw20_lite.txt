@@ -1,0 +1,12 @@
+hal_hw_test: N=20 seed=1 (replay: hal_hw_test 20 1)
+libsodium 1.0.22: crypto_aead_aes256gcm_is_available() = 0  <-- SW backend (aes_gcm_sw.c) cannot work on this CPU
+[AXI-Lite] NIST TC13/TC14
+throughput (encrypt, no AAD):
+  OpenSSL (software)          16 B :      0.79 MB/s      20.2 us/op
+  HW AXI-Lite                 16 B :      1.37 MB/s      11.7 us/op
+  OpenSSL (software)        1024 B :     12.26 MB/s      83.5 us/op
+  HW AXI-Lite               1024 B :      3.96 MB/s     258.8 us/op
+  OpenSSL (software)       65536 B :     15.85 MB/s    4133.6 us/op
+  HW AXI-Lite              65536 B :      4.04 MB/s   16232.2 us/op
+RESULT [AXI-Lite]: 88 pass, 0 fail
+exit=0
