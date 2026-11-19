@@ -5,6 +5,11 @@ for commit `82dc3e3` (before the board-config wiring of part 2e). "Depends on" s
 board or bitstream: **board** (PYNQ-Z2 vs KR260 differ), **bitstream** (what B builds into the design), **code**
 (a limit of the current software, whatever the hardware).
 
+**Update (commits 0f4b0c1, 13a61c8, 505923b):** sections 1, 3 and 4's name/address items below are the state BEFORE the
+board-config wiring. Now: addresses, DMA width (`*_MSB` skipped at 32 bit) and buffer name come from `pq_board_t`;
+PYNQ-Z2 has no Keccak addresses and is refused; `KECCAK_DMA_BASE`/`KECCAK_IP_BASE`/`KECCAK_UDMABUF` override and are validated.
+Still open: ID/version offsets, DMA length-register width, clocks/timeouts, the loader and `.dtso` files, `fclk0_mhz`.
+
 **Most important finding.** The Keccak driver does not look at the board configuration at all. With
 `PQ_BOARD=pynqz2` the AES code uses the PYNQ addresses, but `keccak_hw_open()` still maps the KR260 addresses
 `0xA0000000` / `0xA0010000` (the PYNQ-Z2 has no peripheral there; a wrong access on real hardware can hang the bus).
