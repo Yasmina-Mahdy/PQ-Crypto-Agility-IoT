@@ -94,6 +94,7 @@ has "$T/a.gw.log"  "stream 1 (seq="                                   "A gateway
 ls "$T/jev_a"/registry-*.json >/dev/null 2>&1 && ok "A new registry file written by the enrolment" || bad "A new registry file written by the enrolment"
 kill $MOCK 2>/dev/null; wait $MOCK 2>/dev/null; MOCK=
 
+gw_of() { pgrep -P "$1" -x gateway || echo "$1"; }   # the gateway under a `timeout` wrapper
 jev_late() { ( sleep "$1"; python3 tools/risk_v2/jev/mock_jev_server.py --port "$MOCK_PORT" >"$T/mock_late.log" 2>&1 ) & late=$!; }
 jev_stop() { pkill -f "mock_jev_server.py --port $MOCK_PORT" 2>/dev/null; kill $late 2>/dev/null; sleep 0.3; }
 
@@ -217,17 +218,31 @@ has "$T/j.gw.log" "FIXED at this date"                                  "J gatew
 has "$T/j.dev.log" "STREAM_ACCEPT id=1"                                 "J device: the stream is accepted under the starting policy"
 hasnt "$T/j.gw.log" "a stream needs PQ"                                 "J gateway: still Classical before the reload"
 sed -i 's/"low": 0.55/"low": 0.50/' "$T/policy_live.json"               # the curve/q now give rho = 1.086
-kill -HUP $jgw
+kill -HUP "$(gw_of $jgw)"
 sleep 10
-kill $jgw $jdev 2>/dev/null; wait $jgw $jdev 2>/dev/null
+kill "$(gw_of $jgw)" $jgw $jdev 2>/dev/null; wait $jgw $jdev 2>/dev/null
 has "$T/j.gw.log" "SIGHUP: policy"                                      "J gateway: SIGHUP reloaded the policy"
 has "$T/j.gw.log" "reason=policy_reload"                                "J gateway: the engine escalates with reason policy_reload"
 has "$T/j.gw.log" "New session keys active"                             "J gateway: the session rekeyed to PQ"
 echo '{ this is not json' > "$T/policy_live.json"
 PQ_PKI_DIR="$T/pki" timeout 14 "$T/gateway" --l2 "unix:$JG,$JD" --manifest "$T/asset.json" $RISK --policy "$T/policy_live.json" --now 2026-11-19 --jev-work "$T/jev_j" >"$T/j2.gw.log" 2>&1 &
 jgw=$!
-sleep 3; kill -HUP $jgw; sleep 9; kill $jgw 2>/dev/null; wait $jgw 2>/dev/null
+sleep 3; kill -HUP "$(gw_of $jgw)"; sleep 9; kill "$(gw_of $jgw)" $jgw 2>/dev/null; wait $jgw 2>/dev/null
 has "$T/j2.gw.log" "policy/registry unusable"                           "J gateway: a bad policy file at start fails closed (every stream PQ-required)"
+
+echo "== K. negotiation + risk + hardware wired together: --aes-hw with a 'combined' FPGA state (no FPGA on this PC: each HAL falls back to software)"
+echo combined > "$T/fpga_state"
+PQ_FPGA_STATE_FILE="$T/fpga_state" l2_pair k1 20 --manifest "$T/synth.json" $RISK --jev-work "$T/jev_k1" --aes-hw -- --open-stream device-heartbeat --open-stream ecg-waveform-stream
+has   "$T/k1.gw.log"  "FPGA: combined bitstream; records on"           "K1 gateway: combined state seen, both engines set up (no switching)"
+hasnt "$T/k1.gw.log"  "Keccak still busy"                              "K1 gateway: Keccak not suspended in combined mode"
+has   "$T/k1.gw.log"  "a stream needs PQ"                              "K1 gateway: the risk engine escalates the PQ stream"
+has   "$T/k1.gw.log"  "New session keys active"                        "K1 gateway: the rekey ran with the hardware options on"
+has   "$T/k1.dev.log" "STREAM_ACCEPT id=2"                             "K1 device: the PQ stream accepted after the escalation"
+has   "$T/k1.gw.log"  "stream 1 (seq="                                 "K1 gateway: records flowed through the HAL"
+rm -f "$T/fpga_state"
+PQ_FPGA_STATE_FILE="$T/fpga_state" l2_pair k2 12 --manifest "$T/device.json" $RISK --jev-work "$T/jev_k2" --aes-hw -- --open-stream device-heartbeat
+has   "$T/k2.gw.log"  "no record of which design is loaded"            "K2 gateway: no state file -> says so, AES stays detached"
+has   "$T/k2.dev.log" "STREAM_ACCEPT id=1"                             "K2 device: the session still works (software AES)"
 
 echo
 if [ "$fail" = 0 ]; then echo "test-risk-e2e: ALL PASSED"; else echo "test-risk-e2e: FAILURES (logs in $T)"; fi
