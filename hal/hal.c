@@ -220,8 +220,20 @@ void hal_aes_gcm_hw_detach_locked(void) {
     g_dma_state = DMA_UNPROBED;
 }
 
-/* One encrypt through a hardware path vs the software backend, same key / IV / AAD. 0 = identical. */
-static int probe_one(hal_hw_encrypt_fn hw, size_t pt_len) {
+static const char *probe_err_name(int rc) {
+    switch (rc) {
+    case CRYPTO_ERR_BACKEND:     return "backend error: timeout, STATUS.ERR or DMA error";
+    case CRYPTO_ERR_UNSUPPORTED: return "unsupported request";
+    case CRYPTO_ERR_INVALID:     return "invalid input";
+    case CRYPTO_ERR_AUTH:        return "authentication failure";
+    default:                     return "general error";
+    }
+}
+
+/* One encrypt through a hardware path vs the software backend, same key / IV / AAD. 0 = identical.
+ * This is the only vector the probe runs per path (encrypt only; decrypt and NIST vectors are not probed).
+ * On failure it says on stderr which path, which operation and which vector (silent when it passes). */
+static int probe_one(const char *path, hal_hw_encrypt_fn hw, size_t pt_len) {
     session_ctx_t a, b;
     memset(&a, 0, sizeof a);
     for (int i = 0; i < 32; i++) a.aes_key_enc[i] = (uint8_t)(0x11 * i + 3);
@@ -233,10 +245,37 @@ static int probe_one(hal_hw_encrypt_fn hw, size_t pt_len) {
     for (size_t i = 0; i < pt_len; i++) pt[i] = (uint8_t)(i * 13 + 1);
     for (size_t i = 0; i < sizeof ad; i++) ad[i] = (uint8_t)(0xC0 + i);
     size_t l1 = 0, l2 = 0;
+    char vec[80];
+    snprintf(vec, sizeof vec, "probe vector (%zu-byte plaintext, %zu-byte AAD, seq 41)", pt_len, sizeof ad);
     memset(c1, 0, sizeof c1);
-    if (hw(&a, pt, pt_len, ad, sizeof ad, c1, &l1) != CRYPTO_OK) return -1;
-    if (hal_aes_gcm_sw_encrypt(&b, pt, pt_len, ad, sizeof ad, c2, &l2) != CRYPTO_OK) return -1;
+    int r1 = hw(&a, pt, pt_len, ad, sizeof ad, c1, &l1);
+    if (r1 != CRYPTO_OK) {
+        fprintf(stderr, "hal: AES-GCM probe failed: path=%s op=hardware encrypt returned %d (%s) vector=%s\n",
+                path, r1, probe_err_name(r1), vec);
+        return -1;
+    }
+    int r2 = hal_aes_gcm_sw_encrypt(&b, pt, pt_len, ad, sizeof ad, c2, &l2);
+    if (r2 != CRYPTO_OK) {
+        fprintf(stderr, "hal: AES-GCM probe failed: path=%s op=software reference (%s) encrypt returned %d (%s) vector=%s\n",
+                path, hal_sw_aes_backend_name(), r2, probe_err_name(r2), vec);
+        return -1;
+    }
     int same = l1 == l2 && memcmp(c1, c2, l1) == 0;
+    if (!same) {
+        if (l1 != l2) {
+            fprintf(stderr, "hal: AES-GCM probe failed: path=%s op=output length mismatch (hardware %zu, reference %zu bytes) vector=%s\n",
+                    path, l1, l2, vec);
+        } else {
+            size_t i = 0;
+            while (i < l1 && c1[i] == c2[i]) i++;
+            if (i < pt_len)
+                fprintf(stderr, "hal: AES-GCM probe failed: path=%s op=ciphertext mismatch (first difference at ciphertext byte %zu of %zu) vector=%s\n",
+                        path, i, pt_len, vec);
+            else
+                fprintf(stderr, "hal: AES-GCM probe failed: path=%s op=tag mismatch (first difference at tag byte %zu of 16; ciphertext identical) vector=%s\n",
+                        path, i - pt_len, vec);
+        }
+    }
     sodium_memzero(&a, sizeof a);
     sodium_memzero(&b, sizeof b);
     return same ? 0 : -1;
@@ -257,10 +296,10 @@ int hal_aes_gcm_hw_probe(void) {
     if (lk != 0) { fprintf(stderr, "hal: AES-GCM probe could not take the hardware lock (%d)\n", lk); return CRYPTO_ERR_BACKEND; }
     if (!g_cfg_loaded) load_config();
     g_dma_state = DMA_UNPROBED;
-    int rc = probe_one(g_hw_enc, 16);                   /* AXI-Lite: one block */
+    int rc = probe_one("AXI-Lite", g_hw_enc, 16);                   /* AXI-Lite: one block */
     int dma = rc == 0 && g_dma_init() == CRYPTO_OK;
     g_dma_state = dma ? DMA_OK : DMA_UNAVAILABLE;
-    if (rc == 0 && dma) rc = probe_one(g_dma_enc, 200);  /* DMA: several blocks plus a partial one */
+    if (rc == 0 && dma) rc = probe_one("DMA", g_dma_enc, 200);  /* DMA: several blocks plus a partial one */
     if (rc == 0) {
         g_hw_failed = 0;
         atomic_store(&g_hw_attached, 1);
