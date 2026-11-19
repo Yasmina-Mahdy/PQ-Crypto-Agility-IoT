@@ -1,0 +1,14 @@
+section,op,backend,algorithm,size_bytes,sessions,reason
+aes_grid,aes,openssl_scalar,AES-256-GCM,all,all,not an ARM CPU (x86_64): OPENSSL_armcap only applies to ARM
+aes_grid,aes,axi_lite,AES-256-GCM,all,all,board=pc: dry run; hardware backends are skipped and /dev/mem is never opened
+aes_grid,aes,dma_poll,AES-256-GCM,all,all,board=pc: dry run; hardware backends are skipped and /dev/mem is never opened
+aes_grid,aes,dma_irq,AES-256-GCM,all,all,DMA path not usable: board=pc: dry run; hardware backends are skipped and /dev/mem is never opened
+openssl_speed,aes,openssl_speed_scalar,AES-256-GCM,all,all,not an ARM CPU (x86_64): OPENSSL_armcap only applies to ARM
+aes_sweeps,aes,openssl_scalar,AES-256-GCM,all,all,not an ARM CPU (x86_64): OPENSSL_armcap only applies to ARM
+aes_sweeps,aes,axi_lite,AES-256-GCM,all,all,board=pc: dry run; hardware backends are skipped and /dev/mem is never opened
+aes_sweeps,aes,dma_poll,AES-256-GCM,all,all,board=pc: dry run; hardware backends are skipped and /dev/mem is never opened
+aes_sweeps,aes,dma_irq,AES-256-GCM,all,all,DMA path not usable: board=pc: dry run; hardware backends are skipped and /dev/mem is never opened
+keccak,keccak,keccak_hw,SHA3-256+SHAKE128,all,all,board=pc: dry run; hardware backends are skipped and /dev/mem is never opened
+keccak,keccak,keccak_hw_async,SHA3-256+SHAKE128,all,all,board=pc: dry run; hardware backends are skipped and /dev/mem is never opened
+pq,kem,liboqs_keccak_hw,ML-KEM-768,all,all,hardware-on needs the Keccak hardware: board=pc: dry run; hardware backends are skipped and /dev/mem is never opened
+pq,sig,liboqs_keccak_hw,ML-DSA-65,all,all,hardware-on needs the Keccak hardware: board=pc: dry run; hardware backends are skipped and /dev/mem is never opened
