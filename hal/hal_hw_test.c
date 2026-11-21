@@ -21,14 +21,14 @@
  *   3. Throughput: 16 B, 1 KiB, 64 KiB, OpenSSL vs each backend.
  *
  * Build (on the board, from hal/):
- *   gcc -O2 -Wall -o hal_hw_test hal_hw_test.c aes_gcm_hw.c aes_gcm_dma.c -lcrypto [-DHAVE_SODIUM -lsodium]
+ *   gcc -O2 -Wall -o hal_hw_test hal_hw_test.c aes_gcm_hw.c aes_gcm_dma.c -lcrypto -lpthread [-DHAVE_SODIUM -lsodium]
  * Run (root: /dev/mem):
  *   sudo ./hal_hw_test [N=200] [seed=1] [--no-dma] [--no-lite]
  * Prerequisites for DMA: u-dma-buf loaded (/dev/udmabuf0, >= 256 KiB; AES_GCM_UDMABUF=<name> to change).
  * Board: PQ_BOARD=kr260 (default) | pynqz2 selects the AES core and DMA addresses (board_config.h).
  * Exit code 0 only if every check passed.
  */
-#define _POSIX_C_SOURCE 199309L
+#define _GNU_SOURCE        /* as in the other HAL files; dma_irq.h needs O_CLOEXEC, which _POSIX_C_SOURCE 199309L hides */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
