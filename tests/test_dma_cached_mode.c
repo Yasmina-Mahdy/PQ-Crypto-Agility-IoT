@@ -12,6 +12,7 @@
  *   (d) =0 and =1 give the same ciphertext and tag
  *   (e) error path (the fake never completes: timeout): the buffer is wiped after a failed encrypt and a failed decrypt, in
  *       cached and in uncached mode
+ *   (f) hal.c picks AXI-Lite or DMA at 17 B with the uncached buffer and at 128 B in cached mode; AES_GCM_DMA_MIN_BYTES wins
  * The cache-maintenance calls are no-ops in simulation (plain memory); the hardware side is checked on the board.
  */
 #include <stdio.h>
@@ -188,6 +189,37 @@ int main(void) {
             atomic_store(&fk_scn.stuck, 0); fk_reset_counters();
         }
         unsetenv("AES_GCM_DMA_CACHED");
+    }
+
+    printf("\n[f] hal.c AXI-Lite/DMA threshold: 17 B uncached, 128 B in cached mode, AES_GCM_DMA_MIN_BYTES wins\n");
+    {
+        /* hal.c with an AXI-Lite stand-in (software) and the REAL DMA backend in simulation; the path is read from hal_get_stats */
+        static const struct { const char *board; const char *env_min; size_t n; int want_dma; const char *what; } cases[] = {
+            {"kr260_combined", NULL, 100, 0, "kr260_combined (cached), 100 B -> AXI-Lite (below 128)"},
+            {"kr260_combined", NULL, 127, 0, "kr260_combined (cached), 127 B -> AXI-Lite"},
+            {"kr260_combined", NULL, 128, 1, "kr260_combined (cached), 128 B -> DMA"},
+            {"kr260_combined", "17", 100, 1, "kr260_combined with AES_GCM_DMA_MIN_BYTES=17, 100 B -> DMA (env wins)"},
+            {"kr260_combined", "4096", 1000, 0, "kr260_combined with AES_GCM_DMA_MIN_BYTES=4096, 1000 B -> AXI-Lite (env wins)"},
+            {"kr260", NULL, 100, 1, "kr260 (uncached), 100 B -> DMA (threshold 17 as before)"},
+            {"kr260", NULL, 16, 0, "kr260 (uncached), 16 B -> AXI-Lite"},
+        };
+        unsetenv("AES_GCM_DMA_CACHED");
+        for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            pq_board_select(cases[i].board);
+            if (cases[i].env_min) setenv("AES_GCM_DMA_MIN_BYTES", cases[i].env_min, 1); else unsetenv("AES_GCM_DMA_MIN_BYTES");
+            hal_set_hw_backends_for_test(hal_aes_gcm_sw_encrypt, hal_aes_gcm_sw_decrypt, NULL, NULL, NULL);   /* re-reads env, re-probes */
+            hal_hw_lock_reset_for_test(0);
+            session_ctx_t c; make_ctx(&c, 7); size_t cl = 0;
+            for (size_t k = 0; k < cases[i].n; k++) pt[k] = (uint8_t)(k + 1);
+            hal_reset_stats();
+            int ok = 1;
+            for (int r = 0; r < 2; r++) ok &= hal_aes_gcm_encrypt(&c, pt, cases[i].n, NULL, 0, ct, &cl) == CRYPTO_OK;   /* 2nd call: after the probe */
+            hal_stats_t s; hal_get_stats(&s);
+            int on_dma = s.dma_enc == 2 && s.axi_enc == 0, on_axi = s.axi_enc == 2 && s.dma_enc == 0;
+            CHECK(cases[i].what, ok && (cases[i].want_dma ? on_dma : on_axi));
+        }
+        unsetenv("AES_GCM_DMA_MIN_BYTES");
+        hal_set_hw_backends_for_test(NULL, NULL, NULL, NULL, NULL);   /* restore (leaves the lock file off: no hardware here) */
     }
 
     (void)fk_ev_clear; (void)fake_uio_open; (void)fake_uio_close; (void)fake_uio_order_hook;   /* shared fake helpers this test does not use */

@@ -581,6 +581,14 @@ int hal_aes_gcm_dma_init(void) {
     return ret;
 }
 
+int hal_aes_gcm_dma_cached(void) {
+    dma_dev_t d;
+    if (dev_open(&d) != CRYPTO_OK) return 0;
+    int cached = d.cached;
+    dev_close(&d);
+    return cached;
+}
+
 static int dma_encrypt_impl(session_ctx_t *ctx,
                             const uint8_t *pt,  size_t pt_len,
                             const uint8_t *ad,  size_t ad_len,
