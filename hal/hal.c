@@ -11,9 +11,10 @@
  *   pt_len + aad_len >= threshold  -> DMA
  *
  * (decrypt: the plaintext length ct_len - 16 is used.) The threshold is
- * HAL_DMA_MIN_BYTES_DEFAULT (17), overridable at run time with the environment
- * variable AES_GCM_DMA_MIN_BYTES (read once, on the first BACKEND_HW call; 0 =
- * always DMA). If the DMA backend cannot initialise (no /dev/udmabuf0, sync_mode
+ * HAL_DMA_MIN_BYTES_DEFAULT (17) with the uncached DMA buffer, and HAL_DMA_MIN_BYTES_CACHED (128) once the DMA
+ * backend reports cached buffer mode (the kr260_combined default, AES_GCM_DMA_CACHED in aes_gcm_dma.c; applied right
+ * after the first successful DMA probe). AES_GCM_DMA_MIN_BYTES overrides both at run time (read once, on the first
+ * BACKEND_HW call; 0 = always DMA). If the DMA backend cannot initialise (no /dev/udmabuf0, sync_mode
  * not 2, mapping fails), or the request does not fit its buffer, the call is
  * served by AXI-Lite; if that cannot serve it either, by SW. The first DMA
  * initialisation failure is logged once to stderr and DMA is then not tried
@@ -60,6 +61,10 @@
  * AXI-Lite costs ~2 us per 16-byte block (5.2 us for 16 B, 7.2 us for 17..32 B, 9.2 us for 33..48 B), DMA stays at
  * ~5.75 us. AXI-Lite wins at 16 B (by 0.5 us; 1.0 us with 16 B of AAD), DMA wins from 17 B (by 1.45 us). */
 #define HAL_DMA_MIN_BYTES_DEFAULT 17
+/* Cached DMA buffer mode (KR260 combined, docs/hw_runs/20261121_kr260_combined/k12/k12_sweep.log, median of 1000 calls each,
+ * AXI-Lite vs DMA called directly): 16 B 6.6 vs 19.1 us, 64 B 13.3 vs 19.2, 128 B 22.5 vs 19.4, 256 B 40.4 vs 20.0. The DMA's
+ * fixed cost rises to ~19 us (three sysfs cache-maintenance writes per call), so the crossover moves to ~105 B; rounded up. */
+#define HAL_DMA_MIN_BYTES_CACHED 128
 
 static pthread_mutex_t   g_hw_lock = PTHREAD_MUTEX_INITIALIZER;
 static hal_hw_encrypt_fn g_hw_enc  = hal_aes_gcm_hw_encrypt;    /* AXI-Lite */
@@ -92,6 +97,7 @@ unsigned hal_reprobe_count(void) { return g_reprobe_count; }
 static _Atomic int g_hw_attached = 1;   /* 0 while the AES-GCM bitstream is not (known to be) loaded */
 static int    g_cfg_loaded;
 static size_t g_dma_min = HAL_DMA_MIN_BYTES_DEFAULT;
+static int    g_dma_min_env;     /* 1 = AES_GCM_DMA_MIN_BYTES gave the threshold (the cached-mode default does not apply) */
 
 /* Per-process counters of which path served each call (hal_get_stats). A call is counted for the path
  * that handled it, including a CRYPTO_ERR_AUTH result; calls a path gave up on (UNSUPPORTED, BACKEND)
@@ -179,6 +185,7 @@ void hal_hw_lock_reset_for_test(int enable) { lk_reset(); g_lk_enabled = enable;
 static void load_config(void) {
     g_cfg_loaded = 1;
     g_dma_min = HAL_DMA_MIN_BYTES_DEFAULT;
+    g_dma_min_env = 0;
     const char *ir = getenv("AES_GCM_DMA_IRQ");           /* opt-in: interrupt-driven DMA completion (hal/dma_irq.h) */
     g_dma_irq_use = 0;
     if (ir && !strcmp(ir, "1") && !g_dma_enc && !g_dma_dec && !g_dma_init) {
@@ -192,9 +199,12 @@ static void load_config(void) {
     char *end;
     unsigned long long v = strtoull(e, &end, 0);
     if (*end || e[0] == '-')
-        fprintf(stderr, "hal: ignoring invalid AES_GCM_DMA_MIN_BYTES=\"%s\", using %d\n", e, HAL_DMA_MIN_BYTES_DEFAULT);
-    else
+        fprintf(stderr, "hal: ignoring invalid AES_GCM_DMA_MIN_BYTES=\"%s\", using the default (%d, or %d in cached DMA mode)\n", e,
+                HAL_DMA_MIN_BYTES_DEFAULT, HAL_DMA_MIN_BYTES_CACHED);
+    else {
         g_dma_min = (size_t)v;
+        g_dma_min_env = 1;
+    }
 }
 
 /* Caller holds g_hw_lock. 1 = send this request to the DMA backend. */
@@ -207,6 +217,12 @@ static int want_dma(size_t msg_len, size_t ad_len) {
         g_dma_state = (r == CRYPTO_OK) ? DMA_OK : DMA_UNAVAILABLE;
         if (r != CRYPTO_OK)
             fprintf(stderr, "hal: DMA backend unavailable (code %d), using AXI-Lite for all messages\n", r);
+        /* the real DMA backend in cached buffer mode: its fixed cost is higher, so the threshold moves up (unless the
+         * environment set it); this request is then checked against the new value */
+        if (r == CRYPTO_OK && !g_dma_min_env && !g_dma_enc && !g_dma_init && hal_aes_gcm_dma_cached()) {
+            g_dma_min = HAL_DMA_MIN_BYTES_CACHED;
+            if (total < g_dma_min) return 0;
+        }
     }
     return g_dma_state == DMA_OK;
 }

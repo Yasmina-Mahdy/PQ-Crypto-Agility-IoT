@@ -34,6 +34,11 @@ int hal_aes_gcm_dma_decrypt(session_ctx_t *ctx,
  * or DMA; safe to call repeatedly and from several threads. */
 int hal_aes_gcm_dma_init(void);
 
+/* 1 = the DMA backend uses the cached buffer mode (AES_GCM_DMA_CACHED, default on kr260_combined), 0 = uncached or not
+ * initialised. Initialises the backend if needed (as hal_aes_gcm_dma_init). hal.c uses it to pick the default AXI-Lite/DMA
+ * threshold after the first successful DMA probe. */
+int hal_aes_gcm_dma_cached(void);
+
 /* Unmap the register windows and the buffer and close the descriptors; the next call sets them up
  * again. Only with the HAL hardware lock held (hal.c: bitstream switching). */
 void hal_aes_gcm_dma_unmap(void);
