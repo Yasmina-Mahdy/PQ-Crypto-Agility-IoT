@@ -1,0 +1,14 @@
+# k5 forced Keccak timeout, steps 1-2 Sat Nov 21 11:42:26 UTC 2026; Keccak clock 249,999,998 Hz (pl1_ref), AES clock 99,999,999 Hz
+== step 1 (before)
+IDs: AES 0x4147434D Keccak 0x4B454343; status combined; clocks pl0=99999999 pl1=249999998
+dmesg lines: 955
+== step 2: one forced job, 256 B
+env: KECCAK_IRQ=1 PQ_IRQ_POLL_US=0 PQ_IRQ_TIMEOUT_FLOOR_MS=0 KECCAK_RETRY_SEC=(null)
+hal_keccak_init: FPGA (start-up self-test passed)
+[forced 1] len 256: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+totals: hw_calls 1 sw_calls 0 hw_fail 0 hw_busy 0; wrong results 0; backend at exit FPGA
+ktimeout exit: 0 (124 = killed by timeout)
+hashlib check /home/ubuntu/results_kr260/k5_timeout_step2_vectors.txt: 1 correct, 0 wrong
+== after step 2
+IDs: AES 0x4147434D Keccak 0x4B454343; status combined
+new dmesg lines:

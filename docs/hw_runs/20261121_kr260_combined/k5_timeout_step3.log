@@ -1,0 +1,12 @@
+# k5 step 3: 3 forced jobs 256-900 B Sat Nov 21 11:42:47 UTC 2026; Keccak clock 249,999,998 Hz (pl1_ref), AES clock 99,999,999 Hz
+env: KECCAK_IRQ=1 PQ_IRQ_POLL_US=0 PQ_IRQ_TIMEOUT_FLOOR_MS=0 KECCAK_RETRY_SEC=(null)
+hal_keccak_init: FPGA (start-up self-test passed)
+[forced 1] len 502: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+0 slept+1 woken+1 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 2] len 633: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 3] len 767: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+0 slept+1 woken+0 missed+1 timeouts+0 spurious+0 | backend now FPGA | last error: 
+totals: hw_calls 3 sw_calls 0 hw_fail 0 hw_busy 0; wrong results 0; backend at exit FPGA
+ktimeout exit: 0 (124 = killed by timeout)
+hashlib check /home/ubuntu/results_kr260/k5_timeout_step3_vectors.txt: 3 correct, 0 wrong
+== after step 3
+IDs: AES 0x4147434D Keccak 0x4B454343; status combined
+new dmesg lines:

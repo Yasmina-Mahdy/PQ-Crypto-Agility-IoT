@@ -1,0 +1,73 @@
+# k6 test_multi_session_hw (-DMS_REAL_HW, PQ_BOARD=kr260_combined) Sat Nov 21 12:27:04 UTC 2026; AES clock 99,999,999 Hz
+=== test_multi_session (AES-256-GCM, 120 iterations per thread) ===
+
+[SW backend]
+  PASS  SW N=2 : zero mismatches vs libsodium
+  PASS  SW N=2 : zero AUTH failures on valid pairs
+  PASS  SW N=2 : tampered packets rejected, seq_num_dec untouched
+  PASS  SW N=2 : seq_num advances by exactly one per call
+  PASS  SW N=2 : no (key, IV) repeats in a session, no shared key
+  PASS  SW N=2 : hw 0 + fallback 0 + sw 552 == 552 calls
+  PASS  SW N=2 : SW backend: no hardware, no fallback
+  PASS  SW N=4 : zero mismatches vs libsodium
+  PASS  SW N=4 : zero AUTH failures on valid pairs
+  PASS  SW N=4 : tampered packets rejected, seq_num_dec untouched
+  PASS  SW N=4 : seq_num advances by exactly one per call
+  PASS  SW N=4 : no (key, IV) repeats in a session, no shared key
+  PASS  SW N=4 : hw 0 + fallback 0 + sw 1117 == 1117 calls
+  PASS  SW N=4 : SW backend: no hardware, no fallback
+  PASS  SW N=8 : zero mismatches vs libsodium
+  PASS  SW N=8 : zero AUTH failures on valid pairs
+  PASS  SW N=8 : tampered packets rejected, seq_num_dec untouched
+  PASS  SW N=8 : seq_num advances by exactly one per call
+  PASS  SW N=8 : no (key, IV) repeats in a session, no shared key
+  PASS  SW N=8 : hw 0 + fallback 0 + sw 2233 == 2233 calls
+  PASS  SW N=8 : SW backend: no hardware, no fallback
+  PASS  SW N=16: zero mismatches vs libsodium
+  PASS  SW N=16: zero AUTH failures on valid pairs
+  PASS  SW N=16: tampered packets rejected, seq_num_dec untouched
+  PASS  SW N=16: seq_num advances by exactly one per call
+  PASS  SW N=16: no (key, IV) repeats in a session, no shared key
+  PASS  SW N=16: hw 0 + fallback 0 + sw 4503 == 4503 calls
+  PASS  SW N=16: SW backend: no hardware, no fallback
+
+[BACKEND_HW on the REAL accelerator: mutex + flock + fallback]
+  PASS  HW N=2 : zero mismatches vs libsodium
+  PASS  HW N=2 : zero AUTH failures on valid pairs
+  PASS  HW N=2 : tampered packets rejected, seq_num_dec untouched
+  PASS  HW N=2 : seq_num advances by exactly one per call
+  PASS  HW N=2 : no (key, IV) repeats in a session, no shared key
+  PASS  HW N=2 : hw 146 + fallback 399 + sw 0 == 545 calls
+  PASS  HW N=2 : no BACKEND_HW call failed over to SW because of a hardware error
+  PASS  HW N=4 : zero mismatches vs libsodium
+  PASS  HW N=4 : zero AUTH failures on valid pairs
+  PASS  HW N=4 : tampered packets rejected, seq_num_dec untouched
+  PASS  HW N=4 : seq_num advances by exactly one per call
+  PASS  HW N=4 : no (key, IV) repeats in a session, no shared key
+  PASS  HW N=4 : hw 93 + fallback 1038 + sw 0 == 1131 calls
+  PASS  HW N=4 : no BACKEND_HW call failed over to SW because of a hardware error
+  PASS  HW N=8 : zero mismatches vs libsodium
+  PASS  HW N=8 : zero AUTH failures on valid pairs
+  PASS  HW N=8 : tampered packets rejected, seq_num_dec untouched
+  PASS  HW N=8 : seq_num advances by exactly one per call
+  PASS  HW N=8 : no (key, IV) repeats in a session, no shared key
+  PASS  HW N=8 : hw 224 + fallback 2009 + sw 0 == 2233 calls
+  PASS  HW N=8 : no BACKEND_HW call failed over to SW because of a hardware error
+  PASS  HW N=16: zero mismatches vs libsodium
+  PASS  HW N=16: zero AUTH failures on valid pairs
+  PASS  HW N=16: tampered packets rejected, seq_num_dec untouched
+  PASS  HW N=16: seq_num advances by exactly one per call
+  PASS  HW N=16: no (key, IV) repeats in a session, no shared key
+  PASS  HW N=16: hw 270 + fallback 4187 + sw 0 == 4457 calls
+  PASS  HW N=16: no BACKEND_HW call failed over to SW because of a hardware error
+  PASS  both stand-in paths ran (AXI-Lite and DMA)
+
+Hardware share (BACKEND_HW sessions, real accelerator):
+    N   calls       hw   fallback   hw share   busy(thread)  busy(process/lockfile)
+    2     545      146        399      26.8%           399                       0
+    4    1131       93       1038       8.2%          1038                       0
+    8    2233      224       2009      10.0%          2009                       0
+   16    4457      270       4187       6.1%          4187                       0
+
+57/57 checks passed
+EXIT: 0

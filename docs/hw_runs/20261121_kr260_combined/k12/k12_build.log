@@ -1,0 +1,31 @@
+# k12 builds in ~/pq-cachedefault (60d98a8 + the hal-kr260-cached-default changes) Sat Nov 21 13:24:16 UTC 2026; aes_gcm_dma.c sha256 9c60f0798041f811
+hal_hw_test: exit 0 warnings 1
+hal/hal_hw_test.c:31: warning: "_GNU_SOURCE" redefined
+hw_error_paths: exit 0 warnings 0
+test_multi_session_hw: exit 0 warnings 0
+hw_crypto_api_crosscheck: exit 0 warnings 2
+hw_concurrent_test: exit 0 warnings 2
+aes_timing: exit 0 warnings 1
+padwipe: exit 0 warnings 0
+sweep: exit 0 warnings 0
+ 
+301128 aes_timing
+77184 hal_hw_test
+374552 hw_concurrent_test
+5668264 hw_crypto_api_crosscheck
+297536 hw_error_paths
+76440 padwipe
+77040 sweep
+300888 test_multi_session_hw
+
+# k12 rebuild after the threshold commit (b0dad3d) Sat Nov 21 13:29:32 UTC 2026; sha256 aes_gcm_dma.c 3416dbac1a53d3e1 hal.c d3013d2b57f8c686 aes_gcm_dma.h f76f672ce99907d5
+hal_hw_test: exit 0 warnings 1
+test_multi_session_hw: exit 0 warnings 0
+hw_crypto_api_crosscheck: exit 0 warnings 2
+hw_concurrent_test: exit 0 warnings 2
+aes_timing: exit 0 warnings 1
+padwipe: exit 0 warnings 0
+== gateway (same make line as K6)
+make exit 0 warnings 3
+ELF 64-bit LSB pie executable, ARM aarch64
+# rebuilt hw_crypto_api_crosscheck after efe654a Sat Nov 21 13:36:32 UTC 2026

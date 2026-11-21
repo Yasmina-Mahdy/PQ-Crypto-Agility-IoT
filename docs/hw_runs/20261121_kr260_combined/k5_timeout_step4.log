@@ -1,0 +1,20 @@
+# k5 step 4: normal Keccak jobs (KECCAK_IRQ=1, no forcing) + hw_concurrent_test 10 s Sat Nov 21 11:43:05 UTC 2026; Keccak clock 249,999,998 Hz (pl1_ref), AES clock 99,999,999 Hz
+ktimeout exit: 0
+env: KECCAK_IRQ=1 PQ_IRQ_POLL_US=(null) PQ_IRQ_TIMEOUT_FLOOR_MS=(null) KECCAK_RETRY_SEC=(null)
+hal_keccak_init: FPGA (start-up self-test passed)
+totals: hw_calls 20 sw_calls 0 hw_fail 0 hw_busy 0; wrong results 0; backend at exit FPGA
+per-job served by:  20 served by FPGA;
+irq per job:  20 fast+1 slept+0 woken+0 missed+0 timeouts+0;
+hashlib check /home/ubuntu/results_kr260/k5_timeout_step4_vectors.txt: 20 correct, 0 wrong
+== hw_concurrent_test --seconds 10
+hw_concurrent_test exit: 0
+[AES-GCM] 4039 ops (8330 HAL calls) in 10.005 s: 403.7 ops/s, 24.74 MB/s through the HAL (89.5% of the time inside HAL calls)
+  paths: AXI-Lite 19 DMA 8311
+  mismatches 0, auth-check failures 0, unexpected SW fallbacks 0, expected SW 0, HW failures 0, HW busy 0
+[Keccak] 20674 ops (20674 HAL calls) in 10.001 s: 2067.3 ops/s, 61.25 MB/s through the HAL (10.9% of the time inside HAL calls)
+  paths: software 115 FPGA 20559
+  mismatches 0, auth-check failures 0, unexpected SW fallbacks 0, expected SW 115, HW failures 0, HW busy 0
+  AES calls overlapping a Keccak call: 6615 of 8330 (79.4%)
+  Keccak calls overlapping an AES call: 18925 of 20559 (92.1%)
+  time with both HAL calls in progress: 0.977 s = 10.9% of AES call time (8.951 s), 89.3% of Keccak call time (1.094 s), 9.8% of the common window; 89.3% of the smaller (checked against --min-overlap 0.0)
+RESULT: PASS

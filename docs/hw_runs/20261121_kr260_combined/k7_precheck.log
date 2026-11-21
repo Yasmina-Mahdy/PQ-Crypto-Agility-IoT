@@ -1,0 +1,32 @@
+# k7 pre-checks Sat Nov 21 11:46:06 UTC 2026
+-- leftover test processes:
+(2 lines removed: pgrep matched only this pre-check's own shell command, no test process; scrubbed before commit)
+-- load: 0.12 0.19 0.25 1/187 14853
+-- top CPU users:
+%CPU COMMAND
+ 100 ps
+47.9 systemd
+ 1.5 sshd
+ 0.2 fwupd
+-- status: combined; IDs: AES 0x4147434D Keccak 0x4B454343; clocks pl0=99999999 pl1=249999998
+-- CPU frequency:
+basename: extra operand ‘/sys/devices/system/cpu/cpu2’
+Try 'basename --help' for more information.
+cat: '/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_governor': No such file or directory
+cat: '/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq': No such file or directory
+cat: '/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_min_freq': No such file or directory
+cat: '/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_max_freq': No such file or directory
+: governor= cur= min= max=
+-- thermal:
+cat: '/sys/class/thermal/thermal_zone*/type': No such file or directory
+cat: '/sys/class/thermal/thermal_zone*/temp': No such file or directory
+thermal_zone* (): 
+-- dmesg lines: 955
+-- Keccak hardware path: keccak_board_test --stage 0 then --stage 1 (Keccak clock 249,999,998 Hz (pl1_ref), AES clock 99,999,999 Hz)
+  ID=4b454343 VERSION=00010001 (class 0)
+  soft reset ok: STATUS cleared, MODE/OUT_LANES/SCRATCH kept
+[stage 0] PASS
+ALL REQUESTED STAGES PASSED
+    hw : 3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532
+[stage 1] PASS
+ALL REQUESTED STAGES PASSED

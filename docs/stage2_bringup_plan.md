@@ -260,6 +260,20 @@ the kernel may still map it uncached and cached mode shows **no speed-up** (not 
    no size above the threshold is slower by more than 10 %. Otherwise leave it OFF and keep write-combine.
 6. Rollback: unset the variable; nothing on the board changes (no sysfs setting is modified by cached mode).
 
+**Update 2026-11-21 (K10-K12, KR260 combined bitstream): cached mode is now the default on `kr260_combined`.** Measured on the board
+(`docs/hw_runs/20261121_kr260_combined/k10`, `k11`): the cacheable mapping really is Normal write-back memory (quirk-mmap on, the module
+default), every result matched OpenSSL, and the remaining cost was the HAL's 32-bit copy helpers, not the memory. The HAL now:
+- picks the mode once per process: `AES_GCM_DMA_CACHED=1` forces cached on any board, `=0` forces the old uncached write-combine mode on any
+  board; unset or empty = cached on the `kr260_combined` preset only, uncached on `pynqz2`, `kr260` (single design) and an unknown board; any
+  other value is ignored with a note. One stderr line at DMA init says which mode is active and why. If cached mode was chosen only by the board
+  default and cannot be set up (`sync_mode` above 2, or the `sync_for_*` files do not open), it falls back to uncached with a note; a forced
+  `=1` fails as before;
+- in cached mode copies the input in and the result out with `memcpy`, zeroes only the padding bytes after the AAD and after the message
+  (not the whole input area), and wipes the plaintext with `memset` (kept by a compiler barrier) followed by a `sync_for_device` clean of
+  the wiped range, so the zeros reach memory; on every path, including errors and timeouts;
+- leaves the uncached mode exactly as it was (`hal/dma_buf.h`, 32-bit accesses only, audit F2).
+The PYNQ-Z2 keeps the uncached default until its own cached-mode correctness run has passed (32-bit ARM, its own u-dma-buf build).
+
 ## 9. Cross-process lock - BOARD RERUN (branch feat/hal-lock; not yet run)
 Why: Part 5c showed two processes corrupting each other's accelerator use (see `docs/hal_audit.md`, "Multi-process use"). `hal.c` now holds an
 `flock` on `/run/aes_gcm_hw.lock` for the whole hardware call and serves contended calls from SW. Preconditions: stage-2 bitstream loaded,
