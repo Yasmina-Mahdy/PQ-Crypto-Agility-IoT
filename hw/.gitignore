@@ -1,0 +1,18 @@
+# Bitstreams and compiled overlays are not committed; release/MANIFEST.txt
+# records their sha256. Rebuild from bd/*.tcl + RTL, or copy from the build PC.
+*.bit
+*.bin
+*.dtbo
+*.xsa
+
+# Vivado / simulator outputs
+.Xil/
+*.jou
+*.log
+*.str
+vivado_pid*
+xsim.dir/
+*.wdb
+*.pb
+webtalk*
+*.vcd
