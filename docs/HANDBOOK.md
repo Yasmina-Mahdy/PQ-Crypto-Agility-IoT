@@ -356,6 +356,9 @@ same time. Policy: AES-GCM is the default; while PQ handshakes or rekeys are pen
 Keccak; switch back after a `grace` period; keep at least a `dwell` time between switches. Loader:
 `scripts/fpga_swap.sh aes|keccak`; state file `hal/fpga_state.h`.
 
+**Combined bitstream** (`PQ_BOARD=pynqz2` or `kr260_combined`, state `combined`): both engines are in the PL at once, so the gateway attaches both and does not switch;
+`--fpga-swap` is refused on a combined board. See `docs/fpga_swap_board_hang.md` ("Combined bitstream").
+
 **Board bring-up:** `docs/BOARD_BRINGUP.md` (AES-GCM, two stages: AXI-Lite then DMA), `hal_keccak/QUICKSTART.md`
 and `KECCAK_BRINGUP.md`, `docs/board_reload.md`. Evidence: `docs/hw_runs/` (raw logs, see its `README.md` and
 `MANIFEST.txt`), `docs/aes_gcm_*results*.txt`.
