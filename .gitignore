@@ -82,3 +82,7 @@ bench/bench_dma_phases
 
 # Local JEV model checkout (Open-Jev, ~5 GB with its venv and weights): runs on the GPU PC, never part of this repo
 Design Context and Prompt/thesis_JEV/Open-Jev/
+
+# Python bytecode
+__pycache__/
+*.pyc
