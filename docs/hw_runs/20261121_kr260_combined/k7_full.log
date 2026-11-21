@@ -1,0 +1,36 @@
+# k7 full benchmark start Sat Nov 21 11:47:43 UTC 2026 repo 60d98a8; Keccak clock 249,999,998 Hz (pl1_ref), AES clock 99,999,999 Hz; clocks pl0=99999999 pl1=249999998 state=combined
+NOTE: fclk0 not provided (--overlay-log / --fclk0-mhz): recorded as 'not provided'.
+NOTE: fclk1 not provided (--overlay-log / --fclk1-mhz): recorded as 'not provided'.
+Board: kr260_combined | machine aarch64 | HAL software AES backend: libsodium | libsodium 1.0.23 | OpenSSL OpenSSL 3.0.13 30 Jan 2024 | wolfSSL not built in | liboqs 0.15.0
+== aes_grid: AES-256-GCM, sizes [16, 64, 256, 1024, 4096, 16384, 65536], sessions [1, 2, 4, 8, 16, 32], variants enc:0:a
+   libsodium        210 rows, 0 skipped cells, 95 s
+   wolfcrypt        skipped: wolfSSL not found at build time (no libwolfssl.a / headers)
+   openssl          210 rows, 0 skipped cells, 78 s
+   openssl_scalar   210 rows, 0 skipped cells, 69 s
+   axi_lite         210 rows, 0 skipped cells, 69 s
+   dma_poll         210 rows, 0 skipped cells, 65 s
+   dma_irq          210 rows, 0 skipped cells, 65 s
+== openssl_speed: `openssl speed -seconds 1 -bytes N -evp aes-256-gcm`, 1 process and -multi 2
+   openssl_speed          70 rows
+   openssl_speed_scalar   70 rows
+== aes_sweeps: AES-256-GCM, sizes [1024, 65536], sessions [1], variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u
+   libsodium         50 rows, 0 skipped cells, 16 s
+   wolfcrypt        skipped: wolfSSL not found at build time (no libwolfssl.a / headers)
+   openssl           50 rows, 0 skipped cells, 16 s
+   openssl_scalar    50 rows, 0 skipped cells, 15 s
+   axi_lite          50 rows, 0 skipped cells, 15 s
+   dma_poll          50 rows, 0 skipped cells, 15 s
+   dma_irq           50 rows, 0 skipped cells, 15 s
+== keccak: SHA3-256 and SHAKE128 raw hashes (32-byte output), sizes [16, 64, 256, 1024, 4096, 16384, 65536], sessions [1, 4]
+   keccak_sw        140 rows, 0 skipped cells, 48 s
+   keccak_openssl   140 rows, 0 skipped cells, 44 s
+   keccak_hw        140 rows, 0 skipped cells, 43 s
+   keccak_hw_async  140 rows, 0 skipped cells, 43 s
+== pq: ML-KEM-768 (keygen/encaps/decaps) and ML-DSA-65 (keygen/sign/verify), liboqs 0.15.0
+   kem liboqs_sw     15 rows, 0 skipped cells, 5 s
+   kem liboqs_keccak_hw  15 rows, 0 skipped cells, 5 s
+   sig liboqs_sw     15 rows, 0 skipped cells, 5 s
+   sig liboqs_keccak_hw  15 rows, 0 skipped cells, 5 s
+
+Wrote /home/ubuntu/results_kr260/k7_full  (2320 raw rows, 464 summary cells, 2 skipped entries, 873 s)
+EXIT: 0 elapsed 873 s end Sat Nov 21 12:02:17 UTC 2026

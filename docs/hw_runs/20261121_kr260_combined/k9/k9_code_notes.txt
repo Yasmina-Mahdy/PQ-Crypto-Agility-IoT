@@ -1,0 +1,66 @@
+K9 code notes - AES DMA path on the KR260 (code 60d98a8, read only, nothing run)
+AES clock 99,999,999 Hz, Keccak clock 249,999,998 Hz (pl1_ref)
+Files: hal/aes_gcm_dma.c, hal/dma_buf.h, hal/aes_gcm_hw.c, hal/hal.c
+
+(a) How the buffer is opened and mapped
+- hal/aes_gcm_dma.c:176-185  sync_mode must be exactly 2 (write-combine) in the default mode; with AES_GCM_DMA_CACHED=1
+  (opt-in, default OFF) 0, 1 or 2 are accepted.
+- hal/aes_gcm_dma.c:196  open("/dev/udmabuf0", O_RDWR | O_CLOEXEC | O_SYNC) in the default mode: O_SYNC = uncached
+  (u-dma-buf sync_mode 2 = write-combine, Normal non-cacheable memory). Without O_SYNC only in the cached mode.
+- hal/aes_gcm_dma.c:215  mmap(size, PROT_READ|PROT_WRITE, MAP_SHARED, bfd, 0), whole buffer, once per process
+  (dev_open, :240-253, keeps the mapping; dev_close :254 does nothing).
+- hal/aes_gcm_dma.c:188-191  registers: /dev/mem O_SYNC, two 4 KB windows (AES core, AXI DMA).
+- Cached mode (not used in K1-K8): no O_SYNC, cache maintenance through sysfs sync_for_device / sync_for_cpu
+  (:198-206, :275-292). docs/stage2_bringup_plan.md:230-246 describes it; the u-dma-buf README says a cacheable mmap
+  on ARM64 may need quirk-mmap, otherwise it stays uncached.
+
+(b) Every CPU copy into or out of the buffer
+All go through hal/dma_buf.h (since commit 5a2bfff, 2026-11-19, "audit F2"; before that memset/memcpy and a byte loop
+were used on the mapping): ONE aligned 32-bit volatile load or store per 4 bytes, head/tail words read-modify-write,
+plus a full barrier (__sync_synchronize).
+- hal/dma_buf.h:32  pq_dmabuf_write: 4-byte stores (barrier at :46)
+- hal/dma_buf.h:50  pq_dmabuf_read: 4-byte loads (barrier at :51)
+- hal/dma_buf.h:63  pq_dmabuf_zero: 4-byte stores (barrier at :76)
+Encrypt, per call (hal/aes_gcm_dma.c):
+- :402  pq_dmabuf_zero(buf, in_len)              clear the whole input area
+- :403  pq_dmabuf_write(AAD)                     if AAD
+- :404  pq_dmabuf_write(plaintext)
+- :507  pq_dmabuf_read(ct_out, ...)              ciphertext out
+- :508  pq_dmabuf_read(tag, 16 B)
+- :513  pq_dmabuf_zero(PAD16(ad)+PAD16(pt))      wipe the plaintext afterwards
+Decrypt adds a tag read (:536), the plaintext read (:541) and two wipes (:545, :546; :552 on failure).
+Count for one 64 KB encrypt, no AAD: zero 16384 stores + write 16384 stores + read 16388 loads + wipe 16384 stores
+= 49152 uncached 32-bit stores and 16388 uncached 32-bit loads. For 16 B: 4 + 4 stores, 4 + 4 loads, 4 stores.
+
+(c) Register accesses per call (AXI-Lite to the AES core and to the AXI DMA; the KR260 DMA is 64-bit, so the _MSB
+registers are written). Same count for 16 B and 64 KB except the polling reads.
+- :420-423  S2MM: DMACR, DA, DA_MSB, LENGTH                              4 writes
+- :426      key, 8 words                                                 8 writes
+- :427-428  nonce 3 words + NONCE3                                       4 writes
+- :429-430  AAD_LEN, MSG_LEN                                             2 writes
+- :431      gcm_cmd INIT (CTRL=cmd, CTRL=0)                              2 writes
+- :433      poll STATUS until not busy                                   >= 1 read
+- :435      gcm_cmd STREAM                                               2 writes
+- :439-442  MM2S: DMACR, SA, SA_MSB, LENGTH                              4 writes
+- :445-450  completion: dma_wait(S2MM) polls DMASR, W1C                  >= 1 read, 1 write
+- :451      dma_wait(MM2S) polls DMASR, W1C                              >= 1 read, 1 write
+- :452      STATUS error check                                           1 read
+Total polling mode: 28 register writes, >= 4 reads (more while polling). Interrupt mode: + 1 write to clear IOC
+before re-arming (dma_irq_arm calls sr_clear_ioc) and the 4-byte write to the UIO fd; the wait reads DMASR.
+On top, hal.c per BACKEND_HW call: pthread_mutex_trylock + flock(LOCK_EX|LOCK_NB) and flock(LOCK_UN) on
+/run/aes_gcm_hw.lock (hal/hal.c:157, :163, :167-169) = 2 system calls per call.
+For comparison, the AXI-Lite path (hal/aes_gcm_hw.c:195-213) moves every 16-byte block through registers: per block
+4 data writes + BLKCFG + 2 CTRL writes, >= 1 STATUS read, 4 data reads (encrypt) = 7 writes + >= 5 reads per block;
+64 KB = 4096 blocks = about 28,700 writes and 20,500 reads.
+
+(d) How the wait works
+- Polling (default): dma_wait (:326-335) spins on the DMASR register (one uncached AXI read per loop) until IOC or an
+  error bit, deadline POLL_DEADLINE_MS checked every 4096 loops; first S2MM (output complete), then MM2S.
+- Interrupt mode (AES_GCM_DMA_IRQ=1): dma_irq_wait (hal/dma_irq.h) polls DMASR for PQ_IRQ_POLL_US (default 50 us),
+  then sleeps in poll() on the UIO fd; timeout 20 ms + 1 ms per KB.
+- The wait starts only after the CPU has zeroed and written the input (:402-404); the copy-out and wipe come after it.
+
+Earlier measurement (docs/aes_gcm_hw_results_stage3b.txt, AES-only stage-3b bitstream, before commit 5a2bfff):
+64 KB DMA encrypt 420 us = 156 MB/s, of which the hardware wait was 44 us (about 1.48 GB/s) and the copy out
+340 us (82 %). In K7 (this bitstream, current HAL) the same call took about 2358 us = 25.8 MB/s.
+Hypothesis to test in K9: the 32-bit uncached copies of commit 5a2bfff are the main cost.

@@ -1,0 +1,68 @@
+# k11 ceiling EXPERIMENT on a scratch copy of hal/aes_gcm_dma.c, NOT a change to the HAL Sat Nov 21 13:05:54 UTC 2026; AES clock 99,999,999 Hz, Keccak clock 249,999,998 Hz (pl1_ref); AES_GCM_DMA_CACHED=1; core 2
+(64 KB and 4 KB are multiples of 16 B, so there are no padding bytes and skipping the input zeroing cannot change the result for these sizes)
+== variant 1 (as specified): read out with memcpy, no input zeroing, no wipe; input still written with the HAL 32-bit helper
+build: CEILING EXPERIMENT on a scratch copy (no input zeroing, no wipe, read loop k11_read_memcpy)
+mode: AES_GCM_DMA_CACHED=1, polling, 1000 calls per size, CPU 2
+
+65536 B: every ciphertext+tag vs OpenSSL: 0 mismatches (first -1), 0 bad return codes
+  phase                         median us   share
+  zero input area                    0.16    0.1%
+  write input                      101.50   50.4%
+  sync_for_device                   13.13    6.5%
+  registers + INIT + kick            3.69    1.8%
+  wait (S2MM, MM2S, STATUS)         44.68   22.2%
+  sync_for_cpu                       8.08    4.0%
+  read out (CT + tag)               29.26   14.5%
+  wipe                               0.09    0.0%
+  sum of phase medians             200.59   99.6%
+  measured call                    201.43  (median wall per call; 325.35 MB/s)
+
+4096 B: every ciphertext+tag vs OpenSSL: 0 mismatches (first -1), 0 bad return codes
+  phase                         median us   share
+  zero input area                    0.16    0.6%
+  write input                        6.86   23.6%
+  sync_for_device                    5.04   17.3%
+  registers + INIT + kick            3.47   11.9%
+  wait (S2MM, MM2S, STATUS)          5.92   20.4%
+  sync_for_cpu                       4.33   14.9%
+  read out (CT + tag)                2.75    9.5%
+  wipe                               0.08    0.3%
+  sum of phase medians              28.61   98.4%
+  measured call                     29.09  (median wall per call; 140.80 MB/s)
+
+RESULT: PASS
+EXIT: 0
+
+== variant 2 (extra): as variant 1, and the input written with memcpy too
+build: CEILING EXPERIMENT on a scratch copy (no input zeroing, no wipe, read loop k11_read_memcpy)
+mode: AES_GCM_DMA_CACHED=1, polling, 1000 calls per size, CPU 2
+
+65536 B: every ciphertext+tag vs OpenSSL: 0 mismatches (first -1), 0 bad return codes
+  phase                         median us   share
+  zero input area                    0.16    0.1%
+  write input                       29.38   22.7%
+  sync_for_device                   12.99   10.0%
+  registers + INIT + kick            3.70    2.9%
+  wait (S2MM, MM2S, STATUS)         44.66   34.4%
+  sync_for_cpu                       8.00    6.2%
+  read out (CT + tag)               29.44   22.7%
+  wipe                               0.09    0.1%
+  sum of phase medians             128.42   99.0%
+  measured call                    129.69  (median wall per call; 505.32 MB/s)
+
+4096 B: every ciphertext+tag vs OpenSSL: 0 mismatches (first -1), 0 bad return codes
+  phase                         median us   share
+  zero input area                    0.15    0.6%
+  write input                        2.54   10.3%
+  sync_for_device                    4.95   20.2%
+  registers + INIT + kick            3.48   14.2%
+  wait (S2MM, MM2S, STATUS)          5.89   24.0%
+  sync_for_cpu                       4.24   17.3%
+  read out (CT + tag)                2.73   11.1%
+  wipe                               0.08    0.3%
+  sum of phase medians              24.06   98.0%
+  measured call                     24.56  (median wall per call; 166.77 MB/s)
+
+RESULT: PASS
+EXIT: 0
+new dmesg lines since K11 start: 0

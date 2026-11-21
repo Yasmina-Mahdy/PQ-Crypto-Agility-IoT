@@ -70,6 +70,50 @@
 #define PAD16(n)     (((n) + 15) & ~(size_t)15)
 
 /* ----------------------------------------------------------------
+ * Buffer mode: uncached write-combine (the original mode) or cached
+ * ----------------------------------------------------------------
+ * Uncached (write-combine): /dev/udmabuf opened with O_SYNC; the CPU touches the buffer only through hal/dma_buf.h (one
+ * aligned 32-bit access at a time: audit F2). No cache maintenance. Needs sync_mode 2.
+ * Cached: opened WITHOUT O_SYNC, so the mapping is Normal write-back cacheable (u-dma-buf with quirk-mmap on; measured on the
+ * KR260 in docs/hw_runs/20261121_kr260_combined/k11). The DMA is not cache-coherent, so the HAL does the maintenance through
+ * the u-dma-buf sync_for_device / sync_for_cpu attributes. On cacheable (Normal) memory memcpy/memset are safe, so the copies
+ * use them; only the padding bytes of the input are zeroed (not the whole input area), and the plaintext wipe is explicit_bzero
+ * followed by a clean of the wiped range, so the zeros reach memory and no plaintext is left where the device or an uncached
+ * mapping would see it. Measured on the KR260 (k11): 64 KB encrypt about 2372 us uncached, about 130 us with these copies.
+ *
+ * Which mode (decided once per process at DMA init, in the simulation build at every open; reported once on stderr):
+ *   AES_GCM_DMA_CACHED=1      cached, on any board (as before);
+ *   AES_GCM_DMA_CACHED=0      uncached, on any board (the old default);
+ *   unset or empty            cached on the board preset "kr260_combined" (validated there), uncached on every other preset
+ *                             (pynqz2, kr260 single design) and when the board is unknown;
+ *   any other value           ignored with a note, the board default applies.
+ * When cached mode was chosen only by the board default and cannot be set up (sync_mode above 2, or the sync_for_* files cannot
+ * be opened), the backend falls back to uncached mode (a note says so); a forced AES_GCM_DMA_CACHED=1 fails as before. */
+static int cached_mode_decide(const pq_board_t *board, int *forced, char *why, size_t why_len) {
+    const char *e = getenv("AES_GCM_DMA_CACHED");
+    *forced = 0;
+    if (e && e[0] && !e[1] && (e[0] == '0' || e[0] == '1')) {
+        *forced = 1;
+        snprintf(why, why_len, "forced by AES_GCM_DMA_CACHED=%c", e[0]);
+        return e[0] == '1';
+    }
+    if (e && *e) {
+        static _Atomic int noted;
+        if (!atomic_exchange(&noted, 1))
+            fprintf(stderr, "aes_gcm_dma: ignoring AES_GCM_DMA_CACHED=\"%s\" (0 or 1), the board default applies\n", e);
+    }
+    if (!board) { snprintf(why, why_len, "default: board unknown"); return 0; }
+    snprintf(why, why_len, "default for board %s", board->name);
+    return strcmp(board->name, "kr260_combined") == 0;
+}
+static void cached_mode_report(int cached, const char *why) {
+    static _Atomic int said;
+    if (!atomic_exchange(&said, 1))
+        fprintf(stderr, "aes_gcm_dma: DMA buffer mode %s (%s)\n",
+                cached ? "cached (memcpy copies, cache maintenance through u-dma-buf sync)" : "uncached write-combine (32-bit copies)", why);
+}
+
+/* ----------------------------------------------------------------
  * Platform: registers + DMA buffer
  * ---------------------------------------------------------------- */
 /* Register offset check (hal/reg_guard.h): the core's register map repeats every 0x80 bytes, the DMA block is 0x60. A bad offset never touches the hardware. */
@@ -102,6 +146,11 @@ static int dev_open(dma_dev_t *d) {
     const pq_board_t *board = pq_board_get();            /* NULL: unknown PQ_BOARD, refuse */
     if (!board) return CRYPTO_ERR_BACKEND;
     d->dma_bits = board->dma_addr_bits;
+    {   /* buffer mode as on the board (the sim's buffer is plain memory, its sync calls are no-ops); decided per open here */
+        int forced; char why[96];
+        d->cached = cached_mode_decide(board, &forced, why, sizeof why);
+        cached_mode_report(d->cached, why);
+    }
     uint32_t id = aes_gcm_sim_read(AES_REG_ID);          /* read once per open in the sim (harmless) */
     d->version = aes_gcm_sim_read(AES_REG_VERSION); d->id_class = pq_aes_id_classify(id);
     if (pq_id_check_mode())                              /* warn-only; the sim checks on every open */
@@ -143,15 +192,9 @@ static int read_sysfs_u64(const char *ub, const char *attr, uint64_t *out) {
  * (read from sysfs once) and the /dev/<udmabuf> descriptor. Initialisation
  * is lazy and thread-safe; a failed attempt is not cached, so the next call
  * retries. If u-dma-buf is reloaded while a process runs, restart it. */
-/* Cached buffer mode (opt-in, default OFF): AES_GCM_DMA_CACHED=1. The buffer is then opened WITHOUT
- * O_SYNC (cacheable mapping, fast copy-out) and the HAL does the cache maintenance through the
- * u-dma-buf sync_for_device / sync_for_cpu attributes. Needs sync_mode 0, 1 or 2 (all cached without O_SYNC
- * per the u-dma-buf v5.6.0 README) and, on arm64, quirk-mmap enabled in the module. NOT validated without the
- * board - see docs/stage2_bringup_plan.md. */
-static int cached_requested(void) {
-    const char *e = getenv("AES_GCM_DMA_CACHED");
-    return e && e[0] == '1' && e[1] == '\0';
-}
+/* Buffer mode: see "Buffer mode" near the top (cached_mode_decide). Cached mode needs sync_mode 0, 1 or 2 (all map cacheable
+ * without O_SYNC per the u-dma-buf v5.6.0 README) and, on arm64, quirk-mmap enabled in the module (on, the module default, on
+ * the KR260: docs/hw_runs/20261121_kr260_combined/k10, k11). */
 
 static dma_dev_t       g_dev;
 static int             g_dev_ready;        /* guarded by g_dev_lock, published via g_dev_ready_a */
@@ -167,26 +210,56 @@ static int dev_init_locked(void) {
     uint64_t phys, size, smode;
     if (read_sysfs_u64(ub, "phys_addr", &phys) || read_sysfs_u64(ub, "size", &size)) return CRYPTO_ERR_BACKEND;
 
-    /* The buffer is accessed ONLY through hal/dma_buf.h (aligned 32-bit loads/stores, no memcpy/memset on the mapping:
-     * audit F2), so no access can fault on Device memory any more. The sync_mode check below stays as it is. It only works in
-     * u-dma-buf sync_mode 2 (write-combine = Normal non-cacheable memory, verified on the KR260).
-     * Mode 1 maps it as Device memory, where glibc's memset (DC ZVA) and unaligned memcpy fault
-     * with SIGBUS; mode 0 keeps the CPU cache on and this backend does no cache maintenance;
-     * mode 3 is untested. Refuse to run in any other mode, before touching any device. */
-    const int cached = cached_requested();
-    /* write-combine mode (default): sync_mode must be 2. cached mode: 0, 1 or 2 (mapping is cacheable without O_SYNC). */
-    if (read_sysfs_u64(ub, "sync_mode", &smode) || (cached ? smode > 2 : smode != 2)) {
+    /* Uncached mode: the buffer is accessed ONLY through hal/dma_buf.h (aligned 32-bit loads/stores, no memcpy/memset on the
+     * mapping: audit F2), so no access can fault on Device memory. It only works in u-dma-buf sync_mode 2 (write-combine =
+     * Normal non-cacheable memory, verified on the KR260). Mode 1 maps it as Device memory, where glibc's memset (DC ZVA) and
+     * unaligned memcpy fault with SIGBUS; mode 0 keeps the CPU cache on and this mode does no cache maintenance; mode 3 is
+     * untested. Refuse to run in any other mode, before touching any device.
+     * Cached mode: no O_SYNC, so sync_mode 0, 1 or 2 all give a cacheable mapping; the sync_for_* files must open. */
+    int forced, fcpu = -1, fdev = -1;
+    char why[160];
+    int cached = cached_mode_decide(board, &forced, why, sizeof why);
+    const int smode_ok = read_sysfs_u64(ub, "sync_mode", &smode) == 0;
+    if (cached) {
+        const char *nope = NULL;
+        if (!smode_ok || smode > 2) nope = "sync_mode is not 0, 1 or 2";
+        else {
+            char sp[128];
+            snprintf(sp, sizeof sp, "/sys/class/u-dma-buf/%s/sync_for_cpu", ub);
+            fcpu = open(sp, O_WRONLY | O_CLOEXEC);
+            snprintf(sp, sizeof sp, "/sys/class/u-dma-buf/%s/sync_for_device", ub);
+            fdev = open(sp, O_WRONLY | O_CLOEXEC);
+            if (fcpu < 0 || fdev < 0) nope = "sync_for_cpu/sync_for_device cannot be opened";
+        }
+        if (nope) {
+            if (fcpu >= 0) close(fcpu);
+            if (fdev >= 0) close(fdev);
+            fcpu = fdev = -1;
+            if (forced) {
+                fprintf(stderr, "aes_gcm_dma: AES_GCM_DMA_CACHED=1 but %s (/sys/class/u-dma-buf/%s)\n", nope, ub);
+                return CRYPTO_ERR_BACKEND;
+            }
+            cached = 0;                                  /* chosen only by the board default: fall back to uncached */
+            snprintf(why, sizeof why, "default for board %s, but %s: falling back to uncached", board->name, nope);
+        }
+    }
+    if (!cached && (!smode_ok || smode != 2)) {
         static _Atomic int warned;
         if (!atomic_exchange(&warned, 1))
             fprintf(stderr, "aes_gcm_dma: /sys/class/u-dma-buf/%s/sync_mode is %s, it must be %s: "
                             "run  echo 2 > /sys/class/u-dma-buf/%s/sync_mode  (see docs/stage2_bringup_plan.md)\n",
-                    ub, read_sysfs_u64(ub, "sync_mode", &smode) ? "unreadable" : (smode == 0 ? "0" : smode == 1 ? "1" : smode == 3 ? "3" : "unsupported"),
-                    cached ? "0, 1 or 2 (AES_GCM_DMA_CACHED=1)" : "2 (write-combine)", ub);
+                    ub, !smode_ok ? "unreadable" : (smode == 0 ? "0" : smode == 1 ? "1" : smode == 3 ? "3" : "unsupported"),
+                    "2 (write-combine)", ub);
         return CRYPTO_ERR_BACKEND;
     }
+    cached_mode_report(cached, why);
 
     int fd = open("/dev/mem", O_RDWR | O_SYNC | O_CLOEXEC);
-    if (fd < 0) return CRYPTO_ERR_BACKEND;
+    if (fd < 0) {
+        if (fcpu >= 0) close(fcpu);
+        if (fdev >= 0) close(fdev);
+        return CRYPTO_ERR_BACKEND;
+    }
     void *g = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE, MAP_SHARED, fd, (off_t)board->aes_base);
     void *m = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE, MAP_SHARED, fd, (off_t)board->dma_base);
     close(fd);
@@ -194,23 +267,6 @@ static int dev_init_locked(void) {
     char path[64];
     snprintf(path, sizeof path, "/dev/%s", ub);
     int bfd = open(path, O_RDWR | O_CLOEXEC | (cached ? 0 : O_SYNC));   /* O_SYNC: uncached (write-combine) mapping */
-    int fcpu = -1, fdev = -1;
-    if (cached) {
-        char sp[128];
-        snprintf(sp, sizeof sp, "/sys/class/u-dma-buf/%s/sync_for_cpu", ub);
-        fcpu = open(sp, O_WRONLY | O_CLOEXEC);
-        snprintf(sp, sizeof sp, "/sys/class/u-dma-buf/%s/sync_for_device", ub);
-        fdev = open(sp, O_WRONLY | O_CLOEXEC);
-        if (fcpu < 0 || fdev < 0) {
-            fprintf(stderr, "aes_gcm_dma: AES_GCM_DMA_CACHED=1 but sync_for_cpu/sync_for_device cannot be opened\n");
-            if (fcpu >= 0) close(fcpu);
-            if (fdev >= 0) close(fdev);
-            if (bfd >= 0) close(bfd);
-            if (g != MAP_FAILED) munmap(g, 0x1000);
-            if (m != MAP_FAILED) munmap(m, 0x1000);
-            return CRYPTO_ERR_BACKEND;
-        }
-    }
     void *b = (bfd < 0) ? MAP_FAILED
             : mmap(NULL, (size_t)size, PROT_READ | PROT_WRITE, MAP_SHARED, bfd, 0);
 
@@ -296,6 +352,46 @@ static uint32_t gcm_rd(dma_dev_t *d, unsigned long r) { return pq_regguard_ok(&g
 static void     dma_wr(dma_dev_t *d, uint32_t off, uint32_t v) { if (pq_regguard_ok(&g_ag_dma, off)) d->dma[off / 4] = v; }
 static uint32_t dma_rd(dma_dev_t *d, uint32_t off) { return pq_regguard_ok(&g_ag_dma, off) ? d->dma[off / 4] : PQ_REG_BAD_READ; }
 #endif
+
+/* ----------------------------------------------------------------
+ * Buffer copies. Uncached mode: hal/dma_buf.h only (aligned 32-bit accesses, audit F2), exactly as before.
+ * Cached mode: memcpy / memset, which are safe on the cacheable (Normal) mapping and about 15x faster (k11).
+ * ---------------------------------------------------------------- */
+/* Input area: AAD | zero pad to 16 | message | zero pad to 16 (PAD16(aad_len) + PAD16(len) bytes). */
+static void buf_fill_input(dma_dev_t *d, const uint8_t *aad, size_t aad_len, const uint8_t *in, size_t len) {
+    if (!d->cached) {                                       /* unchanged: zero the whole input area, then write the data */
+        pq_dmabuf_zero(d->buf, PAD16(aad_len) + PAD16(len));   /* aligned word accesses only on the DMA buffer (audit F2) */
+        if (aad_len) pq_dmabuf_write(d->buf, aad, aad_len);
+        if (len)     pq_dmabuf_write(d->buf + PAD16(aad_len), in, len);
+        return;
+    }
+    uint8_t *b = d->buf;                                    /* cached: data with memcpy, zero ONLY the padding bytes */
+    if (aad_len) memcpy(b, aad, aad_len);
+    memset(b + aad_len, 0, PAD16(aad_len) - aad_len);
+    if (len) memcpy(b + PAD16(aad_len), in, len);
+    memset(b + PAD16(aad_len) + len, 0, PAD16(len) - len);
+    __sync_synchronize();                                   /* before the cache clean and the DMA start */
+}
+/* Copy n bytes of a result out of the buffer (after dev_sync_for_cpu in cached mode). */
+static void buf_read_out(const dma_dev_t *d, uint8_t *dst, const uint8_t *src, size_t n) {
+    if (!d->cached) { pq_dmabuf_read(dst, src, n); return; }
+    __sync_synchronize();
+    memcpy(dst, src, n);
+}
+/* Wipe [off, off + n) of the buffer: plaintext must not stay in it. Uncached: 32-bit stores, as before. Cached: memset that
+ * the compiler cannot drop (the asm barrier makes the zeros observable), then a clean of the range, so the zeros reach memory:
+ * without it the plaintext would stay in DRAM, where the device and an uncached mapping see it, until the lines are evicted. */
+static void buf_wipe(dma_dev_t *d, size_t off, size_t n) {
+    if (!d->cached) { pq_dmabuf_zero(d->buf + off, n); return; }   /* unchanged, n == 0 included */
+    if (!n) return;
+    memset(d->buf + off, 0, n);
+    __asm__ __volatile__("" : : "r"(d->buf + off) : "memory");
+    if (dev_sync_for_device(d, off, n) != CRYPTO_OK) {
+        static _Atomic int warned;
+        if (!atomic_exchange(&warned, 1))
+            fprintf(stderr, "aes_gcm_dma: cache clean after the plaintext wipe failed (the zeros are in the CPU cache only)\n");
+    }
+}
 
 /* ----------------------------------------------------------------
  * Helpers
@@ -399,9 +495,7 @@ static int dma_gcm_run(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12]
         return CRYPTO_ERR_UNSUPPORTED;
 
     /* input buffer: AAD | pad | data | pad */
-    pq_dmabuf_zero(d->buf, in_len);                       /* aligned word accesses only on the DMA buffer (audit F2) */
-    if (aad_len) pq_dmabuf_write(d->buf, aad, aad_len);
-    if (len)     pq_dmabuf_write(d->buf + PAD16(aad_len), in, len);
+    buf_fill_input(d, aad, aad_len, in, len);
     uint64_t in_pa = d->buf_phys, out_pa = d->buf_phys + out_off;
     /* a 32-bit DMA cannot address above 4 GiB (and has no MSB register to say so) */
     if (d->dma_bits == 32 && (in_pa + in_len > 0x100000000ULL || out_pa + out_len > 0x100000000ULL))
@@ -487,6 +581,14 @@ int hal_aes_gcm_dma_init(void) {
     return ret;
 }
 
+int hal_aes_gcm_dma_cached(void) {
+    dma_dev_t d;
+    if (dev_open(&d) != CRYPTO_OK) return 0;
+    int cached = d.cached;
+    dev_close(&d);
+    return cached;
+}
+
 static int dma_encrypt_impl(session_ctx_t *ctx,
                             const uint8_t *pt,  size_t pt_len,
                             const uint8_t *ad,  size_t ad_len,
@@ -504,13 +606,13 @@ static int dma_encrypt_impl(session_ctx_t *ctx,
     const uint8_t *res;
     ret = dma_gcm(&d, ctx->aes_key_enc, iv, 0, ad, ad_len, pt, pt_len, &res, irq);
     if (ret == CRYPTO_OK) {
-        pq_dmabuf_read(ct_out, res, pt_len);
-        pq_dmabuf_read(ct_out + pt_len, res + PAD16(pt_len), TAG_BYTES);
+        buf_read_out(&d, ct_out, res, pt_len);
+        buf_read_out(&d, ct_out + pt_len, res + PAD16(pt_len), TAG_BYTES);
         *ct_len_out = pt_len + TAG_BYTES;
         ctx->seq_num_enc++;
     }
-    if (ret != CRYPTO_ERR_UNSUPPORTED)                  /* buffer was used (size checked) */
-        pq_dmabuf_zero(d.buf, PAD16(ad_len) + PAD16(pt_len)); /* don't leave plaintext in it */
+    if (ret != CRYPTO_ERR_UNSUPPORTED)                  /* buffer was used (size checked): success, error or timeout */
+        buf_wipe(&d, 0, PAD16(ad_len) + PAD16(pt_len)); /* don't leave plaintext in it */
     dev_close(&d);
     return ret;
 }
@@ -533,23 +635,27 @@ static int dma_decrypt_impl(session_ctx_t *ctx,
     if (ret == CRYPTO_OK) {
         /* Constant-time tag comparison; plaintext leaves the DMA buffer only on a match */
         uint8_t diff = 0, hw_tag[TAG_BYTES];
-        pq_dmabuf_read(hw_tag, res + PAD16(pt_len), TAG_BYTES);
+        buf_read_out(&d, hw_tag, res + PAD16(pt_len), TAG_BYTES);
         for (int i = 0; i < TAG_BYTES; i++) diff |= hw_tag[i] ^ ct[pt_len + i];
         if (diff) {
             ret = CRYPTO_ERR_AUTH;
         } else {
-            pq_dmabuf_read(pt_out, res, pt_len);
+            buf_read_out(&d, pt_out, res, pt_len);
             *pt_len_out = pt_len;
             ctx->seq_num_dec++;
         }
-        pq_dmabuf_zero(d.buf, PAD16(ad_len) + PAD16(pt_len));   /* don't leave data in the buffer */
-        pq_dmabuf_zero((uint8_t *)res, PAD16(pt_len) + TAG_BYTES);
+        if (!d.cached) {                                /* unchanged */
+            pq_dmabuf_zero(d.buf, PAD16(ad_len) + PAD16(pt_len));   /* don't leave data in the buffer */
+            pq_dmabuf_zero((uint8_t *)res, PAD16(pt_len) + TAG_BYTES);
+        } else {                                        /* input, gap and output in one range: one cache clean */
+            buf_wipe(&d, 0, (size_t)(res - d.buf) + PAD16(pt_len) + TAG_BYTES);
+        }
     } else if (ret != CRYPTO_ERR_UNSUPPORTED) {
         /* The transfer failed part-way (timeout / DMA or core error): the output area can
          * hold unauthenticated plaintext, so wipe everything the operation used. */
         size_t in_len  = PAD16(ad_len) + PAD16(pt_len);
         size_t out_off = (in_len + 63) & ~(size_t)63;
-        pq_dmabuf_zero(d.buf, out_off + PAD16(pt_len) + TAG_BYTES);
+        buf_wipe(&d, 0, out_off + PAD16(pt_len) + TAG_BYTES);
     }
     dev_close(&d);
     return ret;

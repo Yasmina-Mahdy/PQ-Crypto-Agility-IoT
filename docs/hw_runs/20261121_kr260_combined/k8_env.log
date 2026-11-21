@@ -1,0 +1,15 @@
+# k8 environment Sat Nov 21 12:30:25 UTC 2026
+checkclk combined (sudo: debugfs is root-only):
+fpga_swap: combined clocks ok: pl_clk0(AES) 99999999 Hz pl_clk1(Keccak) 249999998 Hz
+status: combined
+IDs: AES 0xA0000078 = 0x4147434D, Keccak 0xA0030018 = 0x4B454343
+uname -r: 6.8.0-1036-xilinx
+sha256:
+7e46e86efe805db1173fa9e2e9391f8838d605231996abcb4e4793ff1b618b9e  /lib/firmware/xilinx/combined/MANIFEST.txt
+2b168786cf5d5ccffa55cf0cc62d5ca302c095be6d5c5acc4de5e0fb64f1484f  /lib/firmware/xilinx/combined/combined.bit.bin
+e5e67954bba42a020bb3c056ed1b64aa9fcc4ffcc3af4346432fb85ce4545cf7  /lib/firmware/xilinx/combined/combined.dtbo
+52f4f4e7d5336c69c48583807bcfc67383f7f45ea0854c977cd3960f488e6d86  /lib/firmware/xilinx/combined/combined.dtso
+2967ccbc1f75c8d4accd1b6fecc11b16a32a5d7992e56c6eebceb99a3410f777  /lib/firmware/xilinx/combined/shell.json
+07215f4d3f875c3adcd6a9b75a0de2970e766aa7b0ffaa232ee12e985c422480  /home/ubuntu/pq_stage_20261121/pq_combined_kr260.bit
+code: 60d98a8 PYNQ-Z2 Keccak clock 50 MHz -> 58.82 MHz (58,823,529 Hz; B's rebuild, FCLK_CLK1 = 1000 MHz IO PLL / 17)
+results_kr260 total: 1.5M
