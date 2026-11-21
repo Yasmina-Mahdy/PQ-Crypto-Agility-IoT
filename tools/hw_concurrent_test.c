@@ -47,11 +47,12 @@
  * software fallback, and with both engines at least one hardware AES call overlapped a hardware Keccak call);
  * 1 = a check failed; 2 = usage or set-up error; 3 = --self-check-fail was NOT detected (the test is broken).
  *
- * Build (repo root; SOD = a built libsodium tree, e.g. $HOME/PQ-Crypto-Agility-IoT/extern/libsodium/src/libsodium):
- *   gcc -O2 -Wall -pthread -DHAL_SW_AES_OPENSSL -o hw_concurrent_test tools/hw_concurrent_test.c \
- *       hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_sw_openssl.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c \
+ * Build on the board, from the repo root (as tools/pynq_smoke.c; SOD = the libsodium install prefix with include/ and
+ * lib/, e.g. extern/libsodium/install):
+ *   gcc -O2 -Wall -D_FILE_OFFSET_BITS=64 -DHAL_SW_AES_OPENSSL -Ihal -I$SOD/include tools/hw_concurrent_test.c hal/hal.c \
+ *       hal/aes_gcm_sw.c hal/aes_gcm_sw_openssl.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c \
  *       hal_keccak/hal_keccak.c hal_keccak/keccak_hw.c hal_keccak/keccak_sw.c \
- *       -I$SOD/include $SOD/.libs/libsodium.a -lcrypto
+ *       $SOD/lib/libsodium.a -lcrypto -lpthread -o build/hw_concurrent_test
  *   (_GNU_SOURCE is defined in each source file, not with -D: hal.c and keccak_hw.c define it themselves and a -D
  *    on the command line only adds "redefined" warnings. Two warnings remain, both in HAL sources: hal.c:59 -Wcomment
  *    (a slash-star inside a comment) and keccak_hw.c:801 -Wformat-truncation.)
