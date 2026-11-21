@@ -1,0 +1,97 @@
+// KR260 combined AES-GCM + Keccak app overlay (app folder: /lib/firmware/xilinx/combined/)
+// Bitstream: combined.bit.bin (= pq_combined_kr260.bit, bootgen -arch zynqmp -process_bitstream bin)
+//
+// - programs the PL (fpga_full) and releases pl_resetn0
+// - AFI: HPM0_FPD, HP0, HP1 are all 128-bit (from the .hwh), so all-zero widths + 0xa00
+// - clocks: pl0_ref (zynqmp_clk 71) = 99999999 Hz for AES,
+//           pl1_ref (zynqmp_clk 72) = 249999998 Hz for Keccak
+//   (99999001 would round down to 90.9 MHz on this clock tree)
+// - four generic-uio nodes; the two DMA nodes carry the S2MM interrupts:
+//   pl_ps_irq0[0] = SPI 89 (AES), pl_ps_irq0[1] = SPI 90 (Keccak), level-high
+// - udmabuf0 (1 MiB, AES) and udmabuf1 (4 MiB, Keccak), needs the u-dma-buf module
+//
+// Build: dtc -@ -I dts -O dtb -o combined.dtbo combined.dtso
+
+/dts-v1/;
+/plugin/;
+
+/ {
+	fragment@0 {
+		target = <&fpga_full>;
+		__overlay__ {
+			#address-cells = <2>;
+			#size-cells = <2>;
+			firmware-name = "combined.bit.bin";
+			resets = <&zynqmp_reset 116>;
+		};
+	};
+
+	fragment@1 {
+		target = <&amba>;
+		__overlay__ {
+			#address-cells = <2>;
+			#size-cells = <2>;
+
+			afi0: afi0 {
+				compatible = "xlnx,afi-fpga";
+				config-afi = <0 0>, <1 0>, <2 0>, <3 0>, <4 0>, <5 0>,
+					     <6 0>, <7 0>, <8 0>, <9 0>, <10 0>, <11 0>,
+					     <12 0>, <13 0>, <14 0xa00>, <15 0x000>;
+			};
+
+			clocking0: clocking0 {
+				compatible = "xlnx,fclk";
+				#clock-cells = <0>;
+				clocks = <&zynqmp_clk 71>;
+				clock-output-names = "fabric_clk0";
+				assigned-clocks = <&zynqmp_clk 71>;
+				assigned-clock-rates = <99999999>;
+			};
+
+			clocking1: clocking1 {
+				compatible = "xlnx,fclk";
+				#clock-cells = <0>;
+				clocks = <&zynqmp_clk 72>;
+				clock-output-names = "fabric_clk1";
+				assigned-clocks = <&zynqmp_clk 72>;
+				assigned-clock-rates = <249999998>;
+			};
+
+			aes_core@a0000000 {
+				compatible = "generic-uio";
+				reg = <0x0 0xa0000000 0x0 0x10000>;
+			};
+
+			aes_dma@a0010000 {
+				compatible = "generic-uio";
+				reg = <0x0 0xa0010000 0x0 0x10000>;
+				interrupt-parent = <&gic>;
+				interrupts = <0 89 4>;
+			};
+
+			keccak_dma@a0020000 {
+				compatible = "generic-uio";
+				reg = <0x0 0xa0020000 0x0 0x10000>;
+				interrupt-parent = <&gic>;
+				interrupts = <0 90 4>;
+			};
+
+			keccak_core@a0030000 {
+				compatible = "generic-uio";
+				reg = <0x0 0xa0030000 0x0 0x10000>;
+			};
+
+			udmabuf0 {
+				compatible = "ikwzm,u-dma-buf";
+				device-name = "udmabuf0";
+				size = <0x00100000>;
+			};
+
+			udmabuf1 {
+				compatible = "ikwzm,u-dma-buf";
+				device-name = "udmabuf1";
+				size = <0x00400000>;
+			};
+		};
+	};
+};
