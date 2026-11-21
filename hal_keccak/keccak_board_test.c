@@ -97,6 +97,39 @@ static int stage0(void) {
     uint32_t st = keccak_hw_reg_read(1, KECCAK_REG_STATUS);
     printf("  keccak STATUS=%08x\n", st);
     CHECK(!(st & KECCAK_ST_NOT_EMPTY), "output FIFO not empty at start");
+
+    /* ID / VERSION / soft reset (B's RTL: ID 0x18 = "KECC", VERSION 0x1C = 0x00010001, CTRL 0x10 bit 0). Checked only when the ID
+     * reads "KECC": on an older bitstream these offsets alias real registers, so nothing is written there. */
+    {
+        uint32_t id = keccak_hw_reg_read(1, KECCAK_REG_ID), ver = keccak_hw_reg_read(1, KECCAK_REG_VERSION);
+        printf("  ID=%08x VERSION=%08x (class %d)\n", id, ver, keccak_hw_id_class());
+        if (id != KECCAK_ID_VALUE) {
+            printf("  ID/VERSION/soft-reset checks skipped: ID is not \"KECC\" (old bitstream? nothing written to 0x10/0x18/0x1C)\n");
+        } else {
+            CHECK(keccak_hw_version() == ver, "keccak_hw_version() %08x differs from the register %08x", keccak_hw_version(), ver);
+            CHECK(KECCAK_VERSION_NUMBER(ver) >= 1, "VERSION number %u", KECCAK_VERSION_NUMBER(ver));
+            keccak_hw_reg_write(1, KECCAK_REG_ID, 0xFFFFFFFFu);
+            keccak_hw_reg_write(1, KECCAK_REG_VERSION, 0xFFFFFFFFu);
+            CHECK(keccak_hw_reg_read(1, KECCAK_REG_ID) == id, "ID changed by a write to 0x18 (it must be read-only)");
+            CHECK(keccak_hw_reg_read(1, KECCAK_REG_VERSION) == ver, "VERSION changed by a write to 0x1C (it must be read-only)");
+            if (!(ver & KECCAK_VERSION_SOFT_RESET)) {
+                printf("  VERSION bit 0 clear: no soft reset in this core, soft-reset checks skipped\n");
+            } else {
+                keccak_hw_reg_write(1, KECCAK_REG_SCRATCH, 0x5A5A1234u);
+                keccak_hw_reg_write(1, KECCAK_REG_MODE, 3);
+                keccak_hw_reg_write(1, KECCAK_REG_OUT_LANES, 9);
+                int r = keccak_hw_core_reset();
+                CHECK(r == 0, "keccak_hw_core_reset rc=%d: %s", r, keccak_hw_last_error());
+                CHECK(!(keccak_hw_reg_read(1, KECCAK_REG_CTRL) & KECCAK_CTRL_SOFT_RESET), "CTRL bit 0 still reads 1 after the reset");
+                uint32_t st2 = keccak_hw_reg_read(1, KECCAK_REG_STATUS);
+                CHECK((st2 & (KECCAK_ST_OVERFLOW | KECCAK_ST_NOT_EMPTY)) == 0 && KECCAK_ST_LEVEL(st2) == 0, "STATUS %08x not cleared by the soft reset", st2);
+                CHECK(keccak_hw_reg_read(1, KECCAK_REG_MODE) == 3 && keccak_hw_reg_read(1, KECCAK_REG_OUT_LANES) == 9 &&
+                      keccak_hw_reg_read(1, KECCAK_REG_SCRATCH) == 0x5A5A1234u, "MODE / OUT_LANES / SCRATCH not kept by the soft reset");
+                keccak_hw_reg_write(1, KECCAK_REG_SCRATCH, 0);
+                printf("  soft reset ok: STATUS cleared, MODE/OUT_LANES/SCRATCH kept\n");
+            }
+        }
+    }
     return 0;
 }
 

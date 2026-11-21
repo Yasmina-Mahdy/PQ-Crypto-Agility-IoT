@@ -158,6 +158,10 @@ size_t keccak_hw_max_input(void) { return (4u << 20) - OUT_AREA; }
 uint32_t keccak_hw_reg_read(int b, unsigned o) { (void)b; (void)o; return 0; }
 void keccak_hw_reg_write(int b, unsigned o, uint32_t v) { (void)b; (void)o; (void)v; }
 void keccak_hw_dma_reset(void) {}
+int  keccak_hw_core_reset(void) { return 1; }                 /* simulation: no core registers, nothing to reset */
+int  keccak_hw_soft_reset_supported(void) { return 0; }
+uint32_t keccak_hw_version(void) { return 0; }
+int  keccak_hw_id_class(void) { return 2; }                    /* PQ_ID_ABSENT (board_config.h is not included in simulation) */
 uintptr_t keccak_hw_buf_phys(void) { return 0; }
 
 /* Caller holds g_lock. On KECCAK_OK the flock is held and the job's result is in `dst`. */
@@ -234,6 +238,9 @@ static uintptr_t g_phys;
 static size_t    g_bufsize;
 static int       g_open;
 static int       g_dirty;       /* last transfer failed: recover before next */
+_Static_assert(KECCAK_ID_VALUE == PQ_KECCAK_ID_VALUE, "Keccak ID value differs between keccak_regs.h and board_config.h");
+static pq_id_class_t g_kid_class = PQ_ID_ABSENT;   /* classified ID register, read once at open */
+static uint32_t  g_kver;        /* VERSION register, read once at open */
 static unsigned  g_timeout_ms = 500;
 static int g_safe;              /* KECCAK_SAFE=1: old path (byte copies, every register write) */
 static int g_prof;              /* KECCAK_PROFILE=1: per-phase timers, printed at close */
@@ -407,6 +414,50 @@ void keccak_hw_dma_reset(void) {
     wr(g_dma, DMA_S2MM_DMASR, DMASR_IRQ_CLEAR);
 }
 
+/* Core soft reset, caller holds g_lock. Gated: only when the ID register read MATCH AND VERSION bit 0 (soft reset present)
+ * is set, else nothing is written (on an old bitstream CTRL/ID/VERSION may alias real registers). One FULL 32-bit write of
+ * bit 0 to CTRL, then poll CTRL bit 0 until it reads 0, at most KECCAK_SRESET_TIMEOUT_MS (10 ms: the reset finishes in a
+ * few clock cycles, microseconds, so 10 ms is >1000x margin yet short enough that a dead core does not stall a failed job
+ * for the full transfer timeout). MODE / OUT_LANES / SCRATCH are kept by the hardware, so the MODE and OUT_LANES caches
+ * (g_mode_c, g_lanes_c) are deliberately NOT invalidated here; g_rs_ready / g_dmacr_irq (DMA state) are not touched either.
+ * 0 = done, 1 = skipped (not gated in), KECCAK_E_SRESET = timeout. */
+static int soft_reset_ok(void) { return g_kid_class == PQ_ID_MATCH && (g_kver & KECCAK_VERSION_SOFT_RESET); }
+static int core_reset_locked(void) {
+    if (!soft_reset_ok()) return 1;
+    wr(g_ip, KECCAK_REG_CTRL, KECCAK_CTRL_SOFT_RESET);
+    uint64_t t0 = now_ms();
+    while (rd(g_ip, KECCAK_REG_CTRL) & KECCAK_CTRL_SOFT_RESET) {
+        if (now_ms() - t0 > KECCAK_SRESET_TIMEOUT_MS) {
+            snprintf(g_err, sizeof g_err, "core soft reset did not complete: CTRL bit 0 still set after %u ms", KECCAK_SRESET_TIMEOUT_MS);
+            return KECCAK_E_SRESET;
+        }
+    }
+    return 0;
+}
+
+/* Recovery after a failed or hung job, caller holds g_lock. Order matters: (a) reset the DMA, BOTH channels, waiting for the
+ * reset bits to clear (a running DMA would feed old data into a freshly reset core), (b) clear the DMA interrupt status
+ * (both done inside keccak_hw_dma_reset), (c) the core soft reset if gated in, polled until done, (d) clear the sticky
+ * overflow bit. KECCAK_OK, or KECCAK_E_SRESET (the caller keeps g_dirty set and fails the job: hal_keccak falls back to
+ * software and re-probes later). */
+static int recover_locked(void) {
+    keccak_hw_dma_reset();
+    int rc = core_reset_locked();
+    if (rc < 0) return rc;
+    wr(g_ip, KECCAK_REG_STATUS, KECCAK_ST_OVERFLOW);
+    return KECCAK_OK;
+}
+
+int keccak_hw_core_reset(void) {
+    pthread_mutex_lock(&g_lock);
+    int rc = g_open ? core_reset_locked() : KECCAK_E_NODEV;
+    pthread_mutex_unlock(&g_lock);
+    return rc;
+}
+int keccak_hw_soft_reset_supported(void) { pthread_mutex_lock(&g_lock); int r = g_open && soft_reset_ok(); pthread_mutex_unlock(&g_lock); return r; }
+uint32_t keccak_hw_version(void) { pthread_mutex_lock(&g_lock); uint32_t v = g_kver; pthread_mutex_unlock(&g_lock); return v; }
+int keccak_hw_id_class(void) { pthread_mutex_lock(&g_lock); int c = g_kid_class; pthread_mutex_unlock(&g_lock); return c; }
+
 /* Caller holds g_lock. */
 static void close_locked(void) {
     if (g_open) {
@@ -416,6 +467,7 @@ static void close_locked(void) {
                     g_safe ? "safe" : "fast", (unsigned long long)g_pcalls,
                     g_pns[0] / 1e3 / g_pcalls, g_pns[1] / 1e3 / g_pcalls,
                     g_pns[2] / 1e3 / g_pcalls, g_pns[3] / 1e3 / g_pcalls);
+        g_kid_class = PQ_ID_ABSENT; g_kver = 0;       /* re-read at the next open */
         if (g_dma) munmap((void *)g_dma, KECCAK_MAP_SIZE);
         if (g_ip)  munmap((void *)g_ip,  KECCAK_MAP_SIZE);
         if (g_buf) munmap(g_buf, g_bufsize);
@@ -505,6 +557,14 @@ int keccak_hw_open(void) {
     }
     g_phys = phys; g_bufsize = size;
 
+    /* ID and VERSION, read once (reads are harmless). The class gates the core soft reset; reporting is warn-only and only
+     * with PQ_ID_CHECK=warn (the check's default is unchanged: off). Never refuses to open. */
+    {
+        uint32_t id = rd(g_ip, KECCAK_REG_ID);
+        g_kver = rd(g_ip, KECCAK_REG_VERSION);
+        g_kid_class = pq_keccak_id_classify(id);
+        if (pq_id_check_mode() == 1) pq_keccak_id_report(id, g_kver);
+    }
     keccak_hw_dma_reset();
     g_dirty = 0;
     g_open = 1;
@@ -594,9 +654,8 @@ static int run_safe(int mode, const uint8_t *in, size_t inlen,
     if ((rc = lk_acquire()) != KECCAK_OK) goto done;       /* another process owns the accelerator */
     locked = 1;
 
-    if (g_dirty) {                       /* recover from an earlier failure */
-        keccak_hw_dma_reset();
-        wr(g_ip, KECCAK_REG_STATUS, KECCAK_ST_OVERFLOW);
+    if (g_dirty) {                       /* recover from an earlier failure: DMA reset, then the core soft reset */
+        if ((rc = recover_locked()) != KECCAK_OK) { dump_regs("core soft reset"); goto done; }   /* g_dirty stays set */
         g_dirty = 0;
     }
     if (rd(g_ip, KECCAK_REG_STATUS) & KECCAK_ST_NOT_EMPTY) {
@@ -693,9 +752,8 @@ static int start_core(int mode, const uint8_t *in, size_t inlen,
     g_job_prof = prof && g_prof;
     uint64_t p0 = g_job_prof ? now_ns() : 0;
 
-    if (g_dirty) {
-        keccak_hw_dma_reset();
-        wr(g_ip, KECCAK_REG_STATUS, KECCAK_ST_OVERFLOW);
+    if (g_dirty) {                       /* recover from an earlier failure: DMA reset, then the core soft reset */
+        if ((rc = recover_locked()) != KECCAK_OK) { dump_regs("core soft reset"); return rc; }   /* g_dirty stays set */
         g_dirty = 0;
     }
     if (!g_clean) {

@@ -119,6 +119,7 @@ static const pq_board_t PQ_BOARD_PYNQZ2 = { "pynqz2", 0x43C00000UL, 0x40400000UL
 __attribute__((weak)) _Atomic(const pq_board_t *) pq_board_selected;
 __attribute__((weak)) _Atomic int pq_board_env_bad;     /* PQ_BOARD was set to an unknown name */
 __attribute__((weak)) _Atomic int pq_id_warned;         /* the ID warning was printed */
+__attribute__((weak)) _Atomic int pq_kid_warned;        /* the Keccak ID warning was printed */
 
 static inline const pq_board_t *pq_board_find(const char *name)
 {
@@ -261,6 +262,16 @@ static inline pq_id_class_t pq_aes_id_classify(uint32_t id)
     return PQ_ID_UNKNOWN;
 }
 
+/* ---- Keccak core ID register (hal_keccak/keccak_regs.h KECCAK_REG_ID): same classes and same warn-only rule as AES ---- */
+#define PQ_KECCAK_ID_VALUE 0x4B454343u         /* "KECC"; keccak_hw.c asserts this equals KECCAK_ID_VALUE */
+static inline pq_id_class_t pq_keccak_id_classify(uint32_t id)
+{
+    if (id == PQ_KECCAK_ID_VALUE) return PQ_ID_MATCH;
+    if (id == 0x4343454Bu) return PQ_ID_BYTESWAPPED;      /* "CCEK" */
+    if (id == 0u || id == 0xFFFFFFFFu) return PQ_ID_ABSENT;
+    return PQ_ID_UNKNOWN;
+}
+
 /* 0 = off (default), 1 = warn. Anything else: off, with a note. */
 static inline int pq_id_check_mode(void)
 {
@@ -277,6 +288,19 @@ static inline pq_id_class_t pq_aes_id_report(uint32_t id, uint32_t version)
     pq_id_class_t c = pq_aes_id_classify(id);
     if (c != PQ_ID_MATCH && !atomic_exchange(&pq_id_warned, 1))
         fprintf(stderr, "hal: AES core ID register reads 0x%08x (expected \"AGCM\" 0x4147434d)%s - continuing (warn-only)\n", id,
+                c == PQ_ID_ABSENT ? ": no ID register in this bitstream?" :
+                c == PQ_ID_BYTESWAPPED ? ": looks byte-swapped" : "");
+    (void)version;
+    return c;
+}
+
+/* Classify and (once per process) warn, like pq_aes_id_report. Never fails; returns the class. The caller decides whether to
+ * call it (PQ_ID_CHECK=warn); the class is used for gating the soft reset either way. */
+static inline pq_id_class_t pq_keccak_id_report(uint32_t id, uint32_t version)
+{
+    pq_id_class_t c = pq_keccak_id_classify(id);
+    if (c != PQ_ID_MATCH && !atomic_exchange(&pq_kid_warned, 1))
+        fprintf(stderr, "hal: Keccak core ID register reads 0x%08x (expected \"KECC\" 0x4b454343)%s - continuing (warn-only), core soft reset will not be used\n", id,
                 c == PQ_ID_ABSENT ? ": no ID register in this bitstream?" :
                 c == PQ_ID_BYTESWAPPED ? ": looks byte-swapped" : "");
     (void)version;
