@@ -142,8 +142,10 @@ The receiver accepts only its own expected sequence number: replays, reordering 
 Full duplex: either side may send at any time. The maximum plaintext is 1500 B.
 
 **Rekey (short flow, opt 7.*):** `REKEY_REQUEST` (new modes, reason) → `REKEY_ACK` → a new key exchange and
-mutual authentication (steps 6–13c) → `REKEY_DONE`. Either side may ask; if both ask at once the gateway wins.
-Reasons used: 0x01 policy/peer, 0x02 console `/rekey`, 0x03 **risk escalation to PQ**, 0x04 **key wear**.
+mutual authentication (steps 6–13c) → `REKEY_DONE`. **Only the gateway starts a rekey**: a server or device changes
+what it sends (opens or adjusts streams) and the gateway's risk engine decides whether that needs a rekey. A peer's
+`REKEY_REQUEST` is refused with `REKEY_ACK accepted=0` and the session carries on unchanged.
+Reasons used: 0x02 gateway console `/rekey`, 0x03 **risk escalation to PQ**, 0x04 **key wear**.
 Records sent under the old keys before the ACK are still delivered.
 
 **Renegotiation:** the gateway sends `HELLO_REQUEST` (0x23), the peer answers with a fresh `GATEWAY_HELLO`, and the
@@ -153,9 +155,9 @@ down.
 **Lifecycle:** single-peer mode runs one session at a time (`--reconnect` re-dials with backoff). Router mode runs
 one session per device and up to two per server (section 10). Session end closes the risk engine session.
 
-**Console** (`--console`): a typed line is sent as a record; `/rekey [pq|classical]`, `/renegotiate`.
+**Console** (`--console`): a typed line is sent as a record. Gateway only: `/rekey [pq|classical]`, `/renegotiate`.
 
-**Go deeper:** `session-management/data_channel.h`, `gateway.c` (`request_rekey`, `handle_rekey_request`,
+**Go deeper:** `session-management/data_channel.h`, `gateway.c` (`request_rekey`, `refuse_peer_rekey`,
 `request_renegotiation`, `data_loop`), `tests/test_seq_exhaustion.c`, `tests/test_session_wipe.c`.
 
 ---
@@ -166,7 +168,12 @@ A session carries **streams**. Each stream has a type (for example `ecg-waveform
 sensitivity. This is how one connection can mix a heartbeat (Classical is enough) with an ECG waveform (needs PQ).
 
 **When the stream layer is on:** both ends speak it, i.e. the peer's hello carries `WIRE_CAP_STREAMS`. `server.c`
-always sends it (single sessions); device firmware does not yet.
+always sends it. The device session code (`session-management/device_session.c`, used by the ESP32 firmware and by
+`tools/l2_device_pc.c`) sends it only after `dev_enable_streams()`: in `l2_device_pc` that is `--open-stream TYPE` /
+`--open-undefined NAME:DEVICE:FIELDS:DEPT`; in the ESP32 firmware (`esp32_l2spike`) it is menuconfig `L2_STREAMS`
+(+ `L2_STREAM_TYPES`, `L2_UNDEFINED_SPEC`). Without it the device has no stream layer and is decided from its manifest.
+The ESP32 build compiles only the engine-free codec `risk_v2/src/wire/rv2_wire_codec.c`; the risk engine stays on the gateway.
+**Router device hops speak it too** (section 10): the record is `[stream_id][route label][payload]`.
 
 **Wire format** (`risk_v2/include/rv2_wire.h`), inside the encrypted record plaintext:
 ```
@@ -195,7 +202,12 @@ closed.
 **The "undefined" declaration** (encoder `rv2_wire_build_open_undefined`, decoder `rv2_wire_ctl_parse`): a CBOR map
 (RFC 8949, a strict subset: definite lengths, shortest integers, keys in order):
 `1` proposed stream name, `2` device type (text or ISO/IEEE 11073 code → `mdc:<n>`), `3` 1–8 field names,
-`4` department, `5` direction (optional: 0 telemetry, 1 command). Text is 1–40 characters of `[A-Za-z0-9 _-/&]`.
+`4` department, then three optional keys, always in this order: `5` direction (0 telemetry, 1 command), `6` kind
+(0 telemetry, 1 event, 2 bulk upload, 3 configuration; absent = telemetry; it sets the data class, so a one-off type can
+be enrolled as one-off), `7` retention (0 seconds, 1 days, 2 years, 3 permanent). A retention hint can only **raise**
+the horizon JEV gives (horizon = max(JEV, hint), both are logged), so a device cannot lower its mode by its wording.
+Text is 1–40 characters of `[A-Za-z0-9 _-/&]`; a value out of range, a repeated or out-of-order key, a non-shortest
+integer, or a map size that does not match the content is malformed and the OPEN is refused.
 The declaration travels only inside the authenticated, encrypted records, after Finished.
 
 **Go deeper:** `rv2_wire.h`, `docs/risk_v2/PROTOCOL_5A.md`, `docs/risk_v2/DECISIONS.md` ("Stream declaration
@@ -219,7 +231,20 @@ rho  = P_Q / q[tier]                          q = tolerated probability for the 
 PQ  iff  rho ≥ 1                              (saturation: when F(now) ≥ 0.99, P_Q = F(now+L))
 ```
 All numbers live in `risk_v2/config/policy.json`: curve, horizons, `y`, `q`, wear limits and tick. **Every value is
-a PLACEHOLDER until the data owner signs it off.**
+a PLACEHOLDER until the data owner signs it off.** Optional policy fields (defaults keep every existing result):
+- `tier_rule` — `{recoverable|partial|irreversible: {one-off|recurring: low|moderate|high}}`, all 6 cells. Absent = the
+  built-in rule (the higher of the two single-axis tiers). Incomplete or invalid tables are refused at load.
+- `wear_rekey_fresh_exchange` — **reserved, not implemented**: every wear rekey runs a full fresh key exchange (the
+  `true` behaviour). A derive-only key update (HKDF, no new KEM) needs a protocol change on the gateway, `server.c`,
+  `device_session.c` and the ESP32 firmware at once, so it is left for a decision; the field is parsed and carried only.
+
+**Policy checks at load** (`rv2_policy_load`, and the engine when it starts or reloads): the loader *warns* when the last
+curve point is below `saturation_threshold` (saturation could never trigger; the shipped policy does, F(50) = 0.9855 < 0.99);
+the engine *refuses* a policy whose curve ends more than 1 year before `now + longest horizon + y` (the far end would
+silently use a flat tail; on reload the old policy stays). A decision made past the curve's last point logs `clamped=1`.
+Named constants (not policy): `RV2_DAYS_PER_YEAR` 365.25, `RV2_SECONDS_PER_DAY` 86400, the default wear limits 2^32 bytes /
+2^20 records / 0.9, and the wire limits in `rv2_wire.h`. Gateway literals are now options: `--max-pending N`,
+`--bg-slots N`, `--jev-timeout`, `--jev-retry` (see section 20).
 
 **Engine rules** (`risk_v2/include/rv2_engine.h`):
 - Session mode = the highest mode of its streams; it **never goes down** (not on CLOSE, not on reload).
@@ -230,10 +255,16 @@ a PLACEHOLDER until the data owner signs it off.**
   issuer key) and expiry are checked; the gateway binds it to the authenticated certificate **by name**
   (`device_id` = the certificate's name). Device-opened streams must be in the manifest (except `undefined`
   streams, section 8).
-- **Re-evaluation:** a calendar tick (`rv2_tick`, every 60 s from the gateway) and registry/policy reloads can
-  raise modes; the gateway acts on the escalation events.
-- **Key wear:** bytes and records per key are counted; at the policy limit the gateway rekeys in the same mode
-  (fresh exchange, reason 0x04). This never changes the mode.
+- **Re-evaluation:** a calendar tick and registry/policy reloads can raise modes. The tick period is
+  `min(60 s, policy calendar_tick_hours)` (the field is used: a short value makes re-evaluation faster). Reloads: `SIGHUP`
+  (reloads the policy file) and the console `/reload [REGISTRY [POLICY]]` (single-peer; router: `/reload REGISTRY [POLICY]`).
+  Validation comes first: a bad file is rejected and the old policy and registry stay. Tick, reload and enrolment all send
+  their escalation events through **one** gateway path (`rv2_gw_events`), so no event is dropped and a session escalates once.
+  `--now YYYY-MM-DD` fixes the engine clock (tests and demos; logged loudly at start).
+- **Key wear:** bytes and records per key are counted in **both directions** by the gateway only (single-peer sessions
+  and router device hops; router server hops are not counted). At the policy limit the gateway rekeys in the same mode
+  (fresh exchange, reason 0x04). This never changes the mode. There is no key age limit: a policy naming
+  `wear.key_age_seconds` is refused as an unknown field.
 - **Decision log:** every decision is logged with all intermediate values (`[RV2] ev=... rho=... mode=...`). The
   engine never logs key material.
 
@@ -258,7 +289,28 @@ the data. Those answers are mapped to registry labels.
    the Python mirror **and** the real C loader → a **new** registry file. Existing entries are never edited.
    Answers are cached.
 4. The gateway reloads the registry (`rv2_reload`), and **rho decides** the stream like any other (accept, or
-   escalate then accept).
+   escalate then accept). Escalation events the reload raises go through the same path as a tick.
+
+**What JEV is told (P1-4):** the declaration is forwarded as sent: `--direction telemetry|command` (key 5; part of the
+**label cache key** with device, type, sorted fields, department, question-set and model, and it adds a sentence to the
+description), `--retention-hint seconds|days|years|permanent` (key 7; raise-only), and the data class from key 6. A command
+type is enrolled with initiator `either` (both ends may open it); telemetry or no direction is device-initiated.
+
+**Restarts and numbering (P0-2):** new registries are `registry-N.json` in `--jev-work`, created with `O_EXCL` (never
+overwritten; a collision refuses the stream `label_failed`). At start the gateway runs the **newest valid** `registry-N.json`
+that still holds every base-catalogue entry unchanged (a file that edits one is treated as a hand edit and the gateway
+refuses to start); `--registry FILE` still wins. Numbering continues after the highest file present.
+
+**Enrolled types by name (P1-3, `enrolled_for`):** when JEV enrolls a type for a device, `(device, type)` is recorded and
+saved next to the registry it came with (`registry-N.enrolled_for.json`; for the base catalogue `registry-0.enrolled_for.json`
+in the work directory). A later **named** OPEN of that type by that device is admitted as if it were in the manifest; one
+`ev=admitted ... admitted=enrolled_for` line per session and type, no alert per use. The gateway holds no signing key: the
+manifest stays the device's signed permission list, and a person re-signs it **offline** to make the permission permanent
+(`enroll_type.py --sign-manifest ... --sk ISSUER.sk`, which writes a new signed manifest next to the registry; `--audit`
+re-labels every catalogue entry against JEV and writes a report without touching any registry).
+
+**Background job slots:** when JEV is down (`queue` / `pq`), the labelling job outlives its stream in one of `--bg-slots`
+(default 8) slots and is retried every `--jev-retry` s until JEV answers; the registry then learns the type.
 
 **Exit codes → gateway action:** 0 written / 5 already exists → ready; **3 JEV unavailable, a timeout or a failure
 to start → JEV down (see below)**; 2 bad input, 4 H-strict stop, 6 invalid JEV output → the stream is refused
@@ -282,7 +334,8 @@ to start → JEV down (see below)**; 2 bad input, 4 H-strict stop, 6 invalid JEV
 |---|---|---|---|
 | speaks the stream layer, `--manifest` given | engine session opened from the manifest; mode = highest of the **declared** streams (CLI positional types), else Classical | manifest bound to the certificate name | every OPEN decided; PQ streams escalate live |
 | no stream layer (device firmware), `--manifest` given | mode = highest over **every type in its manifest** (it may send any of them) | bound | records flow at that mode; tick/reload may escalate |
-| identity unknown before auth (`--manifest-dir`, router) | the last decision for that L2 address, else PQ if offered | manifest `<name>.json` loaded, bound, decided; **escalated before any of its data is read** if needed | as above |
+| identity unknown before auth (`--manifest-dir`, router), peer **without** the stream layer | the last decision for that L2 address, else PQ if offered | manifest `<name>.json` loaded, bound, decided; **escalated before any of its data is read** if needed | as above |
+| identity unknown before auth (`--manifest-dir`, router), peer **with** the stream layer | Classical (each stream decides) | manifest bound; session opened with no declared streams | every OPEN decided for **this device's session only**; escalation rekeys only that hop |
 | fixed (`--device-mode`, router server connections) | the fixed modes | no engine session | — |
 | no / bad / foreign manifest | — | **refused (fail closed)** | — |
 | PQ needed, peer did not offer PQ | refused with `GW_ERR_PEER_KEM_CAP` (`MSG_ERROR` to the peer) | | |
@@ -304,12 +357,21 @@ re-encrypts on the destination's session.
 - Idle timeouts adapt: they start at 120 s × the PQ/Classical handshake cost ratio for PQ, double when closed too
   early, halve when idle repeatedly, and stay within 10 s – 30 min. Keep-alives do not count as use.
 - Offline devices: messages are queued (TTL), and the gateway finds the device through the AP's station list.
-- **Risk:** device hops are decided from `--manifest-dir` (section 9) or fixed by `--device-mode`. Router sessions
-  carry route labels, not the stream layer.
+- **Risk (P1-1):** a device hop is decided from `--manifest-dir` (section 9) or fixed by `--device-mode`. A device that
+  offers the stream layer gets **per-stream decisions on its own hop**: records are `[stream_id][route label][payload]`
+  (stream outermost); each OPEN is decided by rho for that device's session; escalation rekeys only that hop; wear counts
+  both directions on every hop. Replies from a server ride on the device's first open stream (messages wait queued until
+  one is open). JEV labelling works per device: one shared, locked JEV queue, tickets carry the session, each device
+  thread collects its own result. A device without the stream layer keeps the manifest rule. Server connections never
+  use the stream layer.
+- **Why `rv2_relay` (RELAY-1) is not joined:** the server hop keeps its rule "PQ data never travels over a Classical
+  connection". A device hop is PQ as soon as any of its streams needs PQ, and everything it sends then goes over the PQ
+  server connection, so no PQ stream's record is ever on a Classical connection (a Classical stream on a PQ hop is
+  over-protected, never under-protected). A per-stream split of the server connections would only save bytes.
 - **Hardware:** `--aes-hw` (records on the AES-GCM accelerator) and `--fpga-swap` (switch AES ↔ Keccak bitstreams)
   are **router-mode options**.
 
-**Go deeper:** `README.md` ("Router Mode"), `session-management/route.h`, `idle_timeout.h`, `scripts/test_router_e2e.sh`, `test_router_load.sh`.
+**Go deeper:** `README.md` ("Router Mode"), `session-management/route.h`, `idle_timeout.h`, `scripts/test_router_e2e.sh`, `test_router_load.sh`, **`scripts/test_router_streams.sh`** (`make test-router-streams`: 4 devices, per-stream decisions, JEV behind the router), **`scripts/sim_fleet.sh`** (`make sim-fleet`, `make test-fleet`).
 
 ---
 
@@ -365,8 +427,9 @@ and `KECCAK_BRINGUP.md`, `docs/board_reload.md`. Evidence: `docs/hw_runs/` (raw 
 
 **ESP32 devices:** `esp32/` (ESP-IDF; `device_session.c` + `crypto_api_wolf.c` + minimal wolfCrypt; secure boot
 profiles); PQ KEM/SIG builds with `DEVICE_PQ_KEM` / `DEVICE_PQ_SIG`. Bring-up and gateway commands:
-`docs/esp32_pq_bringup.md`. PC stand-in for a device: `tools/l2_device_pc.c`. **The firmware does not speak the
-stream layer yet (WIRE-6)**, so devices are decided from their manifest (section 9).
+`docs/esp32_pq_bringup.md`. PC stand-in for a device: `tools/l2_device_pc.c`. The firmware's stream layer (WIRE-6) is
+off by default (menuconfig `L2_STREAMS`): without it a device is decided from its manifest (section 9), with it each stream is
+decided when it opens (section 6). Verified on a PC, not yet on an ESP32 (section 18).
 
 ---
 
@@ -431,11 +494,15 @@ device firmware without the stream layer, a foreign manifest, and no manifest).
 
 | Suite | Command | Last result (2026-11-02, WSL) |
 |---|---|---|
-| Risk library: unit + crypto-backed | `tools/risk_v2/run_all_tests.sh` / `wsl_run_all.sh` | unit 487 pass / 4 fail; crypto 57 / 1. The failures are the known `equipment-asset-scan` label case (`WP1_BASELINE.md`) |
+| Risk library: unit + crypto-backed | `tools/risk_v2/run_all_tests.sh` / `wsl_run_all.sh` | the only failures are the known `equipment-asset-scan` case (decision D-2, section 18); everything else passes |
 | Phase 7 module e2e (real `enroll_type.py`, mock JEV) | part of the above | 10/10 |
-| JEV tooling (Python) | `python3 -m unittest discover -s tools/risk_v2/jev/tests` | 40 OK |
+| JEV tooling (Python) | `python3 -m unittest discover -s tools/risk_v2/jev/tests` | 43 OK (1 skipped) |
 | Tracker consistency | `tools/risk_v2/status_check.sh` | PASS (111 IDs) |
-| **Whole system, real binaries** | `make test-risk-e2e` | **33/33** |
+| **Whole system, real binaries** | `make test-risk-e2e` (sections A–J: streams, JEV down/up, restart keeps enrolled types, named open of an enrolled type, wear both directions, `--now` + SIGHUP reload) | all passed (2026-11-19, WSL) |
+| **Router, per-stream decisions** | `make test-router-streams` (4 devices on one router: Classical-only, known PQ, JEV-labelled PQ, and the firmware session code with the stream layer) | all passed (2026-11-19, WSL) |
+| **Fleet simulation** | `make test-fleet` (8 devices, 2 servers, 60 s: no drop, every decision equals the Python oracle, PQ only on PQ hops); `make sim-fleet FLEET_ARGS="12 3 --duration 90 --seed 7 --jev mock"` writes `build/sim-fleet/decisions.csv` + `summary.txt` | passed (2026-11-19, WSL) |
+| Synthetic demo data | `make test-synth` | passed |
+| Label space grid (24 types x 3 curves x y x dates, vs oracle) | part of the risk library unit suite (`test_grid`); writes `risk_v2/build/grid_sensitivity.csv` | 648/648 agree |
 | Handshake + rogue peers | `make test-e2e` | all passed |
 | Negotiation policy | `make test-gateway-negotiate` | all passed |
 | Device over L2, PQ cases, router, load | `make test-l2-e2e test-l2-e2e-pq test-router-e2e test-router-load` | updated, **not run** (need wolfSSL) |
@@ -466,17 +533,24 @@ is never a result.
 
 ## 18. Known limits and open decisions
 
-- **Device firmware has no stream layer (WIRE-6):** ESP32 devices are decided by their manifest and cannot open
-  `undefined` streams yet. The PC device role (`server --l2`) does both.
-- **Router:** no per-stream decisions inside the router (the two-hop relay `rv2_relay`, RELAY-1, is not joined);
-  no wear accounting on router device hops.
+- **ESP32 firmware stream layer (WIRE-6):** implemented in `device_session.c` and `esp32_l2spike` (menuconfig
+  `L2_STREAMS`, off by default). It has been run **on a PC** (`make test-router-streams`, device-04 = the real firmware
+  session code with a libsodium shim for SHA-256), **not on an ESP32**: building and flashing it needs ESP-IDF and the
+  wolfSSL sources, which this repository's checks do not include.
+- **`wear_rekey_fresh_exchange` is reserved:** every wear/age rekey is a full fresh exchange; a derive-only update is a
+  protocol change that needs a decision (section 7).
 - **Hardware flags** (`--aes-hw`, `--fpga-swap`) exist only in router mode; single-peer runs use Keccak on the FPGA
   automatically and AES-GCM in software.
 - **Manifest binding** is by certificate name, not serial (each node has two certificates).
-- **Enrolled types** are written to `--jev-work`; start the gateway with `--registry <newest file>` to keep them
-  after a restart.
-- **Waiting for the data owner (Arwa):** all policy numbers and registry labels (PLACEHOLDER); 7 label
-  disagreements; 3 Unsure types; pure vs hybrid "PQ"; S3 authorship. See `docs/risk_v2/STATE.md` and `DECISIONS.md`.
+- **Waiting for the data owner:** all policy numbers and registry labels (PLACEHOLDER); D-1 (is the arrival curve
+  consistent with its GRI source: F(10) is 0.54 in the shipped curve against the report's 28–49%); D-2
+  (`equipment-asset-scan`: rho = 1.086 under the shipped curve, so PQ, while `expected_modes.json` says Classical; the
+  4 unit + 1 crypto tests that fail are this one case and stay failing until the data owner decides, then update the
+  expectation **or** the label, never both); D-3 (7 empty label combinations; `tests/risk_v2/fixtures/registry_full_grid.json`
+  covers all 24 for testing without touching the catalogue); D-5 (`y` = 0); D-6 (horizon sources); D-7 (key age: dropped, no age limit);
+  D-8 (pure vs hybrid "PQ"); 7 label disagreements; 3 Unsure types; S3 authorship. See `docs/risk_v2/STATE.md`, `DECISIONS.md`.
+  `policy.json` itself is hash-frozen for the JEV evaluation (`frozen.json`), so its `_notes` were not edited; the new
+  fields are documented here.
 
 ---
 
@@ -575,19 +649,23 @@ Which types to list decides the demo:
 | Manifest lists | Session starts | Why |
 |---|---|---|
 | only Classical types (`device-heartbeat`, `time-sync`) | Classical | rho < 1 for all |
-| a PQ type (`patient-vitals-numerics`, `ecg-waveform-stream`) | PQ for a device **without** the stream layer (ESP32); Classical until the stream opens for `device_pc` | highest mode over the manifest vs per-stream decision |
+| a PQ type (`patient-vitals-numerics`, `ecg-waveform-stream`) | PQ for a device **without** the stream layer (ESP32 with `L2_STREAMS` off); Classical until the stream opens for a device with it (`device_pc`, `l2_device_pc --open-stream`, ESP32 with `L2_STREAMS` on) | highest mode over the manifest vs per-stream decision |
 
 ### 20.5 Step 3. JEV (only for the `undefined` path)
 
 **Real model (GPU PC, leave it running).** Check the GPU is free first (`nvidia-smi`).
 ```powershell
-cd C:\thesis\Open-Jev ; .\.venv\Scripts\Activate.ps1
+cd C:\thesis_JEV\Open-Jev ; .\.venv\Scripts\Activate.ps1
 python -m jev.server --checkpoint models\Open-Jev-9B\package\checkpoint --device cuda:0 --max-length 4096 --batch-size 1 --no-prefix-cache
 curl.exe --fail http://127.0.0.1:8791/health           # from a second terminal; must succeed
 ```
-The server listens on `127.0.0.1` by default. To reach it from the gateway use an SSH tunnel
-(`ssh -L 8791:127.0.0.1:8791 <gpu-pc>` on the gateway) or bind it to an address on a trusted link; the gateway
-sends **no authentication**, so never expose it on an open network. Details: `tools/risk_v2/jev/RUN_TOMORROW.md`.
+The server listens on `127.0.0.1` by default. To reach it from the gateway on the same network, start it with
+`--host 0.0.0.0 --port 8791`, open the port **only to the board's address** (`New-NetFirewallRule -DisplayName JEV
+-Direction Inbound -Protocol TCP -LocalPort 8791 -RemoteAddress <BOARD_IP> -Action Allow`), check from the board
+(`curl --fail http://<PC_IP>:8791/health`) and start the gateway with `JEV_URL=http://<PC_IP>:8791/v1/systemone`.
+Alternatively use an SSH tunnel (`ssh -L 8791:127.0.0.1:8791 <gpu-pc>` on the gateway). The gateway does not call JEV
+itself: it runs `enroll_type.py` (so the board needs `python3` and the `tools/risk_v2/jev` and `risk_v2/config`
+directories). The JEV server has **no authentication**, so never expose it on an open network. Details: `tools/risk_v2/jev/RUN_TOMORROW.md`.
 Warm up before the demo: the first request loads caches and is slower. Enrolment answers are cached in
 `<jev-work>/cache`, so a type you already enrolled answers instantly.
 
@@ -623,13 +701,32 @@ sudo PQ_PKI_DIR=pki JEV_URL=$JEV_URL ./gateway --router --l2 wlan0 --servers ser
      --manifest-dir rv2 --manifest-issuer-pk rv2/issuer.pk --aes-hw --fpga-swap --console
 ```
 `servers.txt`: one line per server, `server-a 10.0.0.5:9000` (the name must match the server's certificate).
-Raw layer-2 frames need root (`sudo`); `unix:` specs (tests) do not. The router relays route-labelled records and
-does not run the per-stream layer; per-stream decisions and `undefined` streams are in modes A and B.
+Raw layer-2 frames need root (`sudo`); `unix:` specs (tests) do not. The router relays route-labelled records; a
+device that offers the stream layer gets per-stream decisions and `undefined` streams on its own hop (section 10),
+a device without it is decided from its manifest.
 
 Useful options: `--jev-down queue|pq|hold` (what to do when JEV is down), `--jev-retry S`, `--label-timeout S`,
-`--jev-work DIR` (where enrolled registries are written), `--registry FILE` / `--policy FILE`, `--reconnect`.
+`--jev-work DIR` (where enrolled registries are written and the newest valid one is picked up again at start),
+`--registry FILE` / `--policy FILE`, `--reconnect`.
+
+New in the audit fixes (all optional, defaults = old behaviour):
+| Option | Meaning |
+|---|---|
+| `--now YYYY-MM-DD` | fix the risk engine's clock (tests, demos, reproducible oracles); logged as `*** --now ... FIXED ***` |
+| `SIGHUP` | reload the policy file (validated first; a bad file is rejected and the old policy stays) |
+| console `/reload [REGISTRY [POLICY]]` | reload a registry and/or policy into the running engine (router: `/reload REGISTRY [POLICY]`) |
+| `--max-pending N` | parked `undefined` streams per session (1..4, default 4) |
+| `--bg-slots N` | queued labelling jobs kept while JEV is down (1..8, default 8) |
+| `--jev-timeout S` / `--jev-retry S` | one labelling job's time limit (default 120) / retry interval |
+Policy field `tier_rule`: section 7. `server` takes `--synth`, `--route-to NAME` (a route label on every data record, so a router can relay it). Calendar re-evaluation runs every
+`min(60 s, policy calendar_tick_hours)`.
 
 ### 20.8 Step 6. The device
+
+**Firmware session code on a PC:** `tools/l2_device_pc.c` is the ESP32's session code (`device_session.c`) behind a PC front end;
+it has the stream layer when started with `--open-stream TYPE` / `--open-undefined NAME:DEVICE:FIELDS:DEPT` (without them it has none,
+as before). `make test-router-streams` builds it with a libsodium shim (`tests/shims`) so no wolfSSL sources are needed; the normal
+wolfSSL build of `l2_device_pc` is what `make test-router-e2e` uses.
 
 **PC-only device (shows both decision paths, including `undefined`):**
 ```bash
@@ -639,6 +736,33 @@ PQ_PKI_DIR=pki ./device_pc --l2 wlan0 --open-stream device-heartbeat \
 (For a one-machine rehearsal replace the interface with `unix:` sockets: gateway `--l2 unix:/tmp/g.sock,/tmp/d.sock`,
 device `--l2 unix:/tmp/d.sock,/tmp/g.sock`.) `--open-undefined` is `NAME:DEVICE:FIELD,FIELD:DEPARTMENT`; the name
 is lowercase-hyphenated, the text parts are `[A-Za-z0-9 _-/&]`, up to 40 characters, up to 8 fields.
+
+**Synthetic data (`--synth`):** without it the device sends nothing but what you type. With it, each stream the gateway
+accepts starts carrying generated records of its type, at that type's own cadence, so the demo has traffic that looks
+like what the stream names say (JSON text records, one shared simulated patient so the ECG rate, pulse-oximeter pulse,
+vitals and alarms agree):
+```bash
+PQ_PKI_DIR=pki ./device_pc --l2 wlan0 --synth --synth-episode 30 \
+     --open-stream device-heartbeat --open-stream ecg-waveform-stream --open-stream physiological-alarm \
+     --open-undefined "oxygen-saturation-trend:bedside monitor:spo2,heart_rate,patient_id:ICU"
+```
+| Type | What it sends |
+|---|---|
+| `ecg-waveform-stream`, `ppg-pleth-waveform`, `arterial-pressure-waveform`, `ventilator-waveforms` | waveform batches (250/100/125/25 Hz, one record per 200 ms): PQRST complexes with variability and baseline wander, pleth with a dicrotic notch and breathing modulation, arterial pressure between diastolic and systolic, airway pressure / flow / volume |
+| `patient-vitals-numerics`, `cgm-glucose-stream`, `spot-check-reading`, `infusion-pump-status`, `medication-administration-event`, `implantable-cardiac-telemetry` | numerics and events (1 s to 20 s; slow clinical cadences are compressed for a demo) |
+| `physiological-alarm` | **only when a limit is crossed** (SpO2 < 90, HR > 120 or < 45, SBP < 90, fever), at most one per 10 s |
+| `device-heartbeat`, `time-sync`, `battery-sensor-diagnostics`, `ambient-environment-reading`, `cold-chain-temperature-log`, `patient-location`, `equipment-asset-scan`, `audit-log-upload`, `diagnostic-result`, `qc-calibration-result`, `infection-contact-proximity` | small periodic or event records |
+| `firmware-image-download`, `imaging-upload`, `genomic-sequence-upload`, `telehealth-session-audio` | bulk chunks (hex, FASTQ-like reads): the type to use to wear keys quickly |
+| an `undefined` stream | one value per **declared field name** (`spo2`, `heart_rate`, `temp`, `glucose`, `bed`, ... from the shared patient; other names a random walk) |
+| any other registry type | a generic `{"value": ...}` random walk |
+
+Options: `--synth-episode S` (the patient deteriorates S seconds into the session, for about 80 s: SpO2 and blood
+pressure fall, heart and breathing rate rise, alarms fire), `--synth-speed X` (send X times as often, e.g. to reach the
+key-wear rekey limit), `--synth-seed N` (same seed, same data). The device prints the first records of each stream and
+a running total every 5 s; the gateway logs every record it receives. `./synth_demo <type> <seconds>` (`make
+synth_demo`) prints a type's records without any session; `make test-synth` checks the generator. **The data is
+invented for demonstration: nothing is a clinical model and it is not a result.** The ESP32 firmware does not use it
+yet (it sends a fixed text line); `session-management/synth_data.c` is portable and can be linked into it.
 
 **Real ESP32 (manifest decision, no stream layer yet):** make the board join the KR260's Wi-Fi (the AP name and
 password are set in `esp32/main/main.c`), enrol it, flash the profile you want (`pq_kem_sig` for a full PQ session),

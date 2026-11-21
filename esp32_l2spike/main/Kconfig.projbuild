@@ -48,6 +48,28 @@ menu "PQ-IoT device handshake"
         int "Milliseconds between the device's demo messages"
         default 3000
 
+    config L2_STREAMS
+        bool "Speak the risk-v2 stream layer (each stream is decided by the gateway: registry + rho)"
+        default n
+        help
+            Off: the device has no stream layer and the gateway decides its connection once, from the highest-risk
+            stream type in the device's signed manifest. On: the device offers the stream layer in its hello and opens
+            the streams named below; the gateway decides each one when it opens and escalates the connection to PQ
+            only if a stream needs it. The device must have a signed manifest at the gateway either way.
+
+    config L2_STREAM_TYPES
+        string "Stream types to open (comma-separated, from this device's manifest; at most 4)"
+        depends on L2_STREAMS
+        default "device-heartbeat"
+
+    config L2_UNDEFINED_SPEC
+        string "Optional undefined stream: NAME:DEVICE:FIELD,FIELD:DEPARTMENT (the gateway has JEV label it)"
+        depends on L2_STREAMS
+        default ""
+        help
+            Example: oxygen-saturation-trend:bedside monitor:spo2,heart_rate,patient_id:ICU. Leave empty for none.
+            Counts toward the limit of 4 streams.
+
     config PQ_BENCH
         bool "Run the PQ measurement harness (timings, stack, heap)"
         default n
