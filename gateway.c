@@ -3351,7 +3351,7 @@ int main(int argc, char *argv[]) {
                         "and --manifest-issuer-pk FILE. Without one every session is refused (fail closed).\n");
         return 2;
     }
-    if (g_aes_hw || fpga_swap) {                  /* the same hardware set-up as router mode */
+    if (rt_fpga_needed(fpga_swap)) {              /* the same hardware set-up and guard as router mode, a combined state included */
         fpga_policy_t fpol = { .dwell_ms = 2000, .grace_ms = 500, .wait_ms = 0 };
         if (rt_fpga_setup(fpga_swap, fpga_loaded, &fpol) < 0) return 1;
     }

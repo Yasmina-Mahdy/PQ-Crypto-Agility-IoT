@@ -5,7 +5,7 @@
  *   (c) the steps run through callbacks: AES attach failing leaves Keccak on hardware (independent engines)
  *   (d) combined on a non-combined board (single-design kr260, pc = unset PQ_BOARD, unknown board): both in software + message
  *   (e) --fpga-swap refused on a combined state or a combined board, unchanged on single-design
- *   (f) gateway.c and bench_fpga_swap.c really use it
+ *   (f) gateway.c and bench_fpga_swap.c really use it; both gateway modes guard the set-up with rt_fpga_needed()
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,6 +47,25 @@ static int has_text(const char *path, const char *needle) {
     FILE *f = fopen(path, "r"); if (!f) return 0;
     static char buf[1 << 22]; size_t n = fread(buf, 1, sizeof buf - 1, f); buf[n] = 0; fclose(f);
     return strstr(buf, needle) != NULL;
+}
+/* Calls of rt_fpga_setup() in gateway.c (the definition is not a call), and how many of them are guarded by
+ * rt_fpga_needed(fpga_swap) on the same line or on one of the two non-blank lines before it. Every mode (router,
+ * single peer) must use that guard, so a combined state without --aes-hw still reaches the board-mismatch check
+ * before hal_keccak_init. */
+static void count_setup_calls(const char *path, int *calls, int *guarded) {
+    *calls = *guarded = 0;
+    FILE *f = fopen(path, "r"); if (!f) return;
+    static char line[4096], prev1[4096], prev2[4096];
+    prev1[0] = prev2[0] = 0;
+    while (fgets(line, sizeof line, f)) {
+        if (strstr(line, "rt_fpga_setup(") && !strstr(line, "static int rt_fpga_setup(")) {
+            (*calls)++;
+            if (strstr(line, "rt_fpga_needed(fpga_swap)") || strstr(prev1, "if (rt_fpga_needed(fpga_swap))") ||
+                strstr(prev2, "if (rt_fpga_needed(fpga_swap))")) (*guarded)++;
+        }
+        if (strspn(line, " \t\r\n") != strlen(line)) { memcpy(prev2, prev1, sizeof prev2); memcpy(prev1, line, sizeof prev1); }
+    }
+    fclose(f);
 }
 
 int main(void) {
@@ -167,6 +186,12 @@ int main(void) {
         CHECK("gateway.c calls fpga_setup_plan and applies it (the old inline decisions are gone)", has_text(SRC_DIR "/gateway.c", "fpga_setup_plan(&in, &pl)") && has_text(SRC_DIR "/gateway.c", "fpga_setup_apply(&pl, &ops_s)") &&
               !has_text(SRC_DIR "/gateway.c", "if (initial != FPGA_KECCAK && (fpga_swap || initial == FPGA_AES) && gw_suspend_keccak() != 0)"));
         CHECK("  ...the set-up also runs for a combined state without --aes-hw (the guard must see it before hal_keccak_init)", has_text(SRC_DIR "/gateway.c", "fpga_state_is_combined() == 1"));
+        {
+            int calls, guarded;
+            count_setup_calls(SRC_DIR "/gateway.c", &calls, &guarded);
+            printf("  (gateway.c: %d call(s) of rt_fpga_setup, %d guarded by rt_fpga_needed)\n", calls, guarded);
+            CHECK("  ...in BOTH modes: every rt_fpga_setup() call (router and single peer) is guarded by rt_fpga_needed(fpga_swap)", calls >= 2 && guarded == calls);
+        }
         CHECK("bench_fpga_swap.c refuses on a combined state / board", has_text(SRC_DIR "/tools/bench_fpga_swap.c", "fpga_swap_refusal(fpga_state_is_combined(), pq_board_get()"));
 #endif
     }
