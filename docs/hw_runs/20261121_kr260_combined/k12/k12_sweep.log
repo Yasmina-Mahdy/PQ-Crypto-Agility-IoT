@@ -1,0 +1,16 @@
+# k12 AXI-Lite vs DMA sweep, new default (AES_GCM_DMA_CACHED unset) Sat Nov 21 13:25:42 UTC 2026; AES clock 99,999,999 Hz, Keccak clock 249,999,998 Hz (pl1_ref); core 2
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+  size | AXI-Lite   median us    mean us      MB/s | DMA        median us    mean us      MB/s | faster
+    16 |                 6.56       6.81      2.44 |                19.08      19.45      0.84 | AXI-Lite
+    32 |                 8.79       9.01      3.64 |                19.12      19.51      1.67 | AXI-Lite
+    64 |                13.29      13.59      4.82 |                19.21      19.61      3.33 | AXI-Lite
+   128 |                22.50      23.00      5.69 |                19.42      19.82      6.59 | DMA
+   256 |                40.44      41.36      6.33 |                20.00      20.37     12.80 | DMA
+   512 |                76.76      78.36      6.67 |                20.44      20.86     25.05 | DMA
+  1024 |               150.41     153.23      6.81 |                22.07      22.55     46.40 | DMA
+  2048 |               301.65     301.99      6.79 |                24.29      24.84     84.31 | DMA
+  4096 |               600.35     599.48      6.82 |                28.50      29.10    143.72 | DMA
+every ciphertext+tag vs OpenSSL: 0 mismatches (18000 calls)
+RESULT: PASS
+EXIT: 0
+new dmesg lines: 0
