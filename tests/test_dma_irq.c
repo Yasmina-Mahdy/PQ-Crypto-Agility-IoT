@@ -8,6 +8,8 @@
  *   (e) stuck hardware: nothing completes -> DMA_IRQ_TIMEOUT within the scaled timeout
  *   (f) re-arm: back-to-back waits; the second works only because the first re-armed; a stale event is drained by arm
  *   (g) two engines at once, separate UIO devices, separate threads
+ *   (h) LEVEL interrupt: the source (DMASR bit 12) is cleared BEFORE the fd is re-enabled, in the wait and in the pre-job
+ *       drain (a swapped order re-fires at once and is counted in rearm_high); the fake itself flags a missing clear
  *   plus: UIO lookup by name (never by number), timeout scaling, error bits
  */
 #include <pthread.h>
@@ -24,6 +26,8 @@ static int tests_run, tests_passed;
     else printf("  FAIL  %s  (line %d)\n", label, __LINE__); } while (0)
 
 typedef struct { atomic_uint sr; } fake_dma_t;
+static int lvl_fn(void *c) { return (atomic_load(&((fake_dma_t *)c)->sr) & DMA_DMASR_IOC) != 0; }
+static void clr_fn(void *c) { atomic_fetch_and(&((fake_dma_t *)c)->sr, ~DMA_DMASR_IOC); }   /* W1C of bit 12 */
 static uint32_t rd_sr(void *c) { return atomic_load(&((fake_dma_t *)c)->sr); }
 
 typedef struct { fake_dma_t *dma; fake_uio_t *uio; unsigned delay_us; int complete, fire; } job_t;
@@ -163,6 +167,42 @@ int main(void) {
         CHECK("both waits return DMA_IRQ_DONE_IRQ", ra == DMA_IRQ_DONE_IRQ && rk == DMA_IRQ_DONE_IRQ);
         CHECK("  ...each woken by its own device (1 event each, no cross-talk)", atomic_load(&ua.fired) == 1 && atomic_load(&uk.fired) == 1 && qa.st.irq == 1 && qk.st.irq == 1);
         teardown(&qa, &ua); teardown(&qk, &uk);
+    }
+
+    printf("\n[h] level interrupt: clear the source, THEN re-enable (wait and pre-job drain)\n");
+    {
+        /* sanity: the fake is level-sensitive and flags a re-enable with the line still high */
+        setup(&q, &u, 50, 400); u.level_fn = lvl_fn; u.level_ctx = &dma; atomic_store(&dma.sr, DMA_DMASR_IOC);
+        dma_irq_arm(&q);                                 /* no clear callback: the wrong order, on purpose */
+        usleep(10000);
+        CHECK("fake: re-enable with bit 12 still set -> counted (rearm_high 1) and the interrupt re-fires at once", atomic_load(&u.rearm_high) == 1 && atomic_load(&u.fired) == 1);
+        atomic_fetch_and(&dma.sr, ~DMA_DMASR_IOC);
+        teardown(&q, &u);
+
+        /* wait: the job finishes while we sleep; the wake-up must clear bit 12 before it re-enables */
+        setup(&q, &u, 50, 400); u.level_fn = lvl_fn; u.level_ctx = &dma; atomic_store(&dma.sr, 0);
+        q.clear = clr_fn; q.clear_ctx = &dma; q.hook = fake_uio_order_hook; q.hook_arg = &u;
+        dma_irq_arm(&q);
+        j = (job_t){ &dma, &u, 4000, 1, 1 }; th = start_job(&j);
+        rc = dma_irq_wait(&q, rd_sr, &dma, 4096); pthread_join(th, NULL);
+        usleep(10000);
+        CHECK("wait: DONE_IRQ, not mistaken for a spurious wake (status read before the clear)", rc == DMA_IRQ_DONE_IRQ && q.st.spurious == 0);
+        CHECK("  ...bit 12 is down afterwards and the fd was NOT re-enabled while it was up (rearm_high 0)", !(atomic_load(&dma.sr) & DMA_DMASR_IOC) && atomic_load(&u.rearm_high) == 0 && atomic_load(&u.reenable_high) == 0 && atomic_load(&u.reenable_calls) == 2);
+        CHECK("  ...no re-fire: exactly one interrupt for the job, interrupt enabled again", atomic_load(&u.fired) == 1 && atomic_load(&u.enabled) == 1);
+        teardown(&q, &u);
+
+        /* pre-job drain: an old job left bit 12 set and an event pending */
+        setup(&q, &u, 50, 400); u.level_fn = lvl_fn; u.level_ctx = &dma; atomic_store(&dma.sr, 0);
+        q.clear = clr_fn; q.clear_ctx = &dma; q.hook = fake_uio_order_hook; q.hook_arg = &u;
+        atomic_store(&u.enabled, 1); atomic_store(&dma.sr, DMA_DMASR_IOC); fake_uio_fire(&u);      /* leftover: line up, event pending */
+        usleep(5000);
+        CHECK("arm after a leftover: bit 12 is down at the moment of the fd write, and after it (reenable_high 0)", dma_irq_arm(&q) == 0 && !(atomic_load(&dma.sr) & DMA_DMASR_IOC));
+        usleep(10000);
+        CHECK("  ...nothing re-fired from the drain (fired 1 = the leftover only, rearm_high 0, enabled)", atomic_load(&u.rearm_high) == 0 && atomic_load(&u.reenable_high) == 0 && atomic_load(&u.reenable_calls) == 1 && atomic_load(&u.fired) == 1 && atomic_load(&u.enabled) == 1);
+        j = (job_t){ &dma, &u, 3000, 1, 1 }; th = start_job(&j);
+        rc = dma_irq_wait(&q, rd_sr, &dma, 64); pthread_join(th, NULL);
+        CHECK("  ...the next job's wake-up is the real one (no spurious)", rc == DMA_IRQ_DONE_IRQ && q.st.spurious == 0);
+        teardown(&q, &u);
     }
 
     printf("\nUIO lookup by name, timeout scaling\n");

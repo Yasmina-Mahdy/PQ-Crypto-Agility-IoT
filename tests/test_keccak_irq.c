@@ -65,13 +65,18 @@ static void set_reg(unsigned long phys, unsigned off, uint32_t v) { volatile uin
 #define BUF_PHYS 0x10000000UL
 #define BUF_SIZE 0x10000UL
 static fake_uio_t KU;
+/* Plain memory cannot do write-1-to-clear. The fake engine raises DMASR as KFK_IOC_SET (IOC | IDLE, like the hardware);
+ * the driver's bit-12 clear is a write of exactly DMASR_IOC_IRQ (0x1000), which lands as that value. So the line is
+ * "high" only while the register still holds the fake's own value. */
+#define KFK_IOC_SET (DMASR_IOC_IRQ | 2u)
+static int lvl_keccak(void *c) { (void)c; return reg(KECCAK_DMA_BASE_DEFAULT, DMA_S2MM_DMASR) == KFK_IOC_SET; }
 typedef struct { int mode; uint8_t msg[256]; size_t mlen; unsigned lanes; int delay_us, stuck, fire; pthread_t th; int live; } kjob_t;
 static kjob_t KJ;
 static void kfk_complete_now(void) {                /* the engine finished: result in the buffer, IOC up, interrupt raised */
     uint8_t *out = (uint8_t *)win(BUF_PHYS) + (BUF_SIZE - 1024);
     keccak_sw_hash(KJ.mode, KJ.msg, KJ.mlen, out, (size_t)KJ.lanes * 8);
     set_reg(KECCAK_IP_BASE_DEFAULT, KECCAK_REG_STATUS, 0);                       /* the driver's write-1-to-clear landed as a 1 */
-    set_reg(KECCAK_DMA_BASE_DEFAULT, DMA_S2MM_DMASR, DMASR_IOC_IRQ);
+    set_reg(KECCAK_DMA_BASE_DEFAULT, DMA_S2MM_DMASR, KFK_IOC_SET);
     if (KJ.fire) fake_uio_fire(&KU);
 }
 static void *kfk_thread(void *a) { (void)a; usleep((useconds_t)KJ.delay_us); kfk_complete_now(); return NULL; }
@@ -82,6 +87,7 @@ static void kjob_set(int mode, const char *m, unsigned lanes, int delay_us, int 
     KJ.mode = mode; KJ.mlen = strlen(m); memcpy(KJ.msg, m, KJ.mlen); KJ.lanes = lanes; KJ.delay_us = delay_us; KJ.stuck = stuck; KJ.fire = fire;
 }
 static void kjob_launch(void) {                     /* called right after keccak_hw_start*: the engine is "running" */
+    set_reg(KECCAK_DMA_BASE_DEFAULT, DMA_S2MM_DMASR, 0);   /* the arm-time bit-12 clear would have landed (write-1-to-clear) */
     if (KJ.stuck) return;
     if (KJ.delay_us == 0) { kfk_complete_now(); return; }
     pthread_create(&KJ.th, NULL, kfk_thread, NULL); KJ.live = 1;
@@ -101,7 +107,7 @@ static void world(unsigned poll_us, unsigned floor_ms, void (*hook)(void *, int)
     setenv("PQ_FPGA_STATE_FILE", "/nonexistent/pq_state", 1);
     if (irq_env) setenv("KECCAK_IRQ", "1", 1); else unsetenv("KECCAK_IRQ");
     pq_board_reset();
-    fake_uio_open(&KU);
+    fake_uio_open(&KU); KU.level_fn = lvl_keccak;
     keccak_hw_irq_reset_for_test(dup(KU.dev), poll_us, floor_ms, 1000, hook, NULL);
 }
 static void world_end(void) {
@@ -128,6 +134,18 @@ static int run_async_irq(uint8_t *out) {
     kjob_launch();
     return keccak_hw_finish(out);
 }
+
+/* Plain memory cannot do write-1-to-clear: a driver clear of bit 12 (a write of exactly 0x1000) would stay "set" and
+ * make a stuck job look finished. For tests where nobody calls kjob_launch (which zeroes it), a spinning thread
+ * models the W1C: it zeroes the register as soon as it holds exactly 0x1000. */
+static volatile int w1c_run, w1c_up; static pthread_t w1c_th;
+static void *w1c_thread(void *a) {
+    (void)a; w1c_up = 1;
+    while (w1c_run) { volatile uint32_t *w = win(KECCAK_DMA_BASE_DEFAULT); if (w && w[DMA_S2MM_DMASR >> 2] == DMASR_IOC_IRQ) w[DMA_S2MM_DMASR >> 2] = 0; }
+    return NULL;
+}
+static void w1c_start(void) { w1c_run = 1; w1c_up = 0; pthread_create(&w1c_th, NULL, w1c_thread, NULL); while (!w1c_up) usleep(100); usleep(2000); }
+static void w1c_stop(void) { w1c_run = 0; pthread_join(w1c_th, NULL); }
 
 /* ---- two engines at once ---- */
 static fake_uio_t AU;
@@ -205,7 +223,9 @@ int main(void) {
         g_want_hw = 1; ST(g_hw_ok, 1); ST(g_fail_run, 0); ST(g_suspended, 0); ST(g_backend, KECCAK_BACKEND_HW); g_retry_s = 0; g_min_hw = 0;
         hal_keccak_reset_stats(); kfk_idle();
         uint8_t h[32]; hal_keccak_stats ks;
+        w1c_start();
         int hr = hal_keccak_hash(KECCAK_MODE_SHA3_256, KJ.msg, KJ.mlen, h, 32);
+        w1c_stop();
         hal_keccak_get_stats(&ks);
         CHECK("hal_keccak_hash with the stuck engine: returns 0 with the correct hash (software)", hr == 0 && hash_matches(h));
         CHECK("  ...failure recorded by hal_keccak (hw_fail 1, sw_calls 1, consecutive failures 1)", ks.hw_fail == 1 && ks.sw_calls == 1 && LD(g_fail_run) == 1);
@@ -219,6 +239,25 @@ int main(void) {
     kjob_set(KECCAK_MODE_SHAKE256, "job two", 6, 2500, 0, 1);
     int ok2 = run_async_irq(out) == KECCAK_OK && hash_matches(out);
     CHECK("two jobs in a row both wake on their interrupt (the UIO was re-armed)", ok1 && ok2 && atomic_load(&KU.dropped) == 0 && atomic_load(&KU.fired) == 2);
+    world_end();
+
+    printf("\n[h] level interrupt: DMASR bit 12 is cleared BEFORE the fd is re-enabled (wait and pre-job drain)\n");
+    world(50, 400, NULL, 0); keccak_hw_irq_reset_for_test(-1, 0, 1, 1, NULL, NULL); keccak_hw_irq_reset_for_test(dup(KU.dev), 50, 400, 1000, fake_uio_order_hook, &KU);
+    keccak_hw_open(); kjob_set(KECCAK_MODE_SHA3_256, "level wait", 4, 4000, 0, 1);
+    CHECK("wait: hash correct through the interrupt", run_async_irq(out) == KECCAK_OK && hash_matches(out));
+    usleep(20000); keccak_hw_irq_get_stats(&st);
+    CHECK("  ...no re-enable with the level still high (rearm_high 0), one interrupt, no spurious wake, no false missed", atomic_load(&KU.rearm_high) == 0 && atomic_load(&KU.reenable_high) == 0 && atomic_load(&KU.reenable_calls) == 2 && atomic_load(&KU.fired) == 1 && st.spurious == 0 && st.missed == 0);
+    world_end();
+    world(50, 400, NULL, 0); keccak_hw_irq_reset_for_test(-1, 0, 1, 1, NULL, NULL); keccak_hw_irq_reset_for_test(dup(KU.dev), 50, 400, 1000, fake_uio_order_hook, &KU);
+    keccak_hw_open(); kjob_set(KECCAK_MODE_SHA3_256, "level drain", 4, 3000, 0, 1);
+    atomic_store(&KU.enabled, 1); set_reg(KECCAK_DMA_BASE_DEFAULT, DMA_S2MM_DMASR, KFK_IOC_SET); fake_uio_fire(&KU);   /* leftover: bit 12 set, event pending */
+    usleep(5000);
+    set_reg(KECCAK_IP_BASE_DEFAULT, KECCAK_REG_STATUS, 0);
+    rc = keccak_hw_start_irq(KJ.mode, KJ.msg, KJ.mlen, KJ.lanes);
+    if (rc == KECCAK_OK) { kjob_launch(); rc = keccak_hw_finish(out); }
+    CHECK("pre-job drain: job after a leftover gives the correct hash", rc == KECCAK_OK && hash_matches(out));
+    usleep(20000); keccak_hw_irq_get_stats(&st);
+    CHECK("  ...arm cleared bit 12 before re-enabling (rearm_high 0); the wake-up was the job's own (irq 1, spurious 0)", atomic_load(&KU.rearm_high) == 0 && atomic_load(&KU.reenable_high) == 0 && atomic_load(&KU.reenable_calls) == 2 && st.irq == 1 && st.spurious == 0);
     world_end();
 
     printf("\npolling is still the default\n");
