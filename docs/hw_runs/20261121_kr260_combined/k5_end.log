@@ -1,0 +1,6 @@
+# k5 end checks Sat Nov 21 11:37:35 UTC 2026
+dmesg lines before: 955, now: 955
+status: combined
+clocks: pl0=99999999 pl1=249999998
+IDs: AES 0x4147434D Keccak 0x4B454343
+ssh: ubuntu@kria via eth0 UP 192.168.0.145/24 fe80::9314:7d97:9f98:1566/64  up up 1 hour, 26 minutes

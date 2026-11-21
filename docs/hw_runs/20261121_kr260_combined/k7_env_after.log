@@ -1,0 +1,11 @@
+# k7 final checks / environment AFTER Sat Nov 21 12:13:48 UTC 2026
+status: combined; IDs: AES 0x4147434D Keccak 0x4B454343; clocks pl0=99999999 pl1=249999998
+dmesg lines before: 955, now: 955
+clk acpu: 1333333320 Hz (no cpufreq driver)
+ams temp1: 27557 m°C
+ams temp2: 29500 m°C
+ams temp3: 26656 m°C
+fan pwm1: 15/255
+ina260: 3790000 uW
+load: 0.86 2.37 2.64 1/191 47851
+ssh: ubuntu@kria via eth0 UP 192.168.0.145/24 fe80::9314:7d97:9f98:1566/64  up up 2 hours, 2 minutes

@@ -1,0 +1,73 @@
+# k4c concurrent IRQ (AES_GCM_DMA_IRQ=1 KECCAK_IRQ=1) --seconds 20 --min-overlap 50 Sat Nov 21 11:30:21 UTC 2026; Keccak clock 249,999,998 Hz (pl1_ref), AES clock 99,999,999 Hz; read now pl0=99999999 pl1=249999998 state=combined
+-- /proc/interrupts before:
+ 22:          0          0          0          0     GICv2 156 Level     zynqmp-dma
+ 23:          0          0          0          0     GICv2 157 Level     zynqmp-dma
+ 24:          0          0          0          0     GICv2 158 Level     zynqmp-dma
+ 25:          0          0          0          0     GICv2 159 Level     zynqmp-dma
+ 26:          0          0          0          0     GICv2 160 Level     zynqmp-dma
+ 27:          0          0          0          0     GICv2 161 Level     zynqmp-dma
+ 28:          0          0          0          0     GICv2 162 Level     zynqmp-dma
+ 29:          0          0          0          0     GICv2 163 Level     zynqmp-dma
+ 30:          0          0          0          0     GICv2 109 Level     zynqmp-dma
+ 31:          0          0          0          0     GICv2 110 Level     zynqmp-dma
+ 32:          0          0          0          0     GICv2 111 Level     zynqmp-dma
+ 33:          0          0          0          0     GICv2 112 Level     zynqmp-dma
+ 34:          0          0          0          0     GICv2 113 Level     zynqmp-dma
+ 35:          0          0          0          0     GICv2 114 Level     zynqmp-dma
+ 36:          0          0          0          0     GICv2 115 Level     zynqmp-dma
+ 37:          0          0          0          0     GICv2 116 Level     zynqmp-dma
+ 38:          0          0          0          0     GICv2 154 Level     fd4c0000.dma-controller
+ 56:          0          0          0          0     GICv2 121 Level     aes_dma
+ 57:          0          0          0          0     GICv2 122 Level     keccak_dma
+hw_concurrent_test: engines AES-GCM + Keccak, backend HARDWARE, timed, base seed 11056283853 (rerun: --seed 11056283853)
+  20.0 s per engine
+  AES-GCM thread seed 6681645856259355436
+  Keccak thread seed 3948413674654212410
+  env: PQ_BOARD=kr260_combined AES_GCM_DMA_IRQ=1 KECCAK_IRQ=1 AES_GCM_DMA_MIN_BYTES=(unset)
+       KECCAK_VERIFY=(unset) KECCAK_MIN_HW_BYTES=(unset) KECCAK_SQUEEZE_LANES=(unset) KECCAK_STRICT=(unset)
+  threads pinned: AES-GCM on core 0, Keccak on core 1
+  overlap requirement: --min-overlap (see below)
+  FPGA state file /run/pq_fpga_personality: ok
+  Keccak HAL backend: FPGA
+  AES software backend (reference for fallbacks only): libsodium
+
+[AES-GCM] 7990 ops (16479 HAL calls) in 20.003 s: 399.4 ops/s, 24.28 MB/s through the HAL (89.6% of the time inside HAL calls)
+  paths: AXI-Lite 52 DMA 16427
+  mismatches 0, auth-check failures 0, unexpected SW fallbacks 0, expected SW 0, HW failures 0, HW busy 0
+  AES_GCM_DMA_IRQ=1: interrupt mode available
+[Keccak] 40450 ops (40450 HAL calls) in 20.000 s: 2022.5 ops/s, 59.54 MB/s through the HAL (13.5% of the time inside HAL calls)
+  paths: software 221 FPGA 40229
+  mismatches 0, auth-check failures 0, unexpected SW fallbacks 0, expected SW 221, HW failures 0, HW busy 0
+  HAL AES stats: axi 25/27 dma 7965/8462 (enc/dec), sw_fallback 0/0, sw 0/0, busy 0, other-process busy 0
+  HAL Keccak stats: hw_calls 40229 sw_calls 221 hw_fail 0 hw_busy 0
+
+Overlap of HAL calls served by the hardware in progress at the same time
+  (an interval is the whole HAL call: lock, buffer copies and register set-up included, so this is an
+   upper bound on the time both ENGINES computed together; the engine phase alone is not timed)
+  threads pinned to separate cores; both running: 20.000 s (start offset 0.015 ms)
+  AES calls overlapping a Keccak call: 13222 of 16479 (80.2%)
+  Keccak calls overlapping an AES call: 37224 of 40229 (92.5%)
+  time with both HAL calls in progress: 2.416 s = 13.5% of AES call time (17.922 s), 89.7% of Keccak call time (2.693 s), 12.1% of the common window; 89.7% of the smaller (checked against --min-overlap 50.0)
+
+RESULT: PASS
+EXIT: 0
+-- /proc/interrupts after:
+ 22:          0          0          0          0     GICv2 156 Level     zynqmp-dma
+ 23:          0          0          0          0     GICv2 157 Level     zynqmp-dma
+ 24:          0          0          0          0     GICv2 158 Level     zynqmp-dma
+ 25:          0          0          0          0     GICv2 159 Level     zynqmp-dma
+ 26:          0          0          0          0     GICv2 160 Level     zynqmp-dma
+ 27:          0          0          0          0     GICv2 161 Level     zynqmp-dma
+ 28:          0          0          0          0     GICv2 162 Level     zynqmp-dma
+ 29:          0          0          0          0     GICv2 163 Level     zynqmp-dma
+ 30:          0          0          0          0     GICv2 109 Level     zynqmp-dma
+ 31:          0          0          0          0     GICv2 110 Level     zynqmp-dma
+ 32:          0          0          0          0     GICv2 111 Level     zynqmp-dma
+ 33:          0          0          0          0     GICv2 112 Level     zynqmp-dma
+ 34:          0          0          0          0     GICv2 113 Level     zynqmp-dma
+ 35:          0          0          0          0     GICv2 114 Level     zynqmp-dma
+ 36:          0          0          0          0     GICv2 115 Level     zynqmp-dma
+ 37:          0          0          0          0     GICv2 116 Level     zynqmp-dma
+ 38:          0          0          0          0     GICv2 154 Level     fd4c0000.dma-controller
+ 56:      16427          0          0          0     GICv2 121 Level     aes_dma
+ 57:      39815          0          0          0     GICv2 122 Level     keccak_dma

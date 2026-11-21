@@ -1,0 +1,68 @@
+# k5 interrupt gap diagnostic Sat Nov 21 11:36:29 UTC 2026; ~/k5/irq_diag (scratch tool, HAL calls only); Keccak clock 249,999,998 Hz (pl1_ref), AES clock 99,999,999 Hz; read now pl0=99999999 pl1=249999998 state=combined
+
+== keccak 5000 1 256
+Keccak n=5000 len 1..256  wrong results=0
+  HAL irq stats delta: jobs=5000 fast(poll window)=5000 slept=0 irq(woken)=0 missed=0 timeouts=0 spurious=0 rearms=5000
+  HAL path delta: hw_calls=5000 sw_calls=0 hw_fail=0
+  kernel /proc/interrupts delta (keccak_dma): 2104
+exit 0
+
+== keccak 2000 32768 65536
+Keccak n=2000 len 32768..65536  wrong results=0
+  HAL irq stats delta: jobs=2000 fast(poll window)=1804 slept=196 irq(woken)=196 missed=0 timeouts=0 spurious=0 rearms=2196
+  HAL path delta: hw_calls=2000 sw_calls=0 hw_fail=0
+  kernel /proc/interrupts delta (keccak_dma): 1555
+exit 0
+
+== keccak 5000 1 65536
+Keccak n=5000 len 1..65536  wrong results=0
+  HAL irq stats delta: jobs=5000 fast(poll window)=4740 slept=260 irq(woken)=260 missed=0 timeouts=0 spurious=0 rearms=5260
+  HAL path delta: hw_calls=5000 sw_calls=0 hw_fail=0
+  kernel /proc/interrupts delta (keccak_dma): 848
+exit 0
+
+== aes 5000 17 256
+AES n=5000 len 17..256  wrong results=0
+  HAL irq stats delta: jobs=5000 fast(poll window)=5000 slept=0 irq(woken)=0 missed=0 timeouts=0 spurious=0 rearms=5000
+  HAL path delta: dma_enc=5000 axi_enc=0 sw_fallback=0
+  kernel /proc/interrupts delta (aes_dma): 14
+exit 0
+
+== aes 1000 32768 65536
+AES n=1000 len 32768..65536  wrong results=0
+  HAL irq stats delta: jobs=1000 fast(poll window)=1000 slept=0 irq(woken)=0 missed=0 timeouts=0 spurious=0 rearms=1000
+  HAL path delta: dma_enc=1000 axi_enc=0 sw_fallback=0
+  kernel /proc/interrupts delta (aes_dma): 6
+exit 0
+
+== aes 3000 17 65536
+AES n=3000 len 17..65536  wrong results=0
+  HAL irq stats delta: jobs=3000 fast(poll window)=3000 slept=0 irq(woken)=0 missed=0 timeouts=0 spurious=0 rearms=3000
+  HAL path delta: dma_enc=3000 axi_enc=0 sw_fallback=0
+  kernel /proc/interrupts delta (aes_dma): 9
+exit 0
+
+# CPU placement check Sat Nov 21 11:36:59 UTC 2026: interrupts are delivered to core 0 (see /proc/interrupts columns)
+ 56:      18223          0          0          0     GICv2 121 Level     aes_dma
+ 57:      77776          0          0          0     GICv2 122 Level     keccak_dma
+aes_dma smp_affinity_list: 0-3
+
+== taskset -c 0, aes 3000 17 65536
+AES n=3000 len 17..65536  wrong results=0
+  HAL irq stats delta: jobs=3000 fast(poll window)=3000 slept=0 irq(woken)=0 missed=0 timeouts=0 spurious=0 rearms=3000
+  kernel /proc/interrupts delta (aes_dma): 3000
+
+== taskset -c 0, keccak 5000 1 65536
+Keccak n=5000 len 1..65536  wrong results=0
+  HAL irq stats delta: jobs=5000 fast(poll window)=4744 slept=256 irq(woken)=256 missed=0 timeouts=0 spurious=0 rearms=5256
+  kernel /proc/interrupts delta (keccak_dma): 5000
+
+== taskset -c 2, aes 3000 17 65536
+AES n=3000 len 17..65536  wrong results=0
+  HAL irq stats delta: jobs=3000 fast(poll window)=3000 slept=0 irq(woken)=0 missed=0 timeouts=0 spurious=0 rearms=3000
+  kernel /proc/interrupts delta (aes_dma): 2
+
+== taskset -c 2, keccak 5000 1 65536
+Keccak n=5000 len 1..65536  wrong results=0
+  HAL irq stats delta: jobs=5000 fast(poll window)=4750 slept=250 irq(woken)=250 missed=0 timeouts=0 spurious=0 rearms=5250
+  kernel /proc/interrupts delta (keccak_dma): 801

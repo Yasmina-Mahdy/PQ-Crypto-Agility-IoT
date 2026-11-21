@@ -1,0 +1,30 @@
+hw_concurrent_test: engines AES-GCM + Keccak, backend HARDWARE, timed, base seed 16660923337 (rerun: --seed 16660923337)
+  10.0 s per engine
+  AES-GCM thread seed 5168901249222811894
+  Keccak thread seed 5925138062496684477
+  env: PQ_BOARD=kr260_combined AES_GCM_DMA_IRQ=(unset) KECCAK_IRQ=(unset) AES_GCM_DMA_MIN_BYTES=(unset)
+       KECCAK_VERIFY=(unset) KECCAK_MIN_HW_BYTES=(unset) KECCAK_SQUEEZE_LANES=(unset) KECCAK_STRICT=(unset)
+  threads pinned: AES-GCM on core 0, Keccak on core 1
+  overlap requirement: at least one overlapping pair (--min-overlap 0)
+  FPGA state file /run/pq_fpga_personality: ok
+  Keccak HAL backend: FPGA
+  AES software backend (reference for fallbacks only): libsodium
+
+[AES-GCM] 4039 ops (8330 HAL calls) in 10.005 s: 403.7 ops/s, 24.74 MB/s through the HAL (89.5% of the time inside HAL calls)
+  paths: AXI-Lite 19 DMA 8311
+  mismatches 0, auth-check failures 0, unexpected SW fallbacks 0, expected SW 0, HW failures 0, HW busy 0
+[Keccak] 20674 ops (20674 HAL calls) in 10.001 s: 2067.3 ops/s, 61.25 MB/s through the HAL (10.9% of the time inside HAL calls)
+  paths: software 115 FPGA 20559
+  mismatches 0, auth-check failures 0, unexpected SW fallbacks 0, expected SW 115, HW failures 0, HW busy 0
+  HAL AES stats: axi 9/10 dma 4030/4281 (enc/dec), sw_fallback 0/0, sw 0/0, busy 0, other-process busy 0
+  HAL Keccak stats: hw_calls 20559 sw_calls 115 hw_fail 0 hw_busy 0
+
+Overlap of HAL calls served by the hardware in progress at the same time
+  (an interval is the whole HAL call: lock, buffer copies and register set-up included, so this is an
+   upper bound on the time both ENGINES computed together; the engine phase alone is not timed)
+  threads pinned to separate cores; both running: 10.001 s (start offset 0.016 ms)
+  AES calls overlapping a Keccak call: 6615 of 8330 (79.4%)
+  Keccak calls overlapping an AES call: 18925 of 20559 (92.1%)
+  time with both HAL calls in progress: 0.977 s = 10.9% of AES call time (8.951 s), 89.3% of Keccak call time (1.094 s), 9.8% of the common window; 89.3% of the smaller (checked against --min-overlap 0.0)
+
+RESULT: PASS

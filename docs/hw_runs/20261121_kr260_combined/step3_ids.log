@@ -1,0 +1,35 @@
+# step3 ids Sat Nov 21 10:55:33 UTC 2026
+/sys/class/uio/uio0/name: axi-pmon
+/sys/class/uio/uio1/name: axi-pmon
+/sys/class/uio/uio2/name: axi-pmon
+/sys/class/uio/uio3/name: axi-pmon
+/sys/class/uio/uio4/name: aes_core
+/sys/class/uio/uio5/name: aes_dma
+/sys/class/uio/uio6/name: keccak_dma
+/sys/class/uio/uio7/name: keccak_core
+uio0: axi-pmon addr=0x00000000ffa00000 size=0x0000000000010000
+uio1: axi-pmon addr=0x00000000fd0b0000 size=0x0000000000010000
+uio2: axi-pmon addr=0x00000000fd490000 size=0x0000000000010000
+uio3: axi-pmon addr=0x00000000ffa10000 size=0x0000000000010000
+uio4: aes_core addr=0x00000000a0000000 size=0x0000000000010000
+uio5: aes_dma addr=0x00000000a0010000 size=0x0000000000010000
+uio6: keccak_dma addr=0x00000000a0020000 size=0x0000000000010000
+uio7: keccak_core addr=0x00000000a0030000 size=0x0000000000010000
+crw------- 1 root root 506, 0 Nov 21 10:55 /dev/udmabuf0
+crw------- 1 root root 506, 1 Nov 21 10:55 /dev/udmabuf1
+udmabuf0 size=1048576 sync_mode=2; udmabuf1 size=4194304
+devmem: not found
+sudo: devmem: command not found
+AES ID    0xA0000078 =  (expect 0x4147434D)
+sudo: devmem: command not found
+Keccak ID 0xA0030018 =  (expect 0x4B454343)
+AES ID: FAIL
+Keccak ID: FAIL
+
+# step3 ID reads (rerun) Sat Nov 21 10:56:47 UTC 2026
+installed: /usr/local/bin/devmem -> /usr/bin/busybox
+status: combined
+AES ID    0xA0000078 = 0x4147434D (expect 0x4147434D)
+Keccak ID 0xA0030018 = 0x4B454343 (expect 0x4B454343)
+AES ID: PASS
+Keccak ID: PASS
