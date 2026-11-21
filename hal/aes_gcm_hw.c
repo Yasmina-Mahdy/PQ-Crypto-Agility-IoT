@@ -25,6 +25,7 @@
 #include "hal.h"
 #include "aes_gcm_regs.h"
 #include "board_config.h"
+#include "reg_guard.h"
 
 /* Bits added by the RTL fix (STATUS never stale, decrypt). Pending the
  * aes_gcm_regs.h update (docs/aes_gcm_regs_h.patch); these guards become
@@ -39,6 +40,11 @@
 #define AES_REG_BLKCFG          (0x68)  /* next block: [3:0] bytes (0=16), [8] AAD */
 #define AES_BLKCFG_AAD          (1u << 8)
 #endif
+
+/* Register offset check (hal/reg_guard.h): the core's register map repeats every 0x80 bytes; a bad offset never touches the hardware. */
+static pq_regguard_t g_hg_core = PQ_REGGUARD_INIT("aes_gcm_hw core", AES_CORE_WINDOW);
+unsigned long hal_aes_gcm_hw_reg_bad_count(void) { return pq_regguard_count(&g_hg_core); }
+_Static_assert(PQ_REG_OFFSET_OK(AES_REG_BLKCFG, AES_CORE_WINDOW), "BLKCFG outside the AES core window");
 
 #define POLL_TIMEOUT 1000000
 #define POLL_DEADLINE_MS 500   /* wall-clock bound on one wait, in addition to POLL_TIMEOUT reads */
@@ -67,9 +73,9 @@ static int  hw_open(hw_dev_t *dev)
 static void hw_close(hw_dev_t *dev) { (void)dev; }
 void hal_aes_gcm_hw_unmap(void) { }
 static void wr(hw_dev_t *dev, unsigned long reg, uint32_t v)
-{ (void)dev; aes_gcm_sim_write((uint32_t)reg, v); }
+{ (void)dev; if (pq_regguard_ok(&g_hg_core, reg)) aes_gcm_sim_write((uint32_t)reg, v); }
 static uint32_t rd(hw_dev_t *dev, unsigned long reg)
-{ (void)dev; return aes_gcm_sim_read((uint32_t)reg); }
+{ (void)dev; return pq_regguard_ok(&g_hg_core, reg) ? aes_gcm_sim_read((uint32_t)reg) : PQ_REG_BAD_READ; }
 
 #else
 #include <sys/mman.h>
@@ -134,9 +140,9 @@ void hal_aes_gcm_hw_unmap(void) {
 /* /dev/mem + O_SYNC maps as Device memory: accesses to the same device are
  * not reordered, so no explicit barrier is needed between them. */
 static void wr(hw_dev_t *dev, unsigned long reg, uint32_t v)
-{ (*dev)[reg / 4] = v; }
+{ if (pq_regguard_ok(&g_hg_core, reg)) (*dev)[reg / 4] = v; }
 static uint32_t rd(hw_dev_t *dev, unsigned long reg)
-{ return (*dev)[reg / 4]; }
+{ return pq_regguard_ok(&g_hg_core, reg) ? (*dev)[reg / 4] : PQ_REG_BAD_READ; }
 #endif
 
 /* bytes -> big-endian register words and back */

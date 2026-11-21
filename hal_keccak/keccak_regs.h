@@ -1,6 +1,8 @@
 #ifndef KECCAK_REGS_H
 #define KECCAK_REGS_H
 
+#include "../hal/reg_guard.h"
+
 /*
  * keccak_regs.h
  *
@@ -33,6 +35,9 @@
  *                [24:16] output FIFO fill level (lanes)
  * REG3 SCRATCH   plain read/write register (used as a bus sanity check)
  */
+/* The Keccak core decodes only the low 5 address bits: its register map repeats every 0x20 bytes (see hal/reg_guard.h). The driver refuses any
+ * offset that is not 4-byte aligned and below this; the AXI DMA block has its own window, PQ_AXI_DMA_WINDOW. */
+#define KECCAK_CORE_WINDOW       0x20u
 #define KECCAK_REG_MODE          0x00
 #define KECCAK_REG_OUT_LANES     0x04
 #define KECCAK_REG_STATUS        0x08
@@ -99,6 +104,18 @@
 #define KECCAK_REG_VERSION         0x1C
 #define KECCAK_VERSION_SOFT_RESET  (1u << 0)
 #define KECCAK_VERSION_NUMBER(v)   (((v) >> 16) & 0xFFFFu)
+
+/* Every offset defined here lies inside its window and is word aligned (a failure here is a real bug, not a test to silence). */
+#define KECCAK_REGS_ASSERT_(n, win) _Static_assert(PQ_REG_OFFSET_OK(n, win), #n " outside its register window or not 4-byte aligned")
+KECCAK_REGS_ASSERT_(KECCAK_REG_MODE, KECCAK_CORE_WINDOW);      KECCAK_REGS_ASSERT_(KECCAK_REG_OUT_LANES, KECCAK_CORE_WINDOW);
+KECCAK_REGS_ASSERT_(KECCAK_REG_STATUS, KECCAK_CORE_WINDOW);    KECCAK_REGS_ASSERT_(KECCAK_REG_SCRATCH, KECCAK_CORE_WINDOW);
+KECCAK_REGS_ASSERT_(KECCAK_REG_CTRL, KECCAK_CORE_WINDOW);      KECCAK_REGS_ASSERT_(KECCAK_REG_ID, KECCAK_CORE_WINDOW);
+KECCAK_REGS_ASSERT_(KECCAK_REG_VERSION, KECCAK_CORE_WINDOW);
+KECCAK_REGS_ASSERT_(DMA_MM2S_DMACR, PQ_AXI_DMA_WINDOW);   KECCAK_REGS_ASSERT_(DMA_MM2S_DMASR, PQ_AXI_DMA_WINDOW);
+KECCAK_REGS_ASSERT_(DMA_MM2S_SA, PQ_AXI_DMA_WINDOW);      KECCAK_REGS_ASSERT_(DMA_MM2S_SA_MSB, PQ_AXI_DMA_WINDOW);
+KECCAK_REGS_ASSERT_(DMA_MM2S_LENGTH, PQ_AXI_DMA_WINDOW);  KECCAK_REGS_ASSERT_(DMA_S2MM_DMACR, PQ_AXI_DMA_WINDOW);
+KECCAK_REGS_ASSERT_(DMA_S2MM_DMASR, PQ_AXI_DMA_WINDOW);   KECCAK_REGS_ASSERT_(DMA_S2MM_DA, PQ_AXI_DMA_WINDOW);
+KECCAK_REGS_ASSERT_(DMA_S2MM_DA_MSB, PQ_AXI_DMA_WINDOW);  KECCAK_REGS_ASSERT_(DMA_S2MM_LENGTH, PQ_AXI_DMA_WINDOW);
 
 /* DMA only has 32-bit address bits wired in this design (HP0 low DDR 0..2GB) */
 #define KECCAK_DMA_ADDR_LIMIT    0x80000000UL
