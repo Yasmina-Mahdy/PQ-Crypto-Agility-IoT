@@ -20,6 +20,9 @@ typedef struct {
     int     loss_pct, dup_pct;
     int     capture;            /* keep a copy of the last tagged DATA frame sent (for replays) */
     pkt_t   last;
+    long    sent_data;          /* DATA frames handed to the wire (before loss), first sends and retransmissions */
+    long    sent_busy;          /* BUSY frames handed to the wire */
+    pkt_t   last_any;           /* the last frame handed to the wire, whatever its type */
 } wire_t;
 
 static int wire_send(void *ctx, const uint8_t *pkt, size_t len)
@@ -29,6 +32,10 @@ static int wire_send(void *ctx, const uint8_t *pkt, size_t len)
         memcpy(w->last.p, pkt, len);
         w->last.n = len;
     }
+    if ((pkt[0] & ~L2S_TAGGED) == L2S_DATA) w->sent_data++;
+    if ((pkt[0] & ~L2S_TAGGED) == L2S_BUSY) w->sent_busy++;
+    memcpy(w->last_any.p, pkt, len);
+    w->last_any.n = len;
     if (rand() % 100 < w->loss_pct) return 0;
     int copies = (rand() % 100 < w->dup_pct) ? 2 : 1;
     while (copies--) {
@@ -205,6 +212,195 @@ static void auth_tests(uint32_t *clock)
           "auth: a peer that never tags keeps working, unauthenticated (as before)");
 }
 
+/* ── 1.4: receiver full -> "alive but full" (L2S_BUSY) + sender exponential backoff ── */
+
+static void step1(l2s_t *a, wire_t *a2b, l2s_t *b, wire_t *b2a)
+{
+    *g_clock += 10; l2s_tick(a); l2s_tick(b); pump(a, a2b, b, b2a);
+}
+
+/* A writes len bytes to B; B does not read for pause_ms (A keeps writing as space frees), then
+ * reads everything. Results for the report in *r. */
+typedef struct {
+    int      intact, a_dead, b_dead;
+    long     pause_data;        /* DATA frames A sent during the pause */
+    long     pause_retx;        /* ...of which retransmissions of a segment B did not take */
+    long     pause_busy;        /* BUSY frames B sent during the pause */
+    uint32_t pause_max_rto;     /* largest A.rto_ms seen during the pause */
+    uint32_t resume_ms;         /* reader starts -> B takes the next segment (-1: never) */
+    uint32_t first_busy_ms;     /* A.busy_since_ms at its first BUSY (0: none) */
+    uint32_t dead_at_ms;        /* clock when A became dead (0: never) */
+} busy_res_t;
+
+static void busy_run(l2s_t *A, wire_t *a2b, l2s_t *B, wire_t *b2a,
+                     const uint8_t *src, size_t len, uint8_t *dst, uint32_t pause_ms, busy_res_t *r)
+{
+    memset(r, 0, sizeof *r);
+    r->resume_ms = (uint32_t)-1;
+    size_t off = 0, got = 0;
+    uint32_t t0 = *g_clock;
+    long d0 = a2b->sent_data, b0 = b2a->sent_busy;
+    uint16_t e0 = B->rx_expected;
+
+    /* pause: B never reads */
+    while (*g_clock - t0 < pause_ms && !A->dead) {
+        if (off < len) off += l2s_write(A, src + off, len - off);
+        step1(A, a2b, B, b2a);
+        if (A->rto_ms > r->pause_max_rto) r->pause_max_rto = A->rto_ms;
+        if (!r->first_busy_ms && A->busy_since_ms) r->first_busy_ms = A->busy_since_ms;
+    }
+    if (A->dead) r->dead_at_ms = *g_clock;
+    r->pause_data = a2b->sent_data - d0;
+    /* first sends = segments B took + the one still in flight; the rest are retransmissions */
+    r->pause_retx = r->pause_data - (long)(uint16_t)(B->rx_expected - e0) - ((A->tx_inflight || A->tx_fin_inflight) ? 1 : 0);
+    r->pause_busy = b2a->sent_busy - b0;
+
+    /* B reads again */
+    uint32_t t1 = *g_clock;
+    uint16_t e1 = B->rx_expected;
+    for (long i = 0; i < 400000 && got < len && !A->dead && !B->dead; i++) {
+        if (off < len) off += l2s_write(A, src + off, len - off);
+        step1(A, a2b, B, b2a);
+        got += l2s_read(B, dst + got, len - got);
+        if (r->resume_ms == (uint32_t)-1 && B->rx_expected != e1) r->resume_ms = *g_clock - t1;
+    }
+    for (int i = 0; i < 50 && !A->dead; i++) step1(A, a2b, B, b2a);   /* let the last ACK land */
+    if (A->dead && !r->dead_at_ms) r->dead_at_ms = *g_clock;
+    r->intact = got == len && memcmp(src, dst, len) == 0;
+    r->a_dead = A->dead;
+    r->b_dead = B->dead;
+}
+
+static void busy_tests(uint32_t *clock)
+{
+    g_clock = clock;
+    static uint8_t src[12000], dst[12000];
+    for (size_t i = 0; i < sizeof src; i++) src[i] = (uint8_t)(i * 17 + 9);
+    char msg[256];
+    busy_res_t r;
+
+    /* 1. lossless, B paused 10 s */
+    {
+        static wire_t a2b, b2a; static l2s_t A, B;
+        memset(&a2b, 0, sizeof a2b); memset(&b2a, 0, sizeof b2a);
+        a2b.clock = b2a.clock = clock;
+        l2s_init(&A, wire_send, now_ms, &a2b, 0xB0B00001u);
+        l2s_init(&B, wire_send, now_ms, &b2a, 0xB0B00002u);
+        run(&A, &a2b, &B, &b2a, 10);
+        busy_run(&A, &a2b, &B, &b2a, src, sizeof src, dst, 10000, &r);
+        printf("      [1.4] 10 s pause, lossless: A sent %ld DATA frames during the pause, %ld of them "
+               "retransmissions (a fixed %d ms timer: ~%d); B sent %ld BUSY; max rto %u ms; "
+               "delivery resumed %u ms after the reader read\n",
+               r.pause_data, r.pause_retx, L2S_RTO_MS, 10000 / L2S_RTO_MS, r.pause_busy,
+               r.pause_max_rto, r.resume_ms);
+        CHECK(r.intact, "busy: 12000 bytes intact after the reader paused 10 s (lossless)");
+        CHECK(!r.a_dead && !r.b_dead, "busy: a reader paused 10 s does not get the link declared dead (was: dead after ~6 s)");
+        CHECK(A.busy_count > 0 && r.pause_busy > 0, "busy: the full receiver answered with L2S_BUSY and the sender accepted it");
+        snprintf(msg, sizeof msg, "busy: exponential backoff -- %ld retransmissions in a 10 s pause (<= 12; a fixed timer sends ~%d)",
+                 r.pause_retx, 10000 / L2S_RTO_MS);
+        CHECK(r.pause_retx >= 1 && r.pause_retx <= 12, msg);
+        CHECK(r.pause_max_rto == L2S_BUSY_RTO_MAX_MS, "busy: the backoff reaches its cap L2S_BUSY_RTO_MAX_MS and no further");
+        snprintf(msg, sizeof msg, "busy: delivery resumes within L2S_BUSY_RTO_MAX_MS after the reader reads (%u ms)", r.resume_ms);
+        CHECK(r.resume_ms <= L2S_BUSY_RTO_MAX_MS + 20, msg);
+        CHECK(A.rto_ms == L2S_RTO_MS && A.busy_since_ms == 0,
+              "busy: after the transfer the sender is back to the normal timer (rto_ms = L2S_RTO_MS, not busy)");
+    }
+
+    /* 2. lossless, B paused 70 s: the sender gives up after L2S_BUSY_MAX_MS */
+    {
+        static wire_t a2b, b2a; static l2s_t A, B;
+        memset(&a2b, 0, sizeof a2b); memset(&b2a, 0, sizeof b2a);
+        a2b.clock = b2a.clock = clock;
+        l2s_init(&A, wire_send, now_ms, &a2b, 0xB0B00011u);
+        l2s_init(&B, wire_send, now_ms, &b2a, 0xB0B00012u);
+        run(&A, &a2b, &B, &b2a, 10);
+        busy_run(&A, &a2b, &B, &b2a, src, sizeof src, dst, 70000, &r);
+        uint32_t after = r.dead_at_ms && r.first_busy_ms ? r.dead_at_ms - r.first_busy_ms : 0;
+        printf("      [1.4] 70 s pause: A dead %u ms after its first BUSY (%ld BUSY received in total)\n",
+               after, (long)A.busy_count);
+        CHECK(r.a_dead && r.dead_at_ms, "busy: a reader stuck for 70 s gets the sender to give up (dead)");
+        snprintf(msg, sizeof msg, "busy: ...between 60 s and 63 s after the first BUSY (%u ms)", after);
+        CHECK(after >= L2S_BUSY_MAX_MS && after <= L2S_BUSY_MAX_MS + 3000, msg);
+    }
+
+    /* 3. 20% loss + 5% duplication, frame authentication on, B paused 10 s */
+    {
+        static const uint8_t k_ab[32] = { 0x44 }, k_ba[32] = { 0x55 };
+        static wire_t a2b, b2a; static l2s_t A, B;
+        memset(&a2b, 0, sizeof a2b); memset(&b2a, 0, sizeof b2a);
+        a2b.clock = b2a.clock = clock;
+        a2b.loss_pct = b2a.loss_pct = 20;
+        a2b.dup_pct  = b2a.dup_pct  = 5;
+        l2s_init(&A, wire_send, now_ms, &a2b, 0xB0B00021u);
+        l2s_init(&B, wire_send, now_ms, &b2a, 0xB0B00022u);
+        l2s_set_auth(&A, test_hmac_sha256, k_ab, k_ba, 1);
+        l2s_set_auth(&B, test_hmac_sha256, k_ba, k_ab, 1);
+        run(&A, &a2b, &B, &b2a, 50);
+        busy_run(&A, &a2b, &B, &b2a, src, sizeof src, dst, 10000, &r);
+        printf("      [1.4] 10 s pause, 20%% loss + 5%% dup, authenticated: %ld DATA frames during the pause "
+               "(%ld retransmissions), %ld BUSY sent, resumed after %u ms\n",
+               r.pause_data, r.pause_retx, r.pause_busy, r.resume_ms);
+        CHECK(l2s_authenticated(&A) && l2s_authenticated(&B), "busy: (lossy run) both sides require tags, BUSY travels tagged");
+        CHECK(r.intact && !r.a_dead && !r.b_dead && A.busy_count > 0,
+              "busy: 12000 bytes intact, nobody dead, after a 10 s pause over 20% loss + 5% duplication with frame auth on");
+    }
+
+    /* 4. the receiver's side, frame by frame */
+    {
+        static wire_t a2b, b2a; static l2s_t A, B;
+        memset(&a2b, 0, sizeof a2b); memset(&b2a, 0, sizeof b2a);
+        a2b.clock = b2a.clock = clock;
+        l2s_init(&B, wire_send, now_ms, &b2a, 0xB0B00032u);
+        const uint32_t ea = 0xB0B00031u;
+        static uint8_t pk[L2S_MAX_PKT], seg[L2S_MSS];
+        memset(seg, 0x5A, sizeof seg);
+        uint16_t q = 0;
+        while (L2S_RX_CAP - B.rx_len >= L2S_MSS) {            /* fill B's receive buffer */
+            mkpkt(pk, L2S_DATA, ea, q++, seg, L2S_MSS);
+            l2s_input(&B, pk, L2S_HDR_SIZE + L2S_MSS);
+        }
+        size_t rl = B.rx_len;
+        uint16_t rexp = B.rx_expected;
+        long busy0 = b2a.sent_busy;
+        mkpkt(pk, L2S_DATA, ea, q, seg, L2S_MSS);
+        l2s_input(&B, pk, L2S_HDR_SIZE + L2S_MSS);
+        const uint8_t *f = b2a.last_any.p;
+        CHECK(b2a.sent_busy == busy0 + 1 && (f[0] & ~L2S_TAGGED) == L2S_BUSY &&
+              (uint16_t)(f[5] | (f[6] << 8)) == rexp && b2a.last_any.n == L2S_HDR_SIZE && (uint16_t)(f[7] | (f[8] << 8)) == 0,
+              "busy: a full receiver answers an in-sequence DATA with one L2S_BUSY, seq = rx_expected, no data");
+        CHECK(B.rx_expected == rexp && B.rx_len == rl, "busy: ...and does not take the segment (rx_expected, rx_len unchanged)");
+        mkpkt(pk, L2S_DATA, ea, (uint16_t)(q - 1), seg, L2S_MSS);   /* a duplicate of a segment it already has */
+        l2s_input(&B, pk, L2S_HDR_SIZE + L2S_MSS);
+        CHECK((b2a.last_any.p[0] & ~L2S_TAGGED) == L2S_ACK && b2a.sent_busy == busy0 + 1,
+              "busy: a duplicate of an earlier segment is still ACKed, not answered with BUSY");
+        uint8_t tmp[L2S_MSS];
+        l2s_read(&B, tmp, sizeof tmp);
+        mkpkt(pk, L2S_DATA, ea, q, seg, L2S_MSS);             /* the retransmission, after the reader read */
+        l2s_input(&B, pk, L2S_HDR_SIZE + L2S_MSS);
+        CHECK((b2a.last_any.p[0] & ~L2S_TAGGED) == L2S_ACK && B.rx_expected == (uint16_t)(rexp + 1),
+              "busy: once the reader read, the retransmitted segment is taken and ACKed");
+
+        /* the sender's side: only a BUSY for the in-flight seq counts */
+        l2s_init(&A, wire_send, now_ms, &a2b, ea);
+        mkpkt(pk, L2S_HELLO, 0xB0B00032u, 0, NULL, 0);
+        l2s_input(&A, pk, L2S_HDR_SIZE);
+        l2s_write(&A, seg, 100);
+        l2s_tick(&A);                                         /* segment 0 in flight */
+        mkpkt(pk, L2S_BUSY, 0xB0B00032u, 7, NULL, 0);
+        l2s_input(&A, pk, L2S_HDR_SIZE);
+        CHECK(A.busy_count == 0 && A.rto_ms == L2S_RTO_MS && A.busy_since_ms == 0,
+              "busy: a BUSY for another seq (stale) is ignored by the sender");
+        mkpkt(pk, L2S_BUSY, 0xB0B00032u, 0, NULL, 0);
+        l2s_input(&A, pk, L2S_HDR_SIZE);
+        CHECK(A.busy_count == 1 && A.rto_ms == 2 * L2S_RTO_MS && A.busy_since_ms != 0,
+              "busy: a BUSY for the in-flight seq doubles the retransmit wait");
+        mkpkt(pk, L2S_ACK, 0xB0B00032u, 1, NULL, 0);
+        l2s_input(&A, pk, L2S_HDR_SIZE);
+        CHECK(A.rto_ms == L2S_RTO_MS && A.busy_since_ms == 0 && A.tx_len == 0,
+              "busy: the ACK resets the wait to L2S_RTO_MS");
+    }
+}
+
 int main(void)
 {
     srand(12345);
@@ -325,6 +521,7 @@ int main(void)
     CHECK(P.dead, "silent peer declared dead without any data in flight");
 
     auth_tests(&clock);
+    busy_tests(&clock);
 
     printf(fails ? "\nFAILED (%d)\n" : "\nALL PASSED\n", fails);
     return fails != 0;
