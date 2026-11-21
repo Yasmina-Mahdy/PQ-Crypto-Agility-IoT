@@ -169,6 +169,46 @@ class LoaderRuns(unittest.TestCase):
         self.assertEqual(subprocess.run(base + ["50,50"], capture_output=True).returncode, 3)
 
 
+class BenchFclk(unittest.TestCase):
+    """tools/pq_benchmark.py reads fclk0 (unchanged regex) and fclk1 from load_overlay.py's output."""
+    @classmethod
+    def setUpClass(cls):
+        sp = importlib.util.spec_from_file_location("pq_benchmark", os.path.join(REPO, "tools", "pq_benchmark.py"))
+        cls.pb = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(cls.pb)
+
+    def args(self, log=None, f0=None, f1=None):
+        import argparse
+        return argparse.Namespace(overlay_log=log, fclk0_mhz=f0, fclk1_mhz=f1)
+
+    def log_of(self, text):
+        fd, path = tempfile.mkstemp(suffix=".log"); os.close(fd)
+        put(path, text); self.addCleanup(os.unlink, path)
+        return path
+
+    def test_reads_both_from_load_overlay_output(self):
+        out = io.StringIO()
+        lo.run(["--board", "pynqz2", "--fake-clocks", "100,50"], out=out, err=io.StringIO())
+        a = self.args(log=self.log_of(out.getvalue()))
+        self.assertEqual(self.pb.read_fclk0(a)["value_mhz"], 100.0)
+        self.assertEqual(self.pb.read_fclk1(a)["value_mhz"], 50.0)
+
+    def test_old_fclk0_line_formats_still_parse(self):
+        a = self.args(log=self.log_of("overlay loaded, fclk0 MHz 100.0\n"))       # the 19 Nov single-clock loader
+        self.assertEqual(self.pb.read_fclk0(a)["value_mhz"], 100.0)
+        r = self.pb.read_fclk1(a)
+        self.assertEqual(r["value_mhz"], "not provided"); self.assertIn("no 'fclk1 MHz", r["source"])
+
+    def test_options_and_missing_log(self):
+        a = self.args(f0=100.0, f1=50.0)
+        self.assertEqual((self.pb.read_fclk0(a)["value_mhz"], self.pb.read_fclk1(a)["value_mhz"]), (100.0, 50.0))
+        a = self.args()
+        self.assertEqual(self.pb.read_fclk1(a)["value_mhz"], "not provided")
+
+    def test_board_names(self):
+        self.assertEqual(self.pb.BOARDS, ["pc", "kr260", "kr260_combined", "pynqz2"])
+
+
 class SwapScript(unittest.TestCase):
     def check(self, design, pl0, pl1=None):
         d = tempfile.mkdtemp()

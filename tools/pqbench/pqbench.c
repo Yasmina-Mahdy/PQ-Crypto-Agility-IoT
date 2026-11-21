@@ -1,7 +1,7 @@
 /*
  * tools/pqbench/pqbench.c -- measurement engine of the W10 benchmark (driven by tools/pq_benchmark.py).
  *
- *   pqbench list --board pc|kr260|pynqz2
+ *   pqbench list --board pc|kr260|kr260_combined|pynqz2
  *   pqbench run  --board B --op aes|keccak|kem|sig --backend NAME [options]
  *
  * Output (stdout): "INFO,..." / "BACKEND,..." lines for `list`; "ROW,..." (one measurement) and "SKIP,..."
@@ -304,7 +304,7 @@ static int kec_precheck(char *why, size_t n) {
     int st = fpga_state_is("keccak");
     if (st == 0) { snprintf(why, n, "state file %s says the Keccak design is not loaded", fpga_state_path()); return 0; }
     /* Same decision the Keccak driver makes (hal/board_config.h): the board's addresses, or both env overrides
-     * (--keccak-dma-base / --keccak-ip-base set them). An unset board (pynqz2 today) is refused here with the reason. */
+     * (--keccak-dma-base / --keccak-ip-base set them). A board with no Keccak addresses (none of the presets today) is refused here with the reason. */
     const pq_board_t *b = pq_board_get();
     unsigned long kd = 0, ki = 0;
     if (pq_keccak_bases(b, &kd, &ki, why, n) != 0) return 0;
@@ -671,7 +671,7 @@ static void do_list(void) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 2) { fprintf(stderr, "usage: pqbench list|run --board pc|kr260|pynqz2 ...\n"); return 2; }
+    if (argc < 2) { fprintf(stderr, "usage: pqbench list|run --board pc|kr260|kr260_combined|pynqz2 ...\n"); return 2; }
     const char *cmd = argv[1], *op = "aes", *backend = "", *sizes_s = "16,64,256,1024,4096,16384,65536", *sess_s = "1", *variants = "enc:0:a", *algos = "SHA3-256,SHAKE128";
     for (int i = 2; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : "";
@@ -686,7 +686,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--repeats")) { G.repeats = atoi(v); i++; }
         else { fprintf(stderr, "pqbench: unknown option %s\n", a); return 2; }
     }
-    if (strcmp(G.board, "pc") && strcmp(G.board, "kr260") && strcmp(G.board, "pynqz2")) { fprintf(stderr, "pqbench: --board must be pc|kr260|pynqz2\n"); return 2; }
+    if (strcmp(G.board, "pc") && !pq_board_find(G.board)) { fprintf(stderr, "pqbench: --board must be pc|kr260|kr260_combined|pynqz2\n"); return 2; }
     if (sodium_init() < 0) { fprintf(stderr, "pqbench: sodium_init failed\n"); return 3; }
     snprintf(g_sw_name, sizeof g_sw_name, "%s", hal_sw_aes_backend_name());
     if (!strcmp(cmd, "list")) { do_list(); return 0; }
