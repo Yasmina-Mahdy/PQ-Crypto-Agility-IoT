@@ -95,6 +95,17 @@ static uint64_t (*g_now_ms)(void) = real_now_ms;
 void hal_set_clock_for_test(uint64_t (*now_ms)(void)) { g_now_ms = now_ms ? now_ms : real_now_ms; }
 unsigned hal_reprobe_count(void) { return g_reprobe_count; }
 static _Atomic int g_hw_attached = 1;   /* 0 while the AES-GCM bitstream is not (known to be) loaded */
+/* The loader state is consulted before the FIRST hardware call even when nothing probed first (a program that sets
+ * BACKEND_HW and encrypts at once): fpga_state_is("aes") == 0 (another design, or "combined" on a non-combined board
+ * preset) detaches before /dev/mem is opened. Once only, so records never read the file; a probe counts as the check. */
+static _Atomic int g_state_checked;
+static void state_check_locked(void) {
+    if (atomic_exchange(&g_state_checked, 1)) return;
+    if (fpga_state_is("aes") == 0) {
+        atomic_store(&g_hw_attached, 0);
+        fprintf(stderr, "hal: %s says the AES-GCM design is not loaded - using the software backend\n", fpga_state_path());
+    }
+}
 static int    g_cfg_loaded;
 static size_t g_dma_min = HAL_DMA_MIN_BYTES_DEFAULT;
 static int    g_dma_min_env;     /* 1 = AES_GCM_DMA_MIN_BYTES gave the threshold (the cached-mode default does not apply) */
@@ -241,6 +252,7 @@ void hal_set_hw_backends_for_test(hal_hw_encrypt_fn axi_enc, hal_hw_decrypt_fn a
     g_hw_failed = 0;
     g_reprobe_interval_ms = HAL_REPROBE_FIRST_MS; g_reprobe_next_ms = 0; g_reprobe_count = 0;
     atomic_store(&g_hw_attached, 1);
+    atomic_store(&g_state_checked, 1);  /* stand-ins are attached on purpose */
     hal_hw_lock_reset_for_test(0);  /* stand-ins touch no hardware: no lock file unless a test re-enables it */
 }
 
@@ -358,6 +370,7 @@ static int probe_locked(void) {
 }
 
 int hal_aes_gcm_hw_probe(void) {
+    atomic_store(&g_state_checked, 1);                   /* the probe consults the state itself */
     if (fpga_state_is("aes") == 0) {                     /* the loader says another design is loaded: do not touch it */
         atomic_store(&g_hw_attached, 0);
         fprintf(stderr, "hal: %s says the AES-GCM design is not loaded - using the software backend\n", fpga_state_path());
@@ -407,6 +420,7 @@ int hal_aes_gcm_encrypt(session_ctx_t *ctx,
     int lk = (ctx->backend == BACKEND_HW) ? hal_hw_lock_try() : -1;
     if (lk == 0) {
         int ret = CRYPTO_ERR_UNSUPPORTED, path = -1;
+        state_check_locked();
         if (g_hw_failed) reprobe_locked();
         if (!g_hw_failed && atomic_load(&g_hw_attached)) {
             if (want_dma(pt_len, ad_len)) {
@@ -446,6 +460,7 @@ int hal_aes_gcm_decrypt(session_ctx_t *ctx,
     int lk = (ctx->backend == BACKEND_HW) ? hal_hw_lock_try() : -1;
     if (lk == 0) {
         int ret = CRYPTO_ERR_UNSUPPORTED, path = -1;
+        state_check_locked();
         if (g_hw_failed) reprobe_locked();
         if (!g_hw_failed && atomic_load(&g_hw_attached)) {
             if (want_dma(ct_len >= 16 ? ct_len - 16 : 0, ad_len)) {
