@@ -1,3 +1,6 @@
+> **NOTE (2026-11-21):** this routine is the 19 Nov record for the retired AES-only bitstream (core 0x40000000). The `pynqz2` preset now holds
+> the combined addresses; with `<combined .bit from B>` load it with `tools/load_overlay.py` (see docs/DMA_IRQ.md) instead of the script below.
+
 # PYNQ-Z2 boot routine (AES-GCM design), rehearsed 2026-11-19
 
 Rehearsed twice with `sudo reboot` (commit of the code under test: 80b7527). Logs: `boot_rehearsal/`.
@@ -42,18 +45,13 @@ the clock from google.com's HTTP Date header (so the PC must be forwarding), loa
 (Its own `time` output is wrong, it reports ~1 min, because the clock jumps while it runs. Wall time is 10 s.)
 The clock must be right BEFORE any `make` or `apt`.
 
-### Load the overlay (ONLY via PYNQ, as root) and read fclk0 in the same process
-One-time, create the script (it is already at ~/load_overlay.py on this board):
-    cat > ~/load_overlay.py <<'PY'
-    from pynq import Overlay, Clocks
-    Overlay("/home/xilinx/pq/aes_gcm_pynq_wrapper.bit")
-    print("overlay loaded, fclk0 MHz", Clocks.fclk0_mhz)
-    PY
-Each boot:
-    sudo XILINX_XRT=/usr /usr/local/share/pynq-venv/bin/python3 ~/load_overlay.py
+### Load the overlay (ONLY via PYNQ, as root) and read BOTH PL clocks in the same process
+(Updated 2026-11-21: the 19 Nov routine created ~/load_overlay.py for the retired AES-only bitstream. The repo script replaces it.)
+Each boot (`<combined .bit from B>` / `<combined .dtbo from B>` = B's file names, placeholders):
+    sudo XILINX_XRT=/usr /usr/local/share/pynq-venv/bin/python3 tools/load_overlay.py --board pynqz2 --bit <combined .bit from B> --dtbo <combined .dtbo from B> | tee ~/results/overlay.log
     cat /sys/class/fpga_manager/fpga0/state
-Expected: `overlay loaded, fclk0 MHz 100.0` and `operating`. If fclk0 is not 100.0, do not run hardware tests.
-Never a raw fpga_manager load.
+Expected: `fclk0 MHz 100.000000`, `fclk1 MHz 50.000000`, `clocks OK` and `operating`. A wrong clock makes the script refuse (exit 3): do not run
+hardware tests. No other PYNQ process after it. Never a raw fpga_manager load.
 
 ### Hardware runs (ONLY through the wrapper)
     ~/run_hw.sh 300 ~/pq/build/pynq_smoke
