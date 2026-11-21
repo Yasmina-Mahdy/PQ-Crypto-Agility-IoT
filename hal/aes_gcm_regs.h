@@ -110,7 +110,7 @@
  *     command bit written in the same write are dropped), so write bit 5 ALONE, as one full 32-bit write. Afterwards wait
  *     on STATUS_BUSY until it reads 0 (~17 clocks). KEEPS KEY, NONCE, TAG_IN, BLKCFG, AAD_LEN, MSG_LEN; CLEARS VALID,
  *     TAG_READY, ERR and the result registers. TAG_IN reads back 0: never verify it by reading. Does not touch the DMA.
- * The HAL reads ID/VERSION once when it maps the core (never fails on them; the PQ_ID_CHECK warning stays off by default) and
+ * The HAL reads ID/VERSION once when it maps the core (never fails on them; the PQ_ID_CHECK warning defaults to warn on the combined presets, off elsewhere) and
  * issues the soft reset only for ID MATCH AND VERSION bit 0 set (see aes_gcm_dma.c).
  * ---------------------------------------------------------------- */
 #define AES_REG_ID              0x78

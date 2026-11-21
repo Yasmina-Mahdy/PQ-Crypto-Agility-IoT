@@ -43,6 +43,16 @@ void aes_gcm_sim_dma_write(uint32_t off, uint32_t v) {
 int aes_gcm_sim_dma_buffer(uint8_t **virt, uint64_t *phys, size_t *size)
 { *virt = sim_buf; *phys = 0x10000000u; *size = sizeof sim_buf; return 0; }
 
+/* stderr capture, to see whether the ID warning was printed */
+static FILE *cap_f; static int cap_saved = -1; static char cap_txt[4096];
+static void cap_start(void) { fflush(stderr); cap_saved = dup(2); cap_f = tmpfile(); dup2(fileno(cap_f), 2); }
+static const char *cap_stop(void) {
+    fflush(stderr); dup2(cap_saved, 2); close(cap_saved);
+    rewind(cap_f); size_t n = fread(cap_txt, 1, sizeof cap_txt - 1, cap_f); cap_txt[n] = 0; fclose(cap_f);
+    return cap_txt;
+}
+static int count_of(const char *hay, const char *needle) { int n = 0; for (const char *p = hay; (p = strstr(p, needle)); p += strlen(needle)) n++; return n; }
+
 static int wrote_dma(uint32_t off) { for (unsigned i = 0; i < n_dma_written; i++) if (dma_written[i] == off) return 1; return 0; }
 static void clear_log(void) { n_dma_written = 0; dma_writes = gcm_writes = id_reads = 0; }
 
@@ -250,6 +260,62 @@ int main(void) {
         CHECK("pq_clocks_check kr260_combined: Keccak at 199,999,998 (the possible later value) is refused until the line is changed",
               pq_clocks_check(k, 99999999UL, 199999998UL) == 2 && pq_clocks_check(k, 99999999UL, 249999998UL) == 0);
         CHECK("pq_clocks_check(NULL) refuses", pq_clocks_check(NULL, 1, 1) == 3);
+    }
+
+    printf("\n[k] ID check default per preset (warn on the combined presets), explicit PQ_ID_CHECK wins, warn-only everywhere\n");
+    {
+        const char *names[] = { "pynqz2", "kr260_combined", "kr260" };
+        int want[] = { 1, 1, 0 };
+        unsetenv("PQ_ID_CHECK"); unsetenv("PQ_BOARD");
+        for (int i = 0; i < 3; i++) {
+            char lab[120];
+            pq_board_select(names[i]);
+            snprintf(lab, sizeof lab, "default mode on %s is %s", names[i], want[i] ? "warn" : "off");
+            CHECK(lab, pq_id_check_mode() == want[i]);
+        }
+        pq_board_reset();
+        CHECK("default mode with PQ_BOARD unset (single-design kr260, what pc also uses) is off", pq_id_check_mode() == 0);
+        pq_board_select("kr260_combined");
+        CHECK("combined preset fields: pynqz2 and kr260_combined warn, kr260 off", PQ_BOARD_PYNQZ2.id_check_warn_default == 1 && PQ_BOARD_KR260_COMBINED.id_check_warn_default == 1 && PQ_BOARD_KR260.id_check_warn_default == 0);
+        setenv("PQ_ID_CHECK", "off", 1);
+        CHECK("PQ_ID_CHECK=off turns the default warn OFF on a combined preset (the \"off\" value always existed)", pq_id_check_mode() == 0 && (pq_board_select("pynqz2"), pq_id_check_mode() == 0));
+        setenv("PQ_ID_CHECK", "warn", 1); pq_board_select("kr260");
+        CHECK("PQ_ID_CHECK=warn turns it ON on the single-design preset", pq_id_check_mode() == 1);
+        setenv("PQ_ID_CHECK", "", 1); pq_board_select("pynqz2");
+        CHECK("empty PQ_ID_CHECK = unset = the preset default", pq_id_check_mode() == 1);
+        setenv("PQ_ID_CHECK", "bogus", 1);
+        cap_start(); int bm = pq_id_check_mode(); const char *bt = cap_stop();
+        CHECK("garbage value: ignored with a note, the preset default applies (warn on pynqz2)", bm == 1 && strstr(bt, "ignoring PQ_ID_CHECK") != NULL);
+        unsetenv("PQ_ID_CHECK");
+        pq_board_reset(); setenv("PQ_BOARD", "zybo", 1);
+        cap_start(); int um = pq_id_check_mode(); cap_stop();
+        CHECK("unknown board: off (and the hardware backends refuse anyway)", um == 0);
+        unsetenv("PQ_BOARD"); pq_board_reset();
+
+        /* AES (DMA path): the warning by default, once, only for a bad ID; never a refusal */
+        uint32_t bad[] = { 0u, 0xFFFFFFFFu, 0x4D434741u, 0xDEADBEEFu };
+        for (int i = 0; i < 3; i++) {
+            for (unsigned j = 0; j < 4; j++) {
+                char lab[160];
+                pq_board_select(names[i]); unsetenv("PQ_ID_CHECK"); atomic_store(&pq_id_warned, 0); sim_id = bad[j];
+                cap_start(); int ok = dma_enc() == CRYPTO_OK && dma_enc() == CRYPTO_OK; const char *t = cap_stop();
+                int warned = count_of(t, "AES core ID register reads");
+                snprintf(lab, sizeof lab, "AES, %s, bad ID 0x%08x, default: job OK (no refusal), warning %s", names[i], bad[j], want[i] ? "printed once" : "not printed");
+                CHECK(lab, ok && warned == (want[i] ? 1 : 0));
+            }
+            char lab[160];
+            pq_board_select(names[i]); unsetenv("PQ_ID_CHECK"); atomic_store(&pq_id_warned, 0); sim_id = 0x4147434Du;
+            cap_start(); int ok = dma_enc() == CRYPTO_OK; const char *t = cap_stop();
+            snprintf(lab, sizeof lab, "AES, %s, ID matches: no warning, job OK", names[i]);
+            CHECK(lab, ok && count_of(t, "AES core ID register reads") == 0);
+        }
+        pq_board_select("pynqz2"); setenv("PQ_ID_CHECK", "off", 1); atomic_store(&pq_id_warned, 0); sim_id = 0;
+        cap_start(); int off_ok = dma_enc() == CRYPTO_OK; const char *ot = cap_stop();
+        CHECK("AES, pynqz2, bad ID, PQ_ID_CHECK=off: quiet, job OK", off_ok && count_of(ot, "AES core ID register reads") == 0);
+        pq_board_select("kr260"); setenv("PQ_ID_CHECK", "warn", 1); atomic_store(&pq_id_warned, 0);
+        cap_start(); int on_ok = dma_enc() == CRYPTO_OK; const char *nt = cap_stop();
+        CHECK("AES, kr260, bad ID, PQ_ID_CHECK=warn: warns, job OK", on_ok && count_of(nt, "AES core ID register reads") == 1);
+        unsetenv("PQ_ID_CHECK"); sim_id = 0; pq_board_select("kr260");
     }
 
     printf("\n%d/%d passed\n", tests_passed, tests_run);

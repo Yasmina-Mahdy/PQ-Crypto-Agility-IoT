@@ -558,7 +558,7 @@ int keccak_hw_open(void) {
     g_phys = phys; g_bufsize = size;
 
     /* ID and VERSION, read once (reads are harmless). The class gates the core soft reset; reporting is warn-only and only
-     * with PQ_ID_CHECK=warn (the check's default is unchanged: off). Never refuses to open. */
+     * when pq_id_check_mode() says warn (default: warn on the combined presets, off elsewhere; PQ_ID_CHECK wins). Never refuses to open. */
     {
         uint32_t id = rd(g_ip, KECCAK_REG_ID);
         g_kver = rd(g_ip, KECCAK_REG_VERSION);
