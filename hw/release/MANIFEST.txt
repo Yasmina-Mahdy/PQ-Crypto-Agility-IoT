@@ -18,9 +18,9 @@ Source commit (PQ-Crypto-Agility-IoT, branch hw-combined-bitstreams):
   hw/aes_gcm_merge/SHA256SUMS.txt describes the old KR260 AES-only bitstream 8af29de4,
   not these builds.
 
-Tool: Vivado v2022.1 (win64) Build 3526262. Release files are in hw/release/,
-reports in hw/reports/. Binaries (.bit, .bit.bin, .dtbo) are not in git: copy them
-from the build PC (Desktop\Merging_RTL_pynq\release) and check the sha256 below.
+Tool: Vivado v2022.1 (win64) Build 3526262. Release files, including the .bit,
+.bit.bin and .dtbo binaries, are in hw/release/. Reports: hw/reports/ (PYNQ-Z2)
+and hw/reports/kr260/ (KR260). Check the sha256 below after copying to a board.
 
 ----------------------------------------------------------------------------
 1. PYNQ-Z2 combined   (PQ_BOARD=pynqz2)
