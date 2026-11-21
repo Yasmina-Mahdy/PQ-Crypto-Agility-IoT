@@ -86,6 +86,7 @@ int hal_aes_gcm_hw_decrypt(session_ctx_t *ctx,
  * ================================================================ */
 void hal_aes_gcm_hw_detach_locked(void);
 int  hal_aes_gcm_hw_probe(void);
+unsigned long hal_aes_gcm_hw_reg_bad_count(void);   /* AXI-Lite register accesses refused by the offset check (nothing read or written) */
 int  hal_aes_gcm_hw_attached(void);
 void hal_aes_gcm_hw_unmap(void);         /* aes_gcm_hw.c: drop the AXI-Lite mapping (lock held) */
 

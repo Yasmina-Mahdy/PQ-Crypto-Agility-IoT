@@ -30,6 +30,7 @@
 #define KECCAK_SRESET_TIMEOUT_MS 10u
 int      keccak_hw_core_reset(void);           /* 0 = reset done, 1 = skipped (not gated in), KECCAK_E_SRESET / KECCAK_E_NODEV */
 int      keccak_hw_soft_reset_supported(void); /* 1 = ID MATCH and VERSION bit 0 set */
+unsigned long keccak_hw_reg_bad_count(void);  /* register accesses refused by the offset check (bad offset: nothing read or written; hal/reg_guard.h) */
 uint32_t keccak_hw_version(void);              /* VERSION read once at open (0 if not read) */
 int      keccak_hw_id_class(void);             /* pq_id_class_t of the ID read at open (PQ_ID_ABSENT before open) */
 

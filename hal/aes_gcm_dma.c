@@ -33,6 +33,7 @@
 #include "board_config.h"
 #include "dma_irq.h"
 #include "dma_buf.h"
+#include "reg_guard.h"
 
 /* accelerator registers not (yet) in aes_gcm_regs.h (CTRL_DECRYPT, CTRL_STREAM, STATUS_BUSY, the ID/VERSION/soft reset are) */
 #ifndef AES_STATUS_ERR
@@ -71,6 +72,12 @@
 /* ----------------------------------------------------------------
  * Platform: registers + DMA buffer
  * ---------------------------------------------------------------- */
+/* Register offset check (hal/reg_guard.h): the core's register map repeats every 0x80 bytes, the DMA block is 0x60. A bad offset never touches the hardware. */
+static pq_regguard_t g_ag_core = PQ_REGGUARD_INIT("aes_gcm_dma core", AES_CORE_WINDOW);
+static pq_regguard_t g_ag_dma  = PQ_REGGUARD_INIT("aes_gcm_dma dma",  PQ_AXI_DMA_WINDOW);
+unsigned long hal_aes_gcm_dma_reg_bad_count(void) { return pq_regguard_count(&g_ag_core) + pq_regguard_count(&g_ag_dma); }
+_Static_assert(PQ_REG_OFFSET_OK(AES_REG_AAD_LEN, AES_CORE_WINDOW) && PQ_REG_OFFSET_OK(AES_REG_MSG_LEN, AES_CORE_WINDOW), "AAD_LEN / MSG_LEN outside the AES core window");
+
 typedef struct {
     volatile uint32_t *gcm, *dma;     /* unused in simulation */
     uint8_t  *buf;                    /* CPU view of the DMA buffer */
@@ -104,10 +111,10 @@ static int dev_open(dma_dev_t *d) {
 static void dev_close(dma_dev_t *d) { (void)d; }
 static int dev_sync_for_device(dma_dev_t *d, size_t off, size_t len) { (void)d; (void)off; (void)len; return CRYPTO_OK; }
 static int dev_sync_for_cpu(dma_dev_t *d, size_t off, size_t len)    { (void)d; (void)off; (void)len; return CRYPTO_OK; }
-static void     gcm_wr(dma_dev_t *d, unsigned long r, uint32_t v) { (void)d; aes_gcm_sim_write((uint32_t)r, v); }
-static uint32_t gcm_rd(dma_dev_t *d, unsigned long r) { (void)d; return aes_gcm_sim_read((uint32_t)r); }
-static void     dma_wr(dma_dev_t *d, uint32_t off, uint32_t v) { (void)d; aes_gcm_sim_dma_write(off, v); }
-static uint32_t dma_rd(dma_dev_t *d, uint32_t off) { (void)d; return aes_gcm_sim_dma_read(off); }
+static void     gcm_wr(dma_dev_t *d, unsigned long r, uint32_t v) { (void)d; if (pq_regguard_ok(&g_ag_core, r)) aes_gcm_sim_write((uint32_t)r, v); }
+static uint32_t gcm_rd(dma_dev_t *d, unsigned long r) { (void)d; return pq_regguard_ok(&g_ag_core, r) ? aes_gcm_sim_read((uint32_t)r) : PQ_REG_BAD_READ; }
+static void     dma_wr(dma_dev_t *d, uint32_t off, uint32_t v) { (void)d; if (pq_regguard_ok(&g_ag_dma, off)) aes_gcm_sim_dma_write(off, v); }
+static uint32_t dma_rd(dma_dev_t *d, uint32_t off) { (void)d; return pq_regguard_ok(&g_ag_dma, off) ? aes_gcm_sim_dma_read(off) : PQ_REG_BAD_READ; }
 
 void hal_aes_gcm_dma_unmap(void) { }
 #else
@@ -284,10 +291,10 @@ static int dev_sync_for_device(dma_dev_t *d, size_t off, size_t len) {
 static int dev_sync_for_cpu(dma_dev_t *d, size_t off, size_t len) {
     return d->cached ? dev_sync(d->fd_sync_cpu, d->buf_size, off, len, 2) : CRYPTO_OK;
 }
-static void     gcm_wr(dma_dev_t *d, unsigned long r, uint32_t v) { d->gcm[r / 4] = v; }
-static uint32_t gcm_rd(dma_dev_t *d, unsigned long r) { return d->gcm[r / 4]; }
-static void     dma_wr(dma_dev_t *d, uint32_t off, uint32_t v) { d->dma[off / 4] = v; }
-static uint32_t dma_rd(dma_dev_t *d, uint32_t off) { return d->dma[off / 4]; }
+static void     gcm_wr(dma_dev_t *d, unsigned long r, uint32_t v) { if (pq_regguard_ok(&g_ag_core, r)) d->gcm[r / 4] = v; }
+static uint32_t gcm_rd(dma_dev_t *d, unsigned long r) { return pq_regguard_ok(&g_ag_core, r) ? d->gcm[r / 4] : PQ_REG_BAD_READ; }
+static void     dma_wr(dma_dev_t *d, uint32_t off, uint32_t v) { if (pq_regguard_ok(&g_ag_dma, off)) d->dma[off / 4] = v; }
+static uint32_t dma_rd(dma_dev_t *d, uint32_t off) { return pq_regguard_ok(&g_ag_dma, off) ? d->dma[off / 4] : PQ_REG_BAD_READ; }
 #endif
 
 /* ----------------------------------------------------------------

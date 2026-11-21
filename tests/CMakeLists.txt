@@ -116,6 +116,22 @@ target_include_directories(test_aes_sreset PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SOD
 target_link_libraries(test_aes_sreset PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
 add_test(NAME test_aes_sreset COMMAND test_aes_sreset)
 
+# Register-offset bounds check (hal/reg_guard.h): a bad offset never reaches the hardware (the cores repeat their register map across the window)
+add_executable(test_reg_bounds test_reg_bounds.c)
+target_compile_options(test_reg_bounds PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
+target_include_directories(test_reg_bounds PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak ${SODIUM_INC})
+target_link_libraries(test_reg_bounds PRIVATE Threads::Threads)
+add_test(NAME test_reg_bounds COMMAND test_reg_bounds)
+add_executable(test_reg_bounds_keccak test_reg_bounds_keccak.c)
+target_compile_options(test_reg_bounds_keccak PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
+target_include_directories(test_reg_bounds_keccak PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak)
+target_link_libraries(test_reg_bounds_keccak PRIVATE Threads::Threads)
+add_test(NAME test_reg_bounds_keccak COMMAND test_reg_bounds_keccak)
+add_executable(test_reg_bounds_hw test_reg_bounds_hw.c)
+target_include_directories(test_reg_bounds_hw PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
+target_link_libraries(test_reg_bounds_hw PRIVATE Threads::Threads)
+add_test(NAME test_reg_bounds_hw COMMAND test_reg_bounds_hw)
+
 # Audit F2: every access to the DMA buffer is one aligned 32-bit load/store (hal/dma_buf.h). The AES DMA code is built in
 # simulation with access tracing (-DPQ_DMABUF_TRACE) and checked at odd offsets/lengths against libsodium.
 add_executable(test_dma_buf test_dma_buf.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c)
