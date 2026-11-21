@@ -11,12 +11,12 @@ Applies to `gateway.c` (helper: `session-management/gateway_negotiate.h`).
   falls back to a weaker mode.
 - If the peer did not offer the required mode, the session is **rejected**: no ServerHello is
   sent, the session is closed, and the reason is logged (peer identity, recommended modes, the
-  peer's capabilities). A `MSG_ERROR {code, message}` is sent best-effort first, except for a
-  peer-initiated rekey, which is refused with `MSG_REKEY_ACK accepted=0`.
+  peer's capabilities). A `MSG_ERROR {code, message}` is sent best-effort first. (A peer never
+  starts a rekey: any peer `MSG_REKEY_REQUEST` is refused with `MSG_REKEY_ACK accepted=0`.)
 - The peer's offered capabilities are kept for the whole session (`peer_kem_caps`,
   `peer_sig_caps`) and refreshed by each renegotiation's hello.
 - It applies at every place a recommendation is applied: the initial handshake, renegotiation,
-  and both rekey directions (all through `negotiate_modes()` in `gateway.c`).
+  and the Gateway's rekey (all through `negotiate_modes()` in `gateway.c`).
 - The peer's `ConfirmMode` must equal the modes the Gateway proposed in its ServerHello;
   otherwise the handshake aborts before any key is derived.
 

@@ -32,7 +32,8 @@ typedef enum __attribute__((packed)) {
     MSG_ENCRYPTED_PAYLOAD = 0x10, /* loop: AES-encrypted packet */
 
     /* Rekey (risk escalation) */
-    MSG_REKEY_REQUEST = 0x20, /* opt 7.1: request a rekey in the given modes. Either side may send it; if both do at once the Gateway wins */
+    MSG_REKEY_REQUEST = 0x20, /* opt 7.1: request a rekey in the given modes. Only the Gateway sends it (its risk engine decides);
+                               * a peer's REKEY_REQUEST is refused with REKEY_ACK accepted=0 */
     MSG_REKEY_ACK = 0x21, /* opt 7.2: acknowledge rekey */
     MSG_REKEY_DONE = 0x22, /* opt 7.4: new session keys active */
 
@@ -208,14 +209,14 @@ typedef struct __attribute__((packed)) {
     uint8_t ciphertext[]; /* flexible array member */
 } msg_encrypted_payload_t;
 
-/* MSG_REKEY_REQUEST (Server -> Gateway, opt 7.1) */
+/* MSG_REKEY_REQUEST (Gateway -> Server/Device, opt 7.1) */
 typedef struct __attribute__((packed)) {
     wire_kem_mode_t new_kem_mode;
     wire_sig_mode_t new_sig_mode;
-    uint8_t reason; /* 0x01 = risk escalation */
+    uint8_t reason; /* logged only: 0x02 = operator command, 0x03 = stream escalation to PQ, 0x04 = key wear */
 } msg_rekey_request_t;
 
-/* MSG_REKEY_ACK (Gateway -> Server, opt 7.2) */
+/* MSG_REKEY_ACK (Server/Device -> Gateway, opt 7.2) */
 typedef struct __attribute__((packed)) {
     uint8_t accepted; /* 0x01 = yes */
 } msg_rekey_ack_t;
