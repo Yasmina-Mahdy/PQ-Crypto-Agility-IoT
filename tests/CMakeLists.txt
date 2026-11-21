@@ -109,6 +109,18 @@ target_include_directories(test_aes_dma_irq PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SO
 target_link_libraries(test_aes_dma_irq PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
 add_test(NAME test_aes_dma_irq COMMAND test_aes_dma_irq)
 
+# State file "combined" on a non-combined board preset (kr260 / unset / unknown): the shared gate (hal/fpga_state.h) keeps
+# BOTH real HALs (hal.c + aes_gcm_*.c, hal_keccak.c + keccak_hw.c) off the hardware, counted with fake open()/mmap();
+# combined presets (kr260_combined, pynqz2) attach as before. FORTIFY off so open() is not redirected.
+add_executable(test_state_preset_guard test_state_preset_guard.c
+    ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c
+    ${CMAKE_SOURCE_DIR}/hal_keccak/hal_keccak.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_hw.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_sw.c)
+target_compile_options(test_state_preset_guard PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
+target_include_directories(test_state_preset_guard PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak
+    ${CMAKE_SOURCE_DIR}/session-management ${CMAKE_SOURCE_DIR}/Crypto/include ${SODIUM_INC})
+target_link_libraries(test_state_preset_guard PRIVATE ${SODIUM_A} Threads::Threads)
+add_test(NAME test_state_preset_guard COMMAND test_state_preset_guard)
+
 # AES core ID/VERSION classify, soft reset (gating, timeout, recovery order, next job): aes_gcm_dma.c #included in simulation
 add_executable(test_aes_sreset test_aes_sreset.c
     ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c)

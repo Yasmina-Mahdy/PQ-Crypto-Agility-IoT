@@ -180,7 +180,11 @@ int main(void) {
         CHECK("fpga_state_is_combined: only the exact text \"combined\" is 1", ok);
         unlink(path);
         CHECK("  ...no file: -1", fpga_state_is_combined() == -1);
-        CHECK("existing fpga_state_is is unchanged for combined (aes and keccak both 1)", (put_combined(path), fpga_state_is("aes") == 1 && fpga_state_is("keccak") == 1));
+        setenv("PQ_BOARD", "kr260_combined", 1); pq_board_reset();
+        CHECK("fpga_state_is for combined on a combined preset: aes and keccak both 1", (put_combined(path), fpga_state_is("aes") == 1 && fpga_state_is("keccak") == 1));
+        setenv("PQ_BOARD", "kr260", 1); pq_board_reset();
+        CHECK("  ...on the single-design kr260 preset: both 0 (the HALs stay off the hardware)", fpga_state_is("aes") == 0 && fpga_state_is("keccak") == 0);
+        unsetenv("PQ_BOARD"); pq_board_reset();
         unlink(path);
 #ifdef SRC_DIR
         CHECK("gateway.c calls fpga_setup_plan and applies it (the old inline decisions are gone)", has_text(SRC_DIR "/gateway.c", "fpga_setup_plan(&in, &pl)") && has_text(SRC_DIR "/gateway.c", "fpga_setup_apply(&pl, &ops_s)") &&
