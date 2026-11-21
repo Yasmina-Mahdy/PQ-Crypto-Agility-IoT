@@ -67,6 +67,8 @@
 #include <unistd.h>
 #include <openssl/evp.h>
 #include "../hal/hal.h"
+#include "../hal/aes_gcm_dma.h"
+#include "../hal/fpga_state.h"
 #include "../hal_keccak/hal_keccak.h"
 
 #define MAX_MSG      65536u
@@ -552,6 +554,18 @@ int main(int argc, char **argv) {
     if (inject) printf("  --self-check-fail: faults injected on purpose (AES: encrypt and decrypt references, one tamper "
                        "that flips nothing; Keccak: one digest reference)\n");
 
+    /* Hardware runs only on the design the loader recorded (scripts/fpga_swap.sh writes the state file): AES register
+     * writes while another bitstream is loaded would program that design's DMA engine (hal/fpga_state.h). */
+    if (!sw) {
+        const char *need = aes_on && kec_on ? "combined" : aes_on ? "aes" : "keccak";
+        int st = aes_on && kec_on ? fpga_state_is_combined() : fpga_state_is(need);
+        printf("  FPGA state file %s: %s\n", fpga_state_path(), st == 1 ? "ok" : st == 0 ? "names another design" : "missing");
+        if (st != 1) {
+            fprintf(stderr, "refusing to touch the hardware: %s does not say '%s'%s (load it with scripts/fpga_swap.sh)\n",
+                    fpga_state_path(), need, aes_on && kec_on ? "" : " or 'combined'");
+            return 2;
+        }
+    }
     if (kec_on) {
         keccak_backend_t kb = hal_keccak_init(sw ? KECCAK_BACKEND_SW : KECCAK_BACKEND_HW);
         printf("  Keccak HAL backend: %s\n", kb == KECCAK_BACKEND_HW ? "FPGA" : "software");
@@ -618,6 +632,15 @@ int main(int argc, char **argv) {
         if (x->mismatches || x->auth_fail) fail = 1;
         if (!sw && hw == 0) { printf("  FAIL: the hardware served none of the calls\n"); fail = 1; }
         if (!sw && (x->unexpected_sw || x->hw_fail)) { printf("  FAIL: hardware calls fell back to software\n"); fail = 1; }
+        if (!sw && e == ENG_AES && x->ops && !x->by_path[P_DMA])     /* informational: a PASS without the DMA path */
+            printf("  NOTE: no AES call used the DMA path (missing /dev/udmabuf0, or AES_GCM_DMA_MIN_BYTES): "
+                   "only AXI-Lite was tested\n");
+        if (!sw && e == ENG_AES) {
+            const char *ir = getenv("AES_GCM_DMA_IRQ");
+            if (ir && !strcmp(ir, "1"))
+                printf("  AES_GCM_DMA_IRQ=1: interrupt mode %s\n", hal_aes_gcm_dma_irq_available() ? "available" :
+                       hal_aes_gcm_dma_irq_why());
+        }
         if (inject) {
             /* AES: bit 0 encrypt compare, bit 1 decrypt compare, bit 2 tamper verdict; Keccak: bit 0 digest compare.
              * Each must have been used AND detected; failures beyond the injected ones are real and reported. */
