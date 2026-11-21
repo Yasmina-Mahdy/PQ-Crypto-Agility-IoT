@@ -17,6 +17,9 @@ lo = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lo)
 SWAP = os.path.join(REPO, "scripts", "fpga_swap.sh")
 
+# load_overlay.py writes the state file after a successful real load: keep every test of this module away from /run/pq_fpga_personality
+os.environ["PQ_FPGA_STATE_FILE"] = os.path.join(tempfile.mkdtemp(prefix="pq_state_mod."), "state")
+
 
 def put(path, text):
     with open(path, "w") as f:
@@ -167,6 +170,82 @@ class LoaderRuns(unittest.TestCase):
         base = [sys.executable, os.path.join(REPO, "tools", "load_overlay.py"), "--board", "pynqz2", "--fake-clocks"]
         self.assertEqual(subprocess.run(base + ["100,50"], capture_output=True).returncode, 0)
         self.assertEqual(subprocess.run(base + ["50,50"], capture_output=True).returncode, 3)
+
+
+class StateFile(unittest.TestCase):
+    """load_overlay.py writes `combined` to the state file on a real, successful load only (path logic of hal/fpga_state.h)."""
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.state = os.path.join(self.d, "state")
+        self.bit, self.dtbo = os.path.join(self.d, "c.bit"), os.path.join(self.d, "c.dtbo")
+        for p in (self.bit, self.dtbo):
+            open(p, "w").close()
+        self.saved = os.environ.get("PQ_FPGA_STATE_FILE")
+        os.environ["PQ_FPGA_STATE_FILE"] = self.state
+
+    def tearDown(self):
+        if self.saved is None:
+            os.environ.pop("PQ_FPGA_STATE_FILE", None)
+        else:
+            os.environ["PQ_FPGA_STATE_FILE"] = self.saved
+
+    def go(self, aes_hz, kec_hz, boom=False):
+        ld = Loader(aes_hz, kec_hz)
+        def load(bit, dtbo):
+            if boom:
+                raise RuntimeError("no device")
+        return run(["--board", "pynqz2", "--bit", self.bit, "--dtbo", self.dtbo], overlay_loader=load, clock_reader=ld.read)
+
+    def test_success_writes_combined(self):
+        put(self.state, "none\n")                                           # a loader's "none" is replaced
+        rc, out, err = self.go(100000000, 50000000)
+        self.assertEqual(rc, 0, err)
+        with open(self.state) as f:
+            self.assertEqual(f.read().strip(), "combined")
+        self.assertIn("state file", out)
+
+    def test_clock_mismatch_leaves_the_file_alone(self):
+        rc, _, _ = self.go(50000000, 50000000)
+        self.assertEqual(rc, lo.REFUSED)
+        self.assertFalse(os.path.exists(self.state))
+        put(self.state, "none\n")
+        rc, _, _ = self.go(100000000, 100000000)
+        self.assertEqual(rc, lo.REFUSED)
+        with open(self.state) as f:
+            self.assertEqual(f.read().strip(), "none")
+
+    def test_other_failure_leaves_the_file_alone(self):
+        rc, _, _ = self.go(100000000, 50000000, boom=True)
+        self.assertEqual(rc, lo.ERROR)
+        self.assertFalse(os.path.exists(self.state))
+        rc, _, _ = run(["--board", "pynqz2", "--bit", "/nonexistent.bit", "--dtbo", self.dtbo])
+        self.assertEqual(rc, lo.ERROR)
+        self.assertFalse(os.path.exists(self.state))
+
+    def test_dry_run_writes_nothing(self):
+        rc, _, _ = run(["--board", "pynqz2", "--fake-clocks", "100,50"])
+        self.assertEqual(rc, 0)
+        self.assertFalse(os.path.exists(self.state))
+
+    def test_unwritable_state_file_warns_but_exit_stays_0(self):
+        os.environ["PQ_FPGA_STATE_FILE"] = os.path.join(self.d, "no_such_dir", "state")
+        rc, out, err = self.go(100000000, 50000000)
+        self.assertEqual(rc, 0)
+        self.assertIn("could not write", err)
+
+    def test_default_path_and_env_override(self):
+        self.assertEqual(lo.state_path(), self.state)
+        os.environ.pop("PQ_FPGA_STATE_FILE")
+        self.assertEqual(lo.state_path(), "/run/pq_fpga_personality")
+        os.environ["PQ_FPGA_STATE_FILE"] = ""
+        self.assertEqual(lo.state_path(), "/run/pq_fpga_personality")          # empty = unset, as in fpga_state.h
+
+    def test_hal_reads_what_was_written(self):
+        self.go(100000000, 50000000)
+        src = os.path.join(REPO, "hal", "fpga_state.h")
+        self.assertTrue(os.path.isfile(src))
+        with open(src) as f:
+            self.assertIn('strcmp(t, "combined") == 0', f.read())            # the word fpga_state_is() treats as combined
 
 
 class BenchFclk(unittest.TestCase):

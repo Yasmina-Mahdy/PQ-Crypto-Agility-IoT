@@ -12,6 +12,9 @@ PQ_CLK_* lines of hal/board_config.h (the one place to edit; this script reads t
 
 On a mismatch it REFUSES: exit status 3, a message with expected vs read for both clocks, and nothing further happens.
 Exit status: 0 = loaded and both clocks fine, 3 = a clock is wrong, 2 = bad usage / load or read failure.
+On exit 0 after a real load it writes the word `combined` to the FPGA state file (hal/fpga_state.h: $PQ_FPGA_STATE_FILE, default
+/run/pq_fpga_personality), which is what the gateway's combined mode and the HALs read; nothing is written on exit 2 or 3, nor in a --fake-clocks
+dry run. If that file cannot be written (not root?) a warning says so and the exit status stays 0.
 
 RULE: NO OTHER PYNQ PROCESS MAY RUN AFTER THIS. Starting PYNQ again (an Overlay, Clocks, a notebook, another loader)
 can reprogram the PL clocks or the bitstream behind the HAL's back. This script exits right after the check and
@@ -34,7 +37,23 @@ BOARD_CONFIG_H = os.path.join(REPO, "hal", "board_config.h")
 # board name (PQ_BOARD value) -> macro prefix in board_config.h
 BOARDS = {"pynqz2": "PQ_CLK_PYNQZ2", "kr260_combined": "PQ_CLK_KR260_COMBINED"}
 KR260_DEBUGFS = {"aes": "/sys/kernel/debug/clk/pl0_ref/clk_rate", "keccak": "/sys/kernel/debug/clk/pl1_ref/clk_rate"}
+STATE_FILE_DEFAULT = "/run/pq_fpga_personality"      # same logic as fpga_state_path() in hal/fpga_state.h
 NO_PYNQ_RULE = "RULE: no other PYNQ process may run after this one (it could change the clocks or the bitstream)."
+
+
+def state_path():
+    p = os.environ.get("PQ_FPGA_STATE_FILE")
+    return p if p else STATE_FILE_DEFAULT
+
+
+def write_state(path, text="combined"):
+    """Record the loaded design for the HALs and the gateway (hal/fpga_state.h). True = written."""
+    try:
+        with open(path, "w") as f:
+            f.write(text + "\n")
+        return True
+    except OSError:
+        return False
 
 
 def read_define(name, header=BOARD_CONFIG_H):
@@ -154,6 +173,12 @@ def run(argv, overlay_loader=real_overlay_loader, clock_reader=real_clock_reader
         print(NO_PYNQ_RULE, file=err)
         return REFUSED
     print("clocks OK: AES %d Hz (expected %d), Keccak %d Hz (expected %d)" % (read_aes, exp_aes, read_kec, exp_kec), file=out)
+    if not args.fake_clocks:
+        sp = state_path()
+        if write_state(sp):
+            print("state file %s = combined (the gateway and the HALs now see the combined design)" % sp, file=out)
+        else:
+            print("WARNING: could not write %s: the state file still has to say \"combined\" for the gateway's combined mode (run as root, or set PQ_FPGA_STATE_FILE)" % sp, file=err)
     print(NO_PYNQ_RULE, file=out)
     print("done; this process exits now and leaves nothing running.", file=out)
     return 0
