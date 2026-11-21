@@ -1,0 +1,98 @@
+PQ combined AES-GCM + Keccak bitstreams - MANIFEST
+====================================================
+Written 2026-11-21 by Person B (with Claude Code).
+
+Source commit (PQ-Crypto-Agility-IoT, branch hw-combined-bitstreams):
+  84639971db476b19369bd460d29b4859ea83fc54
+  - hw/aes_gcm_merge/, hw/keccak_merge/ : the RTL compiled into BOTH bitstreams below.
+    The KR260 project reads Desktop\Merging_RTL\..., the Z2 project reads
+    Desktop\Merging_RTL_pynq\...; both copies are byte-identical to this commit
+    (sha256 checked).
+  - hw/bd/merged_rtl_kr260.tcl, hw/bd/merged_pynqz2.tcl : write_bd_tcl of each block design.
+  NOTE: the commit was made AFTER both builds (the RTL folder was not under git
+  before). The committed RTL is unchanged since before both syntheses (file times
+  and sha256 checked), and the BD Tcl was exported from the same block designs
+  the bitstreams were built from. The same content was first committed in a local
+  repo on the build PC (Desktop\Merging_RTL_pynq, main, 83ff725).
+  Old single-design PYNQ-Z2 AES bitstream: source commit UNKNOWN (not recorded).
+  hw/aes_gcm_merge/SHA256SUMS.txt describes the old KR260 AES-only bitstream 8af29de4,
+  not these builds.
+
+Tool: Vivado v2022.1 (win64) Build 3526262. Release files, including the .bit,
+.bit.bin and .dtbo binaries, are in hw/release/. Reports: hw/reports/ (PYNQ-Z2)
+and hw/reports/kr260/ (KR260). Check the sha256 below after copying to a board.
+
+----------------------------------------------------------------------------
+1. PYNQ-Z2 combined   (PQ_BOARD=pynqz2)
+----------------------------------------------------------------------------
+Part        xc7z020clg400-1, board tul.com.tw:pynq-z2:part0:1.0
+Project     Desktop\Merging_RTL_pynq\project_1, BD "merged", top merged_wrapper
+Built       2026-11-21 09:51 (bitstream), impl_1
+
+Files (release/pynq_z2/)                                        sha256
+  pq_combined_z2.bit    058509b7244d63260b849b11ea34648dcf07b1fd88c1587a81c21addc8d9f9ef
+  pq_combined_z2.hwh    0d9fe0188112282746c57ae128bd4fac466c7013cf2822fba181bf1609ad9d80
+  pq_combined_z2.dtbo   4df5c84a46ca291811be05638eb93fbb7995d9ebacf1a3bbe6d4e8688a9d206b
+  pq_combined_z2.dtso   a6b94bc5f4d8772265ae8b24fc40244228be8466abce459a1e53facdcc9acafc
+  (.dtbo built with DTC 1.7.0: dtc -@ -I dts -O dtb)
+
+Clocks (from .hwh)
+  FCLK0 AES     requested 100  actual 100.000000 MHz
+  FCLK1 Keccak  requested 60   actual  58.823528 MHz   (IO PLL 1000 / 17)
+  ** Not 50 MHz as in the 21 Nov handoff: the HAL's Z2 Keccak clock must be
+     changed to 58.82 MHz (1% check), see message to A. **
+
+Address map / interrupts
+  AES core 0x43C0_0000  AES DMA 0x4040_0000  Keccak DMA 0x4041_0000  Keccak core 0x43C1_0000 (64K each)
+  IRQ_F2P[0] = AES dma s2mm_introut   -> GIC 61, DT <0 29 4>
+  IRQ_F2P[1] = Keccak dma s2mm_introut -> GIC 62, DT <0 30 4>   (level-high, mm2s unwired)
+  UIO nodes: aes_dma, keccak_dma, aes_core, keccak_core
+
+Timing (routed, "All user specified timing constraints are met")
+  clk_fpga_0 100 MHz     WNS +0.388 ns  WHS +0.013 ns
+  clk_fpga_1 58.82 MHz   WNS +1.249 ns  WHS +0.032 ns
+  clk_fpga_0 -> clk_fpga_1  +8.696 ns ; clk_fpga_1 -> clk_fpga_0 +28.417 ns (max-delay datapath-only)
+  async (reset) paths    clk_fpga_0 +1.415/+0.840 ns, clk_fpga_1 +5.952/+1.240 ns
+CDC (report_cdc)
+  no unconstrained crossings; 29 x CDC-3 (1-bit, ASYNC_REG) safe;
+  2 x CDC-11 Critical: rst_aes interconnect reset fanning out to smartconnect_0's
+  two internal reset synchronisers (psr0, psr_aclk1). Each endpoint is synchronised;
+  judged benign, not waived.
+Utilisation (placed)
+  LUT 41,496 / 53,200 (78.0%)   FF 30,098 / 106,400 (28.3%)   BRAM 8 / 140   DSP 0
+Reports: reports/timing_summary.rpt, cdc.rpt, cdc_summary.rpt, clock_interaction.rpt, utilization.rpt
+
+----------------------------------------------------------------------------
+2. KR260 combined   (PQ_BOARD=kr260_combined, app "combined")
+----------------------------------------------------------------------------
+Part        xck26-sfvc784-2LV-c (KR260)
+Project     Desktop\Merging_RTL\merging_rtl, BD "merged_rtl", top merged_rtl_wrapper
+Built       2026-11-19 22:23 (bitstream), impl_1
+
+Files                                                            sha256
+  pq_combined_kr260.bit         07215f4d3f875c3adcd6a9b75a0de2970e766aa7b0ffaa232ee12e985c422480
+  pq_combined_kr260.hwh         9a292fe54522979a5c7d2cdc25b7e33466efe6a6f86418cfa12178a28f712760
+  App folder -> /lib/firmware/xilinx/combined/ :
+  combined/combined.bit.bin     2b168786cf5d5ccffa55cf0cc62d5ca302c095be6d5c5acc4de5e0fb64f1484f
+  combined/combined.dtbo        e5e67954bba42a020bb3c056ed1b64aa9fcc4ffcc3af4346432fb85ce4545cf7
+  combined/shell.json           2967ccbc1f75c8d4accd1b6fecc11b16a32a5d7992e56c6eebceb99a3410f777
+  combined/combined.dtso        52f4f4e7d5336c69c48583807bcfc67383f7f45ea0854c977cd3960f488e6d86
+  (.bit.bin: bootgen -arch zynqmp -process_bitstream bin; .dtbo: DTC 1.7.0)
+
+Clocks
+  Build (.hwh): pl_clk0 requested 100 actual 99.999001 MHz; pl_clk1 requested 250 actual 249.997498 MHz
+  Set at load by combined.dtbo: zynqmp_clk 71 = 99,999,999 Hz, zynqmp_clk 72 = 249,999,998 Hz
+  (both at or below the frequency timing was closed at)
+
+Address map / interrupts
+  AES core 0xA000_0000  AES DMA 0xA001_0000  Keccak DMA 0xA002_0000  Keccak core 0xA003_0000 (64K each)
+  pl_ps_irq0[0] = AES dma s2mm_introut   -> SPI 89, DT <0 89 4>
+  pl_ps_irq0[1] = Keccak dma s2mm_introut -> SPI 90, DT <0 90 4>   (level-high, mm2s unwired)
+  UIO nodes: aes_dma, keccak_dma, aes_core, keccak_core; udmabuf0 1 MiB, udmabuf1 4 MiB
+
+Timing (routed, "All user specified timing constraints are met")
+  clk_pl_0 100 MHz   WNS +3.264 ns  WHS +0.010 ns
+  clk_pl_1 250 MHz   WNS +0.438 ns  WHS +0.011 ns   (thin: re-check after any rebuild)
+  async (reset) paths clk_pl_0 +6.011/+1.648 ns, clk_pl_1 +0.464/+0.183 ns
+Utilisation (placed)
+  LUT 40,881 / 117,120 (34.9%)   FF 32,712 / 234,240 (14.0%)   BRAM 8 / 144   DSP 0
