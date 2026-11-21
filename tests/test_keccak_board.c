@@ -94,7 +94,7 @@ static void reset_world(const char *board) {
 
 /* A board whose Keccak addresses are unset (0). No preset is like that any more (both combined presets carry all four
  * addresses), so the refusal path is tested with this test-only board, installed through the shared selection. */
-static const pq_board_t UNSET_BOARD = { "unsetboard", 0x43C00000UL, 0x40400000UL, "udmabuf0", "udmabuf1", 32, 100, 0, 0, "aes_dma", "keccak_dma", 0, 0, NULL, NULL };
+static const pq_board_t UNSET_BOARD = { "unsetboard", 0x43C00000UL, 0x40400000UL, "udmabuf0", "udmabuf1", 32, 100, 0, 0, "aes_dma", "keccak_dma", 0, 0, NULL, NULL, 0, 0 };
 static void reset_world_unset(void) { reset_world(NULL); atomic_store(&pq_board_selected, &UNSET_BOARD); }
 
 #define TD 0x43C00000UL          /* arbitrary fake bases for a 32-bit-DMA board (test values only) */

@@ -46,6 +46,27 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* ---- Expected PL clocks: the ONE place to edit ----------------------------------------------------------------
+ * Plain "#define PQ_CLK_<PRESET>_<AES|KECCAK>_HZ <number>" lines on purpose: scripts/fpga_swap.sh and tools/load_overlay.py
+ * read these very lines (grep / regex), so the C code, the shell loader and the Python loader cannot disagree.
+ *   pynqz2, kr260_combined: the two clock domains of the combined bitstream, checked together.
+ *   kr260 (single design): the SAME pl_clk0 runs at the clock of whichever design is loaded (AES 100 MHz or Keccak
+ *     250 MHz, set by that design's overlay); the two values are alternatives, never concurrent.
+ * KR260 values are what /sys/kernel/debug/clk/pl0_ref/clk_rate and pl1_ref/clk_rate read (99,999,999 / 249,999,998 Hz,
+ * not the nominal 100 / 250 MHz). Keccak may move to 199,999,998 Hz later: change PQ_CLK_KR260_COMBINED_KECCAK_HZ (and
+ * the single-design line if that design changes too) and nothing else. PYNQ-Z2: FCLK0 100 MHz (AES), FCLK1 50 MHz (Keccak). */
+#define PQ_CLK_PYNQZ2_AES_HZ            100000000UL
+#define PQ_CLK_PYNQZ2_KECCAK_HZ          50000000UL
+#define PQ_CLK_KR260_COMBINED_AES_HZ     99999999UL
+#define PQ_CLK_KR260_COMBINED_KECCAK_HZ 249999998UL
+#define PQ_CLK_KR260_AES_HZ              99999999UL
+#define PQ_CLK_KR260_KECCAK_HZ          249999998UL
+/* Tolerance of every clock comparison, in parts per million of the expected value: 10000 ppm = 1 %. Real readings are
+ * a few Hz off (99,999,999 for 100 MHz: 0.01 ppm), so a correct board passes with a huge margin; 1 % is the margin
+ * fpga_swap.sh has always used (so single-design behaviour is unchanged), is far below any clearly wrong clock (50 MHz
+ * vs 100 MHz is 500,000 ppm), and still catches a wrong PLL divider (the next step is >= 2 %). */
+#define PQ_CLK_TOLERANCE_PPM            10000UL
+
 typedef struct {
     const char   *name;            /* "kr260", "pynqz2" */
     unsigned long aes_base;        /* AES-GCM core, AXI-Lite */
@@ -64,6 +85,8 @@ typedef struct {
     const char   *aes_core_uio;    /* register-window UIO nodes of a combined bitstream (informational: the HAL maps registers
                                     * through /dev/mem and does not open these); NULL = the preset has none */
     const char   *keccak_core_uio;
+    unsigned long aes_clk_hz;      /* expected AES clock (see the PQ_CLK_* block above), Hz */
+    unsigned long keccak_clk_hz;   /* expected Keccak clock, Hz */
 } pq_board_t;
 
 /* KR260 = the default; every value is what the HAL used before this file existed.
@@ -73,7 +96,8 @@ static const pq_board_t PQ_BOARD_KR260  = { "kr260",  0xA0000000UL, 0xA0010000UL
                                           /* Keccak: the values hal_keccak/keccak_regs.h always had (KECCAK_*_BASE_DEFAULT) */
                                           0xA0000000UL, 0xA0010000UL,
                                           /* UIO names the .dtbo must give its interrupt nodes (linux,uio-name); S2MM interrupt */
-                                          "aes_dma", "keccak_dma", 0, 0 };
+                                          "aes_dma", "keccak_dma", 0, 0,
+                                          NULL, NULL, PQ_CLK_KR260_AES_HZ, PQ_CLK_KR260_KECCAK_HZ };
 /* KR260 COMBINED (AES + Keccak in one bitstream; B's address editor): AES core 0xA0000000, AES DMA 0xA0010000,
  * Keccak DMA 0xA0020000, Keccak core 0xA0030000, 64-bit DMAs. The Keccak buffer moves to udmabuf1 (as noted above).
  * UIO: aes_dma / keccak_dma carry the S2MM interrupts, aes_core / keccak_core the register windows. The single-design
@@ -81,14 +105,14 @@ static const pq_board_t PQ_BOARD_KR260  = { "kr260",  0xA0000000UL, 0xA0010000UL
 static const pq_board_t PQ_BOARD_KR260_COMBINED = { "kr260_combined", 0xA0000000UL, 0xA0010000UL, "udmabuf0", "udmabuf1", 64, 100,
                                           0xA0020000UL, 0xA0030000UL,
                                           "aes_dma", "keccak_dma", 0, 0,
-                                          "aes_core", "keccak_core" };
+                                          "aes_core", "keccak_core", PQ_CLK_KR260_COMBINED_AES_HZ, PQ_CLK_KR260_COMBINED_KECCAK_HZ };
 /* PYNQ-Z2 COMBINED (the old AES-only bitstream, core 0x40000000 / DMA 0x40400000, is retired): AES core 0x43C00000,
  * Keccak core 0x43C10000, AES DMA 0x40400000, Keccak DMA 0x40410000; 32-bit DMAs (no *_MSB registers), udmabuf0 (AES,
  * 1 MiB), udmabuf1 (Keccak), fclk0 100 MHz. UIO as on the KR260 combined preset. */
 static const pq_board_t PQ_BOARD_PYNQZ2 = { "pynqz2", 0x43C00000UL, 0x40400000UL, "udmabuf0", "udmabuf1", 32, 100,
                                           0x40410000UL, 0x43C10000UL,
                                           "aes_dma", "keccak_dma", 0, 0,
-                                          "aes_core", "keccak_core" };
+                                          "aes_core", "keccak_core", PQ_CLK_PYNQZ2_AES_HZ, PQ_CLK_PYNQZ2_KECCAK_HZ };
 
 /* The selection lives in one weak symbol, so every translation unit that includes this header
  * (aes_gcm_hw.c, aes_gcm_dma.c, ...) shares it after linking. */
@@ -137,6 +161,21 @@ static inline void pq_board_reset(void)
 {
     atomic_store(&pq_board_selected, NULL);
     atomic_store(&pq_board_env_bad, 0);
+}
+
+/* 1 if a clock reading is within PQ_CLK_TOLERANCE_PPM of the expected value; 0 if not (also when expected is 0 = unset,
+ * or the reading is 0 = unreadable). */
+static inline int pq_clock_ok(unsigned long expected_hz, unsigned long read_hz)
+{
+    if (!expected_hz || !read_hz) return 0;
+    unsigned long long diff = read_hz > expected_hz ? read_hz - expected_hz : expected_hz - read_hz;
+    return diff * 1000000ULL <= (unsigned long long)expected_hz * PQ_CLK_TOLERANCE_PPM;
+}
+/* Both clocks of board `b` against the readings: bit 0 = AES clock wrong, bit 1 = Keccak clock wrong; 0 = both fine. */
+static inline int pq_clocks_check(const pq_board_t *b, unsigned long aes_read_hz, unsigned long keccak_read_hz)
+{
+    if (!b) return 3;
+    return (pq_clock_ok(b->aes_clk_hz, aes_read_hz) ? 0 : 1) | (pq_clock_ok(b->keccak_clk_hz, keccak_read_hz) ? 0 : 2);
 }
 
 /* AES DMA buffer name: AES_GCM_UDMABUF if set, else the board's. */

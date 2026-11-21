@@ -206,3 +206,10 @@ if(HAVE_TSAN)
     target_link_libraries(test_fpga_personality_tsan PRIVATE Threads::Threads)
     add_test(NAME test_fpga_personality_tsan COMMAND test_fpga_personality_tsan)
 endif()
+
+# Two expected clocks per board (hal/board_config.h PQ_CLK_*): tools/load_overlay.py (PYNQ import and clock reads injected, no PYNQ)
+# and scripts/fpga_swap.sh checkclk. Python only.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME test_load_overlay COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_load_overlay.py)
+endif()
