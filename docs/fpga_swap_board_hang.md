@@ -31,6 +31,16 @@ ESP32 → KR260 gateway → two cloud servers ran PQ end to end without `--aes-h
 - HAL: `/dev/mem`, `/dev/udmabuf0` and the u-dma-buf sync files are opened `O_CLOEXEC`, so the loader script and the
   JEV labelling child no longer inherit them.
 
+**Combined bitstream (AES + Keccak in one design): no swapping.** `scripts/fpga_swap.sh combined` loads the app named by `COMBINED_APP` (default
+`combined`, a guess: the repo has no setup script for it), waits for `udmabuf0` and `udmabuf1`, checks BOTH PL clocks (`pl0_ref` for AES, `pl1_ref` for Keccak, expected values and the
+1 % tolerance come from the `PQ_CLK_*` lines of `hal/board_config.h`) and writes the state `combined`. `scripts/fpga_swap.sh checkclk aes|keccak|combined` runs only the clock check
+(no root, nothing loaded). The single-design `aes` / `keccak` modes still check the one clock `pl0_ref`. On the PYNQ-Z2 the combined bitstream is loaded with `tools/load_overlay.py`
+(PYNQ Overlay, then fclk0 and fclk1 read in the same process, compared with the board config within the 1 % tolerance; **exit 3 on a clock mismatch, 2 for other failures**; no other
+PYNQ process may run afterwards). The gateway with state `combined` attaches the AES and Keccak hardware together and never runs the switcher or the Keccak suspend; if the state is
+`combined` but the board preset is not a combined one (`kr260` single design, `pc`), both engines stay in software with a message (set `PQ_BOARD=kr260_combined` or `pynqz2`).
+**`--fpga-swap` is refused** (message, nothing changed) when the state is `combined` or the selected preset is a combined one, and so is `tools/bench_fpga_swap`: the swap script
+would load the single-design `aes` / `keccak` apps with the wrong clock and addresses.
+
 Verify on the board: boot, `sudo cat /sys/kernel/debug/clk/pl0_ref/clk_rate`, then `fpga_swap.sh keccak`,
 `fpga_swap.sh aes`, `fpga_swap.sh keccak` and `fpga_swap.sh aes`, reading the clock after each. Expect 249999998 after
 each `keccak` load and 99999999 after each `aes` load. Then run T2 (`bench_fpga_swap`), T5 and T6 below.
