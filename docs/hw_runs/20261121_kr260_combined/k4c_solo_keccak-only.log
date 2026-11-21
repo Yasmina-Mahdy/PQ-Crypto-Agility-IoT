@@ -1,0 +1,16 @@
+# k4c solo --keccak-only Sat Nov 21 11:27:36 UTC 2026; Keccak clock 249,999,998 Hz (pl1_ref), AES clock 99,999,999 Hz; read now pl0=99999999 pl1=249999998 state=combined
+hw_concurrent_test: engines Keccak, backend HARDWARE, timed, base seed 11663409193 (rerun: --seed 11663409193)
+  20.0 s per engine
+  Keccak thread seed 2526298112843099900
+  env: PQ_BOARD=kr260_combined AES_GCM_DMA_IRQ=(unset) KECCAK_IRQ=(unset) AES_GCM_DMA_MIN_BYTES=(unset)
+       KECCAK_VERIFY=(unset) KECCAK_MIN_HW_BYTES=(unset) KECCAK_SQUEEZE_LANES=(unset) KECCAK_STRICT=(unset)
+  FPGA state file /run/pq_fpga_personality: ok
+  Keccak HAL backend: FPGA
+
+[Keccak] 41776 ops (41776 HAL calls) in 20.001 s: 2088.7 ops/s, 61.47 MB/s through the HAL (10.9% of the time inside HAL calls)
+  paths: software 231 FPGA 41545
+  mismatches 0, auth-check failures 0, unexpected SW fallbacks 0, expected SW 231, HW failures 0, HW busy 0
+  HAL Keccak stats: hw_calls 41545 sw_calls 231 hw_fail 0 hw_busy 0
+
+RESULT: PASS
+EXIT: 0

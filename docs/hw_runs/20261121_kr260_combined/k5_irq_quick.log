@@ -1,0 +1,43 @@
+# k5 irq quick benchmark Sat Nov 21 11:34:20 UTC 2026 repo 60d98a8; Keccak clock 249,999,998 Hz (pl1_ref), AES clock 99,999,999 Hz; read now pl0=99999999 pl1=249999998 state=combined
+-- /proc/interrupts before:
+ 56:      16427          0          0          0     GICv2 121 Level     aes_dma
+ 57:      39815          0          0          0     GICv2 122 Level     keccak_dma
+[build] gcc -O2 -Wall ... -> build/pqbench/pqbench  (wolfSSL not found: wolfCrypt rows will be skipped)
+NOTE: fclk0 not provided (--overlay-log / --fclk0-mhz): recorded as 'not provided'.
+NOTE: fclk1 not provided (--overlay-log / --fclk1-mhz): recorded as 'not provided'.
+Board: kr260_combined | machine aarch64 | HAL software AES backend: libsodium | libsodium 1.0.23 | OpenSSL OpenSSL 3.0.13 30 Jan 2024 | wolfSSL not built in | liboqs 0.15.0
+== aes_grid: AES-256-GCM, sizes [64, 4096], sessions [1, 4], variants enc:0:a
+   libsodium          4 rows, 0 skipped cells, 0 s
+   wolfcrypt        skipped: wolfSSL not found at build time (no libwolfssl.a / headers)
+   openssl            4 rows, 0 skipped cells, 0 s
+   openssl_scalar     4 rows, 0 skipped cells, 0 s
+   axi_lite           4 rows, 0 skipped cells, 0 s
+   dma_poll           4 rows, 0 skipped cells, 0 s
+   dma_irq            4 rows, 0 skipped cells, 0 s
+== openssl_speed: `openssl speed -seconds 1 -bytes N -evp aes-256-gcm`, 1 process and -multi 2
+   openssl_speed          2 rows
+   openssl_speed_scalar   2 rows
+== aes_sweeps: AES-256-GCM, sizes [1024], sessions [1], variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u
+   libsodium          5 rows, 0 skipped cells, 0 s
+   wolfcrypt        skipped: wolfSSL not found at build time (no libwolfssl.a / headers)
+   openssl            5 rows, 0 skipped cells, 0 s
+   openssl_scalar     5 rows, 0 skipped cells, 0 s
+   axi_lite           5 rows, 0 skipped cells, 0 s
+   dma_poll           5 rows, 0 skipped cells, 0 s
+   dma_irq            5 rows, 0 skipped cells, 0 s
+== keccak: SHA3-256 and SHAKE128 raw hashes (32-byte output), sizes [64, 4096], sessions [1, 4]
+   keccak_sw          8 rows, 0 skipped cells, 0 s
+   keccak_openssl     8 rows, 0 skipped cells, 0 s
+   keccak_hw          8 rows, 0 skipped cells, 0 s
+   keccak_hw_async    8 rows, 0 skipped cells, 0 s
+== pq: ML-KEM-768 (keygen/encaps/decaps) and ML-DSA-65 (keygen/sign/verify), liboqs 0.15.0
+   kem liboqs_sw      3 rows, 0 skipped cells, 0 s
+   kem liboqs_keccak_hw   3 rows, 0 skipped cells, 0 s
+   sig liboqs_sw      3 rows, 0 skipped cells, 0 s
+   sig liboqs_keccak_hw   3 rows, 0 skipped cells, 0 s
+
+Wrote /home/ubuntu/results_kr260/k5_irq_quick  (102 raw rows, 102 summary cells, 2 skipped entries, 10 s)
+EXIT: 0
+-- /proc/interrupts after:
+ 56:      18194          0          0          0     GICv2 121 Level     aes_dma
+ 57:      73262          0          0          0     GICv2 122 Level     keccak_dma

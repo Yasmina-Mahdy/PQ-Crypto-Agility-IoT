@@ -1,0 +1,13 @@
+# k6 build Sat Nov 21 12:23:40 UTC 2026
+existing gateway: ELF 64-bit LSB pie executable, x86-64, sha256 1aef7629a55cefec, tracked: gateway
+== make -n
+make -n exit: 0
+lines: 1, gcc lines: 1
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -I/home/ubuntu/PQ-Crypto-Agility-IoT/extern/libsodium/install/include -I/home/ubuntu/PQ-Crypto-Agility-IoT/extern/liboqs/build/include -I/home/ubuntu/PQ-Crypto-Agility-IoT/trust/generated -I/home/ubuntu/PQ-Cry
+== make (real) Sat Nov 21 12:23:49 UTC 2026
+make exit: 0 in 18 s
+warnings: 3
+      1 Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+      1 hal/hal.c:59:49: warning: "/*" within comment [-Wcomment]
+      1 hal_keccak/keccak_hw.c:801:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+gateway: ELF 64-bit LSB pie executable, ARM aarch64, 7513592 B, sha256 b1cc114570e841d9

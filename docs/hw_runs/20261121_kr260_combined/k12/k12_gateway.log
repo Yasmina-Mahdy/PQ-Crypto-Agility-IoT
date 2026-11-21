@@ -1,0 +1,362 @@
+# k12 gateway startup (~/pq-cachedefault, no AES_GCM_DMA_CACHED) Sat Nov 21 13:37:32 UTC 2026; Keccak clock 249,999,998 Hz (pl1_ref), AES clock 99,999,999 Hz; state combined
+╔══════════════════════════════════════╗
+║   GATEWAY  –  router                 ║
+╚══════════════════════════════════════╝
+  [GW]  Loaded Gateway identity (Classical + PQ); baked-in CA trust anchor ✓
+  [RV2] rv2 seq=1 t=20778.56773 ev=engine_start decidable=1 policy=2026-10-30-literature-fit registry=2026-10-29-proposed
+  [GW]  Risk engine v2 risk_v2-phase4: policy risk_v2/config/policy.json, registry risk_v2/config/registry/medical_catalogue.json
+  [GW]  JEV labelling on: tools/risk_v2/jev/enroll_type.py (JEV_URL=default), work dir /tmp/rv2-labels
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+  [ROUTER] FPGA: combined bitstream (kr260_combined): AES-GCM and Keccak both on the hardware, each attached on its own; no switching
+  [ROUTER] FPGA: records on the AES-GCM accelerator; PQ handshakes' SHA-3 on the Keccak accelerator (it attaches itself at start-up and falls back to software on its own)
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 0d1da35bb76c9c815eecd1aea97d1ff7...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 b8d96aae76fbd6467bf92f80999028cd067fbd5907dd8b422fa9e3991ad55f66
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 0d1da35bb76c9c815eecd1aea97d1ff7...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 b8d96aae76fbd6467bf92f80999028cd067fbd5907dd8b422fa9e3991ad55f66
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 0d1da35bb76c9c815eecd1aea97d1ff7...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 b8d96aae76fbd6467bf92f80999028cd067fbd5907dd8b422fa9e3991ad55f66
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 0d1da35bb76c9c815eecd1aea97d1ff7...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 b8d96aae76fbd6467bf92f80999028cd067fbd5907dd8b422fa9e3991ad55f66
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 0d1da35bb76c9c815eecd1aea97d1ff7...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 b8d96aae76fbd6467bf92f80999028cd067fbd5907dd8b422fa9e3991ad55f66
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 0d1da35bb76c9c815eecd1aea97d1ff7...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 b8d96aae76fbd6467bf92f80999028cd067fbd5907dd8b422fa9e3991ad55f66
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 0d1da35bb76c9c815eecd1aea97d1ff7...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 b8d96aae76fbd6467bf92f80999028cd067fbd5907dd8b422fa9e3991ad55f66
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 0d1da35bb76c9c815eecd1aea97d1ff7...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 b8d96aae76fbd6467bf92f80999028cd067fbd5907dd8b422fa9e3991ad55f66
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 0d1da35bb76c9c815eecd1aea97d1ff7...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 b8d96aae76fbd6467bf92f80999028cd067fbd5907dd8b422fa9e3991ad55f66
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 0d1da35bb76c9c815eecd1aea97d1ff7...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 b8d96aae76fbd6467bf92f80999028cd067fbd5907dd8b422fa9e3991ad55f66
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts 52285431d03c67b079acaf9684fbe5a0...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 e9dfb308edff03f614f5e7fd639469a14dac1e22fd8040e927b9e721723dd727
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts f60dbcb2d94556e60f5695603357daee...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 e9dfb308edff03f614f5e7fd639469a14dac1e22fd8040e927b9e721723dd727
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts a3ca41b3e2e735d43bb50870ada91ded...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 e9dfb308edff03f614f5e7fd639469a14dac1e22fd8040e927b9e721723dd727
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts edc67080c6cddad050a56021ddde32d4...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 e9dfb308edff03f614f5e7fd639469a14dac1e22fd8040e927b9e721723dd727
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts 99b76f1fc2002a5706e5a73cc6047212...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 e9dfb308edff03f614f5e7fd639469a14dac1e22fd8040e927b9e721723dd727
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts c4631b30d557efd030bdf04680976697...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 e9dfb308edff03f614f5e7fd639469a14dac1e22fd8040e927b9e721723dd727
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts 5a6c1028612521d596fd6d15f197fbe5...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 e9dfb308edff03f614f5e7fd639469a14dac1e22fd8040e927b9e721723dd727
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts d12ea2c1815ecd5da89a22f22b037339...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 e9dfb308edff03f614f5e7fd639469a14dac1e22fd8040e927b9e721723dd727
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts b21c3aef9b726ffbefd63b9b86b21f32...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 e9dfb308edff03f614f5e7fd639469a14dac1e22fd8040e927b9e721723dd727
+    └─ VALID — the peer holds the secret key for its certificate
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts 5f8abb3ffe65889b8695c814b8d6d7ee...
+    └─ signed with this node's secret key (never sent)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 e9dfb308edff03f614f5e7fd639469a14dac1e22fd8040e927b9e721723dd727
+    └─ VALID — the peer holds the secret key for its certificate
+  [ROUTER] handshake crypto on this machine: classical 2.297 ms, PQ 8.644 ms -> PQ idle timeout = 3.76 x classical (replaced by measured handshake times once both kinds have run)
+  [ROUTER] idle timeout: start 120.0 s, floor 10.0 s, cap 1800.0 s; keep-alive every 120.0 s; queue 16 x 30 s
+  [ROUTER] device hops: PQ required (--device-mode pq)
+  [ROUTER] listening for devices on unix:/tmp/k12_gw.sock
+  ┌─ crypto paths ────────────────────────────────────
+  │  AES-GCM  on the FPGA: AXI-Lite enc 0 dec 0, DMA enc 0 dec 0
+  │           in software: 0 enc 0 dec (HW sessions: 0, 0 of them accelerator busy in this process, 0 elsewhere); SW sessions 0 enc 0 dec
+  │  SHA-3    on the FPGA: 1624 calls (184647 bytes), 0 failed; in software 15 (0 accelerator busy)
+  └───────────────────────────────────────────────────
+gateway exit: 124 (124 = stopped by timeout 25, expected)

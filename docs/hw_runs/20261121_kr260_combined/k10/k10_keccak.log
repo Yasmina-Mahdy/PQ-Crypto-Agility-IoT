@@ -1,0 +1,18 @@
+# k10 Keccak default (no cached option in the HAL) Sat Nov 21 12:52:58 UTC 2026; Keccak clock 249,999,998 Hz (pl1_ref), AES clock 99,999,999 Hz; udmabuf1 sync_mode 1
+hal_keccak_init: FPGA
+SHAKE128, 64 B in,     32 B out: 7.69 us/call, 4.16 MB/s of output | FPGA calls 1000, software calls 0, hw_fail 0 | every output vs OpenSSL: 0 mismatches
+SHAKE128, 64 B in,   4096 B out: 40.45 us/call, 101.25 MB/s of output | FPGA calls 0, software calls 1000, hw_fail 0 | every output vs OpenSSL: 0 mismatches
+SHAKE128, 64 B in,  65536 B out: 630.57 us/call, 103.93 MB/s of output | FPGA calls 0, software calls 1000, hw_fail 0 | every output vs OpenSSL: 0 mismatches
+keccak_hw profile (fast path): 1004 calls, avg us/call: checks+copy_in 0.23  start_regs 0.66  wait 0.99  finish+copy_out 1.55
+RESULT: PASS
+EXIT: 0
+hashlib SHAKE128 check: 3 correct, 0 wrong
+--- read micro-test (k10_read_micro.log), Keccak part:
+Part 1: Keccak buffer udmabuf1 (O_SYNC, as keccak_hw.c), output area = last 1024 B
+  (a) AES HAL 32-bit loop (pq_dmabuf_read)            32 B:      1.024 us  (    31.2 MB/s)
+  (b) Keccak HAL ldp pairs (buf_read_w)               32 B:      0.228 us  (   140.4 MB/s)
+  (c) glibc memcpy (child process)                    32 B:      0.228 us  (   140.4 MB/s)
+  (a) AES HAL 32-bit loop (pq_dmabuf_read)          4096 B:    131.140 us  (    31.2 MB/s)
+  (b) Keccak HAL ldp pairs (buf_read_w)             4096 B:     28.985 us  (   141.3 MB/s)
+  (c) glibc memcpy (child process)                  4096 B:     21.394 us  (   191.5 MB/s)
+new dmesg lines since K10 start: 0

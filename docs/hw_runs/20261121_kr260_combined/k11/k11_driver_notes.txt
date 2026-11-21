@@ -1,0 +1,40 @@
+K11 driver notes - u-dma-buf mmap memory type on the KR260 (read only)
+AES clock 99,999,999 Hz, Keccak clock 249,999,998 Hz (pl1_ref)
+
+Source: ~/udmabuf-6.8.0-1036-xilinx/u-dma-buf.c, git c7b41f9 (clean; only a build file untracked), driver 5.6.0.
+It is the source of the loaded module: /sys/module/u_dma_buf/srcversion = 08A06BB3B6C86F0E0DB57E6 = modinfo srcversion
+of ~/udmabuf-6.8.0-1036-xilinx/u-dma-buf.ko (the file loaded in K1; .ko built 2026-11-15 14:16:38 from this .c).
+Kernel 6.8.0-1036-xilinx, arm64.
+
+How mmap chooses the memory type
+- :364-371  sync_mode values: 1 NONCACHED, 2 WRITECOMBINE, 3 DMACOHERENT; bit 2 (0x04) = SYNC_ALWAYS.
+- :1428-1433 udmabuf_device_file_mmap: force_sync = (file opened with O_SYNC); calls udmabuf_object_mmap.
+- :877      the page protection is changed ONLY if force_sync (O_SYNC) OR sync_mode has SYNC_ALWAYS (4..7).
+- :878-890  then: mode 1 -> pgprot_noncached = Device memory (Device-nGnRnE on arm64); mode 2 -> pgprot_writecombine =
+            Normal non-cacheable; mode 3 -> on arm64 also pgprot_writecombine (:843-846).
+- Otherwise (no O_SYNC and sync_mode 0..3): vma->vm_page_prot is left as the kernel set it for the user mapping
+  (MAP_SHARED, PROT_READ|WRITE) = Normal memory, write-back cacheable.
+- :914      VM_IO | VM_PFNMAP | VM_DONTEXPAND | VM_DONTDUMP are set.
+- :917-936  quirk-mmap: udmabuf_quirk_mmap_enable (:810-828) returns true for quirk_mmap_mode 2 (ALWAYS_ON), whatever
+            dma_coherent says (only mode 3, AUTO, looks at dma_coherent). this->pages is allocated only in quirk mode 4
+            (:2160-2191), so in mode 2 the driver takes the pfn_valid branch (:933): no pages are mapped at mmap time;
+            each page is inserted on first touch by the fault handler (:690-725) with vmf_insert_pfn (:724), using the
+            vma's page protection chosen above.
+- :942      only if quirk-mmap is off (or the PFN is not valid RAM) does it use dma_mmap_coherent, which on a
+            non-coherent arm64 device maps the buffer non-cacheable whatever O_SYNC says.
+- :2153     the buffer is allocated with dma_alloc_coherent (CMA RAM, phys 0x44000000).
+
+What the mapping gets on this board (sync_mode 2, quirk_mmap_mode 2, dma_coherent 0)
+- WITH O_SYNC (the HAL's default mode): Normal non-cacheable, write-combining (pgprot_writecombine). Reads are not cached:
+  every load goes to DRAM, which is why K9 measured 32-bit loads at 32.8 MB/s.
+- WITHOUT O_SYNC (AES_GCM_DMA_CACHED=1): Normal write-back cacheable, inserted page by page by the quirk fault handler.
+  This follows from the code (quirk-mmap on, PFN valid as the buffer is CMA RAM, no SYNC_ALWAYS bit, no O_SYNC); it is
+  not visible from user space, so step 3 checks it by speed and by cache counters.
+- The device is not DMA-coherent (dma_coherent 0), so a cacheable mapping needs explicit cache maintenance; the HAL does
+  it through sync_for_device / sync_for_cpu in cached mode (K10 notes).
+- udmabuf1 (Keccak, sync_mode 1) opened with O_SYNC: Device memory (pgprot_noncached).
+
+/sys/class/u-dma-buf/udmabuf0 at the start of K11
+  sync_mode 2, sync_offset 0x0, sync_size 1048576, sync_direction 0, sync_owner 0, sync_for_cpu 0, sync_for_device 0,
+  dma_coherent 0, quirk_mmap_mode 2, size 1048576, phys_addr 0x0000000044000000, driver_version 5.6.0,
+  ioctl_version 3, debug_vma 0, debug_export 0, dev 506:0.

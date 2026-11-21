@@ -116,6 +116,13 @@ target_include_directories(test_aes_sreset PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SOD
 target_link_libraries(test_aes_sreset PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
 add_test(NAME test_aes_sreset COMMAND test_aes_sreset)
 
+# DMA buffer mode (uncached vs cached; default by board, AES_GCM_DMA_CACHED override), padding and wipe: aes_gcm_dma.c #included in simulation
+add_executable(test_dma_cached_mode test_dma_cached_mode.c
+    ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c)
+target_include_directories(test_dma_cached_mode PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
+target_link_libraries(test_dma_cached_mode PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
+add_test(NAME test_dma_cached_mode COMMAND test_dma_cached_mode)
+
 # Register-offset bounds check (hal/reg_guard.h): a bad offset never reaches the hardware (the cores repeat their register map across the window)
 add_executable(test_reg_bounds test_reg_bounds.c)
 target_compile_options(test_reg_bounds PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)

@@ -1,0 +1,4 @@
+# k3 keccak_nist_test Sat Nov 21 11:00:04 UTC 2026 repo 60d98a8
+Keccak clock 249,999,998 Hz (pl1_ref); read now: pl1_ref=249999998; state=combined
+board/nist_vectors.bin: No such file or directory
+EXIT: 2

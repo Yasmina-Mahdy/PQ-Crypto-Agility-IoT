@@ -1,0 +1,3 @@
+variant,size_bytes,sessions,harness_openssl_MBps,openssl_speed_MBps,gap_pct,tolerance_pct,baseline_used,baseline_MBps
+normal,4096,1,422.09,540.66,-21.93,5.0,harness_openssl,422.09
+scalar,4096,1,24.4213,25.9809,-6.00,5.0,harness_openssl,24.4213

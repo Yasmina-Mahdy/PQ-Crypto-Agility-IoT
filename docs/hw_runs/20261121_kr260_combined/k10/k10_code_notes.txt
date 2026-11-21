@@ -1,0 +1,47 @@
+K10 code notes - AES_GCM_DMA_CACHED=1 and the Keccak buffer (code 60d98a8, read only)
+AES clock 99,999,999 Hz, Keccak clock 249,999,998 Hz (pl1_ref)
+
+AES: hal/aes_gcm_dma.c
+- :146-155  cached_requested(): the option is on only when AES_GCM_DMA_CACHED is exactly "1"; read once, at DMA init.
+  The comment says: open WITHOUT O_SYNC (cacheable mapping), cache maintenance through the u-dma-buf sync_for_device /
+  sync_for_cpu attributes, needs sync_mode 0, 1 or 2, and "on arm64, quirk-mmap enabled in the module"; "NOT validated
+  without the board".
+- :176-185  sync_mode check: cached mode accepts 0, 1 or 2 (default mode requires exactly 2). Nothing is written to
+  sync_mode by the HAL.
+- :196      open("/dev/udmabuf0", O_RDWR | O_CLOEXEC | (cached ? 0 : O_SYNC)): no O_SYNC in cached mode.
+- :198-207  cached mode also opens /sys/class/u-dma-buf/udmabuf0/sync_for_cpu and sync_for_device (O_WRONLY); if
+  either cannot be opened the DMA backend fails to initialise (hal.c then uses AXI-Lite, then software).
+- :215      mmap of the whole buffer, MAP_SHARED (same call in both modes).
+- :275-286  dev_sync(): one pwrite of "0x<offset 32 bit><size | direction<<2 | 1>" to the sysfs file; the range is widened
+  to 64-byte lines and clamped to the buffer. Directions: 0 bidirectional, 2 from device.
+- :287-289  dev_sync_for_device (direction 0 = clean + invalidate) over [0, out_off + out_len): called at :412, after the
+  CPU wrote the input and BEFORE the DMA is armed.
+- :290-292  dev_sync_for_cpu (direction 2 = invalidate) over the output area: called at :453, after IOC and the STATUS
+  check, BEFORE the CPU reads the result.
+- The copies themselves stay the same 32-bit loads/stores of hal/dma_buf.h (:402-404, :507-508, :513); only the memory
+  type changes (cacheable instead of write-combine), so loads should hit the cache.
+- Per call in cached mode: 2 extra system calls (two pwrite to sysfs), on top of hal.c's two flock calls.
+- If the mapping stays uncached (quirk-mmap off): the code cannot tell; it still does the sync writes; results stay
+  correct but there is no speed-up (docs/stage2_bringup_plan.md:240-242).
+- hal/aes_gcm_dma.c:268  the sync file descriptors are closed when the mapping is dropped (hal_aes_gcm_dma_unmap).
+
+Board (read only, before any run):
+- u-dma-buf 5.6.0, loaded from ~/udmabuf-6.8.0-1036-xilinx/u-dma-buf.ko (K1); module parameter quirk_mmap_mode = 2
+  (on; module default 2); dma_mask_bit 32.
+- /sys/class/u-dma-buf/udmabuf0: sync_mode 2, quirk_mmap_mode 2, dma_coherent 0, size 1048576, phys 0x44000000,
+  sync_for_cpu / sync_for_device present, sync_direction 0, sync_owner 0.
+- /sys/class/u-dma-buf/udmabuf1: sync_mode 1, quirk_mmap_mode 2, dma_coherent 0, size 4194304, phys 0x44100000.
+  (sync_mode 1 since the overlay was loaded; scripts/fpga_swap.sh sets sync_mode 2 only on udmabuf0.)
+Conclusion: the env var is enough. quirk-mmap is already on, sync_mode 2 is accepted, the sysfs files exist, and the
+DMA is not coherent (so the HAL's explicit maintenance is needed and is done). No module reload, parameter, sync_mode
+or device tree change is required.
+
+Keccak: hal_keccak/keccak_hw.c
+- No cached option (no CACHED variable, no sync_for_* use). :549 open(udmabuf, O_RDWR | O_SYNC | O_CLOEXEC): always
+  uncached; :554 mmap MAP_SHARED. Board buffer udmabuf1 (sync_mode 1).
+- Copies, :312-388: unlike the AES path it uses WIDE accesses when aligned: buf_write_w / buf_read_w move 16 bytes per
+  step (two 64-bit words, KECCAK_WIDE=1 default, :369), falling back to 8-byte (buf_read_q :341) or byte (buf_read_b :324)
+  for unaligned ends. Input: :795 buf_write_w, :796 buf_zero_w (output area); output: :868 buf_read_w (fast path),
+  :727 buf_read_b (another path).
+- The output is at most 1016 bytes (127 lanes; longer SHAKE output is finished in software by hal_keccak.c), so the
+  read-out per call is small whatever its speed; the input copy is a write (fast on uncached memory).

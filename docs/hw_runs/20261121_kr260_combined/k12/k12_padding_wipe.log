@@ -1,0 +1,36 @@
+# k12 padding and wipe on the hardware Sat Nov 21 13:25:33 UTC 2026; AES clock 99,999,999 Hz, Keccak clock 249,999,998 Hz (pl1_ref); state combined; udmabuf0 sync_mode 2
+
+== AES_GCM_DMA_CACHED=unset
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+buffer mode in use: cached
+jobs 134 (message lengths 1..64, 4096, 65536, 65521; AAD 0 and 13)
+ciphertext+tag vs OpenSSL: 0 mismatches
+padding at job start (seen through the sync_for_device before the DMA start): 134 jobs checked, 0 non-zero pad bytes
+after the call, input area read through the uncached (DRAM) view: 0 non-zero bytes in 0 jobs
+sha256 of all outputs: b7dd5f240cfe454b5bbdce4a4732e2b764e9616103e32b0517c8bc312b7f7315
+RESULT: PASS
+EXIT: 0
+
+== AES_GCM_DMA_CACHED=1
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (forced by AES_GCM_DMA_CACHED=1)
+buffer mode in use: cached
+jobs 134 (message lengths 1..64, 4096, 65536, 65521; AAD 0 and 13)
+ciphertext+tag vs OpenSSL: 0 mismatches
+padding at job start (seen through the sync_for_device before the DMA start): 134 jobs checked, 0 non-zero pad bytes
+after the call, input area read through the uncached (DRAM) view: 0 non-zero bytes in 0 jobs
+sha256 of all outputs: b7dd5f240cfe454b5bbdce4a4732e2b764e9616103e32b0517c8bc312b7f7315
+RESULT: PASS
+EXIT: 0
+
+== AES_GCM_DMA_CACHED=0
+aes_gcm_dma: DMA buffer mode uncached write-combine (32-bit copies) (forced by AES_GCM_DMA_CACHED=0)
+buffer mode in use: uncached
+jobs 134 (message lengths 1..64, 4096, 65536, 65521; AAD 0 and 13)
+ciphertext+tag vs OpenSSL: 0 mismatches
+padding at job start: not observable in uncached mode (no sync write; the old code zeroes the whole input area)
+after the call, input area read through the uncached (DRAM) view: 0 non-zero bytes in 0 jobs
+sha256 of all outputs: b7dd5f240cfe454b5bbdce4a4732e2b764e9616103e32b0517c8bc312b7f7315
+RESULT: PASS
+EXIT: 0
+
+new dmesg lines: 0
