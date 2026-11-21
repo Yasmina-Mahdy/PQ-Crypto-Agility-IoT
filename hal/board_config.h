@@ -91,6 +91,7 @@ typedef struct {
     unsigned long keccak_clk_hz;   /* expected Keccak clock, Hz */
     int           id_check_warn_default;   /* 1 = PQ_ID_CHECK defaults to warn on this preset (both engines), 0 = off; an explicit
                                             * PQ_ID_CHECK=off|warn always wins. Warn-only either way: it never refuses to open. */
+    int           combined;        /* 1 = the preset is for a combined AES+Keccak bitstream (both engines in the PL at once, nothing to swap) */
 } pq_board_t;
 
 /* KR260 = the default; every value is what the HAL used before this file existed.
@@ -101,7 +102,7 @@ static const pq_board_t PQ_BOARD_KR260  = { "kr260",  0xA0000000UL, 0xA0010000UL
                                           0xA0000000UL, 0xA0010000UL,
                                           /* UIO names the .dtbo must give its interrupt nodes (linux,uio-name); S2MM interrupt */
                                           "aes_dma", "keccak_dma", 0, 0,
-                                          NULL, NULL, PQ_CLK_KR260_AES_HZ, PQ_CLK_KR260_KECCAK_HZ, 0 /* single design: ID check off by default, as always */ };
+                                          NULL, NULL, PQ_CLK_KR260_AES_HZ, PQ_CLK_KR260_KECCAK_HZ, 0 /* single design: ID check off by default, as always */, 0 };
 /* KR260 COMBINED (AES + Keccak in one bitstream; B's address editor): AES core 0xA0000000, AES DMA 0xA0010000,
  * Keccak DMA 0xA0020000, Keccak core 0xA0030000, 64-bit DMAs. The Keccak buffer moves to udmabuf1 (as noted above).
  * UIO: aes_dma / keccak_dma carry the S2MM interrupts, aes_core / keccak_core the register windows. The single-design
@@ -109,14 +110,14 @@ static const pq_board_t PQ_BOARD_KR260  = { "kr260",  0xA0000000UL, 0xA0010000UL
 static const pq_board_t PQ_BOARD_KR260_COMBINED = { "kr260_combined", 0xA0000000UL, 0xA0010000UL, "udmabuf0", "udmabuf1", 64, 100,
                                           0xA0020000UL, 0xA0030000UL,
                                           "aes_dma", "keccak_dma", 0, 0,
-                                          "aes_core", "keccak_core", PQ_CLK_KR260_COMBINED_AES_HZ, PQ_CLK_KR260_COMBINED_KECCAK_HZ, 1 /* combined: ID check warns by default */ };
+                                          "aes_core", "keccak_core", PQ_CLK_KR260_COMBINED_AES_HZ, PQ_CLK_KR260_COMBINED_KECCAK_HZ, 1 /* combined: ID check warns by default */, 1 };
 /* PYNQ-Z2 COMBINED (the old AES-only bitstream, core 0x40000000 / DMA 0x40400000, is retired): AES core 0x43C00000,
  * Keccak core 0x43C10000, AES DMA 0x40400000, Keccak DMA 0x40410000; 32-bit DMAs (no *_MSB registers), udmabuf0 (AES,
  * 1 MiB), udmabuf1 (Keccak), fclk0 100 MHz. UIO as on the KR260 combined preset. */
 static const pq_board_t PQ_BOARD_PYNQZ2 = { "pynqz2", 0x43C00000UL, 0x40400000UL, "udmabuf0", "udmabuf1", 32, 100,
                                           0x40410000UL, 0x43C10000UL,
                                           "aes_dma", "keccak_dma", 0, 0,
-                                          "aes_core", "keccak_core", PQ_CLK_PYNQZ2_AES_HZ, PQ_CLK_PYNQZ2_KECCAK_HZ, 1 /* combined: ID check warns by default */ };
+                                          "aes_core", "keccak_core", PQ_CLK_PYNQZ2_AES_HZ, PQ_CLK_PYNQZ2_KECCAK_HZ, 1 /* combined: ID check warns by default */, 1 };
 
 /* The selection lives in one weak symbol, so every translation unit that includes this header
  * (aes_gcm_hw.c, aes_gcm_dma.c, ...) shares it after linking. */

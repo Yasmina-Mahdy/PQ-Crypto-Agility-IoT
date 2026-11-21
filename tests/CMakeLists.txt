@@ -49,6 +49,12 @@ add_executable(test_fpga_state test_fpga_state.c)
 target_include_directories(test_fpga_state PRIVATE ${CMAKE_SOURCE_DIR}/hal)
 add_test(NAME test_fpga_state COMMAND test_fpga_state)
 
+# Gateway FPGA set-up per loader state (hal/fpga_setup.h): single-design unchanged, combined = both engines, mismatch guard, --fpga-swap refusal
+add_executable(test_fpga_setup test_fpga_setup.c)
+target_compile_definitions(test_fpga_setup PRIVATE SRC_DIR="${CMAKE_SOURCE_DIR}")
+target_include_directories(test_fpga_setup PRIVATE ${CMAKE_SOURCE_DIR}/hal)
+add_test(NAME test_fpga_setup COMMAND test_fpga_setup)
+
 # FPGA bitstream switching policy and safety (hal/fpga_personality.c) against a fake FPGA
 add_executable(test_fpga_personality test_fpga_personality.c ${CMAKE_SOURCE_DIR}/hal/fpga_personality.c)
 target_include_directories(test_fpga_personality PRIVATE ${CMAKE_SOURCE_DIR})
@@ -81,7 +87,7 @@ target_link_libraries(test_keccak_suspend PRIVATE Threads::Threads)
 add_test(NAME test_keccak_suspend COMMAND test_keccak_suspend)
 
 # Keccak ID / VERSION classify and core soft reset (gating, timeout, recovery order); keccak_hw.c is #included, plain-memory registers + a bus thread
-add_executable(test_keccak_sreset test_keccak_sreset.c)
+add_executable(test_keccak_sreset test_keccak_sreset.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_sw.c)
 target_compile_options(test_keccak_sreset PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
 target_include_directories(test_keccak_sreset PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak)
 target_link_libraries(test_keccak_sreset PRIVATE Threads::Threads)

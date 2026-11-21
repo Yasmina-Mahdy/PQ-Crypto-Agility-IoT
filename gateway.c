@@ -113,6 +113,7 @@
 #include "hal/hal.h"
 #include "hal/fpga_state.h"
 #include "hal/fpga_personality.h"
+#include "hal/fpga_setup.h"
 #include "ca/include/ca.h"
 #include "session-management/net_utils.h"
 #include "session-management/data_channel.h"
@@ -2851,23 +2852,44 @@ static int gw_load(fpga_design_t d)
     return (WIFEXITED(st) && WEXITSTATUS(st) == 0) ? 0 : -1;
 }
 
-/* --aes-hw / --fpga-swap set-up, before any session. */
+/* The steps of fpga_setup_plan (hal/fpga_setup.h), with the gateway's own hooks. */
+static void gw_set_hw_backend(void) { crypto_set_default_backend(BACKEND_HW); }   /* the HAL serves in software while detached */
+static void gw_detach_aes(void)
+{
+    if (hal_hw_lock_try() == 0) { hal_aes_gcm_hw_detach_locked(); hal_hw_unlock(); }
+    else hal_aes_gcm_hw_detach_locked();
+}
+static void gw_keccak_force_sw(void)
+{
+#ifdef USE_KECCAK_HW
+    setenv("KECCAK_BACKEND", "sw", 1);       /* read by hal_keccak_init (oqs_sha3_hw_install) later: no Keccak hardware access at all */
+#endif
+}
+
+/* --aes-hw / --fpga-swap set-up, before any session; also whenever the state file says "combined" (so the board-mismatch guard
+ * runs before hal_keccak_init). The decisions are fpga_setup_plan() in hal/fpga_setup.h. */
+static int rt_fpga_needed(int fpga_swap) { return g_aes_hw || fpga_swap || fpga_state_is_combined() == 1; }
 static int rt_fpga_setup(int fpga_swap, const char *loaded_opt, const fpga_policy_t *pol)
 {
-    int st_aes = fpga_state_is("aes"), st_kec = fpga_state_is("keccak");
-    fpga_design_t initial = st_aes == 1 ? FPGA_AES : st_kec == 1 ? FPGA_KECCAK : FPGA_NONE;
-    if (st_aes < 0 && loaded_opt) initial = !strcmp(loaded_opt, "keccak") ? FPGA_KECCAK : !strcmp(loaded_opt, "aes") ? FPGA_AES : FPGA_NONE;
-    if (st_aes < 0 && !loaded_opt && (g_aes_hw || fpga_swap))
+    fpga_setup_in_t in = { fpga_state_is("aes"), fpga_state_is("keccak"), fpga_state_is_combined(), pq_board_get(), fpga_swap, g_aes_hw, loaded_opt };
+    fpga_setup_plan_t pl;
+    fpga_setup_plan(&in, &pl);
+    if (pl.refuse) { RLOG("%s", pl.msg); return -1; }
+    if (pl.warn_no_record)
         RLOG("FPGA: no record of which design is loaded (%s missing): assuming none -- "
              "run scripts/fpga_swap.sh aes, or pass --fpga-loaded aes|keccak", fpga_state_path());
-    if (g_aes_hw) crypto_set_default_backend(BACKEND_HW);   /* the HAL serves in software while detached */
-    if (initial == FPGA_AES && g_aes_hw) gw_attach_aes();
-    else if (g_aes_hw) {
-        if (hal_hw_lock_try() == 0) { hal_aes_gcm_hw_detach_locked(); hal_hw_unlock(); }
-        else hal_aes_gcm_hw_detach_locked();
+    fpga_setup_ops_t ops_s = { gw_set_hw_backend, gw_attach_aes, gw_detach_aes, gw_suspend_keccak, gw_keccak_force_sw };
+    int failed = fpga_setup_apply(&pl, &ops_s);
+    if (pl.combined || pl.mismatch) {
+        RLOG("%s", pl.msg);
+        if (pl.combined)
+            RLOG("FPGA: records on %s; PQ handshakes' SHA-3 on the Keccak accelerator (it attaches itself at start-up and falls back to software on its own)",
+                 g_aes_hw && hal_aes_gcm_hw_attached() ? "the AES-GCM accelerator" : g_aes_hw ? "software (AES-GCM did not attach)" : "software (no --aes-hw)");
+        return 0;
     }
-    if (initial != FPGA_KECCAK && (fpga_swap || initial == FPGA_AES) && gw_suspend_keccak() != 0)
+    if ((failed & 2) && pl.suspend_keccak)
         RLOG("FPGA: Keccak still busy at start-up; it stays in use");
+    fpga_design_t initial = pl.initial;
     RLOG("FPGA: %s loaded; records on %s; PQ handshakes' SHA-3 on %s", fpga_design_name(initial),
          g_aes_hw && hal_aes_gcm_hw_attached() ? "the AES-GCM accelerator" : g_aes_hw ? "software until AES-GCM is loaded" : "software (no --aes-hw)",
          initial == FPGA_KECCAK ? "the Keccak accelerator" : fpga_swap ? "Keccak once switched in" : "software");
@@ -3000,7 +3022,7 @@ static int router_main(int argc, char *argv[])
                         "--manifest-issuer-pk FILE); or fix every device hop with --device-mode pq|classical\n");
         return 2;
     }
-    if ((g_aes_hw || fpga_swap) && rt_fpga_setup(fpga_swap, fpga_loaded, &fpol) < 0) return 1;
+    if (rt_fpga_needed(fpga_swap) && rt_fpga_setup(fpga_swap, fpga_loaded, &fpol) < 0) return 1;
 
     if (R.ratio_fixed <= 0) {
         double cls = rt_bench_ms(SIG_CLASSICAL), pq = rt_bench_ms(SIG_PQ);
