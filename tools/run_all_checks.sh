@@ -5,6 +5,8 @@
 #   EXTERN_DIR  directory holding BUILT extern/libsodium and extern/liboqs to use
 #               instead of the repo's own extern/ (default: repo extern/)
 #   KEEP=1      keep the scratch dir
+#   WOLFSSL_SRC_CACHE  wolfSSL source tree for the wolfCrypt half of the kdf known-answer tests
+#               (default: the Makefile's $HOME/.cache/pq-crypto-agility-iot/wolfssl-src)
 # The repo is never modified (ca/ is left alone; add_subdirectory(ca) is removed in
 # the copy only, because ca/CMakeLists.txt lists a nonexistent src/ca.c).
 # Exits non-zero on any build/test failure, or if fewer tests ran than expected.
@@ -85,3 +87,37 @@ grep -E "^(PASS|INFO|SKIPPED|API SURFACE)" "$SCRATCH/api_surface.log"
 echo "[checks] Crypto API conformance (libsodium/liboqs vs wolfCrypt, both directions)"
 bash "$SCRATCH/tools/run_conformance.sh" >"$SCRATCH/conformance.log" 2>&1 || { grep -E "FAIL|FAILED|\[|error" "$SCRATCH/conformance.log" | head -60; echo "[checks] FAIL: Crypto API conformance"; exit 1; }
 grep -E "^(RESULT|SKIPPED|checked|CONFORMANCE)" "$SCRATCH/conformance.log"
+
+# kdf_derive known-answer tests: the recipes of the Makefile targets test-kdf-kat and test-kdf-kat-pq, built here directly
+# (the root Makefile is not run: its prerequisites would rebuild extern/ in this copy). One test source per target, two
+# backends each: kdf.c (libsodium) and crypto_api_wolf.c with the DEVICE wolfcrypt_min config (as the ESP32 builds it).
+# Keep in step with those two Makefile targets. The wolf half needs the wolfSSL source cache (make deps-wolfssl);
+# without it that half prints SKIPPED and only the libsodium half runs, as for the conformance tests above.
+echo "[checks] kdf_derive known-answer tests (test-kdf-kat, test-kdf-kat-pq; libsodium and wolfCrypt)"
+cd "$SCRATCH"
+KAT="$SCRATCH/build/kdf_kat"; mkdir -p "$KAT"
+KAT_INC="-I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -Iextern/liboqs/build/include"
+WOLFSSL_SRC_CACHE="${WOLFSSL_SRC_CACHE:-$HOME/.cache/pq-crypto-agility-iot/wolfssl-src}"
+kat_run() {   # name binary: run it, show its last line, fail the checks on a non-zero exit
+    "$2" >"$KAT/$1.log" 2>&1 || { tail -30 "$KAT/$1.log"; echo "[checks] FAIL: $1"; exit 1; }
+    echo "PASS $1: $(tail -1 "$KAT/$1.log")"
+}
+for t in kdf_kat kdf_kat_pq; do
+    cc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 $KAT_INC -o "$KAT/test_${t}_sodium" "tests/test_${t}.c" Crypto/src/kdf.c Crypto/src/utils.c \
+        -Lextern/libsodium/install/lib -Wl,-Bstatic -lsodium -Wl,-Bdynamic >"$KAT/build_${t}_sodium.log" 2>&1 \
+        || { cat "$KAT/build_${t}_sodium.log"; echo "[checks] FAIL: build test_${t}_sodium"; exit 1; }
+    kat_run "test_${t}_sodium" "$KAT/test_${t}_sodium"
+done
+if [ -d "$WOLFSSL_SRC_CACHE/wolfcrypt/src" ]; then
+    WOLF_SRCS=$(grep -E '^[a-z0-9_]+$' wolfcrypt_min/sources.txt | sed "s#.*#$WOLFSSL_SRC_CACHE/wolfcrypt/src/&.c#")
+    WOLF_TRUST="trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c trust/port/posix/trust_port_posix.c trust/src/trust_backend_wolfssl.c"
+    WOLF_FLAGS="-std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -I. -I./session-management -I./Crypto/include -I./esp32/components/wolfcrypt_min/include -I./wolfcrypt_min -I$WOLFSSL_SRC_CACHE"
+    for t in kdf_kat kdf_kat_pq; do
+        extra=""; [ "$t" = kdf_kat_pq ] && extra="-DDEVICE_PQ_KEM -Iextern/liboqs/build/include"   # WOLF_DEV_CFLAGS in the Makefile
+        cc $WOLF_FLAGS $extra -o "$KAT/test_${t}_wolf" "tests/test_${t}.c" Crypto/src/crypto_api_wolf.c $WOLF_TRUST $WOLF_SRCS -lm -lpthread \
+            >"$KAT/build_${t}_wolf.log" 2>&1 || { tail -30 "$KAT/build_${t}_wolf.log"; echo "[checks] FAIL: build test_${t}_wolf"; exit 1; }
+        kat_run "test_${t}_wolf" "$KAT/test_${t}_wolf"
+    done
+else
+    echo "SKIPPED: wolfSSL source cache not found ($WOLFSSL_SRC_CACHE; make deps-wolfssl) - the wolfCrypt half of the kdf known-answer tests is NOT run"
+fi
