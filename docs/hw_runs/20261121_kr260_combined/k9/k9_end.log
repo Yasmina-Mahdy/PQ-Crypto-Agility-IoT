@@ -1,0 +1,8 @@
+# k9 final checks Sat Nov 21 12:40:52 UTC 2026
+status: combined; IDs: AES 0x4147434D Keccak 0x4B454343
+fpga_swap: combined clocks ok: pl_clk0(AES) 99999999 Hz pl_clk1(Keccak) 249999998 Hz
+udmabuf0 sync_mode: 2 (unchanged)
+dmesg lines: 955 (955 at the start of K6/K7/K9)
+locks in use: []
+leftover: 0 test processes
+ssh: ubuntu@kria via eth0 UP 192.168.0.145/24 fe80::9314:7d97:9f98:1566/64  up up 2 hours, 29 minutes
