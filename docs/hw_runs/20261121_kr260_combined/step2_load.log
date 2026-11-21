@@ -1,0 +1,53 @@
+# step2 load Sat Nov 21 10:55:22 UTC 2026  repo 60d98a8
+-- before: status=unknown (no /run/pq_fpga_personality)
+                   Accelerator  Accel_type                    Base    Pid   Base_type  #slots(RPU+PL+AIE)    slot->handle
+              k24-starter-kits    XRT_FLAT        k24-starter-kits  id_ok    XRT_FLAT             (0+0+0)              -1
+                        keccak    XRT_FLAT                  keccak  id_ok    XRT_FLAT             (0+0+0)              -1
+                           aes    XRT_FLAT                     aes  id_ok    XRT_FLAT             (0+0+0)              -1
+              k26-starter-kits    XRT_FLAT        k26-starter-kits  id_ok    XRT_FLAT             (0+0+0)           0->0,
+                      combined    XRT_FLAT                combined  id_ok    XRT_FLAT             (0+0+0)              -1
+-- load (UDMABUF_KO=~/udmabuf-6.8.0-1036-xilinx/u-dma-buf.ko)
+fpga_swap: combined loaded in 1119 ms (pl_clk0(AES) 99999999 Hz pl_clk1(Keccak) 249999998 Hz)
+load exit: 0
+-- checkclk (sudo: debugfs is root-only on this board)
+fpga_swap: combined clocks ok: pl_clk0(AES) 99999999 Hz pl_clk1(Keccak) 249999998 Hz
+checkclk exit: 0
+-- raw clocks: pl0_ref=99999999 pl1_ref=249999998
+-- status: combined
+                   Accelerator  Accel_type                    Base    Pid   Base_type  #slots(RPU+PL+AIE)    slot->handle
+              k24-starter-kits    XRT_FLAT        k24-starter-kits  id_ok    XRT_FLAT             (0+0+0)              -1
+                        keccak    XRT_FLAT                  keccak  id_ok    XRT_FLAT             (0+0+0)              -1
+                           aes    XRT_FLAT                     aes  id_ok    XRT_FLAT             (0+0+0)              -1
+              k26-starter-kits    XRT_FLAT        k26-starter-kits  id_ok    XRT_FLAT             (0+0+0)              -1
+                      combined    XRT_FLAT                combined  id_ok    XRT_FLAT             (0+0+0)           0->0,
+-- dmesg tail 30
+[   51.119020] audit: type=1400 audit(1795117449.883:126): apparmor="STATUS" operation="profile_replace" info="same as current profile, skipping" profile="unconfined" name="/usr/lib/snapd/snap-confine" pid=1357 comm="apparmor_parser"
+[   51.966647] macb ff0c0000.ethernet eth0: PHY [ff0c0000.ethernet-ffffffff:08] driver [TI DP83867] (irq=POLL)
+[   51.966678] macb ff0c0000.ethernet eth0: configuring for phy/rgmii-id link mode
+[   51.968037] macb ff0c0000.ethernet: gem-ptp-timer ptp clock registered.
+[   51.988788] macb ff0b0000.ethernet eth1: PHY [ff0c0000.ethernet-ffffffff:04] driver [TI DP83867] (irq=POLL)
+[   51.988823] macb ff0b0000.ethernet eth1: configuring for phy/sgmii link mode
+[   51.989330] macb ff0b0000.ethernet: gem-ptp-timer ptp clock registered.
+[   65.331099] macb ff0b0000.ethernet eth1: unable to generate target frequency: 25000000 Hz
+[   65.331139] macb ff0b0000.ethernet eth1: Link is Up - 100Mbps/Full - flow control tx
+[ 1857.331098] macb ff0b0000.ethernet eth1: Link is Down
+[ 1945.331374] macb ff0c0000.ethernet eth0: Link is Up - 100Mbps/Full - flow control tx
+[ 2645.795796] u_dma_buf: loading out-of-tree module taints kernel.
+[ 2645.795858] u_dma_buf: module verification failed: signature and/or required key missing - tainting kernel
+[ 2646.264990] OF: overlay: WARNING: memory leak will occur if overlay removed, property: /fpga-region/firmware-name
+[ 2646.275320] OF: overlay: WARNING: memory leak will occur if overlay removed, property: /fpga-region/resets
+[ 2646.285296] OF: overlay: WARNING: memory leak will occur if overlay removed, property: /__symbols__/afi0
+[ 2646.294810] OF: overlay: WARNING: memory leak will occur if overlay removed, property: /__symbols__/clocking0
+[ 2646.304754] OF: overlay: WARNING: memory leak will occur if overlay removed, property: /__symbols__/clocking1
+[ 2646.335437] u-dma-buf udmabuf0: driver version = 5.6.0
+[ 2646.335466] u-dma-buf udmabuf0: major number   = 506
+[ 2646.335474] u-dma-buf udmabuf0: minor number   = 0
+[ 2646.335482] u-dma-buf udmabuf0: phys address   = 0x0000000044000000
+[ 2646.335491] u-dma-buf udmabuf0: buffer size    = 1048576
+[ 2646.335501] u-dma-buf axi:udmabuf0: driver installed.
+[ 2646.341630] u-dma-buf udmabuf1: driver version = 5.6.0
+[ 2646.341680] u-dma-buf udmabuf1: major number   = 506
+[ 2646.341690] u-dma-buf udmabuf1: minor number   = 1
+[ 2646.341697] u-dma-buf udmabuf1: phys address   = 0x0000000044100000
+[ 2646.341707] u-dma-buf udmabuf1: buffer size    = 4194304
+[ 2646.341716] u-dma-buf axi:udmabuf1: driver installed.

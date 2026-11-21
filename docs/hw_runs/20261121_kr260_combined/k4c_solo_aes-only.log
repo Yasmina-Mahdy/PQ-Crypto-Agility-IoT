@@ -1,0 +1,16 @@
+# k4c solo --aes-only Sat Nov 21 11:27:15 UTC 2026; Keccak clock 249,999,998 Hz (pl1_ref), AES clock 99,999,999 Hz; read now pl0=99999999 pl1=249999998 state=combined
+hw_concurrent_test: engines AES-GCM, backend HARDWARE, timed, base seed 11608883220 (rerun: --seed 11608883220)
+  20.0 s per engine
+  AES-GCM thread seed 2703283630313212302
+  env: PQ_BOARD=kr260_combined AES_GCM_DMA_IRQ=(unset) KECCAK_IRQ=(unset) AES_GCM_DMA_MIN_BYTES=(unset)
+       KECCAK_VERIFY=(unset) KECCAK_MIN_HW_BYTES=(unset) KECCAK_SQUEEZE_LANES=(unset) KECCAK_STRICT=(unset)
+  FPGA state file /run/pq_fpga_personality: ok
+  AES software backend (reference for fallbacks only): libsodium
+
+[AES-GCM] 8295 ops (17108 HAL calls) in 20.002 s: 414.7 ops/s, 24.91 MB/s through the HAL (89.5% of the time inside HAL calls)
+  paths: AXI-Lite 53 DMA 17055
+  mismatches 0, auth-check failures 0, unexpected SW fallbacks 0, expected SW 0, HW failures 0, HW busy 0
+  HAL AES stats: axi 26/27 dma 8269/8786 (enc/dec), sw_fallback 0/0, sw 0/0, busy 0, other-process busy 0
+
+RESULT: PASS
+EXIT: 0

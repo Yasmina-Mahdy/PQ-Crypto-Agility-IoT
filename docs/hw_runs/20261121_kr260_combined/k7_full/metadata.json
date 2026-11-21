@@ -1,0 +1,192 @@
+{
+  "tool_version": "1",
+  "dry_run": "no",
+  "board": "kr260_combined",
+  "date": "2026-11-21",
+  "git_commit": "60d98a850dcc814125ea0468d9c29375c4091f44",
+  "git_dirty": false,
+  "bitstream_sha256": "07215f4d3f875c3adcd6a9b75a0de2970e766aa7b0ffaa232ee12e985c422480",
+  "uname_r": "6.8.0-1036-xilinx",
+  "cpu_model": "Cortex-A53 (4 cpus)",
+  "library_versions": {
+    "libsodium": "1.0.23",
+    "openssl_runtime": "OpenSSL 3.0.13 30 Jan 2024",
+    "openssl_headers": "OpenSSL 3.0.13 30 Jan 2024",
+    "wolfssl": "not built in",
+    "liboqs": "0.15.0",
+    "openssl_speed_tool": "OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)"
+  },
+  "compiler": "gcc (pqbench built with): 13.3.0 | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "repeats": 5,
+  "window_s": 0.3,
+  "env": {
+    "PQ_BOARD": "kr260_combined",
+    "OPENSSL_armcap": "unset for all rows except openssl_scalar / openssl_speed_scalar (set to 0 there)",
+    "KECCAK_DMA_BASE": "unset",
+    "KECCAK_IP_BASE": "unset",
+    "KECCAK_UDMABUF": "unset",
+    "AES_GCM_UDMABUF": "unset",
+    "AES_GCM_DMA_CACHED": "unset",
+    "AES_GCM_DMA_MIN_BYTES": "unset",
+    "PQ_FPGA_STATE_FILE": "unset",
+    "PQ_ID_CHECK": "unset",
+    "KECCAK_BACKEND": "unset",
+    "KECCAK_MIN_HW_BYTES": "unset",
+    "KECCAK_SQUEEZE_LANES": "unset",
+    "note": "PQ_BOARD is set by the tool for every child process of --board kr260|kr260_combined|pynqz2 and removed for pc"
+  },
+  "commands": [
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench list --board kr260_combined",
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend libsodium --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5",
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5",
+    "OPENSSL_armcap=0 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_scalar --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5",
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend axi_lite --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5",
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_poll --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5",
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5",
+    "openssl speed -mr -seconds 1 -bytes 16 -evp aes-256-gcm (x5 repeats)",
+    "openssl speed -mr -seconds 1 -bytes 16 -evp aes-256-gcm -multi 2 (x5 repeats)",
+    "openssl speed -mr -seconds 1 -bytes 64 -evp aes-256-gcm (x5 repeats)",
+    "openssl speed -mr -seconds 1 -bytes 64 -evp aes-256-gcm -multi 2 (x5 repeats)",
+    "openssl speed -mr -seconds 1 -bytes 256 -evp aes-256-gcm (x5 repeats)",
+    "openssl speed -mr -seconds 1 -bytes 256 -evp aes-256-gcm -multi 2 (x5 repeats)",
+    "openssl speed -mr -seconds 1 -bytes 1024 -evp aes-256-gcm (x5 repeats)",
+    "openssl speed -mr -seconds 1 -bytes 1024 -evp aes-256-gcm -multi 2 (x5 repeats)",
+    "openssl speed -mr -seconds 1 -bytes 4096 -evp aes-256-gcm (x5 repeats)",
+    "openssl speed -mr -seconds 1 -bytes 4096 -evp aes-256-gcm -multi 2 (x5 repeats)",
+    "openssl speed -mr -seconds 1 -bytes 16384 -evp aes-256-gcm (x5 repeats)",
+    "openssl speed -mr -seconds 1 -bytes 16384 -evp aes-256-gcm -multi 2 (x5 repeats)",
+    "openssl speed -mr -seconds 1 -bytes 65536 -evp aes-256-gcm (x5 repeats)",
+    "openssl speed -mr -seconds 1 -bytes 65536 -evp aes-256-gcm -multi 2 (x5 repeats)",
+    "OPENSSL_armcap=0 openssl speed -mr -seconds 1 -bytes 16 -evp aes-256-gcm (x5 repeats)",
+    "OPENSSL_armcap=0 openssl speed -mr -seconds 1 -bytes 16 -evp aes-256-gcm -multi 2 (x5 repeats)",
+    "OPENSSL_armcap=0 openssl speed -mr -seconds 1 -bytes 64 -evp aes-256-gcm (x5 repeats)",
+    "OPENSSL_armcap=0 openssl speed -mr -seconds 1 -bytes 64 -evp aes-256-gcm -multi 2 (x5 repeats)",
+    "OPENSSL_armcap=0 openssl speed -mr -seconds 1 -bytes 256 -evp aes-256-gcm (x5 repeats)",
+    "OPENSSL_armcap=0 openssl speed -mr -seconds 1 -bytes 256 -evp aes-256-gcm -multi 2 (x5 repeats)",
+    "OPENSSL_armcap=0 openssl speed -mr -seconds 1 -bytes 1024 -evp aes-256-gcm (x5 repeats)",
+    "OPENSSL_armcap=0 openssl speed -mr -seconds 1 -bytes 1024 -evp aes-256-gcm -multi 2 (x5 repeats)",
+    "OPENSSL_armcap=0 openssl speed -mr -seconds 1 -bytes 4096 -evp aes-256-gcm (x5 repeats)",
+    "OPENSSL_armcap=0 openssl speed -mr -seconds 1 -bytes 4096 -evp aes-256-gcm -multi 2 (x5 repeats)",
+    "OPENSSL_armcap=0 openssl speed -mr -seconds 1 -bytes 16384 -evp aes-256-gcm (x5 repeats)",
+    "OPENSSL_armcap=0 openssl speed -mr -seconds 1 -bytes 16384 -evp aes-256-gcm -multi 2 (x5 repeats)",
+    "OPENSSL_armcap=0 openssl speed -mr -seconds 1 -bytes 65536 -evp aes-256-gcm (x5 repeats)",
+    "OPENSSL_armcap=0 openssl speed -mr -seconds 1 -bytes 65536 -evp aes-256-gcm -multi 2 (x5 repeats)",
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend libsodium --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5",
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5",
+    "OPENSSL_armcap=0 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_scalar --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5",
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend axi_lite --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5",
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_poll --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5",
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5",
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_sw --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5",
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_openssl --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5",
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_hw --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5",
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_hw_async --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5",
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op kem --backend liboqs_sw --seconds 0.3 --repeats 5",
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op kem --backend liboqs_keccak_hw --seconds 0.3 --repeats 5",
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op sig --backend liboqs_sw --seconds 0.3 --repeats 5",
+    "PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op sig --backend liboqs_keccak_hw --seconds 0.3 --repeats 5"
+  ],
+  "fclk0": {
+    "value_mhz": "not provided",
+    "source": "neither --overlay-log nor --fclk0-mhz given"
+  },
+  "fclk1": {
+    "value_mhz": "not provided",
+    "source": "neither --overlay-log nor --fclk1-mhz given"
+  },
+  "hal_sw_aes_backend": "libsodium",
+  "hw_lock_note": "Hardware calls (AES AXI-Lite/DMA, Keccak) from several session threads are serialised: a blocking mutex in the benchmark in front of the HAL's own non-blocking lock (hal_hw_lock_try: in-process mutex + flock /run/aes_gcm_hw.lock). The HAL itself never sees contention, so it never falls back to software; waiting time is part of the per-op latency.",
+  "backends": {
+    "aes/libsodium": {
+      "available": true,
+      "reason": "n/a",
+      "detail": "libsodium 1.0.23 beforenm/afternm"
+    },
+    "aes/wolfcrypt": {
+      "available": false,
+      "reason": "wolfSSL not found at build time (no libwolfssl.a / headers)",
+      "detail": "wolfCrypt"
+    },
+    "aes/openssl": {
+      "available": true,
+      "reason": "n/a",
+      "detail": "OpenSSL 3.0.13 30 Jan 2024 EVP context reused"
+    },
+    "aes/openssl_scalar": {
+      "available": true,
+      "reason": "n/a",
+      "detail": "OpenSSL 3.0.13 30 Jan 2024 EVP; OPENSSL_armcap=0 (ARM CPU features off)"
+    },
+    "aes/axi_lite": {
+      "available": true,
+      "reason": "n/a",
+      "detail": "HAL hal_aes_gcm_hw_* AXI-Lite; board kr260_combined"
+    },
+    "aes/dma_poll": {
+      "available": true,
+      "reason": "n/a",
+      "detail": "HAL hal_aes_gcm_dma_* polling; board kr260_combined; buffer udmabuf0"
+    },
+    "aes/dma_irq": {
+      "available": true,
+      "reason": "n/a",
+      "detail": "HAL DMA with UIO interrupt wait (hal_aes_gcm_dma_irq_*); board kr260_combined"
+    },
+    "keccak/keccak_sw": {
+      "available": true,
+      "reason": "n/a",
+      "detail": "hal_keccak/keccak_sw.c portable sponge"
+    },
+    "keccak/keccak_openssl": {
+      "available": true,
+      "reason": "n/a",
+      "detail": "OpenSSL 3.0.13 30 Jan 2024 EVP SHA3 (extra software reference)"
+    },
+    "keccak/keccak_hw": {
+      "available": true,
+      "reason": "n/a",
+      "detail": "Keccak HAL hal_keccak_hash on FPGA; board kr260_combined; DMA=0xa0020000 IP=0xa0030000 buffer=udmabuf1"
+    },
+    "keccak/keccak_hw_async": {
+      "available": true,
+      "reason": "n/a",
+      "detail": "Keccak HAL hal_keccak_hash on FPGA; board kr260_combined; DMA=0xa0020000 IP=0xa0030000 buffer=udmabuf1 (async submit+wait)"
+    },
+    "kem/liboqs_sw": {
+      "available": true,
+      "reason": "n/a",
+      "detail": "liboqs 0.15.0"
+    },
+    "sig/liboqs_sw": {
+      "available": true,
+      "reason": "n/a",
+      "detail": "liboqs 0.15.0"
+    },
+    "kem/liboqs_keccak_hw": {
+      "available": true,
+      "reason": "n/a",
+      "detail": "liboqs 0.15.0 + Keccak HAL SHA-3 callbacks"
+    },
+    "sig/liboqs_keccak_hw": {
+      "available": true,
+      "reason": "n/a",
+      "detail": "liboqs 0.15.0 + Keccak HAL SHA-3 callbacks"
+    }
+  },
+  "baseline_tolerance_pct": 5.0,
+  "sections": [
+    "aes_grid",
+    "openssl_speed",
+    "aes_sweeps",
+    "keccak",
+    "pq"
+  ],
+  "elapsed_s": 873.0,
+  "measurement_notes": [
+    "latency = time between two consecutive clock reads (one read per call), p50/p99 over all calls of all sessions",
+    "cpu_fraction = process CPU time / wall time over the timed window (can exceed 1 with several sessions)",
+    "decrypt rows decrypt one fixed valid packet (a fixed IV does not change the cost); encrypt rows use a fresh IV per call",
+    "libsodium row uses beforenm/afternm (key schedule once), the HAL software path does not",
+    "n/a = not applicable (e.g. no latency from `openssl speed`)"
+  ]
+}
