@@ -21,7 +21,8 @@
  *   negatives on HW decrypt (flipped ciphertext byte, flipped tag byte, wrong AAD): CRYPTO_ERR_AUTH, the output
  *   buffer holds no plaintext (untouched or a uniform fill), seq_num_dec unchanged
  * and, from hal_get_stats(), that every HW encrypt/decrypt was served by the path the threshold predicts
- * (AXI-Lite below AES_GCM_DMA_MIN_BYTES, DMA at/above; default 17) and NEVER by the SW fallback.
+ * (AXI-Lite below the threshold, DMA at/above: AES_GCM_DMA_MIN_BYTES if set, else 128 B with the cached DMA buffer and
+ * 17 B with the uncached one; see threshold_init) and NEVER by the SW fallback.
  * Host self-test of the logic only: compile with -DHW_XC_SELFTEST (SW stand-ins replace the hardware).
  * Contention mode (--contention, or HW_XC_CONTENTION=1): for the deliberate two-process test (run two instances at
  * once). A BACKEND_HW call that the cross-process lock sent to the SW backend (counted in xproc_busy_fallbacks) is then
@@ -38,6 +39,9 @@
 #include <sodium.h>
 #include "crypto_api.h"
 #include "hal.h"
+/* hal/aes_gcm_dma.h: which DMA buffer mode the backend runs in. Declared here rather than by including that header, which
+ * pulls in dma_irq.h (needs O_CLOEXEC, hidden by the _POSIX_C_SOURCE level this file is built with). */
+int hal_aes_gcm_dma_cached(void);
 
 static const size_t LENS[] = {0, 1, 15, 16, 17, 31, 32, 33, 47, 48, 63, 64, 65, 255, 256, 1023, 1024, 4095, 4096, 65535, 65536};
 static const size_t AADS[] = {0, 1, 15, 16, 17, 64, 300};
@@ -65,11 +69,32 @@ static void die(const char *cls, const char *msg) {
 }
 #define REQ(cond, cls, msg) do { checks++; if (!(cond)) die(cls, msg); } while (0)
 
-static size_t threshold(void) {
+/* Expected AXI-Lite/DMA split, written out here on purpose (the test does not use the HAL's threshold code):
+ *   AES_GCM_DMA_MIN_BYTES set (valid number) -> that value;
+ *   otherwise 128 B when the DMA backend runs in cached buffer mode (hal_aes_gcm_dma_cached(): the kr260_combined default,
+ *   or AES_GCM_DMA_CACHED=1), otherwise 17 B (uncached buffer, the old default).
+ * In the host self-test the DMA is a stand-in (hal.c then keeps 17 B) and the real backend is never asked.
+ * Decided once, at start, and printed. */
+#define XC_MIN_BYTES_UNCACHED 17
+#define XC_MIN_BYTES_CACHED   128
+static size_t g_threshold;
+static int    g_dma_cached;
+static const char *g_threshold_why = "";
+static void threshold_init(void) {
+#ifdef HW_XC_SELFTEST
+    g_dma_cached = 0;
+#else
+    g_dma_cached = hal_aes_gcm_dma_cached();
+#endif
     const char *e = getenv("AES_GCM_DMA_MIN_BYTES");
-    if (e && *e) { char *end; unsigned long long v = strtoull(e, &end, 0); if (!*end && e[0] != '-') return (size_t)v; }
-    return 17;
+    if (e && *e) {
+        char *end; unsigned long long v = strtoull(e, &end, 0);
+        if (!*end && e[0] != '-') { g_threshold = (size_t)v; g_threshold_why = "AES_GCM_DMA_MIN_BYTES"; return; }
+    }
+    g_threshold = g_dma_cached ? XC_MIN_BYTES_CACHED : XC_MIN_BYTES_UNCACHED;
+    g_threshold_why = g_dma_cached ? "default for the cached DMA buffer" : "default for the uncached DMA buffer";
 }
+static size_t threshold(void) { return g_threshold; }
 
 static void ctx_init(session_ctx_t *c, backend_t b, const uint8_t key[32], const uint8_t iv[12]) {
     memset(c, 0, sizeof *c);
@@ -194,7 +219,9 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 32; i++) key[i] = rnd();
     for (int i = 0; i < 12; i++) iv[i] = rnd();
     const char *e = getenv("AES_GCM_DMA_MIN_BYTES");
-    printf("hw_crypto_api_crosscheck: seed=%llu AES_GCM_DMA_MIN_BYTES=%s (effective threshold %zu)%s\n", (unsigned long long)seed, e ? e : "(unset)", threshold(),
+    threshold_init();
+    printf("hw_crypto_api_crosscheck: seed=%llu AES_GCM_DMA_MIN_BYTES=%s; expects DMA buffer mode %s and the AXI-Lite/DMA threshold %zu B (%s)%s\n",
+           (unsigned long long)seed, e ? e : "(unset)", g_dma_cached ? "cached" : "uncached", threshold(), g_threshold_why,
            g_contention ? " CONTENTION MODE (cross-process SW fallback accepted)" : "");
     hal_reset_stats();
     struct timespec t0, t1; clock_gettime(CLOCK_MONOTONIC, &t0);

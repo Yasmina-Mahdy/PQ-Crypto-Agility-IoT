@@ -1,0 +1,12 @@
+# k9 micro-test A Sat Nov 21 12:39:30 UTC 2026; AES clock 99,999,999 Hz, Keccak clock 249,999,998 Hz (pl1_ref); state combined; CPU 1333333320 Hz
+udmabuf0: sync_mode=2 size=1048576 phys_addr=0x0000000044000000
+MB/s, median of 200 (MB = 1e6 bytes)                4 KB        64 KB       512 KB
+udmabuf HAL write (32-bit stores)         649.1        663.1        657.7
+udmabuf HAL read  (32-bit loads)           33.1         32.8         32.8
+udmabuf HAL zero  (32-bit stores)         740.7        760.3        753.1
+udmabuf memcpy write                     4404.3       4883.5       4893.9
+udmabuf memcpy read                       191.8        192.8        191.1
+malloc  memcpy write (reference)         5251.3       5549.2       5589.9
+malloc  memcpy read  (reference)         5389.5       5577.1       5513.5
+HAL helper round trip 4 KB: identical
+EXIT: 0

@@ -1,0 +1,13 @@
+# k6 multi_session_stress (software reference) Sat Nov 21 12:26:43 UTC 2026
+=== multi_session_stress (100 sessions x 50 packets x 2 directions, SW) ===
+  (19900 key/iv_seed pairs compared)
+  PASS  no two directions/sessions share a key or iv_seed
+  PASS  every packet round-trips inside its own session
+  PASS  each session: all four seq_num counters == packets sent (no cross-talk)
+  PASS  cross-session decrypt returns CRYPTO_ERR_AUTH (all sessions)
+  PASS  a failed cross-session decrypt leaves seq_num_dec untouched
+  PASS  the packet still decrypts in its own session afterwards
+  PASS  last packet of each session is rejected by a different session
+
+Results: 7 / 7 passed
+EXIT: 0

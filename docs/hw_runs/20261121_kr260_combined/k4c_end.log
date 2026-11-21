@@ -1,0 +1,17 @@
+# k4c end Sat Nov 21 11:30:54 UTC 2026
+dmesg lines before: 955, now: 955
+-- new dmesg lines:
+-- status: combined
+-- clocks: pl0=99999999 pl1=249999998
+-- uptime: up 1 hour, 19 minutes
+k4c_build.log
+k4c_dmesg_lines_before.txt
+k4c_end.log
+k4c_irq.log
+k4c_poll_seed1.log
+k4c_poll_seed2.log
+k4c_poll_seed3.log
+k4c_poll_seed4.log
+k4c_selfcheck.log
+k4c_solo_aes-only.log
+k4c_solo_keccak-only.log

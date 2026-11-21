@@ -1,0 +1,21 @@
+# k3 prereq Sat Nov 21 10:59:06 UTC 2026
+-rw-r--r-- 1 root root 103745 Sep 16 18:47 /usr/include/openssl/evp.h
+-rw-rw-r-- 1 ubuntu ubuntu 787082 Aug 22 09:52 /home/ubuntu/PQ-Crypto-Agility-IoT/extern/libsodium/src/libsodium/.libs/libsodium.a
+/home/ubuntu/PQ-Crypto-Agility-IoT/extern/libsodium/src/libsodium/.libs/libsodium.a: current ar archive
+Makefile
+Makefile.am
+Makefile.in
+sodium
+sodium.h
+/home/ubuntu/PQ-Crypto-Agility-IoT/extern/libsodium/src/libsodium/include/sodium.h
+/home/ubuntu/PQ-Crypto-Agility-IoT/extern/libsodium/src/libsodium/include/sodium/version.h
+#define SODIUM_VERSION_STRING "1.0.23"
+-- files
+hal/aes_gcm_dma.c
+hal/aes_gcm_hw.c
+hal/aes_gcm_sw.c
+hal/hal_hw_test.c
+hal_keccak/Makefile
+tools/hw_error_paths.c
+12:board: keccak_board_test keccak_nist_test
+libsodium_la-aead_aegis128l.o: ELF 64-bit LSB relocatable, ARM aarch64

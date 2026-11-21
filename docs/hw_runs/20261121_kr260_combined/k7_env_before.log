@@ -1,0 +1,10 @@
+# k7 environment BEFORE Sat Nov 21 11:46:30 UTC 2026
+cpufreq: no driver (/sys/devices/system/cpu/cpufreq absent): no governor, fixed CPU clock
+clk acpu: 1333333320 Hz
+clk apll: 1333333320 Hz
+ams temp1 (unlabelled): 28583 m°C
+ams temp2 (unlabelled): 29189 m°C
+ams temp3 (unlabelled): 27075 m°C
+fan pwm1: 15/255 enable=1
+ina260: 3740000 uW, 5030 mV
+load: 0.16 0.19 0.25 1/187 15127

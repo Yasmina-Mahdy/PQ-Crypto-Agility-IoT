@@ -1,0 +1,23 @@
+env: KECCAK_IRQ=1 PQ_IRQ_POLL_US=(null) PQ_IRQ_TIMEOUT_FLOOR_MS=(null) KECCAK_RETRY_SEC=(null)
+hal_keccak_init: FPGA (start-up self-test passed)
+[forced 1] len 1426: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 2] len 3352: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 3] len 912: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 4] len 3212: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 5] len 3561: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 6] len 1943: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 7] len 857: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 8] len 2691: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 9] len 2938: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 10] len 1323: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 11] len 1294: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 12] len 3173: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 13] len 2077: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 14] len 1218: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 15] len 1631: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 16] len 1926: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 17] len 1619: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 18] len 2944: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 19] len 1824: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+[forced 20] len 2144: result CORRECT (vs OpenSSL) | served by FPGA | hw_calls+1 sw_calls+0 hw_fail+0 | irq: fast+1 slept+0 woken+0 missed+0 timeouts+0 spurious+0 | backend now FPGA | last error: 
+totals: hw_calls 20 sw_calls 0 hw_fail 0 hw_busy 0; wrong results 0; backend at exit FPGA

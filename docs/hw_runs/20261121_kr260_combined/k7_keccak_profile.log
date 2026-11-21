@@ -1,0 +1,31 @@
+# k7 Keccak per-call profile (KECCAK_PROFILE=1, polling) Sat Nov 21 12:12:01 UTC 2026; Keccak clock 249,999,998 Hz (pl1_ref), AES clock 99,999,999 Hz
+== SHA3-256, 32 B, 2000 jobs
+exit 0
+keccak_hw profile (fast path): 2004 calls, avg us/call: checks+copy_in 0.28  start_regs 0.66  wait 1.05  finish+copy_out 1.47
+totals: hw_calls 2000 sw_calls 0 hw_fail 0 hw_busy 0; wrong results 0; backend at exit FPGA
+hashlib check /tmp/k7prof_vec.txt: 2000 correct, 0 wrong
+== SHA3-256, 1024 B, 2000 jobs
+exit 0
+keccak_hw profile (fast path): 2004 calls, avg us/call: checks+copy_in 0.78  start_regs 0.67  wait 1.73  finish+copy_out 1.48
+totals: hw_calls 2000 sw_calls 0 hw_fail 0 hw_busy 0; wrong results 0; backend at exit FPGA
+hashlib check /tmp/k7prof_vec.txt: 2000 correct, 0 wrong
+== SHA3-256, 65536 B, 2000 jobs
+exit 124
+Traceback (most recent call last):
+  File "/home/ubuntu/k5/hashcheck.py", line 5, in <module>
+    msg, dig = line.split()
+    ^^^^^^^^
+ValueError: not enough values to unpack (expected 2, got 1)
+
+== health after the killed 64 KB run Sat Nov 21 12:13:35 UTC 2026
+ktimeout processes left: 0
+/dev/sda2        29G  5.2G   22G  20% /
+IDs: AES 0x4147434D Keccak 0x4B454343; status combined
+new dmesg: 0 lines
+[stage 0] PASS
+ALL REQUESTED STAGES PASSED
+== SHA3-256, 65536 B, 100 jobs (rerun; Keccak clock 249,999,998 Hz (pl1_ref))
+exit 0
+keccak_hw profile (fast path): 104 calls, avg us/call: checks+copy_in 32.00  start_regs 0.74  wait 50.97  finish+copy_out 1.52
+totals: hw_calls 100 sw_calls 0 hw_fail 0 hw_busy 0; wrong results 0; backend at exit FPGA
+hashlib check /tmp/k7prof_vec.txt: 100 correct, 0 wrong
