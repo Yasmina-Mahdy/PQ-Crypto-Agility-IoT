@@ -551,6 +551,7 @@ static int wait_ioc(unsigned sr_off, const char *what) {
 }
 
 static uint32_t irq_status(void *c) { (void)c; return rd(g_dma, DMA_S2MM_DMASR); }
+static void irq_clear_ioc(void *c) { (void)c; wr(g_dma, DMA_S2MM_DMASR, DMASR_IOC_IRQ); }   /* bit 12 only, write 1 to clear */
 
 /* Completion of the job in flight: polling (default), or short poll + sleep on the UIO interrupt. The interrupt
  * status is cleared by finish_core's write of DMASR_IRQ_CLEAR afterwards. */
@@ -565,6 +566,7 @@ static int wait_done(const char *what) {
 /* Attach this engine's UIO device on first use (caller holds g_lock). NULL = none (reason in g_err). */
 static dma_irq_t *irq_get(void) {
     if (!g_irq_inited) { dma_irq_init(&g_irq); g_irq_inited = 1; }
+    g_irq.clear = irq_clear_ioc; g_irq.clear_ctx = NULL;       /* level line: clear before every re-enable (dma_irq.h) */
     if (g_irq.fd < 0) {
         char why[200];
         const pq_board_t *b = pq_board_get();

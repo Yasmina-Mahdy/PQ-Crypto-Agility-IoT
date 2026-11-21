@@ -341,6 +341,7 @@ static int dma_recover(dma_dev_t *d) {
  * then (at PAD16(len)) the 16-byte tag. */
 typedef struct { dma_dev_t *d; uint32_t sr; } sr_ctx_t;
 static uint32_t sr_read(void *c) { sr_ctx_t *x = c; return dma_rd(x->d, x->sr); }
+static void sr_clear_ioc(void *c) { sr_ctx_t *x = c; dma_wr(x->d, x->sr, DMASR_IOC); }   /* bit 12 only, write 1 to clear */
 
 static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], int decrypt,
                    const uint8_t *aad, size_t aad_len, const uint8_t *in, size_t len,
@@ -365,7 +366,10 @@ static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], in
      * operation's wipe, so nothing is written back over the device's output later */
     if (dev_sync_for_device(d, 0, out_off + out_len) != CRYPTO_OK) return CRYPTO_ERR_BACKEND;
 
-    /* interrupt mode: drain an old event and re-enable the interrupt BEFORE the job can raise one */
+    /* interrupt mode: clear the S2MM IOC (level line), drain an old event and re-enable the interrupt BEFORE the job
+     * can raise one. sc lives for this job; dma_irq.h calls the clear callback ahead of every re-enable write. */
+    sr_ctx_t sc = { d, DMA_S2MM_DMASR };
+    if (irq) { irq->clear = sr_clear_ioc; irq->clear_ctx = &sc; }
     if (irq && dma_irq_arm(irq) != 0) return CRYPTO_ERR_BACKEND;
 
     /* 1. arm S2MM first so no output beat waits on an unarmed channel (IOC_IrqEn only in interrupt mode) */
@@ -396,7 +400,6 @@ static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], in
 
     /* 4. completion */
     if (irq) {
-        sr_ctx_t sc = { d, DMA_S2MM_DMASR };
         int w = dma_irq_wait(irq, sr_read, &sc, in_len + out_len);
         if (w < 0) goto fail;                                   /* error bits, timeout with nothing done, no device */
         dma_wr(d, DMA_S2MM_DMASR, DMASR_IOC);                   /* clear the interrupt status (write 1 to clear) */
