@@ -17,3 +17,22 @@ stage2 gcm_stage2_dma.bit  e10854f555645f779ddf5f0df131bad47ad718e20cd0ffa5c61e9
 #   build commit: unknown, ask B (Vivado project not in this repo; bit header only says Vivado 2022.1, part 7z020clg400, built 2026/11/17 18:12:02)
 #   location: PC ~/Downloads/aes_gcm_pynq_wrapper.{bit,hwh} and PYNQ-Z2 ~/pq/ (identical sha256); NOT in git
 #   run: docs/hw_runs/2026-11-17_pynqz2/ (hal_hw_test 200 1 -> 808 pass / 0 fail on AXI-Lite and DMA)
+
+# Combined AES-GCM + Keccak bitstreams (one bitstream per board, both engines, no FPGA swap)
+# Source of truth: hw/release/MANIFEST.txt (Person B: source commit 8463997, Vivado 2022.1, timing, CDC, address map).
+# Unlike the entries above, these files ARE in git, under hw/release/. Paths below are relative to hw/release/.
+# KR260 (PQ_BOARD=kr260_combined, app "combined" in /lib/firmware/xilinx/combined/), built 2026-11-19 22:23
+#   clocks set by combined.dtbo: AES pl_clk0 99,999,999 Hz, Keccak pl_clk1 249,999,998 Hz
+# PYNQ-Z2 (PQ_BOARD=pynqz2, tools/load_overlay.py), built 2026-11-21 09:51
+#   clocks: AES FCLK0 100 MHz, Keccak FCLK1 58.82 MHz (58,823,529 Hz, IO PLL 1000 MHz / 17)
+# board    file    sha256
+kr260  kr260_combined/pq_combined_kr260.bit  07215f4d3f875c3adcd6a9b75a0de2970e766aa7b0ffaa232ee12e985c422480
+kr260  kr260_combined/pq_combined_kr260.hwh  9a292fe54522979a5c7d2cdc25b7e33466efe6a6f86418cfa12178a28f712760
+kr260  kr260_combined/combined/combined.bit.bin  2b168786cf5d5ccffa55cf0cc62d5ca302c095be6d5c5acc4de5e0fb64f1484f
+kr260  kr260_combined/combined/combined.dtbo  e5e67954bba42a020bb3c056ed1b64aa9fcc4ffcc3af4346432fb85ce4545cf7
+kr260  kr260_combined/combined/combined.dtso  52f4f4e7d5336c69c48583807bcfc67383f7f45ea0854c977cd3960f488e6d86
+kr260  kr260_combined/combined/shell.json  2967ccbc1f75c8d4accd1b6fecc11b16a32a5d7992e56c6eebceb99a3410f777
+pynqz2 pynq_z2/pq_combined_z2.bit  058509b7244d63260b849b11ea34648dcf07b1fd88c1587a81c21addc8d9f9ef
+pynqz2 pynq_z2/pq_combined_z2.hwh  0d9fe0188112282746c57ae128bd4fac466c7013cf2822fba181bf1609ad9d80
+pynqz2 pynq_z2/pq_combined_z2.dtbo  4df5c84a46ca291811be05638eb93fbb7995d9ebacf1a3bbe6d4e8688a9d206b
+pynqz2 pynq_z2/pq_combined_z2.dtso  a6b94bc5f4d8772265ae8b24fc40244228be8466abce459a1e53facdcc9acafc
