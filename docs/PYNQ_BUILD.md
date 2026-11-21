@@ -6,7 +6,9 @@ falls back to OpenSSL (`hal/aes_gcm_sw_openssl.c`, compiled only with `-DHAL_SW_
 (static only, `OQS_USE_OPENSSL=OFF`), `$P/wolfssl`. libsodium has both `.a` and `.so`.
 
 Rules on the board: every hardware command runs with `PQ_BOARD=pynqz2`; the overlay is loaded only with
-`~/load_overlay.py`; nothing here starts PYNQ. Keccak hardware stays off (no Z2 Keccak bitstream): `KECCAK_HW=0`.
+`tools/load_overlay.py` (B's combined bitstream `<combined .bit from B>` + `<combined .dtbo from B>`, placeholders for B's file names; it checks both PL
+clocks); nothing here starts PYNQ. The `pynqz2` preset now holds the combined addresses (AES core 0x43C00000, Keccak core 0x43C10000), so the Keccak
+hardware has addresses on the Z2; keep `KECCAK_HW=0` until the combined bitstream has been loaded and checked on the board.
 
 Status legend: **VERIFIED** = run on the PC against the PC libraries (this proves the source list links; an armv7
 build was not possible); **NOT verified** = not run anywhere yet.
