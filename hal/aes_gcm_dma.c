@@ -388,7 +388,7 @@ typedef struct { dma_dev_t *d; uint32_t sr; } sr_ctx_t;
 static uint32_t sr_read(void *c) { sr_ctx_t *x = c; return dma_rd(x->d, x->sr); }
 static void sr_clear_ioc(void *c) { sr_ctx_t *x = c; dma_wr(x->d, x->sr, DMASR_IOC); }   /* bit 12 only, write 1 to clear */
 
-static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], int decrypt,
+static int dma_gcm_run(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], int decrypt,
                    const uint8_t *aad, size_t aad_len, const uint8_t *in, size_t len,
                    const uint8_t **out_blocks, dma_irq_t *irq) {
     size_t in_len  = PAD16(aad_len) + PAD16(len);
@@ -412,9 +412,8 @@ static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], in
     if (dev_sync_for_device(d, 0, out_off + out_len) != CRYPTO_OK) return CRYPTO_ERR_BACKEND;
 
     /* interrupt mode: clear the S2MM IOC (level line), drain an old event and re-enable the interrupt BEFORE the job
-     * can raise one. sc lives for this job; dma_irq.h calls the clear callback ahead of every re-enable write. */
-    sr_ctx_t sc = { d, DMA_S2MM_DMASR };
-    if (irq) { irq->clear = sr_clear_ioc; irq->clear_ctx = &sc; }
+     * can raise one. dma_gcm() has set irq->clear/clear_ctx for this job; dma_irq.h calls the callback ahead of every re-enable write. */
+    sr_ctx_t sc = { d, DMA_S2MM_DMASR };                    /* status context for dma_irq_wait */
     if (irq && dma_irq_arm(irq) != 0) return CRYPTO_ERR_BACKEND;
 
     /* 1. arm S2MM first so no output beat waits on an unarmed channel (IOC_IrqEn only in interrupt mode) */
@@ -467,6 +466,18 @@ fail:
                                     : "aes_gcm_dma: DMA soft reset did not complete after an error; the engine may be stuck\n");
     }
     return CRYPTO_ERR_BACKEND;
+}
+
+/* One GCM operation: sets the interrupt clear callback for the duration of the job and takes it away again afterwards, so no pointer to this
+ * stack frame outlives the call (dma_irq.h only calls it between dma_irq_arm and the end of the wait, inside dma_gcm_run). */
+static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], int decrypt,
+                   const uint8_t *aad, size_t aad_len, const uint8_t *in, size_t len,
+                   const uint8_t **out_blocks, dma_irq_t *irq) {
+    sr_ctx_t clr = { d, DMA_S2MM_DMASR };
+    if (irq) { irq->clear = sr_clear_ioc; irq->clear_ctx = &clr; }
+    int rc = dma_gcm_run(d, key, iv, decrypt, aad, aad_len, in, len, out_blocks, irq);
+    if (irq) { irq->clear = NULL; irq->clear_ctx = NULL; }
+    return rc;
 }
 
 int hal_aes_gcm_dma_init(void) {
