@@ -18,6 +18,8 @@
 #define FK_CTRL_INIT   (1u << 0)
 #define FK_CTRL_DEC    (1u << 3)
 #define FK_CTRL_STREAM (1u << 4)
+#define FK_CTRL_SRESET (1u << 5)
+#define FK_STATUS_BUSY (1u << 4)
 
 static uint8_t  fk_key[32], fk_nonce[12];
 static uint32_t fk_aad_len, fk_msg_len;
@@ -28,6 +30,18 @@ static atomic_uint fk_s2mm_dmacr;           /* last value written to the S2MM DM
 static atomic_int  fk_ioc_clears, fk_streams;
 typedef struct { atomic_int delay_us, stuck, fire; fake_uio_t *uio; } fk_scn_t;
 static fk_scn_t fk_scn;
+/* ID / VERSION / soft reset of B's core (offsets 0x78 / 0x7C / CTRL bit 5). Default: no ID register (reads 0 = ABSENT), which is
+ * what every older test expects. ID and VERSION are read-only; CTRL is write-only (reads return 0) and its commands fire on
+ * the 0->1 edge of each bit; a soft reset (bit 5) clears CTRL, the result state and decrypt/stream, KEEPS key, nonce, TAG_IN,
+ * BLKCFG, AAD_LEN, MSG_LEN, and STATUS.BUSY reads 1 for fk_busy_polls reads (forever when fk_sr_stuck). Event log: 'm' / 'n' =
+ * DMACR reset of MM2S / S2MM, 'c' = a DMASR write, 'R' = soft reset write, 'I' = an INIT command (a job or a re-probe starts). */
+static uint32_t fk_id, fk_ver;
+static atomic_int  fk_busy_polls, fk_sr_stuck, fk_sr_count, fk_result_valid;
+static atomic_uint fk_sr_last, fk_ctrl_prev;
+static atomic_int  fk_decrypt_seen_at_stream, fk_stream_launches;
+static char fk_ev[256]; static atomic_int fk_evn;
+static void fk_event(char c) { int i = atomic_fetch_add(&fk_evn, 1); if (i < 255) fk_ev[i] = c; }
+static void fk_ev_clear(void) { atomic_store(&fk_evn, 0); memset(fk_ev, 0, sizeof fk_ev); }
 static pthread_t fk_th; static int fk_th_live;
 
 static int fk_gcm_encrypt(const uint8_t *key, const uint8_t *iv, const uint8_t *aad, size_t al, const uint8_t *in, size_t n, uint8_t *out, uint8_t *tag) {
@@ -66,6 +80,7 @@ static void fk_join(void) { if (fk_th_live) { pthread_join(fk_th, NULL); fk_th_l
 
 static void fk_launch(void) {
     fk_join();
+    atomic_fetch_add(&fk_stream_launches, 1); atomic_store(&fk_decrypt_seen_at_stream, fk_decrypt); atomic_store(&fk_result_valid, 1);
     atomic_fetch_add(&fk_streams, 1);
     fk_compute();
     if (atomic_load(&fk_scn.stuck)) return;                 /* never completes */
@@ -75,15 +90,32 @@ static void fk_launch(void) {
 static void fk_reset_counters(void) { fk_join(); atomic_store(&fk_done, 0); atomic_store(&fk_ioc_clears, 0); atomic_store(&fk_streams, 0); atomic_store(&fk_s2mm_dmacr, 0); }
 
 /* ---- the hooks aes_gcm_dma.c calls in simulation ---- */
-uint32_t aes_gcm_sim_read(uint32_t off) { (void)off; return 0; }              /* STATUS: not busy, no error */
+uint32_t aes_gcm_sim_read(uint32_t off) {
+    if (off == 0x44) {                                                              /* STATUS: BUSY only after a soft reset */
+        if (atomic_load(&fk_sr_stuck)) return FK_STATUS_BUSY;
+        if (atomic_load(&fk_busy_polls) > 0) { atomic_fetch_sub(&fk_busy_polls, 1); return FK_STATUS_BUSY; }
+        return 0;
+    }
+    if (off == 0x78) return fk_id;
+    if (off == 0x7C) return fk_ver;
+    return 0;                                                                       /* CTRL is write-only; the rest reads 0 */
+}
 void aes_gcm_sim_write(uint32_t off, uint32_t v) {
     if (off <= 0x1C) { for (int i = 0; i < 4; i++) fk_key[off + i] = (uint8_t)(v >> (24 - 8 * i)); }
     else if (off >= 0x30 && off <= 0x38) { for (int i = 0; i < 4; i++) fk_nonce[off - 0x30 + i] = (uint8_t)(v >> (24 - 8 * i)); }
     else if (off == 0x6C) fk_aad_len = v;
     else if (off == 0x70) fk_msg_len = v;
     else if (off == 0x40) {
-        if (v & FK_CTRL_INIT) fk_decrypt = (v & FK_CTRL_DEC) != 0;
-        if (v & FK_CTRL_STREAM) fk_launch();
+        if (v & FK_CTRL_SRESET) {                                                   /* soft reset: every other bit of this write is dropped */
+            fk_event('R'); atomic_fetch_add(&fk_sr_count, 1); atomic_store(&fk_sr_last, v);
+            fk_decrypt = 0; atomic_store(&fk_ctrl_prev, 0); atomic_store(&fk_result_valid, 0);   /* CTRL cleared, results gone; key/nonce/lengths kept */
+            atomic_store(&fk_busy_polls, 5);
+        } else {
+            uint32_t edges = v & ~atomic_load(&fk_ctrl_prev);                       /* commands fire on a 0->1 edge */
+            atomic_store(&fk_ctrl_prev, v);
+            if (edges & FK_CTRL_INIT) { fk_event('I'); fk_decrypt = (v & FK_CTRL_DEC) != 0; }
+            if (edges & FK_CTRL_STREAM) fk_launch();
+        }
     }
 }
 uint32_t aes_gcm_sim_dma_read(uint32_t off) {
@@ -92,6 +124,9 @@ uint32_t aes_gcm_sim_dma_read(uint32_t off) {
     return 0;
 }
 void aes_gcm_sim_dma_write(uint32_t off, uint32_t v) {
+    if (off == 0x00 && (v & 4)) fk_event('m');
+    if (off == 0x30 && (v & 4)) fk_event('n');
+    if (off == 0x04 || off == 0x34) fk_event('c');
     if (off == 0x30) atomic_store(&fk_s2mm_dmacr, v);
     if (off == 0x34 && (v & (1u << 12))) { atomic_store(&fk_done, 0); atomic_fetch_add(&fk_ioc_clears, 1); }
 }

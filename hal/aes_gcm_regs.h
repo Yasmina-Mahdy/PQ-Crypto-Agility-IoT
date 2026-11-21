@@ -77,6 +77,9 @@
 #define AES_CTRL_INIT           (1u << 0)   /* start key schedule + H computation */
 #define AES_CTRL_NEXT           (1u << 1)   /* encrypt current BLOCK registers */
 #define AES_CTRL_DONE           (1u << 2)   /* finalize — compute authentication tag */
+#define AES_CTRL_DECRYPT        (1u << 3)   /* with INIT: 1 = decrypt (the commands fire on the 0->1 edge of each bit) */
+#define AES_CTRL_STREAM         (1u << 4)   /* DMA streaming mode: AAD + message through the AXI-Stream port */
+/* CTRL is WRITE-ONLY (it reads back nothing useful): never read-modify-write it. Bit 5 = soft reset, below. */
 
 /* ----------------------------------------------------------------
  * STATUS register — read only
@@ -85,6 +88,7 @@
 #define AES_REG_STATUS          (0x44)
 #define AES_STATUS_READY        (1u << 0)   /* core is idle and ready */
 #define AES_STATUS_VALID        (1u << 1)   /* ciphertext block is ready to read */
+#define AES_STATUS_BUSY         (1u << 4)   /* command pending/in progress; after a soft reset it reads 1 for ~17 clocks */
 
 /* ----------------------------------------------------------------
  * TAG registers — 128-bit GCM authentication tag, 4 x 32-bit words
@@ -98,15 +102,22 @@
 #define AES_REG_TAG3            (0x54)
 
 /* ----------------------------------------------------------------
- * ID / VERSION (W1, docs/HW_PLAN_2026-11.md) -- NOT in today's bitstreams.
- * ID reads "AGCM" (ASCII, 'A' in bits 31:24 = 0x4147434D, the same byte order as the data words;
- * assumed, the RTL is not final). The HAL only reads it when PQ_ID_CHECK=warn and never fails on it.
+ * ID / VERSION / soft reset (B's RTL, same on both boards). Registers alias across the window every 0x80, so a wrong offset
+ * silently hits a real register: use exactly these.
+ *   ID      0x78  0x4147434D "AGCM" ('A' in bits 31:24, like the data words), read-only
+ *   VERSION 0x7C  0x00010001, read-only: [31:16] = version, bit 0 = "soft reset present"
+ *   CTRL bit 5 = soft reset: self-clearing, never stored. The write clears ALL of CTRL (decrypt, stream and any other
+ *     command bit written in the same write are dropped), so write bit 5 ALONE, as one full 32-bit write. Afterwards wait
+ *     on STATUS_BUSY until it reads 0 (~17 clocks). KEEPS KEY, NONCE, TAG_IN, BLKCFG, AAD_LEN, MSG_LEN; CLEARS VALID,
+ *     TAG_READY, ERR and the result registers. TAG_IN reads back 0: never verify it by reading. Does not touch the DMA.
+ * The HAL reads ID/VERSION once when it maps the core (never fails on them; the PQ_ID_CHECK warning stays off by default) and
+ * issues the soft reset only for ID MATCH AND VERSION bit 0 set (see aes_gcm_dma.c).
  * ---------------------------------------------------------------- */
 #define AES_REG_ID              0x78
 #define AES_REG_VERSION         0x7C
 #define AES_ID_AGCM             0x4147434Du
-
-/* Soft reset (CTRL bit 5, W1). Defined only; the HAL does not issue it yet. */
+#define AES_VERSION_SOFT_RESET  (1u << 0)
+#define AES_VERSION_NUMBER(v)   (((v) >> 16) & 0xFFFFu)
 #define AES_CTRL_SOFT_RESET     (1u << 5)
 
 /* ----------------------------------------------------------------
