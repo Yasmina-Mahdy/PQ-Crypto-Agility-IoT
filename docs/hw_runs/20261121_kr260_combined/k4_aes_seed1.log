@@ -1,0 +1,21 @@
+# k4 hal_hw_test 200 1 concurrent
+Keccak clock 249,999,998 Hz (pl1_ref), AES clock 99,999,999 Hz
+START 1795259062.621203536
+hal_hw_test: N=200 seed=1 (replay: hal_hw_test 200 1)
+libsodium: not probed (build with -DHAVE_SODIUM -lsodium)
+[AXI-Lite] NIST TC13/TC14
+[DMA] NIST TC13/TC14
+throughput (encrypt, no AAD):
+  OpenSSL (software)          16 B :      2.02 MB/s       7.9 us/op
+  HW AXI-Lite                 16 B :      2.37 MB/s       6.8 us/op
+  HW DMA                      16 B :      1.84 MB/s       8.7 us/op
+  OpenSSL (software)        1024 B :    100.68 MB/s      10.2 us/op
+  HW AXI-Lite               1024 B :      6.87 MB/s     149.1 us/op
+  HW DMA                    1024 B :     22.87 MB/s      44.8 us/op
+  OpenSSL (software)       65536 B :    502.45 MB/s     130.4 us/op
+  HW AXI-Lite              65536 B :      7.07 MB/s    9269.2 us/op
+  HW DMA                   65536 B :     27.81 MB/s    2356.5 us/op
+RESULT [AXI-Lite]: 808 pass, 0 fail
+RESULT [DMA]: 808 pass, 0 fail
+EXIT: 0
+END 1795259064.225954482

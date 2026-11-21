@@ -1,0 +1,58 @@
+# k6 test_failure_cases (PQ_BOARD=kr260_combined) Sat Nov 21 12:26:50 UTC 2026; AES clock 99,999,999 Hz, Keccak clock 249,999,998 Hz (pl1_ref)
+hal: DMA backend unavailable (code -4), using AXI-Lite for all messages
+
+=== X25519 ===
+  PASS  setup: handshake + kdf
+  PASS  tampered ciphertext byte -> AUTH
+  PASS  tampered tag byte -> AUTH
+  PASS  wrong AD -> AUTH
+  PASS  failed decrypts leave seq_num_dec at 0
+  PASS  out-of-order (pkt 1 first) -> AUTH
+  PASS  in order afterwards: pkt 0 OK
+  PASS  in order afterwards: pkt 1 OK
+  PASS  replay of pkt 0 -> AUTH
+  PASS  replay of pkt 1 -> AUTH
+  PASS  seq_num_dec stays at 2
+  PASS  too-short ciphertext rejected
+  PASS  server derived with flipped kem_ct -> AUTH
+  PASS  server derived with flipped server pk -> AUTH
+  PASS  server derived with swapped pk order -> AUTH
+  PASS  correct pks -> OK
+  PASS  seq_num_enc == UINT64_MAX: encrypt refused (CRYPTO_ERR_INVALID)
+  PASS  counter not advanced by the refusal
+  PASS  rekey: new handshake
+  PASS  rekey: kdf_derive with fresh nonces resets counters
+  PASS  rekey: traffic flows again
+
+=== ML-KEM-768 ===
+  PASS  setup: handshake + kdf
+  PASS  tampered ciphertext byte -> AUTH
+  PASS  tampered tag byte -> AUTH
+  PASS  wrong AD -> AUTH
+  PASS  failed decrypts leave seq_num_dec at 0
+  PASS  out-of-order (pkt 1 first) -> AUTH
+  PASS  in order afterwards: pkt 0 OK
+  PASS  in order afterwards: pkt 1 OK
+  PASS  replay of pkt 0 -> AUTH
+  PASS  replay of pkt 1 -> AUTH
+  PASS  seq_num_dec stays at 2
+  PASS  too-short ciphertext rejected
+  PASS  server derived with flipped kem_ct -> AUTH
+  PASS  server derived with flipped server pk -> AUTH
+  PASS  server derived with swapped pk order -> AUTH
+  PASS  correct pks -> OK
+  PASS  seq_num_enc == UINT64_MAX: encrypt refused (CRYPTO_ERR_INVALID)
+  PASS  counter not advanced by the refusal
+  PASS  rekey: new handshake
+  PASS  rekey: kdf_derive with fresh nonces resets counters
+  PASS  rekey: traffic flows again
+
+=== message over the HW size limit (1 MiB buffer, 512 KiB limit) ===
+  PASS  1 MiB encrypt on BACKEND_HW succeeds (falls back to SW)
+  PASS  the HW stand-in refused it (not used)
+  PASS  output byte-identical to pure software
+  PASS  1 MiB decrypt on BACKEND_HW round-trips
+  PASS  a small message still uses the HW stand-in
+
+47 / 47 passed
+EXIT: 0

@@ -1,0 +1,121 @@
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench list --board kr260_combined
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend libsodium --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=aes backend=libsodium HAL software AES backend: libsodium
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=aes backend=openssl HAL software AES backend: libsodium
+
+$ OPENSSL_armcap=0 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_scalar --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=aes backend=openssl_scalar HAL software AES backend: libsodium
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend axi_lite --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=aes backend=axi_lite HAL software AES backend: libsodium
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_poll --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=aes backend=dma_poll HAL software AES backend: libsodium
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=aes backend=dma_irq HAL software AES backend: libsodium
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_irq stats (cumulative): jobs=85038 fast=85038 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=85038
+dma_irq stats (cumulative): jobs=139099 fast=139099 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=139099
+dma_irq stats (cumulative): jobs=189450 fast=189450 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=189450
+dma_irq stats (cumulative): jobs=240022 fast=240022 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=240022
+dma_irq stats (cumulative): jobs=290956 fast=290956 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=290956
+dma_irq stats (cumulative): jobs=343068 fast=343068 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=343068
+dma_irq stats (cumulative): jobs=420580 fast=420580 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=420580
+dma_irq stats (cumulative): jobs=482428 fast=482428 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=482428
+dma_irq stats (cumulative): jobs=531161 fast=531161 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=531161
+dma_irq stats (cumulative): jobs=579117 fast=579117 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=579117
+dma_irq stats (cumulative): jobs=627513 fast=627513 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=627513
+dma_irq stats (cumulative): jobs=676743 fast=676743 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=676743
+dma_irq stats (cumulative): jobs=731212 fast=731212 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=731212
+dma_irq stats (cumulative): jobs=776298 fast=776298 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=776298
+dma_irq stats (cumulative): jobs=826558 fast=826558 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=826558
+dma_irq stats (cumulative): jobs=874913 fast=874913 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=874913
+dma_irq stats (cumulative): jobs=919699 fast=919699 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=919699
+dma_irq stats (cumulative): jobs=968816 fast=968816 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=968816
+dma_irq stats (cumulative): jobs=995106 fast=995106 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=995106
+dma_irq stats (cumulative): jobs=1021164 fast=1021164 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1021164
+dma_irq stats (cumulative): jobs=1046614 fast=1046614 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1046614
+dma_irq stats (cumulative): jobs=1072584 fast=1072584 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1072584
+dma_irq stats (cumulative): jobs=1098551 fast=1098551 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1098551
+dma_irq stats (cumulative): jobs=1124625 fast=1124625 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1124625
+dma_irq stats (cumulative): jobs=1133738 fast=1133738 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1133738
+dma_irq stats (cumulative): jobs=1142483 fast=1142483 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1142483
+dma_irq stats (cumulative): jobs=1151307 fast=1151307 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1151307
+dma_irq stats (cumulative): jobs=1160258 fast=1160258 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1160258
+dma_irq stats (cumulative): jobs=1169180 fast=1169180 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1169180
+dma_irq stats (cumulative): jobs=1178317 fast=1178317 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1178317
+dma_irq stats (cumulative): jobs=1180791 fast=1180791 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1180791
+dma_irq stats (cumulative): jobs=1183250 fast=1183250 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1183250
+dma_irq stats (cumulative): jobs=1185719 fast=1185719 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1185719
+dma_irq stats (cumulative): jobs=1188215 fast=1188215 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1188215
+dma_irq stats (cumulative): jobs=1190758 fast=1190758 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1190758
+dma_irq stats (cumulative): jobs=1193398 fast=1193398 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1193398
+dma_irq stats (cumulative): jobs=1194034 fast=1194034 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1194034
+dma_irq stats (cumulative): jobs=1194672 fast=1194672 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1194672
+dma_irq stats (cumulative): jobs=1195324 fast=1195324 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1195324
+dma_irq stats (cumulative): jobs=1196002 fast=1196002 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1196002
+dma_irq stats (cumulative): jobs=1196725 fast=1196725 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1196725
+dma_irq stats (cumulative): jobs=1197547 fast=1197547 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1197547
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend libsodium --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=aes backend=libsodium HAL software AES backend: libsodium
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=aes backend=openssl HAL software AES backend: libsodium
+
+$ OPENSSL_armcap=0 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_scalar --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=aes backend=openssl_scalar HAL software AES backend: libsodium
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend axi_lite --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=aes backend=axi_lite HAL software AES backend: libsodium
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_poll --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=aes backend=dma_poll HAL software AES backend: libsodium
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=aes backend=dma_irq HAL software AES backend: libsodium
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_irq stats (cumulative): jobs=27063 fast=27063 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=27063
+dma_irq stats (cumulative): jobs=27698 fast=27698 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=27698
+dma_irq stats (cumulative): jobs=54223 fast=54223 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=54223
+dma_irq stats (cumulative): jobs=54844 fast=54844 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=54844
+dma_irq stats (cumulative): jobs=82513 fast=82513 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=82513
+dma_irq stats (cumulative): jobs=83149 fast=83149 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=83149
+dma_irq stats (cumulative): jobs=110037 fast=110037 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=110037
+dma_irq stats (cumulative): jobs=110673 fast=110673 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=110673
+dma_irq stats (cumulative): jobs=136973 fast=136973 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=136973
+dma_irq stats (cumulative): jobs=137609 fast=137609 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=137609
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_sw --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=keccak backend=keccak_sw HAL software AES backend: libsodium
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_openssl --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=keccak backend=keccak_openssl HAL software AES backend: libsodium
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_hw --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=keccak backend=keccak_hw HAL software AES backend: libsodium
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_hw_async --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=keccak backend=keccak_hw_async HAL software AES backend: libsodium
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op kem --backend liboqs_sw --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=kem backend=liboqs_sw HAL software AES backend: libsodium
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op kem --backend liboqs_keccak_hw --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=kem backend=liboqs_keccak_hw HAL software AES backend: libsodium
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op sig --backend liboqs_sw --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=sig backend=liboqs_sw HAL software AES backend: libsodium
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op sig --backend liboqs_keccak_hw --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=sig backend=liboqs_keccak_hw HAL software AES backend: libsodium

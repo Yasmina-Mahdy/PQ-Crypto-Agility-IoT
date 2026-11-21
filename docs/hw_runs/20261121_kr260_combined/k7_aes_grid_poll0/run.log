@@ -1,0 +1,66 @@
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench list --board kr260_combined
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend libsodium --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=aes backend=libsodium HAL software AES backend: libsodium
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=aes backend=openssl HAL software AES backend: libsodium
+
+$ OPENSSL_armcap=0 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_scalar --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=aes backend=openssl_scalar HAL software AES backend: libsodium
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend axi_lite --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=aes backend=axi_lite HAL software AES backend: libsodium
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_poll --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=aes backend=dma_poll HAL software AES backend: libsodium
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pqbench] board=kr260_combined op=aes backend=dma_irq HAL software AES backend: libsodium
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_irq stats (cumulative): jobs=47523 fast=79 slept=47444 irq=47444 missed_irq=0 timeouts=0 spurious=0 rearms=94967
+dma_irq stats (cumulative): jobs=90993 fast=148 slept=90845 irq=90845 missed_irq=0 timeouts=0 spurious=0 rearms=181838
+dma_irq stats (cumulative): jobs=134600 fast=206 slept=134394 irq=134394 missed_irq=0 timeouts=0 spurious=0 rearms=268994
+dma_irq stats (cumulative): jobs=178094 fast=251 slept=177843 irq=177843 missed_irq=0 timeouts=0 spurious=0 rearms=355937
+dma_irq stats (cumulative): jobs=221342 fast=289 slept=221053 irq=221053 missed_irq=0 timeouts=0 spurious=0 rearms=442395
+dma_irq stats (cumulative): jobs=264200 fast=345 slept=263855 irq=263855 missed_irq=0 timeouts=0 spurious=0 rearms=528055
+dma_irq stats (cumulative): jobs=310570 fast=393 slept=310177 irq=310177 missed_irq=0 timeouts=0 spurious=0 rearms=620747
+dma_irq stats (cumulative): jobs=351316 fast=441 slept=350875 irq=350875 missed_irq=0 timeouts=0 spurious=0 rearms=702191
+dma_irq stats (cumulative): jobs=392952 fast=494 slept=392458 irq=392458 missed_irq=0 timeouts=0 spurious=0 rearms=785410
+dma_irq stats (cumulative): jobs=434073 fast=553 slept=433520 irq=433520 missed_irq=0 timeouts=0 spurious=0 rearms=867593
+dma_irq stats (cumulative): jobs=474648 fast=600 slept=474048 irq=474048 missed_irq=0 timeouts=0 spurious=0 rearms=948696
+dma_irq stats (cumulative): jobs=515507 fast=643 slept=514864 irq=514864 missed_irq=0 timeouts=0 spurious=0 rearms=1030371
+dma_irq stats (cumulative): jobs=554577 fast=690 slept=553887 irq=553887 missed_irq=0 timeouts=0 spurious=0 rearms=1108464
+dma_irq stats (cumulative): jobs=589755 fast=747 slept=589008 irq=589008 missed_irq=0 timeouts=0 spurious=0 rearms=1178763
+dma_irq stats (cumulative): jobs=622224 fast=776 slept=621448 irq=621448 missed_irq=0 timeouts=0 spurious=0 rearms=1243672
+dma_irq stats (cumulative): jobs=655280 fast=824 slept=654456 irq=654456 missed_irq=0 timeouts=0 spurious=0 rearms=1309736
+dma_irq stats (cumulative): jobs=687008 fast=875 slept=686133 irq=686133 missed_irq=0 timeouts=0 spurious=0 rearms=1373141
+dma_irq stats (cumulative): jobs=720173 fast=917 slept=719256 irq=719256 missed_irq=0 timeouts=0 spurious=0 rearms=1439429
+dma_irq stats (cumulative): jobs=739965 fast=941 slept=739024 irq=739024 missed_irq=0 timeouts=0 spurious=0 rearms=1478989
+dma_irq stats (cumulative): jobs=760344 fast=961 slept=759383 irq=759383 missed_irq=0 timeouts=0 spurious=0 rearms=1519727
+dma_irq stats (cumulative): jobs=778869 fast=989 slept=777880 irq=777880 missed_irq=0 timeouts=0 spurious=0 rearms=1556749
+dma_irq stats (cumulative): jobs=797695 fast=1009 slept=796686 irq=796686 missed_irq=0 timeouts=0 spurious=0 rearms=1594381
+dma_irq stats (cumulative): jobs=816887 fast=1031 slept=815856 irq=815856 missed_irq=0 timeouts=0 spurious=0 rearms=1632743
+dma_irq stats (cumulative): jobs=835811 fast=1062 slept=834749 irq=834749 missed_irq=0 timeouts=0 spurious=0 rearms=1670560
+dma_irq stats (cumulative): jobs=843086 fast=1072 slept=842014 irq=842014 missed_irq=0 timeouts=0 spurious=0 rearms=1685100
+dma_irq stats (cumulative): jobs=850870 fast=1085 slept=849785 irq=849785 missed_irq=0 timeouts=0 spurious=0 rearms=1700655
+dma_irq stats (cumulative): jobs=858680 fast=1096 slept=857584 irq=857584 missed_irq=0 timeouts=0 spurious=0 rearms=1716264
+dma_irq stats (cumulative): jobs=866369 fast=1103 slept=865266 irq=865266 missed_irq=0 timeouts=0 spurious=0 rearms=1731635
+dma_irq stats (cumulative): jobs=874373 fast=1114 slept=873259 irq=873259 missed_irq=0 timeouts=0 spurious=0 rearms=1747632
+dma_irq stats (cumulative): jobs=882615 fast=1127 slept=881488 irq=881488 missed_irq=0 timeouts=0 spurious=0 rearms=1764103
+dma_irq stats (cumulative): jobs=884899 fast=1128 slept=883771 irq=883771 missed_irq=0 timeouts=0 spurious=0 rearms=1768670
+dma_irq stats (cumulative): jobs=887188 fast=1129 slept=886059 irq=886059 missed_irq=0 timeouts=0 spurious=0 rearms=1773247
+dma_irq stats (cumulative): jobs=889513 fast=1130 slept=888383 irq=888383 missed_irq=0 timeouts=0 spurious=0 rearms=1777896
+dma_irq stats (cumulative): jobs=891877 fast=1134 slept=890743 irq=890743 missed_irq=0 timeouts=0 spurious=0 rearms=1782620
+dma_irq stats (cumulative): jobs=894275 fast=1137 slept=893138 irq=893138 missed_irq=0 timeouts=0 spurious=0 rearms=1787413
+dma_irq stats (cumulative): jobs=896786 fast=1141 slept=895645 irq=895645 missed_irq=0 timeouts=0 spurious=0 rearms=1792431
+dma_irq stats (cumulative): jobs=897409 fast=1141 slept=896268 irq=896268 missed_irq=0 timeouts=0 spurious=0 rearms=1793677
+dma_irq stats (cumulative): jobs=898037 fast=1141 slept=896896 irq=896896 missed_irq=0 timeouts=0 spurious=0 rearms=1794933
+dma_irq stats (cumulative): jobs=898677 fast=1141 slept=897536 irq=897536 missed_irq=0 timeouts=0 spurious=0 rearms=1796213
+dma_irq stats (cumulative): jobs=899329 fast=1141 slept=898188 irq=898188 missed_irq=0 timeouts=0 spurious=0 rearms=1797517
+dma_irq stats (cumulative): jobs=900010 fast=1141 slept=898869 irq=898869 missed_irq=0 timeouts=0 spurious=0 rearms=1798879
+dma_irq stats (cumulative): jobs=900817 fast=1141 slept=899676 irq=899676 missed_irq=0 timeouts=0 spurious=0 rearms=1800493
