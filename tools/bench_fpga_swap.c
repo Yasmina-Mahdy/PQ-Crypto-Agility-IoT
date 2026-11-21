@@ -23,6 +23,7 @@
 #include "session-management/protocol.h"
 #include "hal/hal.h"
 #include "hal/fpga_state.h"
+#include "hal/fpga_setup.h"
 #include "hal_keccak/hal_keccak.h"
 #include "hal_keccak/oqs_sha3_hw.h"
 
@@ -83,6 +84,10 @@ int main(int argc, char **argv)
 {
     int swaps = argc > 1 ? atoi(argv[1]) : 5;
     if (sodium_init() < 0) return 1;
+    {   /* a combined bitstream has nothing to swap, and the swap script would load the single-design apps */
+        char why[400];
+        if (fpga_swap_refusal(fpga_state_is_combined(), pq_board_get(), why, sizeof why)) { fprintf(stderr, "bench_fpga_swap: %s\n", why); return 2; }
+    }
     setvbuf(stdout, NULL, _IOLBF, 0);
 
     printf("== 1. switching (%d round trips)\n", swaps);
