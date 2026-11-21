@@ -33,6 +33,7 @@ from questions import QUESTION_SET_VERSION, build_description, sanitize
 HERE = Path(__file__).resolve().parent
 DATA_CLASSES = ("waveform", "numeric", "event", "spot-reading", "imaging", "config", "firmware", "telemetry", "log")
 INITIATORS = ("device", "server", "either")
+RETENTION_HORIZON = {"seconds": "ephemeral", "days": "short-term", "years": "long-term", "permanent": "permanent"}
 TYPE_RE = re.compile(r"^(?!-)(?!.*--)[a-z0-9-]{1,63}(?<!-)$")
 
 
@@ -42,18 +43,18 @@ class EnrolError(Exception):
         self.code = code
 
 
-def cache_key(device, type_name, fields, dept, model):
-    s = "|".join([device, type_name, ",".join(sorted(fields)), dept, QUESTION_SET_VERSION, model])
+def cache_key(device, type_name, fields, dept, model, direction=None):
+    s = "|".join([device, type_name, ",".join(sorted(fields)), dept, QUESTION_SET_VERSION, model] + ([direction] if direction else []))
     return hashlib.sha256(s.encode()).hexdigest()
 
 
-def ask_jev(device, type_name, fields, dept, cache_dir, model):
+def ask_jev(device, type_name, fields, dept, cache_dir, model, direction=None):
     """Returns (answers, raw, cached). Cache key: device, type, sorted fields, department, question-set and model version."""
-    cf = Path(cache_dir) / f"{cache_key(device, type_name, fields, dept, model)}.json" if cache_dir else None
+    cf = Path(cache_dir) / f"{cache_key(device, type_name, fields, dept, model, direction)}.json" if cache_dir else None
     if cf and cf.exists():
         raw = json.loads(cf.read_text())
         return jev_adapter.to_answers(raw["response"]), raw, True
-    desc = build_description(device, type_name, fields, dept)   # sanitised: raw device text is never forwarded
+    desc = build_description(device, type_name, fields, dept, direction=direction)   # sanitised: raw device text is never forwarded
     try:
         resp = jev_adapter.ask(desc)
     except Exception as err:   # refused, timeout, DNS, HTTP error: JEV is down -> the gateway keeps the stream parked and retries
@@ -165,8 +166,16 @@ def enroll(a):
     if not fields:
         raise EnrolError("--fields is empty", 2)
     model = os.environ.get("JEV_MODEL", jev_adapter.JEV_MODEL)
-    answers, raw, cached = ask_jev(a.device, a.type, fields, a.department, a.cache_dir, model)
+    answers, raw, cached = ask_jev(a.device, a.type, fields, a.department, a.cache_dir, model, a.direction)
     labels = mapping.to_labels(answers, a.data_class)
+    jev_horizon = labels["horizon"]
+    if a.retention_hint:                     # a retention hint may only RAISE the horizon: horizon = max(JEV, hint), never lower
+        hint = RETENTION_HORIZON[a.retention_hint]
+        order = mapping.HORIZON_OF_LEVEL
+        if order.index(hint) > order.index(jev_horizon):
+            labels["horizon"] = hint
+            labels["why"] = list(labels["why"]) + [f"retention hint '{a.retention_hint}' raised the horizon from {jev_horizon} to {hint}"]
+        print(f"horizon: JEV {jev_horizon}, hint {hint} ({a.retention_hint}), used {labels['horizon']}", file=sys.stderr)
     entry = build_entry(a.type, labels, a, a.today, raw["response"].get("model", model))
     bad = prevalidate(entry)
     if bad:
@@ -197,7 +206,8 @@ def enroll(a):
         (Path(a.raw_dir) / f"{a.type}.raw_answers.json").write_text(json.dumps(raw, indent=1))
     print(json.dumps({"stream_type": a.type, "horizon": entry["horizon"], "reversibility": entry["reversibility"],
                       "aggregation": entry["aggregation"], "tier": r["tier"], "rho": round(r["rho"], 4), "mode": r["mode"],
-                      "registry_version": out["registry_version"], "cached": cached, "c_loader": bool(loader)}))
+                      "registry_version": out["registry_version"], "cached": cached, "c_loader": bool(loader),
+                      "jev_horizon": jev_horizon, "retention_hint": a.retention_hint, "direction": a.direction}))
     if a.sign_manifest:   # only after the registry is written
         sign_manifest(a, out["registry_version"])
     return 0
@@ -265,6 +275,8 @@ def main():
                     help="not carried by the wire declaration; default telemetry (recurring, the conservative reading)")
     ap.add_argument("--device-class", dest="device_class")
     ap.add_argument("--initiator", default="device")
+    ap.add_argument("--direction", choices=("telemetry", "command"), help="key 5 of the declaration; part of the label cache key and of the description JEV reads")
+    ap.add_argument("--retention-hint", dest="retention_hint", choices=tuple(RETENTION_HORIZON), help="key 7: may only raise the horizon JEV gives")
     ap.add_argument("--today", default=datetime.date.today().isoformat(), help="fixed date for reproducible runs")
     ap.add_argument("--cache-dir", default=str(HERE / "jev_cache")); ap.add_argument("--raw-dir")
     ap.add_argument("--loader", help="path to rv2_registry_report (Linux/WSL build)")

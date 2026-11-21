@@ -16,7 +16,7 @@
 #include "session-management/protocol.h"
 
 #define QMAX 512
-typedef struct { uint8_t p[L2S_HDR_SIZE + L2S_MSS]; size_t n; } pkt_t;
+typedef struct { uint8_t p[L2S_MAX_PKT]; size_t n; } pkt_t;
 typedef struct { pkt_t q[QMAX]; int head, tail; uint32_t *clock; int loss_pct, dup_pct; long sent; } wire_t;
 
 static int wire_send(void *ctx, const uint8_t *pkt, size_t len)
