@@ -314,6 +314,12 @@ static void t_kdf(void) {
     CK(!memcmp(g.aes_key_enc, p.aes_key_dec, 32) && !memcmp(g.iv_seed_enc, p.iv_seed_dec, 12), "gateway enc == peer dec");
     CK(!memcmp(g.aes_key_dec, p.aes_key_enc, 32) && !memcmp(g.iv_seed_dec, p.iv_seed_enc, 12), "gateway dec == peer enc");
     CK(memcmp(g.aes_key_enc, g.aes_key_dec, 32) != 0 && memcmp(g.iv_seed_enc, g.iv_seed_dec, 12) != 0, "the two directions get different keys and IV seeds");
+    /* Layer-2 frame keys (session_ctx_t.l2_key_*): own HKDF labels, one key per direction like the AES keys. */
+    CK(!memcmp(g.l2_key_enc, p.l2_key_dec, 32), "l2: gateway send key == peer receive key");
+    CK(!memcmp(g.l2_key_dec, p.l2_key_enc, 32), "l2: gateway receive key == peer send key");
+    CK(memcmp(g.l2_key_enc, g.l2_key_dec, 32) != 0, "l2: the two directions get different keys");
+    CK(memcmp(g.l2_key_enc, g.aes_key_enc, 32) != 0 && memcmp(g.l2_key_enc, g.aes_key_dec, 32) != 0 &&
+       memcmp(g.l2_key_dec, g.aes_key_enc, 32) != 0 && memcmp(g.l2_key_dec, g.aes_key_dec, 32) != 0, "l2: the l2 keys differ from both AES keys");
     { size_t cl = 0, pl = 0; uint8_t m[20] = "gateway to peer....", ct[64], o[64];
       CK(aead_encrypt(&g, m, 20, ct, &cl, NULL, 0) == CRYPTO_OK && aead_decrypt(&p, ct, cl, o, &pl, NULL, 0) == CRYPTO_OK && pl == 20 && !memcmp(o, m, 20), "gateway -> peer record decrypts");
       CK(aead_encrypt(&p, m, 20, ct, &cl, NULL, 0) == CRYPTO_OK && aead_decrypt(&g, ct, cl, o, &pl, NULL, 0) == CRYPTO_OK, "peer -> gateway record decrypts"); }
@@ -519,7 +525,8 @@ static int do_emit(const char *path) {
         int party = i & 1;
         if (kdf_derive(&c, sec, sl, ngw, npe, pg, gl[i % 4], pp, pl[i % 4], party ? PARTY_PEER : PARTY_GATEWAY) != CRYPTO_OK) { fclose(f); return 1; }
         fprintf(f, "K %d ", party); tohex(f, sec, sl); fputc(' ', f); tohex(f, ngw, 32); fputc(' ', f); tohex(f, npe, 32); fputc(' ', f); tohex(f, pg, gl[i % 4]); fputc(' ', f); tohex(f, pp, pl[i % 4]);
-        fputc(' ', f); tohex(f, c.aes_key_enc, 32); fputc(' ', f); tohex(f, c.iv_seed_enc, 12); fputc(' ', f); tohex(f, c.aes_key_dec, 32); fputc(' ', f); tohex(f, c.iv_seed_dec, 12); fputc('\n', f); nk++;
+        fputc(' ', f); tohex(f, c.aes_key_enc, 32); fputc(' ', f); tohex(f, c.iv_seed_enc, 12); fputc(' ', f); tohex(f, c.aes_key_dec, 32); fputc(' ', f); tohex(f, c.iv_seed_dec, 12);
+        fputc(' ', f); tohex(f, c.l2_key_enc, 32); fputc(' ', f); tohex(f, c.l2_key_dec, 32); fputc('\n', f); nk++;   /* + layer-2 frame keys */
     }
     for (int i = 0; i < 12; i++) {                                  /* HMAC */
         static const size_t kl[] = { 1, 20, 32, 64, 65, 131 }, dl[] = { 0, 1, 31, 64, 200, 1000 };
@@ -584,13 +591,15 @@ static int do_check(const char *path) {
             int rc = aead_decrypt(&c, BUF_B, cl, BUF_C, &pl, adl ? BUF_D : NULL, adl), want = atoi(rcs);
             CK(rc == want && c.seq_num_dec == sq, "T: tampered record (%zu B): this backend returns %d, the emitter got %d", cl, rc, want);
         } else if (t == 'K') {
-            char *party = field(&p), *sec = field(&p), *ngw = field(&p), *npe = field(&p), *pg = field(&p), *pp = field(&p), *ke = field(&p), *ie = field(&p), *kd = field(&p), *id = field(&p);
+            char *party = field(&p), *sec = field(&p), *ngw = field(&p), *npe = field(&p), *pg = field(&p), *pp = field(&p), *ke = field(&p), *ie = field(&p), *kd = field(&p), *id = field(&p), *le = field(&p), *ld = field(&p);
             static uint8_t b1[2048], b2[2048], b3[2048], b4[2048], b5[2048];
             size_t sl = unhex(sec, b1, sizeof b1), gl = unhex(pg, b4, sizeof b4), pl = unhex(pp, b5, sizeof b5);
             unhex(ngw, b2, 32); unhex(npe, b3, 32);
             session_ctx_t c; ctx_new(&c, KEM_CLASSICAL, SIG_CLASSICAL);
             int rc = kdf_derive(&c, b1, sl, b2, b3, b4, gl, b5, pl, atoi(party) ? PARTY_PEER : PARTY_GATEWAY);
             CK(rc == CRYPTO_OK && eqhex(ke, c.aes_key_enc, 32) && eqhex(ie, c.iv_seed_enc, 12) && eqhex(kd, c.aes_key_dec, 32) && eqhex(id, c.iv_seed_dec, 12), "K: kdf_derive result differs (party %s, pk %zu/%zu, rc=%d)", party, gl, pl, rc);
+            /* a missing field reads as "" and fails eqhex's length check, so records without the l2 keys fail too */
+            CK(rc == CRYPTO_OK && eqhex(le, c.l2_key_enc, 32) && eqhex(ld, c.l2_key_dec, 32), "K: l2 frame keys differ (party %s, pk %zu/%zu)", party, gl, pl);
         } else if (t == 'H') {
             char *key = field(&p), *data = field(&p), *mac = field(&p);
             static uint8_t d[2048]; uint8_t k[512], o[32], dm = 0;

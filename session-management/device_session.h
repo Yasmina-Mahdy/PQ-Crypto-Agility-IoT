@@ -18,6 +18,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "session-management/session_ctx.h"
+#include "risk_v2/include/rv2_wire.h"      /* the stream layer codec (risk_v2/src/wire/rv2_wire_codec.c: no engine needed) */
 
 typedef struct {
     /* write all len bytes; 0 on success */
@@ -26,6 +27,14 @@ typedef struct {
     int (*read)(void *io, uint8_t *buf, size_t len);
     void (*log)(void *io, const char *msg);          /* may be NULL */
     void *io;
+    /* May be NULL. Called once per session, right after the key exchange (before the device's
+     * certificate goes out), with the layer-2 frame keys: tx tags what we send, rx checks what we
+     * receive. Install them on the stream at once, with peer_has_keys = 1 -- l2s_set_auth() on the
+     * bare stream (ESP32), l2_set_frame_keys() on a Linux l2_link fd. Our certificate and Finished
+     * then go out tagged and the gateway answers in tagged frames, so both directions are
+     * authenticated before the handshake completes (session-management/l2_stream.h). A rekey does
+     * not call it again: the frame keys stay those of the first key exchange. */
+    void (*l2_keys)(void *io, const uint8_t tx[32], const uint8_t rx[32]);
 } dev_io_t;
 
 typedef struct dev_session dev_session_t;
@@ -47,9 +56,36 @@ int  dev_handshake(dev_session_t *d);
 int  dev_send(dev_session_t *d, const uint8_t *pt, size_t len);
 int  dev_recv(dev_session_t *d, uint8_t *pt, size_t cap);
 
+/* ---- Risk v2 stream layer (P1-9) ------------------------------------------------------------------------------------
+ * Off by default: a device that never calls dev_enable_streams behaves exactly as before (the gateway then decides its hop from its manifest).
+ * dev_enable_streams(d) BEFORE dev_handshake offers WIRE_CAP_STREAMS in the device's hello. From then on every record carries a stream:
+ * [stream_id 4 LE][payload]; stream 0 is the control stream (OPEN / ACCEPT / REFUSE / CLOSE). The gateway decides each stream when it opens
+ * (registry + rho) and escalates the connection to PQ first if it needs it, so dev_stream_open can be followed by a rekey inside dev_recv.
+ *   dev_stream_open            a named type (it must be in this device's signed manifest, or enrolled for it)
+ *   dev_stream_open_undefined  an "undefined" type: the proposed name plus the declaration (device type, fields, department, optional keys
+ *                              5 direction, 6 kind, 7 retention); the gateway has it labelled by JEV and decides it by rho
+ *   dev_stream_state           0 unknown / not answered yet, 1 accepted, 2 refused
+ *   dev_stream_send            one data record on an ACCEPTED stream (-1 otherwise)
+ *   dev_recv                   with streams on, control records are consumed here (ACCEPT / REFUSE are logged and recorded; it returns 0) and a
+ *                              data record is returned without its stream id; dev_last_stream() tells which stream it came on.
+ * Ids are 1..8 (device-opened ids have the top bit clear). */
+void     dev_enable_streams(dev_session_t *d);
+int      dev_stream_open(dev_session_t *d, uint32_t id, const char *type);
+int      dev_stream_open_undefined(dev_session_t *d, uint32_t id, const char *proposed_name, const rv2_wire_desc *desc);
+int      dev_stream_state(const dev_session_t *d, uint32_t id);
+uint32_t dev_stream_first_accepted(const dev_session_t *d);
+int      dev_stream_send(dev_session_t *d, uint32_t id, const uint8_t *data, size_t len);
+uint32_t dev_last_stream(const dev_session_t *d);
+
 const char *dev_strerror(int code);
 
 /* The modes of the established session (KEM_CLASSICAL / KEM_PQ, SIG_CLASSICAL / SIG_PQ). */
 void dev_modes(const dev_session_t *d, int *kem, int *sig);
+
+/* The layer-2 frame keys of the established session (tx = what we send, rx = what we receive),
+ * as derived by the first key exchange; a later rekey does not change them. To install them,
+ * use dev_io_t.l2_keys (at the key exchange), not this: installing only after the handshake
+ * leaves its end unprotected. 0, or -1 before the handshake completed. */
+int dev_l2_keys(const dev_session_t *d, uint8_t tx[32], uint8_t rx[32]);
 
 #endif

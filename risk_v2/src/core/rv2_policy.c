@@ -13,7 +13,7 @@ static const rv2_jnode *need(const rv2_jnode *o, const char *k, rv2_jtype t) {
 
 int rv2_policy_parse(const char *json, rv2_policy *out, char *err, size_t errlen) {
     static const char *const known[] = { "policy_version", "curve_epoch", "arrival_curve", "horizon_years", "q",
-        "y_years", "saturation_threshold", "calendar_tick_hours", "wear", "wear_rekey_fresh_exchange" };
+        "y_years", "saturation_threshold", "calendar_tick_hours", "wear", "wear_rekey_fresh_exchange", "tier_rule" };
     rv2_policy p; memset(&p, 0, sizeof p);
     rv2_jnode *root = NULL;
     int rc = -1;
@@ -66,7 +66,7 @@ int rv2_policy_parse(const char *json, rv2_policy *out, char *err, size_t errlen
     p.wear_bytes_limit = n->num;
     if (!(n = need(o, "records_limit", J_NUM)) || !(n->num > 0)) E("policy: wear.records_limit missing or not > 0");
     p.wear_records_limit = n->num;
-    p.wear_request_fraction = 0.9;
+    p.wear_request_fraction = RV2_WEAR_DEFAULT_FRACTION;
     if ((n = rv2_json_get(o, "request_fraction"))) {
         if (n->t != J_NUM || !(n->num > 0 && n->num <= 1)) E("policy: wear.request_fraction must be a number in (0,1]");
         p.wear_request_fraction = n->num;
@@ -75,6 +75,28 @@ int rv2_policy_parse(const char *json, rv2_policy *out, char *err, size_t errlen
         if (strcmp(o->keys[i], "bytes_limit") && strcmp(o->keys[i], "records_limit") && strcmp(o->keys[i], "request_fraction") && o->keys[i][0] != '_') E("policy: unknown field 'wear.%s'", o->keys[i]);
     if (!(n = need(root, "wear_rekey_fresh_exchange", J_BOOL))) E("policy: wear_rekey_fresh_exchange missing or not bool");
     p.wear_rekey_fresh_exchange = n->b;
+
+    /* tier rule: default = the higher of the two single-axis tiers; an explicit table must name all 6 cells with valid tiers */
+    for (int r = 0; r < 3; r++) for (int a = 0; a < 2; a++) p.tier_rule[r][a] = rv2_tier_of((rv2_reversibility)r, (rv2_aggregation)a);
+    if ((o = rv2_json_get(root, "tier_rule"))) {
+        if (o->t != J_OBJ) E("policy: tier_rule must be an object {reversibility: {aggregation: tier}}");
+        for (int r = 0; r < 3; r++) {
+            const rv2_jnode *row = need(o, rv2_reversibility_name((rv2_reversibility)r), J_OBJ);
+            if (!row) E("policy: tier_rule.%s missing", rv2_reversibility_name((rv2_reversibility)r));
+            for (int a = 0; a < 2; a++) {
+                const rv2_jnode *c = need(row, rv2_aggregation_name((rv2_aggregation)a), J_STR);
+                int t = 0;
+                for (; c && t < RV2_TIER_COUNT; t++) if (!strcmp(c->str, rv2_tier_name((rv2_tier)t))) break;
+                if (!c || t == RV2_TIER_COUNT) E("policy: tier_rule.%s.%s missing or not low/moderate/high", rv2_reversibility_name((rv2_reversibility)r), rv2_aggregation_name((rv2_aggregation)a));
+                p.tier_rule[r][a] = (rv2_tier)t;
+            }
+            if (row->n != 2) E("policy: tier_rule.%s must have exactly one-off and recurring", rv2_reversibility_name((rv2_reversibility)r));
+        }
+        if (o->n != 3) E("policy: tier_rule must have exactly recoverable, partial, irreversible");
+        p.tier_rule_explicit = 1;
+    }
+    if (p.curve_f[p.n_points - 1] < p.saturation_threshold)
+        snprintf(p.warnings, sizeof p.warnings, "the arrival curve's last point F=%.4g is below saturation_threshold %.4g (saturation can never trigger)", p.curve_f[p.n_points - 1], p.saturation_threshold);
 
     *out = p; rc = 0;
 done:
