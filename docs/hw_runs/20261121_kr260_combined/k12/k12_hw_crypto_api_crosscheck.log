@@ -1,0 +1,22 @@
+# k12 hw_crypto_api_crosscheck x3 after the test fix (efe654a) Sat Nov 21 13:36:32 UTC 2026; AES clock 99,999,999 Hz, Keccak clock 249,999,998 Hz (pl1_ref); state combined
+== (a) no env var (cached, expect 128 B)
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hw_crypto_api_crosscheck: seed=1 AES_GCM_DMA_MIN_BYTES=(unset); expects DMA buffer mode cached and the AXI-Lite/DMA threshold 128 B (default for the cached DMA buffer)
+PASS: 1 round(s), 21 lengths x 7 AAD sizes, 3654 checks
+per-path counts (calls served): AXI-Lite enc 76 dec 374 | DMA enc 71 dec 354 | SW fallback enc 0 dec 0 (busy 0) | BACKEND_SW enc 147 dec 294
+EXIT: 0
+
+== (b) AES_GCM_DMA_MIN_BYTES=17 (old split, new copy code)
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hw_crypto_api_crosscheck: seed=1 AES_GCM_DMA_MIN_BYTES=17; expects DMA buffer mode cached and the AXI-Lite/DMA threshold 17 B (AES_GCM_DMA_MIN_BYTES)
+PASS: 1 round(s), 21 lengths x 7 AAD sizes, 3654 checks
+per-path counts (calls served): AXI-Lite enc 10 dec 45 | DMA enc 137 dec 683 | SW fallback enc 0 dec 0 (busy 0) | BACKEND_SW enc 147 dec 294
+EXIT: 0
+
+== (c) AES_GCM_DMA_CACHED=0 (uncached, expect 17 B)
+aes_gcm_dma: DMA buffer mode uncached write-combine (32-bit copies) (forced by AES_GCM_DMA_CACHED=0)
+hw_crypto_api_crosscheck: seed=1 AES_GCM_DMA_MIN_BYTES=(unset); expects DMA buffer mode uncached and the AXI-Lite/DMA threshold 17 B (default for the uncached DMA buffer)
+PASS: 1 round(s), 21 lengths x 7 AAD sizes, 3654 checks
+per-path counts (calls served): AXI-Lite enc 10 dec 45 | DMA enc 137 dec 683 | SW fallback enc 0 dec 0 (busy 0) | BACKEND_SW enc 147 dec 294
+EXIT: 0
+new dmesg lines since K12 start: 0
