@@ -1,0 +1,104 @@
+{
+ "policy_version": "grid-curve-high",
+ "curve_epoch": "2026-10-30",
+ "arrival_curve": [
+  [
+   0,
+   0.0
+  ],
+  [
+   1,
+   0.0129
+  ],
+  [
+   2,
+   0.048
+  ],
+  [
+   3,
+   0.1019
+  ],
+  [
+   5,
+   0.2359
+  ],
+  [
+   7,
+   0.3711
+  ],
+  [
+   10,
+   0.5411
+  ],
+  [
+   12,
+   0.6292
+  ],
+  [
+   15,
+   0.7295
+  ],
+  [
+   20,
+   0.8364
+  ],
+  [
+   25,
+   0.8978
+  ],
+  [
+   30,
+   0.9342
+  ],
+  [
+   40,
+   0.9704
+  ],
+  [
+   50,
+   0.9855
+  ],
+  [
+   60,
+   0.9923
+  ],
+  [
+   70,
+   0.9957
+  ],
+  [
+   80,
+   0.9975
+  ]
+ ],
+ "horizon_years": {
+  "ephemeral": 0.02,
+  "short-term": 1,
+  "long-term": 10,
+  "permanent": 50
+ },
+ "q": {
+  "low": 0.5,
+  "moderate": 0.2,
+  "high": 0.05
+ },
+ "y_years": 0,
+ "saturation_threshold": 0.99,
+ "calendar_tick_hours": 24,
+ "wear": {
+  "bytes_limit": 4294967296,
+  "records_limit": 1048576,
+  "request_fraction": 0.9
+ },
+ "wear_rekey_fresh_exchange": false,
+ "_arrival_model": {
+  "source": "policy.json _arrival_model alternative reading 'high' (upper reading (the shipped curve))",
+  "params": {
+   "mu": 2.3211,
+   "sigma": 0.7379
+  },
+  "survey_offset_years_ASSUMED": 1.0,
+  "note": "test fixture; extended to year 80"
+ },
+ "_notes": "Test fixture for the sensitivity grid (decision D-1). Not a policy to deploy."
+}

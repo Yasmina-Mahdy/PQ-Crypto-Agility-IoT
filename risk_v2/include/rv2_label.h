@@ -44,6 +44,9 @@ int        rv2_label_submit(rv2_label *l, uint64_t ticket, const char *type, con
 size_t     rv2_label_poll(rv2_label *l, uint64_t now_ms, rv2_label_done *out, size_t cap);
 /* rv2_reload(eng, NULL, done->registry_path) and, on success, remember the path as the base for the next job. 0 ok, -1 failed. */
 int        rv2_label_apply(rv2_label *l, rv2_engine *eng, const rv2_label_done *done, char *err, size_t errlen);
+/* P0-3: escalation events the reloads done by rv2_label_apply raised (a session whose mode a new registry or reload raised). The caller must act
+ * on them exactly as on a tick event. Returns the number written to out (<= cap); they are removed from the adapter. */
+size_t     rv2_label_take_events(rv2_label *l, rv2_event *out, size_t cap);
 size_t     rv2_label_queued(const rv2_label *l);                 /* queued + running */
 /* 1 if the job failed because JEV could not be reached (exit 3, killed on timeout, could not start): retry later. */
 int        rv2_label_jev_unavailable(const rv2_label_done *done);
@@ -51,6 +54,11 @@ int        rv2_label_jev_unavailable(const rv2_label_done *done);
  *   ok and applied          -> rv2_wire_label_ready (rho decides)             returns RV2_LABEL_READY
  *   JEV unavailable         -> rv2_wire_label_retry at now + backoff_ms       returns RV2_LABEL_RETRY
  *   anything else           -> rv2_wire_label_failed (stream refused)         returns RV2_LABEL_FAILED */
+/* P0-2, at gateway start: which registry to run. The newest registry-N.json in work_dir that loads and still contains every base entry
+ * unchanged; otherwise base_path. out = the path; why = a sentence to log. Returns 0, or -1 when a file differs from the base (hand edit) or
+ * the base does not load: the caller must refuse to start. */
+int        rv2_label_pick_registry(const char *work_dir, const char *base_path, int test_mode, double today_days,
+                                   char *out, size_t outlen, char *why, size_t whylen);
 enum { RV2_LABEL_READY, RV2_LABEL_RETRY, RV2_LABEL_FAILED };
 int        rv2_label_finish(rv2_label *l, rv2_engine *eng, rv2_wire *w, const rv2_label_done *done, uint64_t now_ms, uint64_t backoff_ms);
 #endif
