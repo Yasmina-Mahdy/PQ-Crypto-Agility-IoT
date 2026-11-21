@@ -47,7 +47,11 @@ KECCAK_CLK_HZ=${KECCAK_CLK_HZ:-$(cfg_define PQ_CLK_KR260_KECCAK_HZ)}
 COMBINED_AES_CLK_HZ=${COMBINED_AES_CLK_HZ:-$(cfg_define PQ_CLK_KR260_COMBINED_AES_HZ)}
 COMBINED_KECCAK_CLK_HZ=${COMBINED_KECCAK_CLK_HZ:-$(cfg_define PQ_CLK_KR260_COMBINED_KECCAK_HZ)}
 CLK_TOLERANCE_PPM=${CLK_TOLERANCE_PPM:-$(cfg_define PQ_CLK_TOLERANCE_PPM)}
-FPGA=/sys/class/fpga_manager/fpga0
+# Paths (defaults = the board; the env overrides exist so the tests can run the whole script against stubs, no root, no board)
+FPGA=${FPGA_SYSFS:-/sys/class/fpga_manager/fpga0}
+FW_DIR=${XILINX_FW_DIR:-/lib/firmware/xilinx}
+DEV_DIR=${PQ_DEV_DIR:-/dev}
+UDMABUF_SYSFS=${PQ_UDMABUF_SYSFS:-/sys/class/u-dma-buf}
 
 if [ -z "${UDMABUF_KO:-}" ]; then
     home=$(getent passwd "${SUDO_USER:-$(id -un)}" | cut -d: -f6)
@@ -98,8 +102,12 @@ case "${1:-}" in
 esac
 [ "$(id -u)" -eq 0 ] || die "must run as root"
 [ -n "${UDMABUF_KO:-}" ] && [ -f "$UDMABUF_KO" ] || die "u-dma-buf.ko not found (set UDMABUF_KO)"
-[ -d "/lib/firmware/xilinx/$APP" ] || die "xmutil app '$APP' not installed in /lib/firmware/xilinx/$APP" \
-    "(run: sudo sh $( [ "$1" = aes ] && echo hal/board/setup_aes_on_board.sh || echo hal_keccak/board/setup_on_board.sh ))"
+case "$1" in
+    aes)      HINT="run: sudo sh hal/board/setup_aes_on_board.sh" ;;
+    keccak)   HINT="run: sudo sh hal_keccak/board/setup_on_board.sh" ;;
+    combined) HINT="install B's combined bitstream + .dtbo + shell.json there; the repo has no setup script for it, and the app name is COMBINED_APP (default combined)" ;;
+esac
+[ -d "$FW_DIR/$APP" ] || die "xmutil app '$APP' not installed in $FW_DIR/$APP ($HINT)"
 
 t0=$(now)
 echo none > "$STATE" || die "cannot write $STATE"
@@ -112,15 +120,15 @@ fi
 
 insmod "$UDMABUF_KO" || die "insmod u-dma-buf failed"
 xmutil loadapp "$APP" >/dev/null 2>&1 || die "xmutil loadapp $APP failed"
-for _ in $(seq 100); do [ -e /dev/udmabuf0 ] && break; sleep 0.02; done
-[ -e /dev/udmabuf0 ] || die "the $APP overlay did not create /dev/udmabuf0"
+for _ in $(seq 100); do [ -e $DEV_DIR/udmabuf0 ] && break; sleep 0.02; done
+[ -e $DEV_DIR/udmabuf0 ] || die "the $APP overlay did not create /dev/udmabuf0"
 if [ "$1" = combined ]; then   # the combined board config puts the Keccak buffer on udmabuf1
-    for _ in $(seq 100); do [ -e /dev/udmabuf1 ] && break; sleep 0.02; done
-    [ -e /dev/udmabuf1 ] || die "the $APP overlay did not create /dev/udmabuf1 (Keccak buffer)"
+    for _ in $(seq 100); do [ -e $DEV_DIR/udmabuf1 ] && break; sleep 0.02; done
+    [ -e $DEV_DIR/udmabuf1 ] || die "the $APP overlay did not create /dev/udmabuf1 (Keccak buffer)"
 fi
 if [ "$1" = aes ] || [ "$1" = combined ]; then
-    for _ in $(seq 50); do [ -e /sys/class/u-dma-buf/udmabuf0/sync_mode ] && break; sleep 0.02; done
-    echo 2 > /sys/class/u-dma-buf/udmabuf0/sync_mode || die "cannot set sync_mode 2"
+    for _ in $(seq 50); do [ -e $UDMABUF_SYSFS/udmabuf0/sync_mode ] && break; sleep 0.02; done
+    echo 2 > $UDMABUF_SYSFS/udmabuf0/sync_mode || die "cannot set sync_mode 2"
 fi
 
 st=$(cat "$FPGA/state" 2>/dev/null)
