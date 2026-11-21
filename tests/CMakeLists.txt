@@ -80,6 +80,13 @@ target_include_directories(test_keccak_suspend PRIVATE ${CMAKE_SOURCE_DIR}/hal $
 target_link_libraries(test_keccak_suspend PRIVATE Threads::Threads)
 add_test(NAME test_keccak_suspend COMMAND test_keccak_suspend)
 
+# Keccak ID / VERSION classify and core soft reset (gating, timeout, recovery order); keccak_hw.c is #included, plain-memory registers + a bus thread
+add_executable(test_keccak_sreset test_keccak_sreset.c)
+target_compile_options(test_keccak_sreset PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
+target_include_directories(test_keccak_sreset PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak)
+target_link_libraries(test_keccak_sreset PRIVATE Threads::Threads)
+add_test(NAME test_keccak_sreset COMMAND test_keccak_sreset)
+
 # Interrupt-driven DMA completion (hal/dma_irq.h), OFF by default in the HAL. Fake UIO device (socketpair modelling the
 # kernel's uio_pdrv_genirq re-arm rule) and fake DMA/engine registers; no board. test_dma_irq: the wait logic alone;
 # test_aes_dma_irq: aes_gcm_dma.c in simulation + hal.c failure/re-probe; test_keccak_irq: the real Keccak driver on a

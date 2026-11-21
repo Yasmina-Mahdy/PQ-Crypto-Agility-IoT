@@ -82,15 +82,23 @@
 #define DMASR_ERRORS             (DMASR_DMAINTERR | DMASR_DMASLVERR | DMASR_DMADECERR)
 #define DMASR_IRQ_CLEAR          (DMASR_IOC_IRQ | DMASR_DLY_IRQ | DMASR_ERR_IRQ)
 
-/* ---------------- ID / VERSION (W1) -- TODO, offsets NOT finalised ----------------
- * B (RTL) has not fixed where the Keccak ID and VERSION registers live. Do NOT guess: these are
- * placeholders that mean "unset", and nothing reads them. Fill in once B hands over the final map
- * (docs/HW_PLAN_2026-11.md W1), then add the check next to the AES one (hal/board_config.h).
- * TODO(B/W1): KECCAK_REG_ID_OFFSET, KECCAK_REG_VERSION_OFFSET, KECCAK_ID_VALUE */
-#define KECCAK_REG_UNSET         0xFFFFFFFFu
-#define KECCAK_REG_ID_OFFSET     KECCAK_REG_UNSET   /* TODO(B/W1) */
-#define KECCAK_REG_VERSION_OFFSET KECCAK_REG_UNSET  /* TODO(B/W1) */
-#define KECCAK_ID_VALUE          KECCAK_REG_UNSET   /* TODO(B/W1) */
+/* ---------------- CTRL / ID / VERSION (B's RTL, same on both boards; offsets from the Keccak core base) ----------------
+ * The core's registers alias across the window every 0x20, so a wrong offset silently hits a real register: use exactly these.
+ *   CTRL    0x10  bit 0 = soft reset: write 1 (a FULL 32-bit write), it self-clears and is never stored; reads 1 while
+ *                 running, so poll until bit 0 reads 0. Clears the core, the input logic, the output FIFO and STATUS
+ *                 (overflow, not-empty, level); KEEPS MODE, OUT_LANES and SCRATCH (so the driver's MODE cache stays
+ *                 valid). Does NOT touch the DMA.
+ *   ID      0x18  0x4B454343 ("KECC"), read-only
+ *   VERSION 0x1C  0x00010001, read-only: [31:16] = version, bit 0 = "soft reset present"
+ * The soft reset is only issued when ID reads KECCAK_ID_VALUE AND VERSION bit 0 is set (see keccak_hw.c): on an old
+ * bitstream 0x10/0x18/0x1C may alias real registers. */
+#define KECCAK_REG_CTRL            0x10
+#define KECCAK_CTRL_SOFT_RESET     (1u << 0)
+#define KECCAK_REG_ID              0x18
+#define KECCAK_ID_VALUE            0x4B454343u
+#define KECCAK_REG_VERSION         0x1C
+#define KECCAK_VERSION_SOFT_RESET  (1u << 0)
+#define KECCAK_VERSION_NUMBER(v)   (((v) >> 16) & 0xFFFFu)
 
 /* DMA only has 32-bit address bits wired in this design (HP0 low DDR 0..2GB) */
 #define KECCAK_DMA_ADDR_LIMIT    0x80000000UL
