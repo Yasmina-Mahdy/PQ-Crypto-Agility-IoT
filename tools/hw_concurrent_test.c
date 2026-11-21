@@ -19,8 +19,11 @@
  * before and after the call; each engine's counters are only touched by that engine's thread, so the difference is
  * exact. The start and end (CLOCK_MONOTONIC) of every HAL call are recorded; the OpenSSL reference work is outside
  * those intervals. Overlap is computed only between calls the HARDWARE served (or, with --sw, between all calls).
- * An interval is the wall time of the HAL call (CPU set-up, copies and the engine), so it is an upper bound on the
- * time the engine itself was busy.
+ * An interval is the wall time of the HAL call (lock, buffer copies, register set-up and the engine), so it is an
+ * upper bound on the time the engine itself was busy: timing the engine phase alone would need a hook inside the HAL.
+ * To keep the wall-clock overlap honest the two threads are pinned to separate cores (the run fails if that is not
+ * possible), and one warm-up call per engine runs before the barrier, so first-call set-up (mmap, buffer, lock file)
+ * is not logged as a hardware interval.
  *
  * Do NOT call take_hw_lock() (hal/hal_flock.h) here: hal.c takes /run/aes_gcm_hw.lock itself for every call, and a
  * second descriptor holding it would make every AES call look "busy in another process" and go to software.
@@ -33,6 +36,8 @@
  *     --seed N           base seed (default: time ^ pid); the per-thread seeds are printed, rerun with --seed N
  *     --aes-only / --keccak-only   one engine only (solo baselines)
  *     --sw               software backends (BACKEND_SW, KECCAK_BACKEND_SW): checks the test itself on a PC
+ *     --min-overlap PCT  with both engines, also require the time both HAL calls were in progress to be at least PCT %
+ *                        of the smaller engine's total call time (default 0: at least one overlapping pair)
  *     --self-check-fail  inject one fault per check type on purpose (AES: encrypt reference, decrypt reference, a tamper
  *                        that flips nothing; Keccak: digest reference): every one must be detected, then exit 1.
  *                        Needs >= 16 AES ops for the tamper check. Failures beyond the injected ones are reported.
@@ -54,6 +59,7 @@
 #define _GNU_SOURCE
 #include <inttypes.h>
 #include <pthread.h>
+#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -128,7 +134,7 @@ static void ivec_push(ivec_t *a, uint64_t t0, uint64_t t1, int path) {
 /* ------------------------------------------------------------------ one worker = one engine, one thread */
 typedef struct {
     /* configuration: written by main before the thread starts, read-only afterwards */
-    int engine, sw, inject;
+    int engine, sw, inject, cpu;                         /* cpu: core to pin this thread to, -1 = not pinned */
     uint64_t seed, max_ops, run_ns;
     pthread_barrier_t *bar;
     /* results: written only by this thread, read by main after pthread_join */
@@ -136,9 +142,9 @@ typedef struct {
     uint64_t by_path[P_COUNT];
     uint64_t start_ns, end_ns, busy_ns;
     unsigned printed;
-    int inject_done, inject_seen;
+    int inject_done, inject_seen, pinned;
     ivec_t iv;
-} worker_t;
+} __attribute__((aligned(64))) worker_t;                 /* own cache lines: no false sharing between the two workers */
 
 static void mismatch(worker_t *w, uint64_t op, const char *what, size_t len, const uint8_t *got, const uint8_t *want,
                      size_t n, const char *extra) {
@@ -408,6 +414,12 @@ static void *worker_main(void *arg) {
         kb = calloc(1, sizeof *kb);
         if (!kb || !(kb->msg = malloc(MAX_MSG)) || !(kb->evp = EVP_MD_CTX_new())) { fprintf(stderr, "out of memory\n"); exit(2); }
     }
+    if (w->cpu >= 0) {                                   /* one core per engine thread: wall-clock overlap is not time-slicing */
+        cpu_set_t set;
+        CPU_ZERO(&set);
+        CPU_SET(w->cpu, &set);
+        w->pinned = pthread_setaffinity_np(pthread_self(), sizeof set, &set) == 0 && sched_getcpu() == w->cpu;
+    }
     if (w->bar) pthread_barrier_wait(w->bar);
     w->start_ns = now_ns();
     uint64_t deadline = w->start_ns + w->run_ns;
@@ -463,14 +475,15 @@ static uint64_t sum_ns(const ival_t *a, size_t n) { uint64_t s = 0; for (size_t 
 
 /* ------------------------------------------------------------------ main */
 static void usage(const char *p) {
-    fprintf(stderr, "usage: %s [--seconds S | --ops N] [--seed N] [--aes-only | --keccak-only] [--sw] [--self-check-fail]\n", p);
+    fprintf(stderr, "usage: %s [--seconds S | --ops N] [--seed N] [--aes-only | --keccak-only] [--sw] [--self-check-fail]"
+                    " [--min-overlap PCT]\n", p);
     exit(2);
 }
 static const char *env_or(const char *k) { const char *v = getenv(k); return v ? v : "(unset)"; }
 static double pct(double a, double b) { return b > 0 ? 100.0 * a / b : 0.0; }
 
 int main(int argc, char **argv) {
-    double seconds = 20.0;
+    double seconds = 20.0, min_overlap = 0.0;
     uint64_t ops = 0, seed = 0;
     int have_seed = 0, aes_on = 1, kec_on = 1, sw = 0, inject = 0;
     for (int i = 1; i < argc; i++) {
@@ -488,6 +501,9 @@ int main(int argc, char **argv) {
             seed = strtoull(v, &end, 0);
             if (*end || *v == '-' || !*v) usage(argv[0]);
             have_seed = 1;
+        } else if (!strcmp(a, "--min-overlap") && i + 1 < argc) {
+            min_overlap = strtod(argv[++i], &end);
+            if (*end || !(min_overlap >= 0 && min_overlap <= 100)) usage(argv[0]);
         }
         else if (!strcmp(a, "--aes-only")) kec_on = 0;
         else if (!strcmp(a, "--keccak-only")) aes_on = 0;
@@ -506,6 +522,14 @@ int main(int argc, char **argv) {
         w[e].seed = splitmix(seed + (uint64_t)e);
     }
     int on[2] = {aes_on, kec_on};
+    w[0].cpu = w[1].cpu = -1;
+    if (aes_on && kec_on) {                              /* the first two cores this process may use */
+        cpu_set_t set;
+        int got = 0;
+        if (sched_getaffinity(0, sizeof set, &set) == 0)
+            for (int c = 0; c < CPU_SETSIZE && got < 2; c++) if (CPU_ISSET(c, &set)) w[got++].cpu = c;
+        if (got < 2) w[0].cpu = w[1].cpu = -1;
+    }
 
     printf("hw_concurrent_test: engines %s%s%s, backend %s, %s, base seed %" PRIu64 " (rerun: --seed %" PRIu64 ")\n",
            aes_on ? "AES-GCM" : "", aes_on && kec_on ? " + " : "", kec_on ? "Keccak" : "",
@@ -514,6 +538,17 @@ int main(int argc, char **argv) {
     for (int e = 0; e < 2; e++) if (on[e]) printf("  %s thread seed %" PRIu64 "\n", ENG_NAME[e], w[e].seed);
     printf("  env: PQ_BOARD=%s AES_GCM_DMA_IRQ=%s KECCAK_IRQ=%s AES_GCM_DMA_MIN_BYTES=%s\n", env_or("PQ_BOARD"),
            env_or("AES_GCM_DMA_IRQ"), env_or("KECCAK_IRQ"), env_or("AES_GCM_DMA_MIN_BYTES"));
+    printf("       KECCAK_VERIFY=%s KECCAK_MIN_HW_BYTES=%s KECCAK_SQUEEZE_LANES=%s KECCAK_STRICT=%s\n",
+           env_or("KECCAK_VERIFY"), env_or("KECCAK_MIN_HW_BYTES"), env_or("KECCAK_SQUEEZE_LANES"), env_or("KECCAK_STRICT"));
+    const char *kv = getenv("KECCAK_VERIFY");
+    if (kv && !strcmp(kv, "1"))
+        printf("  NOTE: KECCAK_VERIFY=1 also hashes every FPGA result in software INSIDE the HAL call: the Keccak\n"
+               "        intervals then include software time and the overlap figures are inflated\n");
+    if (aes_on && kec_on) {
+        if (w[0].cpu >= 0) printf("  threads pinned: AES-GCM on core %d, Keccak on core %d\n", w[0].cpu, w[1].cpu);
+        else printf("  fewer than two cores available: the threads cannot be pinned apart\n");
+        printf("  overlap requirement: %s\n", min_overlap > 0 ? "--min-overlap (see below)" : "at least one overlapping pair (--min-overlap 0)");
+    }
     if (inject) printf("  --self-check-fail: faults injected on purpose (AES: encrypt and decrypt references, one tamper "
                        "that flips nothing; Keccak: one digest reference)\n");
 
@@ -526,6 +561,28 @@ int main(int argc, char **argv) {
         }
     }
     if (aes_on) printf("  AES software backend (reference for fallbacks only): %s\n", hal_sw_aes_backend_name());
+
+    /* Warm-up, outside the measurement: the first BACKEND_HW call reads the configuration, opens and maps the DMA
+     * buffer and registers (and the UIO device with AES_GCM_DMA_IRQ=1) and opens the lock file. Without this, that
+     * one long call would be logged as a hardware interval. One small (AXI-Lite) and one larger (DMA) message. */
+    if (aes_on) {
+        static uint8_t wpt[256], wct[256 + 16], wout[256];
+        session_ctx_t c;
+        memset(&c, 0, sizeof c);
+        c.backend = sw ? BACKEND_SW : BACKEND_HW;
+        c.aes_key_enc[0] = c.aes_key_dec[0] = 1;
+        size_t lens[2] = {16, sizeof wpt}, ol;
+        for (int i = 0; i < 2; i++) {
+            c.seq_num_enc = c.seq_num_dec = 0;
+            if (hal_aes_gcm_encrypt(&c, wpt, lens[i], NULL, 0, wct, &ol) != CRYPTO_OK ||
+                hal_aes_gcm_decrypt(&c, wct, ol, NULL, 0, wout, &ol) != CRYPTO_OK || memcmp(wout, wpt, lens[i]))
+                printf("  warm-up: AES round trip of %zu B failed (the run will show it)\n", lens[i]);
+        }
+    }
+    if (kec_on) {
+        static uint8_t wm[256], wd[32];
+        hal_keccak_hash(KECCAK_MODE_SHA3_256, wm, sizeof wm, wd, sizeof wd);
+    }
     hal_reset_stats();
     hal_keccak_reset_stats();
 
@@ -599,15 +656,24 @@ int main(int argc, char **argv) {
         size_t ao = count_overlapping(a, na, k, nk), ko = count_overlapping(k, nk, a, na);
         double both = both_busy_ns(a, na, k, nk) / 1e9, abusy = sum_ns(a, na) / 1e9, kbusy = sum_ns(k, nk) / 1e9;
         const char *what = sw ? "HAL calls" : "HAL calls served by the hardware";
-        printf("\nOverlap (%s; an interval is the whole HAL call, an upper bound on engine activity):\n", what);
-        printf("  both threads running: %.3f s (start offset %.3f ms)\n", window,
+        printf("\nOverlap of %s in progress at the same time\n", what);
+        printf("  (an interval is the whole HAL call: lock, buffer copies and register set-up included, so this is an\n"
+               "   upper bound on the time both ENGINES computed together; the engine phase alone is not timed)\n");
+        printf("  threads %s; both running: %.3f s (start offset %.3f ms)\n",
+               w[0].pinned && w[1].pinned ? "pinned to separate cores" : "NOT pinned apart", window,
                (double)(w[0].start_ns > w[1].start_ns ? w[0].start_ns - w[1].start_ns : w[1].start_ns - w[0].start_ns) / 1e6);
         printf("  AES calls overlapping a Keccak call: %zu of %zu (%.1f%%)\n", ao, na, pct((double)ao, (double)na));
         printf("  Keccak calls overlapping an AES call: %zu of %zu (%.1f%%)\n", ko, nk, pct((double)ko, (double)nk));
-        printf("  both engines busy at the same time: %.3f s = %.1f%% of AES busy (%.3f s), %.1f%% of Keccak busy "
-               "(%.3f s), %.1f%% of the common window\n", both, pct(both, abusy), abusy, pct(both, kbusy), kbusy,
-               pct(both, window));
+        double smaller = abusy < kbusy ? abusy : kbusy, share = pct(both, smaller);
+        printf("  time with both HAL calls in progress: %.3f s = %.1f%% of AES call time (%.3f s), %.1f%% of Keccak call "
+               "time (%.3f s), %.1f%% of the common window; %.1f%% of the smaller (checked against --min-overlap %.1f)\n",
+               both, pct(both, abusy), abusy, pct(both, kbusy), kbusy, pct(both, window), share, min_overlap);
         if (ao == 0 || ko == 0) { printf("  FAIL: the two engines never ran at the same time\n"); fail = 1; }
+        if (share < min_overlap) { printf("  FAIL: overlap %.1f%% is below --min-overlap %.1f%%\n", share, min_overlap); fail = 1; }
+        if (!(w[0].pinned && w[1].pinned)) {
+            printf("  FAIL: the threads are not on separate cores, so overlapping wall time may be time-slicing\n");
+            fail = 1;
+        }
         free(a); free(k);
     }
     hal_keccak_shutdown();
