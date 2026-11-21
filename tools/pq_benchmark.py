@@ -32,7 +32,7 @@ aes_gcm_pynq_wrapper.bit is retired). It is loaded ONLY with tools/load_overlay.
 same process and refuses a wrong clock. Save that output (<combined .bit from B> / <combined .dtbo from B> = B's file names):
     sudo XILINX_XRT=/usr /usr/local/share/pynq-venv/bin/python3 tools/load_overlay.py --board pynqz2 --bit <combined .bit from B> --dtbo <combined .dtbo from B> | tee ~/results/overlay.log
     sudo python3 tools/pq_benchmark.py --board pynqz2 --overlay-log ~/results/overlay.log --bitstream <combined .bit from B>
-  (or --fclk0-mhz 100.0 --fclk1-mhz 50.0; both are recorded in metadata.json). Nothing may start PYNQ after the overlay is loaded; this tool does not, and fclk0/fclk1 are taken ONLY
+  (or --fclk0-mhz 100.0 --fclk1-mhz 58.823529; both are recorded in metadata.json). Nothing may start PYNQ after the overlay is loaded; this tool does not, and fclk0/fclk1 are taken ONLY
   from that log / options ("not provided" otherwise). PQ_BOARD=pynqz2 is set for every child by the tool (sudo would drop
   it if you set it yourself; you do not need to).
 

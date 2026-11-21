@@ -241,22 +241,26 @@ int main(void) {
     printf("\n[j] two expected clocks per board, and the tolerance\n");
     {
         const pq_board_t *k = &PQ_BOARD_KR260_COMBINED, *z = &PQ_BOARD_PYNQZ2, *s0 = &PQ_BOARD_KR260;
-        CHECK("PYNQ-Z2 combined: AES 100 MHz (FCLK0), Keccak 50 MHz (FCLK1)", z->aes_clk_hz == 100000000UL && z->keccak_clk_hz == 50000000UL);
+        CHECK("PYNQ-Z2 combined: AES 100 MHz (FCLK0), Keccak 58.82 MHz = 58,823,529 Hz (FCLK1)", z->aes_clk_hz == 100000000UL && z->keccak_clk_hz == 58823529UL);
         CHECK("KR260 combined: AES 99,999,999 Hz (pl0_ref), Keccak 249,999,998 Hz (pl1_ref)", k->aes_clk_hz == 99999999UL && k->keccak_clk_hz == 249999998UL);
         CHECK("single-design KR260: pl_clk0 per design, AES 99,999,999 / Keccak 249,999,998 (what fpga_swap.sh always used); fclk0_mhz still 100",
               s0->aes_clk_hz == 99999999UL && s0->keccak_clk_hz == 249999998UL && s0->fclk0_mhz == 100);
         CHECK("tolerance is 1 % (10000 ppm)", PQ_CLK_TOLERANCE_PPM == 10000UL);
-        CHECK("exact reading passes", pq_clock_ok(100000000UL, 100000000UL) && pq_clock_ok(50000000UL, 50000000UL));
+        CHECK("exact reading passes", pq_clock_ok(100000000UL, 100000000UL) && pq_clock_ok(58823529UL, 58823529UL));
         CHECK("in tolerance: 99,999,999 Hz for 100,000,000 passes", pq_clock_ok(100000000UL, 99999999UL));
         CHECK("in tolerance: the KR260 board's real readings pass", pq_clock_ok(k->aes_clk_hz, 99999999UL) && pq_clock_ok(k->keccak_clk_hz, 249999998UL));
         CHECK("edge: exactly 1 % off passes, one Hz more fails (100 MHz)", pq_clock_ok(100000000UL, 99000000UL) && !pq_clock_ok(100000000UL, 98999999UL) &&
               pq_clock_ok(100000000UL, 101000000UL) && !pq_clock_ok(100000000UL, 101000001UL));
-        CHECK("clearly wrong rejected: 50 MHz when 100 expected, 250 MHz when 100 expected, 100 MHz when 50 expected",
-              !pq_clock_ok(100000000UL, 50000000UL) && !pq_clock_ok(100000000UL, 250000000UL) && !pq_clock_ok(50000000UL, 100000000UL));
+        CHECK("clearly wrong rejected: 50 MHz when 100 expected, 250 MHz when 100 expected, 100 MHz when 58.82 expected",
+              !pq_clock_ok(100000000UL, 50000000UL) && !pq_clock_ok(100000000UL, 250000000UL) && !pq_clock_ok(58823529UL, 100000000UL));
         CHECK("unset expected (0) or unreadable (0) never passes", !pq_clock_ok(0, 100000000UL) && !pq_clock_ok(100000000UL, 0));
         CHECK("pq_clocks_check pynqz2: match 0; AES wrong 1; Keccak wrong 2; both wrong 3",
-              pq_clocks_check(z, 100000000UL, 50000000UL) == 0 && pq_clocks_check(z, 50000000UL, 50000000UL) == 1 &&
+              pq_clocks_check(z, 100000000UL, 58823529UL) == 0 && pq_clocks_check(z, 50000000UL, 58823529UL) == 1 &&
               pq_clocks_check(z, 100000000UL, 100000000UL) == 2 && pq_clocks_check(z, 50000000UL, 100000000UL) == 3);
+        CHECK("PYNQ-Z2 Keccak read-back 58,823,529 and 58,823,528 Hz both pass; the old 50,000,000 Hz now fails (and so do 58,235,293 / 59,411,765, 1 Hz past 1 %)",
+              pq_clocks_check(z, 100000000UL, 58823529UL) == 0 && pq_clocks_check(z, 100000000UL, 58823528UL) == 0 && pq_clocks_check(z, 100000000UL, 50000000UL) == 2 &&
+              pq_clocks_check(z, 100000000UL, 58235294UL) == 0 && pq_clocks_check(z, 100000000UL, 58235293UL) == 2 &&
+              pq_clocks_check(z, 100000000UL, 59411764UL) == 0 && pq_clocks_check(z, 100000000UL, 59411765UL) == 2);
         CHECK("pq_clocks_check kr260_combined: Keccak at 199,999,998 (the possible later value) is refused until the line is changed",
               pq_clocks_check(k, 99999999UL, 199999998UL) == 2 && pq_clocks_check(k, 99999999UL, 249999998UL) == 0);
         CHECK("pq_clocks_check(NULL) refuses", pq_clocks_check(NULL, 1, 1) == 3);

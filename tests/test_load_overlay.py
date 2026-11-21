@@ -46,7 +46,7 @@ class Loader:
 
 class ExpectedValues(unittest.TestCase):
     def test_header_values(self):
-        self.assertEqual(lo.expected_clocks("pynqz2"), (100000000, 50000000, 10000))
+        self.assertEqual(lo.expected_clocks("pynqz2"), (100000000, 58823529, 10000))
         self.assertEqual(lo.expected_clocks("kr260_combined"), (99999999, 249999998, 10000))
 
     def test_unknown_board(self):
@@ -60,7 +60,7 @@ class ExpectedValues(unittest.TestCase):
         self.assertFalse(lo.in_tolerance(100000000, 98999999, ppm))      # one Hz outside
         self.assertTrue(lo.in_tolerance(100000000, 101000000, ppm))
         self.assertFalse(lo.in_tolerance(100000000, 101000001, ppm))
-        self.assertFalse(lo.in_tolerance(100000000, 50000000, ppm))      # clearly wrong
+        self.assertFalse(lo.in_tolerance(100000000, 58823529, ppm))      # clearly wrong
         self.assertFalse(lo.in_tolerance(0, 100, ppm))
         self.assertFalse(lo.in_tolerance(100, 0, ppm))
 
@@ -78,11 +78,11 @@ class LoaderRuns(unittest.TestCase):
         return rc, out, err, ld
 
     def test_match_pynqz2(self):
-        rc, out, err, ld = self.go("pynqz2", 100000000, 50000000)
+        rc, out, err, ld = self.go("pynqz2", 100000000, 58823529)
         self.assertEqual(rc, 0, err)
         self.assertIn("clocks OK", out)
         self.assertIn("fclk0 MHz 100.000000", out)          # the line pq_benchmark.py parses
-        self.assertIn("fclk1 MHz 50.000000", out)
+        self.assertIn("fclk1 MHz 58.823529", out)
         self.assertIn("no other PYNQ process may run", out)
         self.assertEqual([c[0] for c in ld.calls], ["load", "read"])
 
@@ -91,28 +91,40 @@ class LoaderRuns(unittest.TestCase):
         self.assertEqual(rc, 0, err)
 
     def test_in_tolerance(self):
-        rc, _, err, _ = self.go("pynqz2", 99999999, 50000000)          # 99,999,999 vs 100,000,000
+        rc, _, err, _ = self.go("pynqz2", 99999999, 58823529)          # 99,999,999 vs 100,000,000
         self.assertEqual(rc, 0, err)
 
     def test_just_outside_tolerance(self):
-        rc, _, err, _ = self.go("pynqz2", 98999999, 50000000)          # 1 Hz past 1 %
+        rc, _, err, _ = self.go("pynqz2", 98999999, 58823529)          # 1 Hz past 1 %
         self.assertEqual(rc, lo.REFUSED)
         self.assertIn("AES    (fclk0): expected 100000000 Hz, read 98999999 Hz  WRONG", err)
-        rc, _, err, _ = self.go("pynqz2", 100000000, 50500001)
+        rc, _, err, _ = self.go("pynqz2", 100000000, 59411765)          # 1 Hz past +1 % of 58,823,529
+        self.assertEqual(rc, lo.REFUSED)
+        rc, _, err, _ = self.go("pynqz2", 100000000, 58235293)          # 1 Hz past -1 %
         self.assertEqual(rc, lo.REFUSED)
 
+    def test_z2_keccak_clock_58_82(self):
+        for hz in (58823529, 58823528):                                 # the kernel may read 58,823,529 or the exact 58,823,528
+            rc, _, err, _ = self.go("pynqz2", 100000000, hz)
+            self.assertEqual(rc, 0, "read-back %d Hz must pass: %s" % (hz, err))
+        rc, _, err, _ = self.go("pynqz2", 100000000, 50000000)          # the old 50 MHz clock is now wrong for the Z2
+        self.assertEqual(rc, lo.REFUSED)
+        self.assertIn("Keccak (fclk1): expected 58823529 Hz, read 50000000 Hz  WRONG", err)
+        for hz in (58235294, 59411764):                                  # the edges of the 1 % window still pass
+            self.assertEqual(self.go("pynqz2", 100000000, hz)[0], 0)
+
     def test_aes_clock_wrong(self):
-        rc, out, err, _ = self.go("pynqz2", 50000000, 50000000)
+        rc, out, err, _ = self.go("pynqz2", 50000000, 58823529)
         self.assertEqual(rc, lo.REFUSED)
         self.assertIn("expected 100000000 Hz, read 50000000 Hz  WRONG", err)
-        self.assertIn("expected 50000000 Hz, read 50000000 Hz  ok", err)      # both clocks always shown
+        self.assertIn("expected 58823529 Hz, read 58823529 Hz  ok", err)      # both clocks always shown
         self.assertNotIn("clocks OK", out)
         self.assertNotIn("done;", out)
 
     def test_keccak_clock_wrong(self):
         rc, _, err, _ = self.go("pynqz2", 100000000, 100000000)
         self.assertEqual(rc, lo.REFUSED)
-        self.assertIn("Keccak (fclk1): expected 50000000 Hz, read 100000000 Hz  WRONG", err)
+        self.assertIn("Keccak (fclk1): expected 58823529 Hz, read 100000000 Hz  WRONG", err)
         self.assertIn("AES    (fclk0): expected 100000000 Hz, read 100000000 Hz  ok", err)
 
     def test_keccak_clock_wrong_kr260(self):
@@ -136,7 +148,7 @@ class LoaderRuns(unittest.TestCase):
         self.assertIn("no device", err)
 
     def test_missing_files_and_args(self):
-        ld = Loader(100000000, 50000000)
+        ld = Loader(100000000, 58823529)
         rc, _, err = run(["--board", "pynqz2", "--bit", "/nonexistent.bit", "--dtbo", self.dtbo], overlay_loader=ld.load, clock_reader=ld.read)
         self.assertEqual(rc, lo.ERROR); self.assertEqual(ld.calls, [])
         rc, _, _ = run(["--bit", self.bit, "--dtbo", self.dtbo], overlay_loader=ld.load, clock_reader=ld.read)
@@ -147,18 +159,18 @@ class LoaderRuns(unittest.TestCase):
     def test_fake_clocks_dry_run_never_touches_pynq(self):
         def nope(*a):
             raise AssertionError("PYNQ must not be used in --fake-clocks mode")
-        rc, out, _ = run(["--board", "pynqz2", "--fake-clocks", "100,50"], overlay_loader=nope, clock_reader=nope)
+        rc, out, _ = run(["--board", "pynqz2", "--fake-clocks", "100,58.823529"], overlay_loader=nope, clock_reader=nope)
         self.assertEqual(rc, 0); self.assertIn("DRY RUN", out)
         rc, _, err = run(["--board", "pynqz2", "--fake-clocks", "100,100"], overlay_loader=nope, clock_reader=nope)
         self.assertEqual(rc, lo.REFUSED)
-        rc, _, _ = run(["--board", "pynqz2", "--fake-clocks", "99.999999,50"], overlay_loader=nope, clock_reader=nope)
+        rc, _, _ = run(["--board", "pynqz2", "--fake-clocks", "99.999999,58.823529"], overlay_loader=nope, clock_reader=nope)
         self.assertEqual(rc, 0)
         self.assertNotIn("pynq", sys.modules)                            # nothing imported PYNQ
 
     def test_version_and_help(self):
         rc, out, _ = run(["--version"])
         self.assertEqual(rc, 0); self.assertIn("version " + lo.VERSION, out)
-        rc, out, _ = run(["--board", "pynqz2", "--fake-clocks", "100,50"])
+        rc, out, _ = run(["--board", "pynqz2", "--fake-clocks", "100,58.823529"])
         self.assertTrue(out.startswith("load_overlay.py version " + lo.VERSION))      # printed at start
         p = subprocess.run([sys.executable, os.path.join(REPO, "tools", "load_overlay.py"), "--help"], capture_output=True, text=True)
         self.assertEqual(p.returncode, 0)
@@ -168,7 +180,7 @@ class LoaderRuns(unittest.TestCase):
 
     def test_cli_exit_codes(self):
         base = [sys.executable, os.path.join(REPO, "tools", "load_overlay.py"), "--board", "pynqz2", "--fake-clocks"]
-        self.assertEqual(subprocess.run(base + ["100,50"], capture_output=True).returncode, 0)
+        self.assertEqual(subprocess.run(base + ["100,58.823529"], capture_output=True).returncode, 0)
         self.assertEqual(subprocess.run(base + ["50,50"], capture_output=True).returncode, 3)
 
 
@@ -198,7 +210,7 @@ class StateFile(unittest.TestCase):
 
     def test_success_writes_combined(self):
         put(self.state, "none\n")                                           # a loader's "none" is replaced
-        rc, out, err = self.go(100000000, 50000000)
+        rc, out, err = self.go(100000000, 58823529)
         self.assertEqual(rc, 0, err)
         with open(self.state) as f:
             self.assertEqual(f.read().strip(), "combined")
@@ -223,7 +235,7 @@ class StateFile(unittest.TestCase):
 
     def test_other_failure_ends_as_none(self):
         put(self.state, "combined\n")
-        rc, _, _ = self.go(100000000, 50000000, boom=True)                   # the load itself fails
+        rc, _, _ = self.go(100000000, 58823529, boom=True)                   # the load itself fails
         self.assertEqual(rc, lo.ERROR)
         self.assertEqual(self.read_state(), "none")
         put(self.state, "combined\n")
@@ -246,33 +258,33 @@ class StateFile(unittest.TestCase):
         def load(bit, dtbo):
             seen.append(self.read_state())
         put(self.state, "combined\n")
-        ld = Loader(100000000, 50000000)
+        ld = Loader(100000000, 58823529)
         rc, _, _ = run(["--board", "pynqz2", "--bit", self.bit, "--dtbo", self.dtbo], overlay_loader=load, clock_reader=ld.read)
         self.assertEqual(rc, 0)
         self.assertEqual(seen, ["none"])                                     # the loader saw none, not the old combined
         self.assertEqual(self.read_state(), "combined")
 
     def test_dry_run_writes_nothing(self):
-        rc, _, _ = run(["--board", "pynqz2", "--fake-clocks", "100,50"])
+        rc, _, _ = run(["--board", "pynqz2", "--fake-clocks", "100,58.823529"])
         self.assertEqual(rc, 0)
         self.assertFalse(os.path.exists(self.state))
         put(self.state, "combined\n")
-        for clocks in ("100,50", "50,50"):                                   # good and bad dry runs leave an existing file untouched
+        for clocks in ("100,58.823529", "50,50"):                                   # good and bad dry runs leave an existing file untouched
             run(["--board", "pynqz2", "--fake-clocks", clocks])
             self.assertEqual(self.read_state(), "combined")
         put(self.state, "aes\n")
-        run(["--board", "pynqz2", "--fake-clocks", "100,50"])
+        run(["--board", "pynqz2", "--fake-clocks", "100,58.823529"])
         self.assertEqual(self.read_state(), "aes")
 
     def test_unwritable_state_file_warns_but_exit_status_is_unchanged(self):
         os.environ["PQ_FPGA_STATE_FILE"] = os.path.join(self.d, "no_such_dir", "state")
-        rc, out, err = self.go(100000000, 50000000)
+        rc, out, err = self.go(100000000, 58823529)
         self.assertEqual(rc, 0)
         self.assertEqual(err.count("could not write"), 2)                    # the reset to none and the final combined
         rc, _, err = self.go(50000000, 50000000)
         self.assertEqual(rc, lo.REFUSED)
         self.assertIn("could not write", err)
-        rc, _, _ = self.go(100000000, 50000000, boom=True)
+        rc, _, _ = self.go(100000000, 58823529, boom=True)
         self.assertEqual(rc, lo.ERROR)
 
     def test_default_path_and_env_override(self):
@@ -283,7 +295,7 @@ class StateFile(unittest.TestCase):
         self.assertEqual(lo.state_path(), "/run/pq_fpga_personality")          # empty = unset, as in fpga_state.h
 
     def test_hal_reads_what_was_written(self):
-        self.go(100000000, 50000000)
+        self.go(100000000, 58823529)
         src = os.path.join(REPO, "hal", "fpga_state.h")
         self.assertTrue(os.path.isfile(src))
         with open(src) as f:
@@ -309,10 +321,10 @@ class BenchFclk(unittest.TestCase):
 
     def test_reads_both_from_load_overlay_output(self):
         out = io.StringIO()
-        lo.run(["--board", "pynqz2", "--fake-clocks", "100,50"], out=out, err=io.StringIO())
+        lo.run(["--board", "pynqz2", "--fake-clocks", "100,58.823529"], out=out, err=io.StringIO())
         a = self.args(log=self.log_of(out.getvalue()))
         self.assertEqual(self.pb.read_fclk0(a)["value_mhz"], 100.0)
-        self.assertEqual(self.pb.read_fclk1(a)["value_mhz"], 50.0)
+        self.assertEqual(self.pb.read_fclk1(a)["value_mhz"], 58.823529)
 
     def test_old_fclk0_line_formats_still_parse(self):
         a = self.args(log=self.log_of("overlay loaded, fclk0 MHz 100.0\n"))       # the 19 Nov single-clock loader
@@ -321,8 +333,8 @@ class BenchFclk(unittest.TestCase):
         self.assertEqual(r["value_mhz"], "not provided"); self.assertIn("no 'fclk1 MHz", r["source"])
 
     def test_options_and_missing_log(self):
-        a = self.args(f0=100.0, f1=50.0)
-        self.assertEqual((self.pb.read_fclk0(a)["value_mhz"], self.pb.read_fclk1(a)["value_mhz"]), (100.0, 50.0))
+        a = self.args(f0=100.0, f1=58.823529)
+        self.assertEqual((self.pb.read_fclk0(a)["value_mhz"], self.pb.read_fclk1(a)["value_mhz"]), (100.0, 58.823529))
         a = self.args()
         self.assertEqual(self.pb.read_fclk1(a)["value_mhz"], "not provided")
 
