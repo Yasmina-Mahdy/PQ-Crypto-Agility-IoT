@@ -4,13 +4,22 @@ Status: implemented and tested on the PC against FAKE hardware only (`test_dma_i
 **Nothing here has run on a board.** It is OFF by default; polling is unchanged.
 
 ## How it works (hal/dma_irq.h, header only)
-1. Before a job: drain a stale event from the UIO fd, write the 4-byte `1` (re-enable the interrupt in the kernel).
+**The interrupts are LEVEL-high.** Writing the 4-byte `1` to the UIO fd re-enables the interrupt in the kernel; if the source (DMASR bit 12,
+IOC_Irq, S2MM status register at offset 0x34, write 1 to clear) is still set at that moment, the line re-fires at once (spurious wake-ups,
+false `missed_irq` counts). So the rule, everywhere and for both engines, is: **clear DMASR bit 12 first, then write 1 to the fd.** The order
+lives in one place: `dma_irq_t` has a `clear` callback (+ `clear_ctx`), and `dma_irq_reenable()` in `hal/dma_irq.h` calls it immediately before every
+fd write (`hal/dma_irq.h` also has a test hook point, `DMA_IRQ_PT_BEFORE_REENABLE`, between the clear and the write). AES (`sr_clear_ioc`, set per
+job in `aes_gcm_dma.c`) and Keccak (`irq_clear_ioc`, set in `irq_get` in `keccak_hw.c`) supply callbacks that write 1 to bit 12 only (bits 13 and
+14 are not touched). `NULL` = nothing to clear (unit tests of the wait logic alone).
+
+1. Before a job (`dma_irq_arm`): drain a stale event from the UIO fd, then `dma_irq_reenable()` = clear bit 12, write the 4-byte `1`.
 2. The engine sets **IOC_IrqEn** (DMACR bit 12) on the S2MM channel when it arms the DMA, then starts the job.
 3. Wait: poll the status register for `DMA_IRQ_POLL_US_DEFAULT` = 50 us (named constant, `PQ_IRQ_POLL_US` overrides). Still not done:
    read the status once more, **then** `poll()` the UIO fd (no lost wakeup: a job that finished in between is seen by that read, or its
    pending interrupt wakes the `poll()` at once).
-4. After an interrupt: `read()` the 4-byte count, write the 4-byte `1` again (**re-arm**; forgetting it loses the next interrupt),
-   look at the status; the engine clears IOC in DMASR (write 1 to clear).
+4. After an interrupt: `read()` the 4-byte count, **read the status first** (so a finished job is still seen), then `dma_irq_reenable()` = clear
+   bit 12, then write the 4-byte `1` (**re-arm**; forgetting it loses the next interrupt). After the fast (poll) path, which never touches the fd,
+   the engine clears IOC itself, and the next job's `dma_irq_arm` clears it again before re-enabling.
 5. Timeout = 20 ms floor + 1 ms per KB of job (`PQ_IRQ_TIMEOUT_FLOOR_MS`; 1 MB/s assumed worst case, the engines do 100+ MB/s). On timeout the
    status is read once: done = a **missed interrupt** (counted, result correct); not done = hardware failure: AES returns
    `CRYPTO_ERR_BACKEND` (hal.c: software fallback + the re-probe backoff of commit 5612876), Keccak returns `KECCAK_E_TIMEOUT` (hal_keccak
@@ -23,14 +32,19 @@ Status: implemented and tested on the PC against FAKE hardware only (`test_dma_i
 | `KECCAK_IRQ=1` | `keccak_hw_run/start` wait for the interrupt by default (no UIO device: polling, one line on stderr). `keccak_hw_run_irq/start_irq` force it per call |
 | `AES_GCM_UIO=<name>`, `KECCAK_UIO=<name>` | UIO device name per engine (default: the board config's `aes_uio` / `keccak_uio`, both `"aes_dma"` / `"keccak_dma"`) |
 | `PQ_IRQ_POLL_US`, `PQ_IRQ_TIMEOUT_FLOOR_MS` | poll window / timeout floor |
+| `AES_GCM_REPROBE=0` | turns OFF the AES re-probe, which is ON by default (a deliberate exception: see `hal_audit.md` F5); it runs only after a hardware failure inside a hardware session, 1 s backoff doubling to a 30 s cap |
 The benchmark's `dma_irq` row calls `hal_aes_gcm_dma_irq_*` directly, so it needs no option.
 
 ## Config entries (hal/board_config.h)
 Per engine: UIO name (`aes_uio`, `keccak_uio`), DMA base (`dma_base`, `keccak_dma_base`), DMA channel whose interrupt the UIO device carries
 (`aes_irq_chan`, `keccak_irq_chan`; 0 = S2MM / output complete). Devices are found by NAME in `/sys/class/uio/uioN/name`, never by number; each
-engine has its own fd, so a combined AES+Keccak bitstream with two UIO devices works, and both can wait at the same time. The names
-`aes_dma` / `keccak_dma` are OUR proposal: the .dtbo must give the DMA interrupt nodes `linux,uio-name = "aes_dma"` / `"keccak_dma"` (and
-`compatible = "generic-uio"` or equivalent with the S2MM interrupt), or the names must be passed with `AES_GCM_UIO` / `KECCAK_UIO`.
+engine has its own fd, so a combined AES+Keccak bitstream with two UIO devices works, and both can wait at the same time.
+
+**UIO names (agreed with B, the same on both boards):** `aes_dma` and `keccak_dma` are the interrupt nodes (the .dtbo gives them
+`linux,uio-name = "aes_dma"` / `"keccak_dma"` and a generic-uio-style node carrying the S2MM interrupt); `aes_core` and `keccak_core` are the register
+nodes. The core names are informational only: the HAL maps the registers through `/dev/mem` and never opens them (`aes_core_uio` /
+`keccak_core_uio` in the two combined presets). **Only the S2MM interrupts are wired** (`aes_irq_chan` / `keccak_irq_chan` = 0). A different name
+can still be passed with `AES_GCM_UIO` / `KECCAK_UIO`.
 
 ## Sunday, PYNQ-Z2 (once B's .dtbo exists) - NOT yet run
 Rules: overlay only with `tools/load_overlay.py` (checks BOTH PL clocks, then exits); nothing else PYNQ afterwards; `PQ_BOARD=pynqz2`.
