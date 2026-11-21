@@ -204,34 +204,76 @@ class StateFile(unittest.TestCase):
             self.assertEqual(f.read().strip(), "combined")
         self.assertIn("state file", out)
 
-    def test_clock_mismatch_leaves_the_file_alone(self):
-        rc, _, _ = self.go(50000000, 50000000)
-        self.assertEqual(rc, lo.REFUSED)
-        self.assertFalse(os.path.exists(self.state))
-        put(self.state, "none\n")
-        rc, _, _ = self.go(100000000, 100000000)
-        self.assertEqual(rc, lo.REFUSED)
+    def read_state(self):
         with open(self.state) as f:
-            self.assertEqual(f.read().strip(), "none")
+            return f.read().strip()
 
-    def test_other_failure_leaves_the_file_alone(self):
-        rc, _, _ = self.go(100000000, 50000000, boom=True)
+    def test_clock_mismatch_ends_as_none(self):
+        rc, _, _ = self.go(50000000, 50000000)                               # no previous file: created as none
+        self.assertEqual(rc, lo.REFUSED)
+        self.assertEqual(self.read_state(), "none")
+        put(self.state, "combined\n")                                        # a stale combined from an earlier load
+        rc, _, _ = self.go(100000000, 100000000)                             # Keccak clock wrong
+        self.assertEqual(rc, lo.REFUSED)
+        self.assertEqual(self.read_state(), "none")
+        put(self.state, "combined\n")
+        rc, _, _ = self.go(50000000, 100000000)                              # both wrong
+        self.assertEqual(rc, lo.REFUSED)
+        self.assertEqual(self.read_state(), "none")
+
+    def test_other_failure_ends_as_none(self):
+        put(self.state, "combined\n")
+        rc, _, _ = self.go(100000000, 50000000, boom=True)                   # the load itself fails
         self.assertEqual(rc, lo.ERROR)
-        self.assertFalse(os.path.exists(self.state))
+        self.assertEqual(self.read_state(), "none")
+        put(self.state, "combined\n")
+        def bad_reader(board):
+            raise RuntimeError("cannot read the clocks")
+        rc, _, _ = run(["--board", "pynqz2", "--bit", self.bit, "--dtbo", self.dtbo], overlay_loader=lambda b, d: None, clock_reader=bad_reader)
+        self.assertEqual(rc, lo.ERROR)                                       # the clock read fails after the load
+        self.assertEqual(self.read_state(), "none")
+
+    def test_rejected_arguments_touch_nothing(self):
+        put(self.state, "combined\n")
         rc, _, _ = run(["--board", "pynqz2", "--bit", "/nonexistent.bit", "--dtbo", self.dtbo])
         self.assertEqual(rc, lo.ERROR)
-        self.assertFalse(os.path.exists(self.state))
+        rc, _, _ = run(["--board", "pynqz2"])
+        self.assertEqual(rc, lo.ERROR)
+        self.assertEqual(self.read_state(), "combined")                      # no load was started: nothing changed on the hardware either
+
+    def test_none_is_written_BEFORE_the_load(self):
+        seen = []
+        def load(bit, dtbo):
+            seen.append(self.read_state())
+        put(self.state, "combined\n")
+        ld = Loader(100000000, 50000000)
+        rc, _, _ = run(["--board", "pynqz2", "--bit", self.bit, "--dtbo", self.dtbo], overlay_loader=load, clock_reader=ld.read)
+        self.assertEqual(rc, 0)
+        self.assertEqual(seen, ["none"])                                     # the loader saw none, not the old combined
+        self.assertEqual(self.read_state(), "combined")
 
     def test_dry_run_writes_nothing(self):
         rc, _, _ = run(["--board", "pynqz2", "--fake-clocks", "100,50"])
         self.assertEqual(rc, 0)
         self.assertFalse(os.path.exists(self.state))
+        put(self.state, "combined\n")
+        for clocks in ("100,50", "50,50"):                                   # good and bad dry runs leave an existing file untouched
+            run(["--board", "pynqz2", "--fake-clocks", clocks])
+            self.assertEqual(self.read_state(), "combined")
+        put(self.state, "aes\n")
+        run(["--board", "pynqz2", "--fake-clocks", "100,50"])
+        self.assertEqual(self.read_state(), "aes")
 
-    def test_unwritable_state_file_warns_but_exit_stays_0(self):
+    def test_unwritable_state_file_warns_but_exit_status_is_unchanged(self):
         os.environ["PQ_FPGA_STATE_FILE"] = os.path.join(self.d, "no_such_dir", "state")
         rc, out, err = self.go(100000000, 50000000)
         self.assertEqual(rc, 0)
+        self.assertEqual(err.count("could not write"), 2)                    # the reset to none and the final combined
+        rc, _, err = self.go(50000000, 50000000)
+        self.assertEqual(rc, lo.REFUSED)
         self.assertIn("could not write", err)
+        rc, _, _ = self.go(100000000, 50000000, boom=True)
+        self.assertEqual(rc, lo.ERROR)
 
     def test_default_path_and_env_override(self):
         self.assertEqual(lo.state_path(), self.state)
