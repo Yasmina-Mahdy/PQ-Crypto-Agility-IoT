@@ -8,10 +8,10 @@ One bitstream per board carrying both engines (no FPGA swap).
 | `keccak_merge/` | SHA-3/SHAKE AXI core (`keccak_v1_0`), with soft reset (CTRL 0x10 bit 0) and ID/VERSION (0x18/0x1C). `tb/` has the AXI and NIST testbenches |
 | `bd/` | Block designs exported with `write_bd_tcl` (Vivado 2022.1): `merged_rtl_kr260.tcl`, `merged_pynqz2.tcl` |
 | `release/` | Overlay sources, KR260 app files, `MANIFEST.txt` (sha256, commit, clocks, timing) |
-| `reports/` | PYNQ-Z2 routed timing, CDC, clock interaction and utilisation reports |
+| `reports/` | PYNQ-Z2 routed timing, CDC, clock interaction and utilisation; `reports/kr260/` KR260 timing and utilisation |
 
-The `.bit`, `.bit.bin` and `.dtbo` files are git-ignored. `release/MANIFEST.txt`
-lists their sha256; check copies against it before loading.
+The released `.bit`, `.bit.bin` and `.dtbo` files are committed in `release/`.
+`release/MANIFEST.txt` lists their sha256; check copies against it before loading.
 
 ## Boards
 
