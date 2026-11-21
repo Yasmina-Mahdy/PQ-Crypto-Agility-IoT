@@ -42,6 +42,7 @@ void l2s_init(l2s_t *s,
     s->now_ms   = now_ms;
     s->ctx      = ctx;
     s->epoch    = epoch;
+    s->rto_ms   = L2S_RTO_MS;
 }
 
 void l2s_set_passive(l2s_t *s, int on) { s->passive = on; }
@@ -138,6 +139,8 @@ static void peer_restarted(l2s_t *s, uint32_t new_epoch)
     s->tx_fin_inflight = 0;
     s->tx_seq          = 0;
     s->tx_retries      = 0;
+    s->rto_ms          = L2S_RTO_MS;
+    s->busy_since_ms   = 0;
     s->fin_queued      = 0;
     s->fin_acked       = 0;
     s->peer_reset      = 1;
@@ -204,7 +207,13 @@ void l2s_input(l2s_t *s, const uint8_t *pkt, size_t len)
     case L2S_FIN:
         if (seq == s->rx_expected) {
             if (type == L2S_DATA) {
-                if (L2S_RX_CAP - s->rx_len < dlen) return;   /* no room: stay silent, sender retries */
+                if (L2S_RX_CAP - s->rx_len < dlen) {
+                    /* No room (the application is not reading): say "alive but full" so the
+                     * sender backs off instead of taking our silence for a dead link. The
+                     * segment is not taken; the sender retransmits it later. */
+                    send_pkt(s, L2S_BUSY, s->rx_expected, NULL, 0);
+                    return;
+                }
                 memcpy(s->rx + s->rx_len, data, dlen);
                 s->rx_len += dlen;
                 if (dlen) s->quiet = 0;              /* a real conversation: keep it alive */
@@ -228,7 +237,24 @@ void l2s_input(l2s_t *s, const uint8_t *pkt, size_t len)
                 s->tx_inflight = 0;
             }
             s->tx_seq++;
-            s->tx_retries = 0;
+            s->tx_retries    = 0;
+            s->rto_ms        = L2S_RTO_MS;       /* the peer took it: back to the normal timer */
+            s->busy_since_ms = 0;
+        }
+        break;
+
+    case L2S_BUSY:
+        /* The peer is alive but has no room for our in-flight segment: keep it, wait longer
+         * before the next try (exponential backoff), and give up only after L2S_BUSY_MAX_MS of
+         * continuous "full". A BUSY for any other seq is stale and ignored. */
+        if ((s->tx_inflight || s->tx_fin_inflight) && seq == s->tx_seq) {
+            uint32_t now = s->now_ms(s->ctx);
+            s->tx_retries = 0;                   /* an answer: not the silence MAX_RETRIES is for */
+            s->busy_count++;
+            if (!s->busy_since_ms) s->busy_since_ms = now | 1u;   /* nonzero: 0 means "not busy" */
+            s->rto_ms = s->rto_ms * 2 > L2S_BUSY_RTO_MAX_MS ? L2S_BUSY_RTO_MAX_MS : s->rto_ms * 2;
+            s->tx_sent_ms = now;                 /* wait a full rto_ms from this reply */
+            if (now - s->busy_since_ms >= L2S_BUSY_MAX_MS) s->dead = 1;
         }
         break;
 
@@ -248,8 +274,11 @@ void l2s_tick(l2s_t *s)
         if (!s->quiet && now - s->last_tx_ms >= L2S_KEEPALIVE_MS) send_pkt(s, L2S_HELLO, 0, NULL, 0);
     }
 
+    /* Bounded even if a full peer stops answering BUSY but keeps the link alive otherwise. */
+    if (s->busy_since_ms && now - s->busy_since_ms >= L2S_BUSY_MAX_MS) { s->dead = 1; return; }
+
     if (s->tx_inflight || s->tx_fin_inflight) {
-        if (now - s->tx_sent_ms < L2S_RTO_MS) return;
+        if (now - s->tx_sent_ms < s->rto_ms) return;
         if (++s->tx_retries > L2S_MAX_RETRIES) { s->dead = 1; return; }
         /* fall through to resend the same segment */
     } else if (s->tx_len > 0) {

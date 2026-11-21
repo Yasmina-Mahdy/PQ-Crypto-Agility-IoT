@@ -28,6 +28,13 @@
  *   type   L2S_HELLO  start / (re)announce a stream, no data
  *          L2S_DATA   len bytes of stream data, numbered by seq
  *          L2S_ACK    seq = the next DATA seq the sender of this ACK expects
+ *          L2S_BUSY   "alive, but no room for segment seq": seq = the receiver's next expected
+ *                     DATA seq, which it could not take because its receive buffer is full
+ *                     (the application is not reading). The sender keeps the segment and
+ *                     retries later with exponential backoff (see l2s_tick()) instead of
+ *                     declaring the link dead. Tagged like any other frame when frame
+ *                     authentication is on; not a session-start packet; a peer that does not
+ *                     know this type ignores it (and then sees plain silence, as before).
  *          L2S_FIN    end of stream (consumes one seq, like a zero-length DATA)
  *          | L2S_TAGGED: the ctr/tag trailer follows the data
  *   epoch  random per boot/per stream; a different epoch from the peer means
@@ -92,11 +99,13 @@
 #define L2S_RX_CAP      4096       /* bytes received but not yet read */
 #define L2S_RTO_MS      150        /* retransmit timeout */
 #define L2S_MAX_RETRIES 40         /* ~6 s of silence => link considered dead */
+#define L2S_BUSY_RTO_MAX_MS 2400   /* backoff cap while the peer reports it is full (L2S_BUSY) */
+#define L2S_BUSY_MAX_MS 60000      /* peer full for this long without taking the segment => dead */
 #define L2S_KEEPALIVE_MS 1000      /* once the peer is known: a HELLO when we sent nothing for this long */
 #define L2S_IDLE_DEAD_MS 6000      /* ...and nothing at all heard from the peer for this long => dead */
 #define L2S_OLD_EPOCHS  4          /* earlier peer epochs remembered (packets carrying them are dropped) */
 
-enum { L2S_HELLO = 1, L2S_DATA = 2, L2S_ACK = 3, L2S_FIN = 4 };
+enum { L2S_HELLO = 1, L2S_DATA = 2, L2S_ACK = 3, L2S_FIN = 4, L2S_BUSY = 5 };
 
 /* HMAC-SHA256 (crypto_api.h's hmac_sha256 has this signature): 32 bytes to out, 0 on success. */
 typedef int (*l2s_mac_fn)(const uint8_t *key, size_t key_len, const uint8_t *msg, size_t msg_len, uint8_t *out);
@@ -130,7 +139,10 @@ typedef struct l2s {
     int        tx_fin_inflight; /* the in-flight segment is the FIN */
     uint16_t   tx_seq;          /* seq of the in-flight / next segment */
     uint32_t   tx_sent_ms;
-    int        tx_retries;
+    int        tx_retries;      /* retransmissions without any answer (BUSY counts as an answer) */
+    uint32_t   rto_ms;          /* current retransmit wait: L2S_RTO_MS, doubled per BUSY up to L2S_BUSY_RTO_MAX_MS */
+    uint32_t   busy_since_ms;   /* first BUSY of the current "peer full" spell (nonzero), 0 = not busy */
+    uint32_t   busy_count;      /* BUSY replies accepted for our in-flight segment (statistics) */
     int        fin_queued;      /* l2s_close() called */
     int        fin_acked;
 
@@ -200,7 +212,12 @@ void   l2s_close(l2s_t *s);
 void   l2s_input(l2s_t *s, const uint8_t *pkt, size_t len);
 
 /* Drive retransmission and send the next segment. Call every ~20 ms and after
- * l2s_write()/l2s_input(). Once the peer is known it also keeps the link alive: a HELLO
+ * l2s_write()/l2s_input(). The in-flight segment is retransmitted after rto_ms: normally
+ * the fixed L2S_RTO_MS (ordinary loss), but each L2S_BUSY reply ("alive but full") doubles
+ * it, up to L2S_BUSY_RTO_MAX_MS, and it returns to L2S_RTO_MS once the segment is acked.
+ * A BUSY reply also counts as an answer (the retry counter restarts), so a slow reader does
+ * not get its peer declared dead after L2S_MAX_RETRIES; a peer that stays full for
+ * L2S_BUSY_MAX_MS does (`dead`). Once the peer is known it also keeps the link alive: a HELLO
  * after L2S_KEEPALIVE_MS without sending, and `dead` after L2S_IDLE_DEAD_MS without
  * hearing anything, so a vanished peer is noticed even while no data is flowing. */
 void   l2s_tick(l2s_t *s);
