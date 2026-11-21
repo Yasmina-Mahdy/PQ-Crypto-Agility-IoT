@@ -23,8 +23,8 @@ static int tests_run, tests_passed;
 
 /* ---- fake /dev/mem ---- */
 #define FAKE_FD 777
-#define DMA_PHYS 0x40410000UL
-#define IP_PHYS  0x43C10000UL
+static unsigned long DMA_PHYS = 0x40410000UL, IP_PHYS = 0x43C10000UL;      /* the Keccak windows of the preset under test */
+static const char *cur_board = "pynqz2";
 static volatile uint32_t *W_DMA, *W_IP;
 static uint32_t fake_id, fake_ver;
 int open(const char *path, int flags, ...) {
@@ -84,12 +84,17 @@ static pthread_t bus_th;
 static void bus_start(void) { atomic_store(&bus_run, 1); atomic_store(&bus_up, 0); pthread_create(&bus_th, NULL, bus, NULL); while (!atomic_load(&bus_up)) usleep(100); }
 static void bus_stop(void) { atomic_store(&bus_run, 0); pthread_join(bus_th, NULL); }
 
+static FILE *cap_f; static int cap_saved = -1; static char cap_txt[4096];
+static void cap_start(void) { fflush(stderr); cap_saved = dup(2); cap_f = tmpfile(); dup2(fileno(cap_f), 2); }
+static const char *cap_stop(void) { fflush(stderr); dup2(cap_saved, 2); close(cap_saved); rewind(cap_f); size_t n = fread(cap_txt, 1, sizeof cap_txt - 1, cap_f); cap_txt[n] = 0; fclose(cap_f); return cap_txt; }
 static void world(uint32_t id, uint32_t ver, const char *check) {
     keccak_hw_close();
     W_DMA = W_IP = NULL; fake_id = id; fake_ver = ver;
     atomic_store(&sr_stuck, 0); atomic_store(&sr_delay_us, 600); atomic_store(&evn, 0); atomic_store(&sr_count, 0); memset(evlog, 0, sizeof evlog);
     unsetenv("KECCAK_DMA_BASE"); unsetenv("KECCAK_IP_BASE"); unsetenv("KECCAK_UDMABUF"); unsetenv("KECCAK_SAFE"); unsetenv("KECCAK_IRQ");
-    setenv("PQ_BOARD", "pynqz2", 1); pq_board_reset();
+    setenv("PQ_BOARD", cur_board, 1); pq_board_reset();
+    { const pq_board_t *b = pq_board_find(cur_board); DMA_PHYS = b->keccak_dma_base; IP_PHYS = b->keccak_ip_base; }
+    atomic_store(&pq_kid_warned, 0);
     if (check) setenv("PQ_ID_CHECK", check, 1); else unsetenv("PQ_ID_CHECK");
     setenv("KECCAK_TIMEOUT_MS", "20", 1);
     setenv("KECCAK_LOCKFILE", "/tmp/test_keccak_sreset.lock", 1);
@@ -206,6 +211,38 @@ int main(void) {
     CHECK("  still dirty, so the next call recovers again", g_dirty == 1);
     atomic_store(&sr_stuck, 0);
     bus_stop();
+
+    printf("\n[i] ID check default per preset: Keccak warns by default on the combined presets, quiet on kr260; warn-only everywhere\n");
+    {
+        const char *boards[] = { "pynqz2", "kr260_combined", "kr260" }; int want[] = { 1, 1, 0 };
+        uint32_t ids[] = { 0u, 0xFFFFFFFFu, 0x4343454Bu, 0xDEADBEEFu };
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 4; j++) {
+                char lab[160];
+                cur_board = boards[i]; world(ids[j], VER_OK, NULL); bus_start();
+                cap_start(); int rc = keccak_hw_open(); const char *t = cap_stop();
+                int n = 0; for (const char *p = t; (p = strstr(p, "Keccak core ID register reads")); p += 10) n++;
+                snprintf(lab, sizeof lab, "Keccak, %s, bad ID 0x%08x, default: opens (no refusal), warning %s", boards[i], ids[j], want[i] ? "printed once" : "not printed");
+                CHECK(lab, rc == KECCAK_OK && n == (want[i] ? 1 : 0) && keccak_hw_id_class() == (int)pq_keccak_id_classify(ids[j]));
+                bus_stop();
+            }
+            char lab[160];
+            cur_board = boards[i]; world(ID_OK, VER_OK, NULL); bus_start();
+            cap_start(); int rc = keccak_hw_open(); const char *t = cap_stop();
+            snprintf(lab, sizeof lab, "Keccak, %s, ID matches: no warning, opens, soft reset supported", boards[i]);
+            CHECK(lab, rc == KECCAK_OK && strstr(t, "Keccak core ID register reads") == NULL && keccak_hw_soft_reset_supported());
+            bus_stop();
+        }
+        cur_board = "pynqz2"; world(0, VER_OK, "off"); bus_start();
+        cap_start(); int rc = keccak_hw_open(); const char *t = cap_stop();
+        CHECK("Keccak, pynqz2, bad ID, PQ_ID_CHECK=off: quiet, opens", rc == KECCAK_OK && strstr(t, "Keccak core ID register reads") == NULL);
+        bus_stop();
+        cur_board = "kr260"; world(0, VER_OK, "warn"); bus_start();
+        cap_start(); rc = keccak_hw_open(); t = cap_stop();
+        CHECK("Keccak, kr260, bad ID, PQ_ID_CHECK=warn: warns, opens", rc == KECCAK_OK && strstr(t, "Keccak core ID register reads") != NULL);
+        bus_stop();
+        cur_board = "pynqz2";
+    }
 
     printf("\n%d/%d passed\n", tests_passed, tests_run);
     return tests_passed == tests_run ? 0 : 1;

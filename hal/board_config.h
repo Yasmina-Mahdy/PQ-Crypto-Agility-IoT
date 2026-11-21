@@ -19,7 +19,9 @@
  *
  * Other knobs (all optional):
  *   AES_GCM_UDMABUF=<name>   AES DMA buffer (u-dma-buf name) instead of the board's
- *   PQ_ID_CHECK=off|warn     ID register check before first use of the AES core (default off)
+ *   PQ_ID_CHECK=off|warn     ID register check (AES and Keccak cores). Default per preset: warn on the combined presets
+ *                            (pynqz2, kr260_combined), off on kr260 (single design) and pc. An explicit value always wins,
+ *                            both ways. Warn-only: it never refuses to open and never changes behaviour.
  *   KECCAK_DMA_BASE=<addr>, KECCAK_IP_BASE=<addr>
  *                            Keccak register bases (hex or decimal, non-zero, 4 KB aligned) instead of the
  *                            board's; needed for a bitstream whose addresses differ from the preset (a
@@ -87,6 +89,8 @@ typedef struct {
     const char   *keccak_core_uio;
     unsigned long aes_clk_hz;      /* expected AES clock (see the PQ_CLK_* block above), Hz */
     unsigned long keccak_clk_hz;   /* expected Keccak clock, Hz */
+    int           id_check_warn_default;   /* 1 = PQ_ID_CHECK defaults to warn on this preset (both engines), 0 = off; an explicit
+                                            * PQ_ID_CHECK=off|warn always wins. Warn-only either way: it never refuses to open. */
 } pq_board_t;
 
 /* KR260 = the default; every value is what the HAL used before this file existed.
@@ -97,7 +101,7 @@ static const pq_board_t PQ_BOARD_KR260  = { "kr260",  0xA0000000UL, 0xA0010000UL
                                           0xA0000000UL, 0xA0010000UL,
                                           /* UIO names the .dtbo must give its interrupt nodes (linux,uio-name); S2MM interrupt */
                                           "aes_dma", "keccak_dma", 0, 0,
-                                          NULL, NULL, PQ_CLK_KR260_AES_HZ, PQ_CLK_KR260_KECCAK_HZ };
+                                          NULL, NULL, PQ_CLK_KR260_AES_HZ, PQ_CLK_KR260_KECCAK_HZ, 0 /* single design: ID check off by default, as always */ };
 /* KR260 COMBINED (AES + Keccak in one bitstream; B's address editor): AES core 0xA0000000, AES DMA 0xA0010000,
  * Keccak DMA 0xA0020000, Keccak core 0xA0030000, 64-bit DMAs. The Keccak buffer moves to udmabuf1 (as noted above).
  * UIO: aes_dma / keccak_dma carry the S2MM interrupts, aes_core / keccak_core the register windows. The single-design
@@ -105,14 +109,14 @@ static const pq_board_t PQ_BOARD_KR260  = { "kr260",  0xA0000000UL, 0xA0010000UL
 static const pq_board_t PQ_BOARD_KR260_COMBINED = { "kr260_combined", 0xA0000000UL, 0xA0010000UL, "udmabuf0", "udmabuf1", 64, 100,
                                           0xA0020000UL, 0xA0030000UL,
                                           "aes_dma", "keccak_dma", 0, 0,
-                                          "aes_core", "keccak_core", PQ_CLK_KR260_COMBINED_AES_HZ, PQ_CLK_KR260_COMBINED_KECCAK_HZ };
+                                          "aes_core", "keccak_core", PQ_CLK_KR260_COMBINED_AES_HZ, PQ_CLK_KR260_COMBINED_KECCAK_HZ, 1 /* combined: ID check warns by default */ };
 /* PYNQ-Z2 COMBINED (the old AES-only bitstream, core 0x40000000 / DMA 0x40400000, is retired): AES core 0x43C00000,
  * Keccak core 0x43C10000, AES DMA 0x40400000, Keccak DMA 0x40410000; 32-bit DMAs (no *_MSB registers), udmabuf0 (AES,
  * 1 MiB), udmabuf1 (Keccak), fclk0 100 MHz. UIO as on the KR260 combined preset. */
 static const pq_board_t PQ_BOARD_PYNQZ2 = { "pynqz2", 0x43C00000UL, 0x40400000UL, "udmabuf0", "udmabuf1", 32, 100,
                                           0x40410000UL, 0x43C10000UL,
                                           "aes_dma", "keccak_dma", 0, 0,
-                                          "aes_core", "keccak_core", PQ_CLK_PYNQZ2_AES_HZ, PQ_CLK_PYNQZ2_KECCAK_HZ };
+                                          "aes_core", "keccak_core", PQ_CLK_PYNQZ2_AES_HZ, PQ_CLK_PYNQZ2_KECCAK_HZ, 1 /* combined: ID check warns by default */ };
 
 /* The selection lives in one weak symbol, so every translation unit that includes this header
  * (aes_gcm_hw.c, aes_gcm_dma.c, ...) shares it after linking. */
@@ -272,14 +276,19 @@ static inline pq_id_class_t pq_keccak_id_classify(uint32_t id)
     return PQ_ID_UNKNOWN;
 }
 
-/* 0 = off (default), 1 = warn. Anything else: off, with a note. */
+/* 0 = off, 1 = warn. An explicit PQ_ID_CHECK=off|warn wins, in both directions. Unset or empty: the selected preset's default
+ * (board_config id_check_warn_default: warn on pynqz2 and kr260_combined, off on kr260 and pc; off if the board is unknown).
+ * Anything else: ignored, with a note, and the preset default applies. Warn-only: no caller refuses or changes behaviour. */
 static inline int pq_id_check_mode(void)
 {
     const char *e = getenv("PQ_ID_CHECK");
-    if (!e || !*e || strcmp(e, "off") == 0) return 0;
-    if (strcmp(e, "warn") == 0) return 1;
-    fprintf(stderr, "hal: ignoring PQ_ID_CHECK=\"%s\" (off|warn), ID check stays off\n", e);
-    return 0;
+    if (e && *e) {
+        if (strcmp(e, "off") == 0) return 0;
+        if (strcmp(e, "warn") == 0) return 1;
+        fprintf(stderr, "hal: ignoring PQ_ID_CHECK=\"%s\" (off|warn), the preset's default applies\n", e);
+    }
+    const pq_board_t *b = pq_board_get();
+    return b ? b->id_check_warn_default : 0;
 }
 
 /* Classify and (once per process) warn. Never fails; returns the class for tests. */
