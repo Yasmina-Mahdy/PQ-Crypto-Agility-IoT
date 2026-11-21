@@ -77,8 +77,10 @@ int main(void) {
     setenv("PQ_BOARD", "pynqz2", 1); pq_board_reset();
     b = pq_board_get();
     CHECK("env PQ_BOARD=pynqz2 selects it", b == &PQ_BOARD_PYNQZ2);
-    CHECK("AES core 0x40000000", b && b->aes_base == 0x40000000UL);
-    CHECK("DMA 0x40400000", b && b->dma_base == 0x40400000UL);
+    CHECK("AES core 0x43C00000 (combined bitstream)", b && b->aes_base == 0x43C00000UL);
+    CHECK("AES DMA 0x40400000", b && b->dma_base == 0x40400000UL);
+    CHECK("Keccak DMA 0x40410000, Keccak core 0x43C10000", b && b->keccak_dma_base == 0x40410000UL && b->keccak_ip_base == 0x43C10000UL);
+    CHECK("the retired AES-only addresses (core 0x40000000) are gone", b && b->aes_base != 0x40000000UL);
     CHECK("32-bit DMA", b && b->dma_addr_bits == 32);
     CHECK("buffers udmabuf0 (AES) / udmabuf1 (Keccak)", b && !strcmp(b->aes_udmabuf, "udmabuf0") && !strcmp(b->keccak_udmabuf, "udmabuf1"));
     CHECK("fclk0 100 MHz", b && b->fclk0_mhz == 100);
@@ -142,17 +144,19 @@ int main(void) {
     unsigned long kd = 1, ki = 1; char why[300];
     CHECK("KR260 preset: DMA 0xA0000000, IP 0xA0010000 (the Keccak driver's old defaults)",
           PQ_BOARD_KR260.keccak_dma_base == 0xA0000000UL && PQ_BOARD_KR260.keccak_ip_base == 0xA0010000UL);
-    CHECK("PYNQ-Z2 preset: Keccak addresses UNSET (0)", PQ_BOARD_PYNQZ2.keccak_dma_base == 0 && PQ_BOARD_PYNQZ2.keccak_ip_base == 0);
+    /* no preset has unset Keccak addresses any more: the refusal path uses a board of its own */
+    static const pq_board_t UNSET = { "unsetboard", 0x43C00000UL, 0x40400000UL, "udmabuf0", "udmabuf1", 32, 100, 0, 0, "aes_dma", "keccak_dma", 0, 0, NULL, NULL };
+    CHECK("PYNQ-Z2 preset: Keccak addresses set (0x40410000 / 0x43C10000)", PQ_BOARD_PYNQZ2.keccak_dma_base == 0x40410000UL && PQ_BOARD_PYNQZ2.keccak_ip_base == 0x43C10000UL);
     CHECK("kr260: pq_keccak_bases returns the preset", pq_keccak_bases(&PQ_BOARD_KR260, &kd, &ki, why, sizeof why) == 0 && kd == 0xA0000000UL && ki == 0xA0010000UL);
     kd = ki = 0x1234000UL;
-    CHECK("pynqz2 unset: refused", pq_keccak_bases(&PQ_BOARD_PYNQZ2, &kd, &ki, why, sizeof why) == -1);
-    CHECK("  ...message says \"no Keccak addresses for pynqz2\", one line", strstr(why, "no Keccak addresses for pynqz2") && !strchr(why, '\n'));
+    CHECK("unset board: refused", pq_keccak_bases(&UNSET, &kd, &ki, why, sizeof why) == -1);
+    CHECK("  ...message says \"no Keccak addresses for pynqz2\", one line", strstr(why, "no Keccak addresses for unsetboard") && !strchr(why, '\n'));
     CHECK("  ...outputs untouched (no KR260 fallback)", kd == 0x1234000UL && ki == 0x1234000UL);
     CHECK("unknown board (NULL): refused", pq_keccak_bases(NULL, &kd, &ki, why, sizeof why) == -1);
     setenv("KECCAK_DMA_BASE", "0x43C00000", 1);
-    CHECK("pynqz2 with only DMA given: still refused", pq_keccak_bases(&PQ_BOARD_PYNQZ2, &kd, &ki, why, sizeof why) == -1);
+    CHECK("unset board with only DMA given: still refused", pq_keccak_bases(&UNSET, &kd, &ki, why, sizeof why) == -1);
     setenv("KECCAK_IP_BASE", "1136721920", 1);          /* decimal 0x43C10000 */
-    CHECK("pynqz2 with both (hex + decimal): accepted", pq_keccak_bases(&PQ_BOARD_PYNQZ2, &kd, &ki, why, sizeof why) == 0 && kd == 0x43C00000UL && ki == 0x43C10000UL);
+    CHECK("unset board with both (hex + decimal): accepted", pq_keccak_bases(&UNSET, &kd, &ki, why, sizeof why) == 0 && kd == 0x43C00000UL && ki == 0x43C10000UL);
     CHECK("kr260: both overridden", pq_keccak_bases(&PQ_BOARD_KR260, &kd, &ki, why, sizeof why) == 0 && kd == 0x43C00000UL && ki == 0x43C10000UL);
     unsetenv("KECCAK_IP_BASE");
     CHECK("kr260: only DMA overridden, IP stays the preset", pq_keccak_bases(&PQ_BOARD_KR260, &kd, &ki, why, sizeof why) == 0 && kd == 0x43C00000UL && ki == 0xA0010000UL);
@@ -187,6 +191,42 @@ int main(void) {
     CHECK("AES_GCM_UIO / KECCAK_UIO override per engine", !strcmp(pq_aes_uio(&PQ_BOARD_KR260), "my_aes") && !strcmp(pq_keccak_uio(&PQ_BOARD_KR260), "my_kec"));
     unsetenv("AES_GCM_UIO"); unsetenv("KECCAK_UIO");
     CHECK("the existing KR260 values are unchanged (AES core, DMA, udmabuf, 64-bit)", PQ_BOARD_KR260.aes_base == 0xA0000000UL && PQ_BOARD_KR260.dma_base == 0xA0010000UL && PQ_BOARD_KR260.dma_addr_bits == 64 && !strcmp(PQ_BOARD_KR260.aes_udmabuf, "udmabuf0"));
+
+    printf("\n[i] combined presets: all four addresses, UIO names; single-design KR260 unchanged; selection by name\n");
+    unsetenv("PQ_BOARD"); pq_board_reset();
+    {
+        const pq_board_t *k = &PQ_BOARD_KR260_COMBINED, *z = &PQ_BOARD_PYNQZ2, *s0 = &PQ_BOARD_KR260;
+        CHECK("PQ_BOARD=kr260_combined selects the new preset (exact name)", (setenv("PQ_BOARD", "kr260_combined", 1), pq_board_reset(), pq_board_get() == k) && !strcmp(k->name, "kr260_combined"));
+        unsetenv("PQ_BOARD"); pq_board_reset();
+        CHECK("pq_board_select(\"kr260_combined\") == 0 and wins", pq_board_select("kr260_combined") == 0 && pq_board_get() == k);
+        CHECK("  ...near names rejected (\"kr260-combined\", \"KR260_COMBINED\", \"kr260_comb\")", pq_board_select("kr260-combined") == -1 && pq_board_select("KR260_COMBINED") == -1 && pq_board_select("kr260_comb") == -1);
+        pq_board_select("kr260");
+        CHECK("KR260 combined: AES core 0xA0000000, AES DMA 0xA0010000", k->aes_base == 0xA0000000UL && k->dma_base == 0xA0010000UL);
+        CHECK("KR260 combined: Keccak DMA 0xA0020000, Keccak core 0xA0030000", k->keccak_dma_base == 0xA0020000UL && k->keccak_ip_base == 0xA0030000UL);
+        CHECK("KR260 combined: 64-bit DMA, udmabuf0 (AES) / udmabuf1 (Keccak)", k->dma_addr_bits == 64 && !strcmp(k->aes_udmabuf, "udmabuf0") && !strcmp(k->keccak_udmabuf, "udmabuf1"));
+        CHECK("PYNQ-Z2 combined: AES core 0x43C00000, Keccak core 0x43C10000", z->aes_base == 0x43C00000UL && z->keccak_ip_base == 0x43C10000UL);
+        CHECK("PYNQ-Z2 combined: AES DMA 0x40400000, Keccak DMA 0x40410000", z->dma_base == 0x40400000UL && z->keccak_dma_base == 0x40410000UL);
+        CHECK("PYNQ-Z2 combined: 32-bit DMA", z->dma_addr_bits == 32);
+        unsigned long kd2 = 0, ki2 = 0; char why2[300];
+        CHECK("pq_keccak_bases returns the combined values (kr260_combined, pynqz2)",
+              pq_keccak_bases(k, &kd2, &ki2, why2, sizeof why2) == 0 && kd2 == 0xA0020000UL && ki2 == 0xA0030000UL &&
+              pq_keccak_bases(z, &kd2, &ki2, why2, sizeof why2) == 0 && kd2 == 0x40410000UL && ki2 == 0x43C10000UL);
+        CHECK("the four windows of each preset are distinct 4 KB-aligned, non-zero",
+              k->aes_base && k->dma_base && k->keccak_dma_base && k->keccak_ip_base && !((k->aes_base | k->dma_base | k->keccak_dma_base | k->keccak_ip_base) & 0xFFF) &&
+              k->aes_base != k->dma_base && k->dma_base != k->keccak_dma_base && k->keccak_dma_base != k->keccak_ip_base && k->aes_base != k->keccak_ip_base &&
+              z->aes_base && z->dma_base && z->keccak_dma_base && z->keccak_ip_base && !((z->aes_base | z->dma_base | z->keccak_dma_base | z->keccak_ip_base) & 0xFFF) &&
+              z->aes_base != z->dma_base && z->dma_base != z->keccak_dma_base && z->keccak_dma_base != z->keccak_ip_base && z->aes_base != z->keccak_ip_base);
+        CHECK("UIO names, both combined presets: aes_dma / keccak_dma (interrupts), aes_core / keccak_core (registers)",
+              !strcmp(k->aes_uio, "aes_dma") && !strcmp(k->keccak_uio, "keccak_dma") && !strcmp(k->aes_core_uio, "aes_core") && !strcmp(k->keccak_core_uio, "keccak_core") &&
+              !strcmp(z->aes_uio, "aes_dma") && !strcmp(z->keccak_uio, "keccak_dma") && !strcmp(z->aes_core_uio, "aes_core") && !strcmp(z->keccak_core_uio, "keccak_core"));
+        CHECK("  ...both interrupt channels are S2MM (0)", k->aes_irq_chan == 0 && k->keccak_irq_chan == 0 && z->aes_irq_chan == 0 && z->keccak_irq_chan == 0);
+        CHECK("single-design KR260 unchanged: AES 0xA0000000, DMA 0xA0010000, Keccak DMA 0xA0000000, Keccak IP 0xA0010000",
+              s0->aes_base == 0xA0000000UL && s0->dma_base == 0xA0010000UL && s0->keccak_dma_base == 0xA0000000UL && s0->keccak_ip_base == 0xA0010000UL);
+        CHECK("single-design KR260 unchanged: name, 64-bit, udmabuf0/udmabuf0, fclk0 100, UIO aes_dma/keccak_dma, S2MM, no core nodes",
+              !strcmp(s0->name, "kr260") && s0->dma_addr_bits == 64 && !strcmp(s0->aes_udmabuf, "udmabuf0") && !strcmp(s0->keccak_udmabuf, "udmabuf0") && s0->fclk0_mhz == 100 &&
+              !strcmp(s0->aes_uio, "aes_dma") && !strcmp(s0->keccak_uio, "keccak_dma") && s0->aes_irq_chan == 0 && s0->keccak_irq_chan == 0 && !s0->aes_core_uio && !s0->keccak_core_uio);
+        CHECK("unset PQ_BOARD is still the single-design kr260 (default unchanged)", (pq_board_reset(), pq_board_get() == &PQ_BOARD_KR260));
+    }
 
     printf("\n%d/%d passed\n", tests_passed, tests_run);
     return tests_passed == tests_run ? 0 : 1;

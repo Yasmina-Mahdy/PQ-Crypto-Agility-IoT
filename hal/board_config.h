@@ -10,7 +10,7 @@
  * used together: a KR260 base address never ends up paired with a PYNQ-Z2 DMA width.
  *
  * Selection (unset = "kr260", exactly the values the HAL always used):
- *   - env  PQ_BOARD=kr260|pynqz2       read on first use
+ *   - env  PQ_BOARD=kr260|kr260_combined|pynqz2   read on first use (names are exact)
  *   - C    pq_board_select("pynqz2")   call before the first HAL hardware call (or after
  *                                      hal_aes_gcm_*_unmap(), which drops the old mappings)
  * An unknown name is an ERROR, never a fallback: pq_board_select() returns -1, and with an unknown
@@ -26,9 +26,9 @@
  *                            combined AES+Keccak design). A bad value is refused, never ignored.
  *   KECCAK_UDMABUF=<name>    Keccak DMA buffer (u-dma-buf name) instead of the board's
  *
- * Keccak: the KR260 preset holds the addresses the Keccak driver always used. The PYNQ-Z2 preset has NO Keccak
- * addresses yet (0 = unset): there is no PYNQ Keccak bitstream, and a KR260 address on the PYNQ bus can hang it.
- * With an unset board the Keccak hardware refuses to start (software Keccak keeps working) unless BOTH
+ * Presets: "kr260" = the single-design KR260 bitstreams (AES-only or Keccak-only, addresses the HAL always used; default).
+ * "kr260_combined" and "pynqz2" = the combined AES+Keccak bitstreams (all four addresses each). A preset whose Keccak
+ * addresses are 0 (none today) makes the Keccak hardware refuse to start (software Keccak keeps working) unless BOTH
  * KECCAK_DMA_BASE and KECCAK_IP_BASE are given. It never falls back to the KR260 addresses.
  *
  * Interrupt-driven DMA completion (OFF by default, polling stays the default; see hal/dma_irq.h). Each engine has
@@ -61,6 +61,9 @@ typedef struct {
     const char   *keccak_uio;      /* same for the Keccak DMA (a combined bitstream has one UIO device per engine) */
     int           aes_irq_chan;    /* DMA channel whose IOC interrupt the UIO device carries: 0 = S2MM (output complete), 1 = MM2S */
     int           keccak_irq_chan;
+    const char   *aes_core_uio;    /* register-window UIO nodes of a combined bitstream (informational: the HAL maps registers
+                                    * through /dev/mem and does not open these); NULL = the preset has none */
+    const char   *keccak_core_uio;
 } pq_board_t;
 
 /* KR260 = the default; every value is what the HAL used before this file existed.
@@ -71,12 +74,21 @@ static const pq_board_t PQ_BOARD_KR260  = { "kr260",  0xA0000000UL, 0xA0010000UL
                                           0xA0000000UL, 0xA0010000UL,
                                           /* UIO names the .dtbo must give its interrupt nodes (linux,uio-name); S2MM interrupt */
                                           "aes_dma", "keccak_dma", 0, 0 };
-/* PYNQ-Z2: AES-GCM core 0x40000000, axi_dma_0 0x40400000, 32-bit DMA, udmabuf0 (AES, 1 MiB),
- * udmabuf1 (Keccak), fclk0 100 MHz. No UIO nodes: /dev/mem + polling. */
-static const pq_board_t PQ_BOARD_PYNQZ2 = { "pynqz2", 0x40000000UL, 0x40400000UL, "udmabuf0", "udmabuf1", 32, 100,
-                                          /* Keccak addresses UNSET on purpose: B has not delivered a PYNQ Keccak bitstream */
-                                          0, 0,
-                                          "aes_dma", "keccak_dma", 0, 0 };
+/* KR260 COMBINED (AES + Keccak in one bitstream; B's address editor): AES core 0xA0000000, AES DMA 0xA0010000,
+ * Keccak DMA 0xA0020000, Keccak core 0xA0030000, 64-bit DMAs. The Keccak buffer moves to udmabuf1 (as noted above).
+ * UIO: aes_dma / keccak_dma carry the S2MM interrupts, aes_core / keccak_core the register windows. The single-design
+ * "kr260" preset above is unchanged and stays the default. */
+static const pq_board_t PQ_BOARD_KR260_COMBINED = { "kr260_combined", 0xA0000000UL, 0xA0010000UL, "udmabuf0", "udmabuf1", 64, 100,
+                                          0xA0020000UL, 0xA0030000UL,
+                                          "aes_dma", "keccak_dma", 0, 0,
+                                          "aes_core", "keccak_core" };
+/* PYNQ-Z2 COMBINED (the old AES-only bitstream, core 0x40000000 / DMA 0x40400000, is retired): AES core 0x43C00000,
+ * Keccak core 0x43C10000, AES DMA 0x40400000, Keccak DMA 0x40410000; 32-bit DMAs (no *_MSB registers), udmabuf0 (AES,
+ * 1 MiB), udmabuf1 (Keccak), fclk0 100 MHz. UIO as on the KR260 combined preset. */
+static const pq_board_t PQ_BOARD_PYNQZ2 = { "pynqz2", 0x43C00000UL, 0x40400000UL, "udmabuf0", "udmabuf1", 32, 100,
+                                          0x40410000UL, 0x43C10000UL,
+                                          "aes_dma", "keccak_dma", 0, 0,
+                                          "aes_core", "keccak_core" };
 
 /* The selection lives in one weak symbol, so every translation unit that includes this header
  * (aes_gcm_hw.c, aes_gcm_dma.c, ...) shares it after linking. */
@@ -89,6 +101,7 @@ static inline const pq_board_t *pq_board_find(const char *name)
     if (!name || !*name) return &PQ_BOARD_KR260;
     if (strcmp(name, PQ_BOARD_KR260.name) == 0)  return &PQ_BOARD_KR260;
     if (strcmp(name, PQ_BOARD_PYNQZ2.name) == 0) return &PQ_BOARD_PYNQZ2;
+    if (strcmp(name, PQ_BOARD_KR260_COMBINED.name) == 0) return &PQ_BOARD_KR260_COMBINED;
     return NULL;
 }
 
@@ -112,7 +125,7 @@ static inline const pq_board_t *pq_board_get(void)
     b = pq_board_find(e);
     if (!b) {
         if (!atomic_exchange(&pq_board_env_bad, 1))
-            fprintf(stderr, "hal: PQ_BOARD=\"%s\" is not a known board (kr260, pynqz2): hardware backends refused\n", e);
+            fprintf(stderr, "hal: PQ_BOARD=\"%s\" is not a known board (kr260, kr260_combined, pynqz2): hardware backends refused\n", e);
         return NULL;
     }
     atomic_store(&pq_board_selected, b);
@@ -153,7 +166,7 @@ static inline int pq_keccak_bases(const pq_board_t *b, unsigned long *dma, unsig
 {
     const char *ed = getenv("KECCAK_DMA_BASE"), *ei = getenv("KECCAK_IP_BASE");
     unsigned long d, i;
-    if (!b) { snprintf(why, n, "PQ_BOARD is not a known board (kr260, pynqz2): Keccak hardware refused"); return -1; }
+    if (!b) { snprintf(why, n, "PQ_BOARD is not a known board (kr260, kr260_combined, pynqz2): Keccak hardware refused"); return -1; }
     d = b->keccak_dma_base; i = b->keccak_ip_base;
     if (ed && *ed && pq_parse_addr(ed, &d) != 0) {
         snprintf(why, n, "KECCAK_DMA_BASE=\"%s\" is not a valid address (hex or decimal, non-zero, 4 KB aligned): Keccak hardware refused", ed);
