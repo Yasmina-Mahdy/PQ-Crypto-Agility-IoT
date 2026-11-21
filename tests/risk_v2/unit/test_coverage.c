@@ -70,6 +70,8 @@ int main(void) {
           if (!strncmp(de->d_name, "policy_", 7)) { rv2_policy q; pol_n++; pol_ok += rv2_policy_load(path, &q, err, sizeof err) == 0; }
           else if (!strncmp(de->d_name, "registry_bad_", 13)) { rv2_registry r; bad_n++; bad_ok += rv2_registry_load(path, 1, TODAY, &r, err, sizeof err) == -1; }
           else if (!strcmp(de->d_name, "registry_with_fixture.json")) { /* covered above */ }
+          else if (!strcmp(de->d_name, "registry_full_grid.json")) { rv2_registry r; int ok = rv2_registry_load(path, 1, TODAY, &r, err, sizeof err) == 0 && r.n == 24; if (ok) rv2_registry_free(&r); CHECK("T-32_grid_registry_loads_in_test_mode_with_24_types", ok);   /* exercised by test_grid */
+                                                                       { rv2_registry live; CHECK("T-32_grid_registry_is_refused_outside_test_mode", rv2_registry_load(path, 0, TODAY, &live, err, sizeof err) == -1); } }
           else { printf("  unclassified fixture file: %s\n", de->d_name); other++; }
       }
       if (d) closedir(d);

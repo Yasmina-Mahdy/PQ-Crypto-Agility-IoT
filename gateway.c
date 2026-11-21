@@ -66,6 +66,7 @@
  *            --console   (send each stdin line to the server as a record;
  *                         "/renegotiate" instead sends a HelloRequest and runs a new handshake;
  *                         "/rekey [pq|classical]" starts the short rekey)
+ *   hardware: [--aes-hw] [--fpga-swap] [--fpga-loaded aes|keccak|combined] [--fpga-cmd PATH]  (as in router mode)
  *   ./gateway --router --l2 <iface | unix:OWN> --servers FILE [--console] [...]
  *            many devices (layer 2) and many servers (TCP) at once, messages relayed hop by
  *            hop by name -- see "Router mode" below and `./gateway --router` for the options
@@ -142,6 +143,7 @@ static volatile int g_fast_mode  = 0;
 static volatile int g_large_mode = 0;
 static int          g_console    = 0;   /* --console: send stdin lines as records */
 static const char  *g_peer_cn    = TRUST_ROLE_SERVER; /* names the peer's cert may carry; --l2 peers are devices (TRUST_ROLE_DEVICE) */
+static l2_link_t   *g_l2_link    = NULL;  /* --l2: the layer-2 link (both modes), for l2_set_frame_keys() */
 
 static void handle_sigusr1(int sig)    { (void)sig; g_fast_mode  = 1; }
 static void handle_sigusr2(int sig)    { (void)sig; g_fast_mode  = 0; }
@@ -260,6 +262,10 @@ typedef struct {
     int             random_sid;         /* 1: a random session id (many sessions at once) */
     char            peer_name[64];      /* the peer's certificate name, once verified */
     void           *router_peer;        /* router mode: the rt_peer_t this session belongs to */
+    int             router_dev;         /* router mode, a DEVICE hop: it may run the stream layer (P1-1) */
+    uint32_t        lab_serial;         /* labelling tickets of this session carry it, so one JEV queue serves many sessions */
+    int             l2_auth_logged;     /* --l2: "layer-2 frames authenticated" was logged for this session */
+    int             l2_keyed;           /* --l2: frame keys installed (once, at the first key exchange) */
 } gw_ctx_t;
 
 static int rt_route_record(void *peer, const uint8_t *pt, size_t len);   /* router mode, below */
@@ -272,6 +278,14 @@ static int rt_route_record(void *peer, const uint8_t *pt, size_t len);   /* rout
  * ══════════════════════════════════════════════════════════════════════ */
 static const char *g_rv2_policy       = "risk_v2/config/policy.json";
 static const char *g_rv2_registry     = "risk_v2/config/registry/medical_catalogue.json";
+static double      g_now_days;                /* --now YYYY-MM-DD: a fixed engine clock (tests, demos); 0 = the system clock */
+static int         g_now_fixed;
+static char        g_now_str[16];
+static volatile sig_atomic_t g_hup;           /* SIGHUP: reload the policy file (P1-5) */
+static size_t      g_max_pending;             /* --max-pending N (0 = the compiled maximum) */
+static int         g_bg_slots = 8;            /* --bg-slots N: queued labelling jobs kept while JEV is down (1..RV2_BG_MAX) */
+static int         g_rv2_registry_explicit;   /* --registry was given: it wins over an enrolled registry in --jev-work */
+static char        g_rv2_registry_run[600];   /* the registry the engine really runs (P0-2) */
 static const char *g_rv2_manifest     = NULL;   /* --manifest FILE: the single peer's signed manifest */
 static const char *g_rv2_manifest_dir = NULL;   /* --manifest-dir DIR: <peer certificate name>.json */
 static const char *g_rv2_issuer_pk    = NULL;   /* --manifest-issuer-pk FILE: 64 hex chars (Ed25519) */
@@ -289,6 +303,14 @@ static int          g_jev_down = JEV_DOWN_QUEUE;
 #define RV2_BG_TICKET 0x100000000ull
 #define RV2_BG_MAX    8
 static struct { int used, submitted; uint64_t retry_at; char type[RV2_WIRE_MAX_TYPE + 1]; rv2_wire_desc desc; char device_class[41]; } g_rv2_bg[RV2_BG_MAX];
+/* One JEV queue serves every session. Tickets: bit 32 = a queued (background) job; bits 40+ = the owning session's lab_serial; low 32 bits = stream id.
+ * A finished stream job is parked in g_lab_res until its own session's thread collects it (the wire state belongs to that thread). */
+#define LAB_SERIAL_SHIFT 40
+typedef struct { uint64_t ticket; rv2_label_done d; int applied; } lab_res_t;
+#define LAB_RES_MAX 64
+static pthread_mutex_t g_lab_mu = PTHREAD_MUTEX_INITIALIZER;
+static lab_res_t g_lab_res[LAB_RES_MAX]; static size_t g_lab_nres;
+static uint32_t g_lab_next_serial = 1;
 static rv2_engine  *g_rv2_eng;
 static rv2_label   *g_rv2_label;                /* NULL: labelling off ("undefined" streams wait) */
 static int          g_rv2_have_issuer;
@@ -296,12 +318,6 @@ static rv2_cryptoapi_verifier_ctx g_rv2_vctx;
 
 #define RV2_DECL_BASE 0x7FFF0000u               /* engine ids of declared (not opened) stream types */
 
-static int stub_supports_pq(void) {
-    return (STUB_PK_SIZE     >= KYBER768_PK_SIZE)  &&
-           (STUB_CT_SIZE     >= KYBER768_CT_SIZE)  &&
-           (STUB_SIG_PK_SIZE >= DILITHIUM_PK_SIZE) &&
-           (STUB_SIG_SK_SIZE >= DILITHIUM_SK_SIZE);
-}
 
 /* ══════════════════════════════════════════════════════════════════════
  * Gateway's own long-term identity (process-lifetime)
@@ -363,7 +379,13 @@ static int rv2_load_issuer_pk(const char *path) {
 static int rv2_cli_option(const char *a, const char *v) {
     if (!v) return 0;
     if      (!strcmp(a, "--policy"))             g_rv2_policy = v;
-    else if (!strcmp(a, "--registry"))           g_rv2_registry = v;
+    else if (!strcmp(a, "--max-pending"))        g_max_pending = (size_t)atoi(v);
+    else if (!strcmp(a, "--bg-slots"))           { g_bg_slots = atoi(v); if (g_bg_slots < 1) g_bg_slots = 1; if (g_bg_slots > 8) g_bg_slots = 8; }
+    else if (!strcmp(a, "--now")) {
+        if (strlen(v) != 10 || rv2_date_to_days(v, &g_now_days) != 0) { fprintf(stderr, "--now wants YYYY-MM-DD, got '%s'" "\n", v); exit(2); }
+        snprintf(g_now_str, sizeof g_now_str, "%s", v); g_now_fixed = 1;
+    }
+    else if (!strcmp(a, "--registry"))         { g_rv2_registry = v; g_rv2_registry_explicit = 1; }
     else if (!strcmp(a, "--manifest"))           g_rv2_manifest = v;
     else if (!strcmp(a, "--manifest-dir"))       g_rv2_manifest_dir = v;
     else if (!strcmp(a, "--manifest-issuer-pk")) g_rv2_issuer_pk = v;
@@ -378,17 +400,59 @@ static int rv2_cli_option(const char *a, const char *v) {
     return 1;
 }
 
+/* P1-3: where the enrolled_for list lives: next to the registry file it came with ("registry-N.json" -> "registry-N.enrolled_for.json"); for the
+ * base catalogue (read-only config) it goes in the work directory as "registry-0.enrolled_for.json". Each file holds the whole list. */
+static char g_ef_cur[700];   /* the enrolled_for file in use: the sidecar of the newest registry-N.json applied (or loaded) */
+static void rv2_gw_ef_path(const char *registry_path, char *out, size_t cap) {
+    const char *b = strrchr(registry_path, '/'); b = b ? b + 1 : registry_path;
+    size_t bl = strlen(b);
+    if (!strncmp(b, "registry-", 9) && bl > 5 && !strcmp(b + bl - 5, ".json") && strchr(g_jev_work, '/') != NULL) {
+        snprintf(out, cap, "%.*s.enrolled_for.json", (int)(strlen(registry_path) - 5), registry_path);
+    } else snprintf(out, cap, "%s/registry-0.enrolled_for.json", g_jev_work);
+}
+
+static void rv2_gw_on_hup(int sig) { (void)sig; g_hup = 1; }
+
+/* Calendar re-evaluation period: the policy's calendar_tick_hours, but never longer than the 60 s the loops poll at (P1-5: the field is used,
+ * and a short value in the policy makes re-evaluation faster, which the demos use). */
+static uint64_t rv2_tick_period_ms(void) {
+    double h = g_rv2_eng ? rv2_engine_tick_hours(g_rv2_eng) : 0;
+    double ms = h > 0 ? h * 3600000.0 : 60000.0;
+    return ms < 60000.0 ? (uint64_t)(ms < 1000.0 ? 1000.0 : ms) : 60000u;
+}
+
+/* Reload from files: a registry and/or policy path (NULL = keep). Returns the event count (>= 0), or -1 with err filled. */
+static int rv2_gw_reload_paths(const char *pol, const char *reg, rv2_event *ev, size_t cap, char *err, size_t errlen) {
+    if (!g_rv2_eng) { snprintf(err, errlen, "no risk engine"); return -1; }
+    return rv2_reload(g_rv2_eng, pol, reg, ev, cap, err, errlen);
+}
+
 /* Once per process: the engine (policy + registry) and the JEV labeller. Only a missing engine is fatal. */
 static int rv2_gw_start(void) {
     if (g_rv2_issuer_pk) {
         if (rv2_load_issuer_pk(g_rv2_issuer_pk) < 0) { log_err("risk: cannot read --manifest-issuer-pk (64 hex chars)"); return -1; }
         g_rv2_have_issuer = 1;
     }
+    /* P0-2: types JEV enrolled survive a restart. Without --registry, run the newest valid registry-N.json in --jev-work (it must still
+     * contain every base entry unchanged); with --registry, that file wins. Either way the label adapter numbers new files after the old ones. */
+    if (g_now_fixed) printf("  [GW]  *** --now %s: the risk engine clock is FIXED at this date (tests/demos only) ***\n", g_now_str);
+    mkdir(g_jev_work, 0700);
+    snprintf(g_rv2_registry_run, sizeof g_rv2_registry_run, "%s", g_rv2_registry);
+    if (!g_rv2_registry_explicit) {
+        char why[600];
+        if (rv2_label_pick_registry(g_jev_work, g_rv2_registry, 0, g_now_fixed ? g_now_days : (double)time(NULL) / 86400.0, g_rv2_registry_run, sizeof g_rv2_registry_run, why, sizeof why) < 0) {
+            char line[700]; snprintf(line, sizeof line, "risk: %s", why); log_err(line); return -1;
+        }
+        printf("  [GW]  registry: %s\n", why);
+    } else printf("  [GW]  registry: --registry %s given, it wins over any enrolled registry in %s\n", g_rv2_registry, g_jev_work);
     rv2_engine_cfg c;
     memset(&c, 0, sizeof(c));
-    c.policy_path = g_rv2_policy; c.registry_path = g_rv2_registry;
+    c.policy_path = g_rv2_policy; c.registry_path = g_rv2_registry_run;
     c.verifier.verify = rv2_cryptoapi_verify; c.verifier.ctx = &g_rv2_vctx;
     c.log = rv2_gw_log;
+    if (g_now_fixed) c.clock = rv2_clock_fixed(&g_now_days);
+    c.max_pending = g_max_pending;
+    { struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_handler = rv2_gw_on_hup; sigemptyset(&sa.sa_mask); sigaction(SIGHUP, &sa, NULL); }
     char err[256] = "";
     g_rv2_eng = rv2_engine_create(&c, err, sizeof(err));
     if (!g_rv2_eng) { log_err("risk: engine create failed"); return -1; }
@@ -397,13 +461,20 @@ static int rv2_gw_start(void) {
         snprintf(line, sizeof(line), "risk: policy/registry unusable (%s) — every stream is treated as PQ-required", err);
         log_err(line);
     }
-    printf("  [GW]  Risk engine v2 %s: policy %s, registry %s\n", rv2_version(), g_rv2_policy, g_rv2_registry);
+    printf("  [GW]  Risk engine v2 %s: policy %s, registry %s\n", rv2_version(), g_rv2_policy, g_rv2_registry_run);
+    {   /* P1-3: the (device, type) pairs enrolled so far, saved next to the registry in use */
+        char efp[700], eerr[200] = ""; rv2_gw_ef_path(g_rv2_registry_run, efp, sizeof efp);
+        snprintf(g_ef_cur, sizeof g_ef_cur, "%s", efp);
+        int lr = rv2_enrolled_for_load(g_rv2_eng, efp, eerr, sizeof eerr);
+        if (lr == 0) printf("  [GW]  enrolled_for: %zu (device, type) pair(s) loaded from %s\n", rv2_enrolled_for_count(g_rv2_eng), efp);
+        else if (lr < 0) { char line[400]; snprintf(line, sizeof line, "risk: %s is unusable (%s) \u2014 refusing to start", efp, eerr); log_err(line); return -1; }
+    }
 
     mkdir(g_jev_work, 0700);
     rv2_label_cfg lc;
     memset(&lc, 0, sizeof(lc));
-    lc.python = g_jev_python; lc.script = g_jev_script; lc.policy_path = g_rv2_policy; lc.registry_path = g_rv2_registry;
-    lc.work_dir = g_jev_work; lc.timeout_ms = g_jev_timeout_ms;
+    lc.python = g_jev_python; lc.script = g_jev_script; lc.policy_path = g_rv2_policy; lc.registry_path = g_rv2_registry_run;
+    lc.work_dir = g_jev_work; lc.today = g_now_fixed ? g_now_str : NULL; lc.timeout_ms = g_jev_timeout_ms;
     char cache[600];
     snprintf(cache, sizeof(cache), "%s/cache", g_jev_work);
     lc.cache_dir = cache;
@@ -443,8 +514,9 @@ static int rv2_gw_load_manifest(const gw_ctx_t *g, rv2_manifest *m) {
     return 0;
 }
 
-/* Router sessions (peer_cn set) relay route-labelled records and never run the stream layer. */
-static int rv2_peer_speaks_streams(const gw_ctx_t *g) { return !g->peer_cn && (g->peer_kem_caps & WIRE_CAP_STREAMS) != 0; }
+/* A router DEVICE hop runs the stream layer when the device offers it (P1-1): records are [stream_id][route label][payload]. A router
+ * SERVER hop (peer_cn = the server role) never does: the server side is per connection, see the notes at rt_up. */
+static int rv2_peer_speaks_streams(const gw_ctx_t *g) { return (!g->peer_cn || g->router_dev) && (g->peer_kem_caps & WIRE_CAP_STREAMS) != 0; }
 static int rv2_peer_can_pq(const gw_ctx_t *g)          { return (g->peer_kem_caps & WIRE_KEM_CAP_PQ) != 0; }
 static wire_sig_mode_t rv2_sig_for(const gw_ctx_t *g, wire_kem_mode_t kem) {
     return kem == KEM_PQ && (g->peer_sig_caps & WIRE_SIG_CAP_PQ) ? SIG_PQ : SIG_CLASSICAL;
@@ -522,6 +594,13 @@ static int rv2_gw_bind(gw_ctx_t *g, const rv2_manifest *m) {
 }
 
 static void rv2_gw_end(gw_ctx_t *g) {
+    if (g->lab_serial) {                                      /* drop labelling results nobody will collect */
+        pthread_mutex_lock(&g_lab_mu);
+        size_t k = 0;
+        for (size_t i = 0; i < g_lab_nres; i++) if ((g_lab_res[i].ticket >> LAB_SERIAL_SHIFT) != g->lab_serial) g_lab_res[k++] = g_lab_res[i];
+        g_lab_nres = k;
+        pthread_mutex_unlock(&g_lab_mu);
+    }
     if (g->rv2_on) { rv2_wire_close(&g->rv2w); g->rv2_on = 0; g->rv2_sid = 0; }
     if (g->rv2_sid && g_rv2_eng) rv2_close_session(g_rv2_eng, g->rv2_sid);
     g->rv2_sid = 0;
@@ -837,6 +916,18 @@ static int step9_derive_keys(gw_ctx_t *g) {
     g->sess.seq_num_dec = 0;
     g->rx_seq           = 0;
     log_info("Session keys ready");
+
+    /* Layer 2: authenticate this session's frames from here on (session-management/l2_stream.h),
+     * once per connection -- a rekey or renegotiation runs this step again but keeps these keys.
+     * We sent our key exchange before deriving, so the device gets the keys only when it reads it:
+     * we tag once its first tagged frame arrives (its certificate at the latest), and require tags
+     * from then on. So both directions are authenticated before the handshake completes; only the
+     * hellos and the key exchange, before any key exists, are not. Not an L2 session (TCP): ENOENT. */
+    if (g_l2_link && !g->l2_keyed &&
+        l2_set_frame_keys(g_l2_link, g->conn_fd, hmac_sha256, g->sess.l2_key_enc, g->sess.l2_key_dec, 0) == 0) {
+        g->l2_keyed = 1;
+        log_info("Layer-2 frame keys installed (right after the key exchange)");
+    }
     return 0;
 }
 
@@ -1078,11 +1169,16 @@ static int deliver_payload(gw_ctx_t *g, const uint8_t *frame, size_t len) {
     uint8_t  plaintext[DC_MAX_PLAINTEXT + 1];
     size_t   pt_len;
     uint64_t seq;
+    if (g_l2_link && !g->l2_auth_logged && l2_session_authenticated(g_l2_link, g->conn_fd)) {
+        g->l2_auth_logged = 1;
+        log_info("Layer-2 frames authenticated ✓ (a forged restart frame can no longer end this session)");
+    }
     int rc = dc_open(&g->sess, frame, len, plaintext, sizeof(plaintext), &pt_len, &seq);
     if (rc == DC_ERR_REPLAY)    { log_err("record seq != expected (replay / reorder) — closing"); return -1; }
     if (rc == DC_ERR_MALFORMED) { log_err("malformed encrypted record — closing");               return -1; }
     if (rc < 0)                 { log_err("aead_decrypt failed");                                return -1; }
     g->rx_seq = g->sess.seq_num_dec;
+    rv2_gw_wear(g, pt_len);                                  /* P0-4: what this key opens wears it as much as what it seals */
     if (g->router_peer) return rt_route_record(g->router_peer, plaintext, pt_len);   /* arrived mid-rekey */
     if (g->rv2_on) return rv2_gw_deliver(g, plaintext, pt_len, seq);
     printf("  [GW] ← Received encrypted payload (seq=%llu): \"%s\"\n",
@@ -1092,8 +1188,8 @@ static int deliver_payload(gw_ctx_t *g, const uint8_t *frame, size_t len) {
 
 /*
  * Read ONE frame (the caller has already seen the socket become readable).
- * Returns 0 after delivering a data record, 1 if it was a MSG_REKEY_REQUEST
- * (copied into req_buf for handle_rekey_request), -1 on error / closed peer.
+ * Returns 0 after delivering a data record, 1 if it was a MSG_REKEY_REQUEST from the peer
+ * (copied into req_buf for refuse_peer_rekey), -1 on error / closed peer.
  */
 static int recv_encrypted_payload(gw_ctx_t *g,
                                    uint8_t *req_buf, size_t req_buf_size,
@@ -1106,11 +1202,10 @@ static int recv_encrypted_payload(gw_ctx_t *g,
     if (net_recv_frame(g->conn_fd, &type, buf, sizeof(buf), &len) < 0) return -1;
 
     if (type == MSG_REKEY_REQUEST) {
-        log_info("← Rekey request received during data phase");
         if (req_buf && req_len_out) {
             size_t copy_len = len < req_buf_size ? len : req_buf_size;
             memcpy(req_buf, buf, copy_len);
-            *req_len_out = len;
+            *req_len_out = copy_len;
         }
         return 1;
     }
@@ -1126,61 +1221,18 @@ static int recv_encrypted_payload(gw_ctx_t *g,
  * Rekey sub-flow  (opt 7.*)
  * ══════════════════════════════════════════════════════════════════════ */
 
-static int handle_rekey_request(gw_ctx_t *g, const uint8_t *req_buf, size_t req_len) {
-    (void)req_len;
-    msg_rekey_request_t req;
-    memcpy(&req, req_buf, sizeof(req));
-
-    printf("\n  ┌─ REKEY FLOW (risk escalation) ─────────────────────┐\n");
-    printf("  │  Requested KEM : %s\n", req.new_kem_mode == KEM_PQ ? "PQ" : "Classical");
-    printf("  │  Requested SIG : %s\n", req.new_sig_mode == SIG_PQ ? "PQ" : "Classical");
-    printf("  │  Reason        : 0x%02X\n", req.reason);
-
-    if ((req.new_kem_mode == KEM_PQ || req.new_sig_mode == SIG_PQ) && !stub_supports_pq()) {
-        msg_rekey_ack_t ack = { .accepted = 0x00 };
-        if (NET_SEND(g->conn_fd, MSG_REKEY_ACK, &ack) < 0) return -1;
-        log_err("Rekey rejected: PQ modes not supported in stub build");
-        return -1;
-    }
-
-    /* The requested modes must also be ones the peer offered in its hello (the rejection is
-     * signalled with the existing REKEY_ACK accepted=0, not a MSG_ERROR). */
-    wire_kem_mode_t rk;
-    wire_sig_mode_t rs;
-    if (negotiate_modes(g, req.new_kem_mode, req.new_sig_mode, 0, &rk, &rs) < 0) {
-        msg_rekey_ack_t ack = { .accepted = 0x00 };
-        (void)NET_SEND(g->conn_fd, MSG_REKEY_ACK, &ack);
-        return -1;
-    }
-
-    msg_rekey_ack_t ack = { .accepted = 0x01 };
-    if (NET_SEND(g->conn_fd, MSG_REKEY_ACK, &ack) < 0) return -1;
-    log_info("Rekey acknowledged");
-
-    if (session_rekey(&g->sess,
-                      (kem_mode_t)req.new_kem_mode,
-                      (sig_mode_t)req.new_sig_mode) != CRYPTO_OK) {
-        log_err("session_rekey failed");
-        return -1;
-    }
-    g->kem_mode = req.new_kem_mode;
-    g->sig_mode = req.new_sig_mode;
-
-    /* sig_mode may have flipped classical↔PQ — gateway_authenticate() below
-     * presents/verifies the certs and keys of the new mode. */
-    int pq = g->kem_mode == KEM_PQ || g->sig_mode == SIG_PQ;
-    if (pq) fpga_pq_begin();
-    int krc = (step6_recv_key_exchange(g) < 0 || step7_send_key_exchange(g) < 0 ||
-               step9_derive_keys(g) < 0 || gateway_authenticate(g) < 0) ? -1 : 0;
-    if (pq) fpga_pq_end();
-    if (krc < 0) return -1;
-
-    msg_rekey_done_t done;
-    if (recv_expect(g, MSG_REKEY_DONE, &done, sizeof(done), NULL) < 0) return -1;
-    log_info("New session keys active ✓");
-    rv2_gw_rekeyed(g);
-    printf("  └────────────────────────────────────────────────────┘\n");
-    return 0;
+/* Only the Gateway starts a rekey. A peer (server or device) never asks for one: it changes what it sends (opens or
+ * adjusts streams) and the risk engine here decides whether that needs a rekey. A REKEY_REQUEST from a peer in the
+ * data phase is refused with REKEY_ACK accepted=0 and the session carries on in its current modes and keys. */
+static int refuse_peer_rekey(gw_ctx_t *g, const uint8_t *req_buf, size_t req_len) {
+    msg_rekey_request_t req = {0};
+    memcpy(&req, req_buf, req_len < sizeof(req) ? req_len : sizeof(req));
+    char line[160];
+    snprintf(line, sizeof(line), "Rekey request from the peer refused (KEM=%s, reason 0x%02X): only the Gateway starts a rekey",
+             req.new_kem_mode == KEM_PQ ? "PQ" : "Classical", req.reason);
+    log_info(line);
+    msg_rekey_ack_t ack = { .accepted = 0x00 };
+    return NET_SEND(g->conn_fd, MSG_REKEY_ACK, &ack) < 0 ? -1 : 0;
 }
 
 /*
@@ -1204,12 +1256,7 @@ static int recv_rekey_ack(gw_ctx_t *g, msg_rekey_ack_t *ack) {
             memcpy(ack, buf, sizeof(*ack));
             return 0;
         }
-        if (type == MSG_REKEY_REQUEST) {
-            /* The Server asked for a rekey at the same moment. Ours wins: drop theirs; the Server
-             * sees our request, yields, and answers it with the ACK we are waiting for. */
-            log_info("The Server also asked for a rekey — ours wins, ignoring theirs");
-            continue;
-        }
+        /* A peer never starts a rekey, so a REKEY_REQUEST here is a protocol error like any other message. */
         fprintf(stderr, "  [GW] Expected REKEY_ACK, got 0x%02X (%zu B)\n", (unsigned)type, len);
         return -1;
     }
@@ -1314,9 +1361,11 @@ static int rv2_gw_attach(gw_ctx_t *g) {
     printf("  [GW]  Risk decision for %s: %s (session runs KEM=%s)\n", g->peer_name, g->rv2_decided == KEM_PQ ? "PQ" : "Classical",
            g->kem_mode == KEM_PQ ? "PQ" : "Classical");
     if (rv2_peer_speaks_streams(g)) {
-        rv2_wire_init(&g->rv2w, g_rv2_eng, g->rv2_sid, strcmp(g_peer_cn, TRUST_ROLE_DEVICE) == 0 ? RV2_PEER_DEVICE : RV2_PEER_SERVER,
+        rv2_wire_init(&g->rv2w, g_rv2_eng, g->rv2_sid, (g->router_dev || strcmp(g_peer_cn, TRUST_ROLE_DEVICE) == 0) ? RV2_PEER_DEVICE : RV2_PEER_SERVER,
                       rv2_gw_escalate_cb, g);
         rv2_wire_set_timeouts(&g->rv2w, RV2_WIRE_HELD_TIMEOUT_MS, g_label_timeout_ms);
+        if (g_max_pending) rv2_wire_set_max_pending(&g->rv2w, g_max_pending);
+        pthread_mutex_lock(&g_lab_mu); g->lab_serial = g_lab_next_serial++; pthread_mutex_unlock(&g_lab_mu);
         g->rv2_on = 1;
         log_info("Stream layer active: every stream is decided by the registry and rho when it opens");
     } else {
@@ -1325,13 +1374,66 @@ static int rv2_gw_attach(gw_ctx_t *g) {
     return 0;
 }
 
-/* Hand "undefined" streams to JEV (one job at a time), and finish the jobs that are done. */
-static void rv2_gw_labels(gw_ctx_t *g, uint64_t now) {
-    if (!g_rv2_label) return;
+static int rv2_gw_events(gw_ctx_t *g, const rv2_event *ev, int n);
+static void rt_risk_events(rv2_event *ev, int n);
+
+/* One finished stream job for session g: ready / retry / failed on its wire, and the JEV-down policy (queue / pq / hold). */
+static void rv2_gw_label_result(gw_ctx_t *g, const lab_res_t *res, uint64_t now) {
+    uint32_t id = (uint32_t)(res->ticket & 0xffffffffu);
+    int r;
+    if (res->applied) {                                /* P1-3: the device may now open this type by name (its manifest stays as signed) */
+        for (size_t k = 0; k < RV2_MAX_PENDING; k++) {
+            rv2_wire_pending *q = rv2_wire_pending_get(&g->rv2w, k);
+            if (!q || q->id != id) continue;
+            if (g->peer_name[0] && rv2_enrolled_for_add(g_rv2_eng, g->peer_name, q->type) == 0) {
+                char efp[700]; const char *rb = strrchr(res->d.registry_path, '/'); rb = rb ? rb + 1 : res->d.registry_path;
+                if (!strncmp(rb, "registry-", 9)) { rv2_gw_ef_path(res->d.registry_path, efp, sizeof efp); snprintf(g_ef_cur, sizeof g_ef_cur, "%s", efp); }
+                else snprintf(efp, sizeof efp, "%s", g_ef_cur);   /* the type already existed: keep the file in use */
+                if (rv2_enrolled_for_save(g_rv2_eng, efp) != 0) printf("  [GW]  warning: could not save %s (enrolled_for is kept in memory only)\n", efp);
+            }
+            break;
+        }
+    }
+    if (res->applied)                                  { rv2_wire_label_ready(&g->rv2w, id, now); r = RV2_LABEL_READY; }
+    else if (rv2_label_jev_unavailable(&res->d))       { rv2_wire_label_retry(&g->rv2w, id, now + g_jev_retry_ms); r = RV2_LABEL_RETRY; }
+    else                                               { rv2_wire_label_failed(&g->rv2w, id, now); r = RV2_LABEL_FAILED; }
+    if (r == RV2_LABEL_RETRY && g_jev_down != JEV_DOWN_HOLD) {
+        rv2_wire_pending *p = NULL;
+        for (size_t k = 0; k < RV2_MAX_PENDING; k++) { rv2_wire_pending *q = rv2_wire_pending_get(&g->rv2w, k); if (q && q->id == id) { p = q; break; } }
+        int slot = -1;
+        for (int k = 0; p && k < g_bg_slots; k++) if (!g_rv2_bg[k].used) { slot = k; break; }
+        if (slot >= 0) {
+            g_rv2_bg[slot].used = 1; g_rv2_bg[slot].submitted = 0; g_rv2_bg[slot].retry_at = now + g_jev_retry_ms;
+            snprintf(g_rv2_bg[slot].type, sizeof(g_rv2_bg[slot].type), "%s", p->type);
+            g_rv2_bg[slot].desc = p->desc;
+            snprintf(g_rv2_bg[slot].device_class, sizeof(g_rv2_bg[slot].device_class), "%s", p->device_class);
+        }
+        if (g_jev_down == JEV_DOWN_PQ) {
+            rv2_wire_label_pq_for_now(&g->rv2w, id, now);
+            printf("  [GW]  stream %u: JEV down \u2014 PQ for now (PQ-required until JEV is back), labelling job queued\n", id);
+        } else {
+            rv2_wire_label_refuse(&g->rv2w, id);
+            printf("  [GW]  stream %u: JEV down \u2014 stream refused, labelling job queued\n", id);
+        }
+        return;
+    }
+    printf("  [GW]  stream %u: %s\n", id,
+           r == RV2_LABEL_READY ? "labelled, registry updated \u2014 rho decides"
+           : r == RV2_LABEL_RETRY ? "JEV unavailable \u2014 stream held, request queued for a retry"
+           : "label unusable \u2014 stream refused");
+}
+
+/* Hand "undefined" streams to JEV (one job at a time), and finish the jobs that are done. Safe to call from several sessions' threads: the
+ * queue is shared and locked, and each session only collects its own results. Returns -1 if acting on a re-evaluation event
+ * (an enrolment's reload raised this session's mode, P0-3) failed. */
+static int rv2_gw_labels(gw_ctx_t *g, uint64_t now) {
+    if (!g_rv2_label) return 0;
+    rv2_event ev[64]; size_t ne = 0;
+    pthread_mutex_lock(&g_lab_mu);
     for (size_t i = 0; i < RV2_MAX_PENDING; i++) {
         rv2_wire_pending *p = rv2_wire_pending_get(&g->rv2w, i);
-        if (!p || p->submitted || now < p->retry_at_ms) continue;
-        if (rv2_label_submit(g_rv2_label, p->id, p->type, &p->desc, p->device_class) == 0) {
+        if (!g->rv2_on || !p || p->submitted || now < p->retry_at_ms) continue;
+        if (rv2_label_submit(g_rv2_label, ((uint64_t)g->lab_serial << LAB_SERIAL_SHIFT) | p->id, p->type, &p->desc, p->device_class) == 0) {
             p->submitted = 1;
             printf("  [GW]  stream %u (\"undefined\", proposed '%s') -> JEV for labelling%s\n", p->id, p->type, p->attempts ? " (retry)" : "");
         }
@@ -1343,75 +1445,79 @@ static void rv2_gw_labels(gw_ctx_t *g, uint64_t now) {
     rv2_label_done done[4];
     size_t n = rv2_label_poll(g_rv2_label, now, done, 4);
     for (size_t i = 0; i < n; i++) {
+        char err[256];
         if (done[i].ticket & RV2_BG_TICKET) {                   /* a queued job: teach the registry, no stream to answer */
             int k = (int)(done[i].ticket & 0xff);
-            char err[256];
             if (k >= RV2_BG_MAX || !g_rv2_bg[k].used) continue;
             if (done[i].ok && rv2_label_apply(g_rv2_label, g_rv2_eng, &done[i], err, sizeof(err)) == 0) {
-                printf("  [GW]  queued job '%s': JEV is back — labelled, registry updated (the next OPEN is decided by rho)\n", g_rv2_bg[k].type);
+                printf("  [GW]  queued job '%s': JEV is back \u2014 labelled, registry updated (the next OPEN is decided by rho)\n", g_rv2_bg[k].type);
                 g_rv2_bg[k].used = 0;
             } else if (rv2_label_jev_unavailable(&done[i])) {
                 g_rv2_bg[k].submitted = 0; g_rv2_bg[k].retry_at = now + g_jev_retry_ms;
             } else {
-                printf("  [GW]  queued job '%s': label unusable — dropped\n", g_rv2_bg[k].type);
+                printf("  [GW]  queued job '%s': label unusable \u2014 dropped\n", g_rv2_bg[k].type);
                 g_rv2_bg[k].used = 0;
             }
             continue;
         }
-        uint32_t id = (uint32_t)done[i].ticket;
-        int r = rv2_label_finish(g_rv2_label, g_rv2_eng, &g->rv2w, &done[i], now, g_jev_retry_ms);
-        if (r == RV2_LABEL_RETRY && g_jev_down != JEV_DOWN_HOLD) {
-            rv2_wire_pending *p = NULL;
-            for (size_t k = 0; k < RV2_MAX_PENDING; k++) { rv2_wire_pending *q = rv2_wire_pending_get(&g->rv2w, k); if (q && q->id == id) { p = q; break; } }
-            int slot = -1;
-            for (int k = 0; p && k < RV2_BG_MAX; k++) if (!g_rv2_bg[k].used) { slot = k; break; }
-            if (slot >= 0) {
-                g_rv2_bg[slot].used = 1; g_rv2_bg[slot].submitted = 0; g_rv2_bg[slot].retry_at = now + g_jev_retry_ms;
-                snprintf(g_rv2_bg[slot].type, sizeof(g_rv2_bg[slot].type), "%s", p->type);
-                g_rv2_bg[slot].desc = p->desc;
-                snprintf(g_rv2_bg[slot].device_class, sizeof(g_rv2_bg[slot].device_class), "%s", p->device_class);
-            }
-            if (g_jev_down == JEV_DOWN_PQ) {
-                rv2_wire_label_pq_for_now(&g->rv2w, id, now);
-                printf("  [GW]  stream %u: JEV down — PQ for now (PQ-required until JEV is back), labelling job queued\n", id);
-            } else {
-                rv2_wire_label_refuse(&g->rv2w, id);
-                printf("  [GW]  stream %u: JEV down — stream refused, labelling job queued\n", id);
-            }
-            continue;
-        }
-        printf("  [GW]  stream %u: %s\n", id,
-               r == RV2_LABEL_READY ? "labelled, registry updated — rho decides"
-               : r == RV2_LABEL_RETRY ? "JEV unavailable — stream held, request queued for a retry"
-               : "label unusable — stream refused");
+        lab_res_t r; memset(&r, 0, sizeof r);
+        r.ticket = done[i].ticket; r.d = done[i];
+        r.applied = done[i].ok && rv2_label_apply(g_rv2_label, g_rv2_eng, &done[i], err, sizeof(err)) == 0;   /* the engine reload happens once, here */
+        if (g_lab_nres == LAB_RES_MAX) { memmove(g_lab_res, g_lab_res + 1, (LAB_RES_MAX - 1) * sizeof g_lab_res[0]); g_lab_nres--; }
+        g_lab_res[g_lab_nres++] = r;
     }
+    ne = rv2_label_take_events(g_rv2_label, ev, 64);             /* P0-3: events the reloads above raised go through the same path as a tick */
+    if (g->rv2_on && g->lab_serial) {                            /* collect this session's results */
+        size_t k = 0;
+        for (size_t i = 0; i < g_lab_nres; i++) {
+            if ((g_lab_res[i].ticket >> LAB_SERIAL_SHIFT) == g->lab_serial) rv2_gw_label_result(g, &g_lab_res[i], now);
+            else g_lab_res[k++] = g_lab_res[i];
+        }
+        g_lab_nres = k;
+    }
+    pthread_mutex_unlock(&g_lab_mu);
+    if (!ne) return 0;
+    if (g->router_peer) { rt_risk_events(ev, (int)ne); return 0; }   /* the router: every device session may be affected */
+    return rv2_gw_events(g, ev, (int)ne);
 }
 
-/* Engine re-evaluation (calendar tick): a session that now needs PQ is escalated. */
-static int rv2_gw_tick(gw_ctx_t *g) {
-    rv2_event ev[32];
-    int n = rv2_tick(g_rv2_eng, ev, 32);
+/* The ONE path for engine re-evaluation events (calendar tick, registry reload after an enrolment, /reload): a session that now needs PQ is
+ * escalated. An event for another session is not ours. A 'handled' event already ran. */
+static int rv2_gw_events(gw_ctx_t *g, const rv2_event *ev, int n) {
     for (int i = 0; i < n; i++) {
         if (ev[i].kind != RV2_EV_ESCALATE || ev[i].session_id != g->rv2_sid || ev[i].handled) continue;
+        if (g->rv2_esc_wait) continue;                              /* an escalation to PQ is already in flight for this session: one rekey is enough */
         if (g->kem_mode == KEM_PQ) { rv2_escalation_done(g_rv2_eng, g->rv2_sid, 1); continue; }
         if (rv2_gw_escalate_now(g, "re-evaluation") < 0) return -1;
     }
     return 0;
 }
 
+static int rv2_gw_tick(gw_ctx_t *g) {
+    rv2_event ev[32];
+    return rv2_gw_events(g, ev, rv2_tick(g_rv2_eng, ev, 32));
+}
+
 static int rv2_gw_step(gw_ctx_t *g) {
     uint64_t now = (uint64_t)now_ms();
     static uint64_t last_tick;
-    if (now - last_tick >= 60000) { last_tick = now; if (g->rv2_sid && rv2_gw_tick(g) < 0) return -1; }
+    if (now - last_tick >= rv2_tick_period_ms()) { last_tick = now; if (g->rv2_sid && rv2_gw_tick(g) < 0) return -1; }
+    if (g_hup) {                                              /* SIGHUP: reload the policy file; validate first, on failure keep the old one */
+        g_hup = 0;
+        rv2_event ev[64]; char err[256] = "";
+        int n = rv2_gw_reload_paths(g_rv2_policy, NULL, ev, 64, err, sizeof err);
+        if (n < 0) log_err("risk: SIGHUP reload rejected, the old policy stays active");
+        else { printf("  [GW]  SIGHUP: policy %s reloaded -- %d re-evaluation event(s)\n", g_rv2_policy, n); if (g->rv2_sid && rv2_gw_events(g, ev, n) < 0) return -1; }
+    }
     if (g->rv2_wear_rekey) {
-        log_info("risk: key wear limit reached — rekeying (same modes, fresh exchange)");
+        log_info("risk: key wear limit reached \u2014 rekeying (same modes, fresh exchange)");
         g->rv2_in_rekey = 1;
         int rr = request_rekey(g, g->kem_mode, g->sig_mode, 0x04);
         g->rv2_in_rekey = 0;
         if (rr < 0) return -1;
         if (g->rv2_on && rv2_gw_flush(g) < 0) return -1;
     }
-    rv2_gw_labels(g, now);                                    /* also runs queued jobs when the stream layer is off */
+    if (rv2_gw_labels(g, now) < 0) return -1;                                    /* also runs queued jobs when the stream layer is off */
     if (!g->rv2_on) return 0;
     if (g->rv2_esc_pending) {
         g->rv2_esc_pending = 0;
@@ -1478,16 +1584,6 @@ static int request_renegotiation(gw_ctx_t *g) {
         msg_type_t next;
         if (net_peek_type(g->conn_fd, &next) < 0) return -1;
         if (next == MSG_GATEWAY_HELLO) break;
-        if (next == MSG_REKEY_REQUEST) {
-            /* The Server's rekey crossed our poke. The renegotiation supersedes it: drop the request
-             * (the Server sees our HelloRequest while waiting for its ACK and gives its rekey up). */
-            uint8_t    junk[DC_MAX_RECORD];
-            msg_type_t type;
-            size_t     len;
-            if (net_recv_frame(g->conn_fd, &type, junk, sizeof(junk), &len) < 0) return -1;
-            log_info("The Server's rekey request crossed our HelloRequest — ignoring it");
-            continue;
-        }
         if (next != MSG_ENCRYPTED_PAYLOAD) {
             fprintf(stderr, "  [GW] Unexpected msg 0x%02X while waiting for GatewayHello\n", (unsigned)next);
             return -1;
@@ -1581,11 +1677,10 @@ static int data_loop(gw_ctx_t *g) {
             size_t  req_len = 0;
             int rc = recv_encrypted_payload(g, req_buf, sizeof(req_buf), &req_len);
             if (rc == 1) {
-                if (handle_rekey_request(g, req_buf, req_len) < 0) return -1;
+                if (refuse_peer_rekey(g, req_buf, req_len) < 0) return -1;
             } else if (rc < 0) {
                 return -1;
             } else {
-                rv2_gw_wear(g, 0);                 /* one record received under this key */
             }
         }
 
@@ -1596,7 +1691,16 @@ static int data_loop(gw_ctx_t *g) {
                 console_open = 0;           /* EOF: stop watching stdin */
             } else {
                 while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r')) n--;
-                if (n == 12 && memcmp(line, "/renegotiate", 12) == 0) {
+                if (n >= 7 && memcmp(line, "/reload", 7) == 0 && (n == 7 || line[7] == ' ')) {
+                    /* /reload [REGISTRY.json [POLICY.json]]: validate first; on failure the old ones stay (P1-5) */
+                    char argl[512] = ""; if (n > 8) { size_t k = (size_t)n - 8 < sizeof argl - 1 ? (size_t)n - 8 : sizeof argl - 1; memcpy(argl, line + 8, k); argl[k] = 0; }
+                    char *reg = argl[0] ? argl : NULL, *pol = NULL;
+                    if (reg && (pol = strchr(reg, ' '))) { *pol++ = 0; if (!*pol) pol = NULL; }
+                    rv2_event ev[64]; char err[256] = "";
+                    int ne = rv2_gw_reload_paths(pol ? pol : g_rv2_policy, reg, ev, 64, err, sizeof err);
+                    if (ne < 0) log_err("risk: /reload rejected, the old policy and registry stay active");
+                    else { printf("  [GW]  /reload: %s -- %d re-evaluation event(s)\n", reg ? reg : "policy only", ne); if (g->rv2_sid && rv2_gw_events(g, ev, ne) < 0) return -1; }
+                } else if (n == 12 && memcmp(line, "/renegotiate", 12) == 0) {
                     if (request_renegotiation(g) < 0) return -1;     /* reserved console command */
                 } else if (n >= 6 && memcmp(line, "/rekey", 6) == 0 && (n == 6 || line[6] == ' ')) {
                     /* reserved console command: /rekey [pq|classical] — omitted = refresh the keys in the current mode */
@@ -1666,6 +1770,14 @@ static int run_handshake(gw_ctx_t *g) {
     if (step1_recv_gateway_hello(g) < 0) return -1;
     if (step2_evaluate_risk(g) < 0) return -1;
     if (handshake_finish(g) < 0) return -1;
+
+    /* The frame keys went in right after the key exchange (step9_derive_keys), and the device's
+     * certificate and Finished could only arrive in tagged frames: so by now every frame of this
+     * session must carry a valid tag, before it is ever used as an established session. */
+    if (g_l2_link && l2_session_authenticated(g_l2_link, g->conn_fd)) {
+        g->l2_auth_logged = 1;
+        log_info("Layer-2 frames authenticated before the handshake completed ✓");
+    }
 
     printf("\n  ╔══════════════════════════════════════╗\n");
     printf("  ║   HANDSHAKE COMPLETE ✓               ║\n");
@@ -1796,6 +1908,7 @@ typedef struct {
     _Atomic int     rekey_want;         /* 1: rekey this session to rekey_kem / rekey_sig */
     int             rekey_kem, rekey_sig, rekey_reason;
     int             is_server, srv, type, dialed, idle_closing;
+    _Atomic uint32_t down_stream;      /* a device hop with the stream layer: the stream server->device records ride on (0: none open yet) */
     l2_addr_t       addr;
     char            name[64];
 } rt_peer_t;
@@ -1913,12 +2026,27 @@ static int rt_peer_write(void *arg, const uint8_t *buf, size_t len)
     int rc = dc_send(p->g.conn_fd, &p->g.sess, buf, len, NULL);
     pthread_mutex_unlock(&p->send_mu);
     if (rc < 0) shutdown(p->g.conn_fd, SHUT_RDWR);       /* its read loop notices and cleans up */
+    else if (p->g.rv2_sid) {                              /* P1-1 item 4 / P0-4: what this key seals wears it; the read loop does the rekey */
+        int was = p->g.rv2_wear_rekey;
+        rv2_gw_wear(&p->g, len);
+        if (!was && p->g.rv2_wear_rekey && write(p->wake[1], "w", 1) < 0) { /* pipe full: a wake-up is pending */ }
+    }
     return rc;
 }
 
-/* Queue a record for p (copied; sent by p's outbox thread). 0 = queued. */
+/* Queue a record for p (copied; sent by p's outbox thread). 0 = queued; 1 = p is a device hop with the stream layer and no stream is open
+ * on it yet (nothing is sent, the caller keeps the message queued); -1 = it could not be queued (the peer is being closed).
+ * On a stream-layer device hop every route-labelled record is wrapped in a stream: [stream_id][route label][payload]. */
 static int rt_send(rt_peer_t *p, const uint8_t *buf, size_t len)
 {
+    uint8_t wrapped[DC_MAX_PLAINTEXT];
+    if (!p->is_server && p->g.rv2_on) {
+        uint32_t id = atomic_load(&p->down_stream);
+        if (!id) return 1;
+        size_t wl = rv2_wire_put_record(wrapped, sizeof wrapped, id, buf, len);
+        if (!wl) { RLOG("%s: message too large for a stream record -- dropped", p->name); return -1; }
+        buf = wrapped; len = wl;
+    }
     if (outbox_put(&p->out, buf, len) == 0) return 0;
     if (!p->out_full) {
         p->out_full = 1;
@@ -2009,6 +2137,20 @@ static void rt_err_to_device(const char *dev_name, const char *dest, uint8_t cod
 }
 
 static void rtq_push_and_connect(rt_server_t *s, int type, const uint8_t *buf, size_t len);
+
+/* Messages queued for a device that was not connected (R.mu held). A stream-layer hop keeps them until its first stream is open. */
+static void rt_deliver_queue(rt_peer_t *p, rt_device_t *d)
+{
+    if (!d->q.n) return;
+    if (p->g.rv2_on && !atomic_load(&p->down_stream)) { RLOG("%s: %d queued message(s) wait for its first open stream", p->name, d->q.n); return; }
+    int sent = 0;
+    for (int i = 0; i < d->q.n; i++) {
+        if (rt_send(p, d->q.v[i].buf, d->q.v[i].len) == 0) sent++;
+        rtq_drop(&d->q.v[i]);
+    }
+    RLOG("delivered %d queued message(s) to %s", sent, p->name);
+    d->q.n = 0;
+}
 
 /* Tell a server that its message could not be delivered: on whichever connection is up, else
  * on a connection opened for it (the server cannot open one itself). */
@@ -2224,6 +2366,7 @@ static void *rt_device_thread(void *arg)
     l2_format_addr(&p->addr, where, sizeof(where));
     g->state = GW_STATE_WAIT_GATEWAY_HELLO;
     g->peer_cn = TRUST_ROLE_DEVICE;
+    g->router_dev = 1;
     g->random_sid = 1;
     g->rv2_hint = -1;
     if (R.device_mode >= 0) {                  /* --device-mode: a fixed type for every device hop */
@@ -2285,13 +2428,7 @@ static void *rt_device_thread(void *arg)
         RLOG("device %s connected from %s (%s) -- KEM=%s SIG=%s -- %d device(s) online", p->name, where,
              p->dialed ? "we contacted it" : "it contacted us", rt_kem_name(d->kem),
              d->sig == SIG_PQ ? "PQ" : "classical", online);
-        int sent = 0;
-        for (int i = 0; i < d->q.n; i++) {
-            if (rt_send(p, d->q.v[i].buf, d->q.v[i].len) == 0) sent++;
-            rtq_drop(&d->q.v[i]);
-        }
-        if (d->q.n) RLOG("delivered %d queued message(s) to %s", sent, p->name);
-        d->q.n = 0;
+        rt_deliver_queue(p, d);
     }
     pthread_mutex_unlock(&R.mu);
 
@@ -2385,9 +2522,14 @@ static void rt_from_server(rt_peer_t *p, const route_msg_t *m)
                         0, m->data, m->data_len);
     if (!n) { RLOG("%s -> %s: message too large for a label -- dropped", s->name, m->name); return; }
     if (d->peer) {
-        if (rt_send(d->peer, lab, n) == 0)
+        int rc = rt_send(d->peer, lab, n);
+        if (rc == 0)
             RLOG("%s -> %s (arrived on the %s connection; device hop %s)", s->name, m->name,
                  rt_type_name(p->type), rt_kem_name(d->kem));
+        else if (rc == 1) {
+            rtq_push(&d->q, m->name, lab, n, p->srv, NULL);
+            RLOG("%s -> %s: no stream is open on its hop yet -- queued", s->name, m->name);
+        }
     } else {
         rtq_push(&d->q, m->name, lab, n, p->srv, NULL);
         RLOG("%s -> %s: device not connected -- queued; looking for it", s->name, m->name);
@@ -2395,11 +2537,42 @@ static void rt_from_server(rt_peer_t *p, const route_msg_t *m)
     }
 }
 
-/* Route one decrypted record from p (its read loop, or deliver_payload during a rekey). 0, or -1 to close. */
+static int rt_rekey(rt_peer_t *p, int kem, int sig, int reason);
+
+/* The stream layer on a device hop (this thread only): the control replies the wire layer queued go out now, except while our own
+ * rekey runs (then they stay queued and the step after it sends them). */
+static int rt_rv2_flush(rt_peer_t *p)
+{
+    gw_ctx_t *g = &p->g;
+    if (!rv2_wire_out_count(&g->rv2w)) return 0;
+    int rc = 0;
+    pthread_mutex_lock(&p->send_mu);
+    for (size_t i = 0; i < rv2_wire_out_count(&g->rv2w); i++) {
+        size_t n; const uint8_t *o = rv2_wire_out_get(&g->rv2w, i, &n);
+        if (dc_send(g->conn_fd, &g->sess, o, n, NULL) < 0) { rc = -1; break; }
+    }
+    pthread_mutex_unlock(&p->send_mu);
+    rv2_wire_out_clear(&g->rv2w);
+    if (rc < 0) shutdown(g->conn_fd, SHUT_RDWR);
+    return rc;
+}
+
+/* Route one decrypted record from p (its read loop, or deliver_payload during a rekey). 0, or -1 to close.
+ * A stream-layer device hop first runs the record through the stream layer: control messages (OPEN / CLOSE) are answered, a record on an
+ * open stream is unwrapped and its route label read as usual, a record on a stream that is not open is dropped. */
 static int rt_route_record(void *peer, const uint8_t *pt, size_t n)
 {
     rt_peer_t *p = peer;
     route_msg_t m;
+    if (!p->is_server && p->g.rv2_on) {
+        uint32_t id = 0; const uint8_t *d = NULL; size_t dl = 0;
+        rv2_wire_verdict v = rv2_wire_on_plaintext(&p->g.rv2w, pt, n, (uint64_t)now_ms(), &id, &d, &dl);
+        if (v == RV2_WIRE_FATAL) { (void)rt_rv2_flush(p); RLOG("%s: stream-layer protocol violation -- closing", p->name); return -1; }
+        if (!p->g.rv2_in_rekey && rt_rv2_flush(p) < 0) return -1;
+        if (v == RV2_WIRE_DROP) { RLOG("%s: record on a stream that is not open -- dropped", p->name); return 0; }
+        if (v != RV2_WIRE_DELIVER) return 0;
+        pt = d; n = dl;
+    }
     if (route_decode(pt, n, &m) < 0) {
         RLOG("%s: message without an address label -- dropped", p->name);
         return 0;
@@ -2408,6 +2581,42 @@ static int rt_route_record(void *peer, const uint8_t *pt, size_t n)
     if (p->is_server) rt_from_server(p, &m);
     else              rt_from_device(p, &m);
     pthread_mutex_unlock(&R.mu);
+    return 0;
+}
+
+/* One step of a device hop's own thread (called after every record and at least every RT_STEP_MS): labelling results, an escalation a stream
+ * asked for, a wear rekey, held streams timing out, queued messages once the first stream is open. -1 = close the session. */
+#define RT_STEP_MS 200
+static int rt_rv2_step(rt_peer_t *p)
+{
+    gw_ctx_t *g = &p->g;
+    if (!g->rv2_sid || p->is_server) return 0;
+    uint64_t now = (uint64_t)now_ms();
+    if (g->rv2_wear_rekey) {                                    /* this key wore out (either direction): same modes, fresh keys */
+        RLOG("%s: key wear limit reached -- rekeying (same modes)", p->name);
+        g->rv2_wear_rekey = 0;
+        if (rt_rekey(p, g->kem_mode, g->sig_mode, 0x04) < 0) return -1;
+    }
+    if (!g->rv2_on) return 0;
+    if (rv2_gw_labels(g, now) < 0) return -1;
+    if (g->rv2_esc_pending) {                                   /* a stream needs PQ: rekey this device hop only (signature mode unchanged) */
+        g->rv2_esc_pending = 0;
+        RLOG("%s: a stream needs PQ -- escalating this device hop", p->name);
+        int rc = rt_rekey(p, KEM_PQ, g->sig_mode, 0x03);
+        rv2_wire_escalation_finished(&g->rv2w, rc == 0 && g->kem_mode == KEM_PQ, now);
+        if (rc < 0) { rv2_wire_out_clear(&g->rv2w); RLOG("%s: escalation failed -- closing the session", p->name); return -1; }
+    }
+    (void)rv2_wire_poll(&g->rv2w, now);
+    if (rt_rv2_flush(p) < 0) return -1;
+    if (g->rv2w.fatal) return -1;
+    uint32_t cur = rv2_wire_first_open(&g->rv2w);
+    uint32_t old = atomic_exchange(&p->down_stream, cur);
+    if (cur && !old) {
+        pthread_mutex_lock(&R.mu);
+        rt_device_t *d = rt_find_device(p->name, 0);
+        if (d && d->peer == p) rt_deliver_queue(p, d);
+        pthread_mutex_unlock(&R.mu);
+    }
     return 0;
 }
 
@@ -2432,7 +2641,9 @@ static int rt_rekey(rt_peer_t *p, int kem, int sig, int reason)
     outbox_pause(&p->out);
     pthread_mutex_lock(&p->send_mu);
     rt_set_timeouts(g->conn_fd, 20000);                  /* a peer that stops answering must not hang us */
+    g->rv2_in_rekey = 1;                                 /* stream-layer replies stay queued until the new keys are active */
     int rc = request_rekey(g, (wire_kem_mode_t)kem, (wire_sig_mode_t)sig, (uint8_t)reason);
+    g->rv2_in_rekey = 0;
     rt_set_timeouts(g->conn_fd, 0);
     pthread_mutex_unlock(&p->send_mu);
     outbox_resume(&p->out);
@@ -2453,29 +2664,27 @@ static void rt_read_loop(rt_peer_t *p)
     int fd = p->g.conn_fd;
     for (;;) {
         struct pollfd pf[2] = { { .fd = fd, .events = POLLIN }, { .fd = p->wake[0], .events = POLLIN } };
-        if (poll(pf, 2, -1) < 0) { if (errno == EINTR) continue; return; }
+        if (poll(pf, 2, (!p->is_server && p->g.rv2_sid) ? RT_STEP_MS : -1) < 0) { if (errno == EINTR) continue; return; }
         if (pf[1].revents & POLLIN) {
             char drain[16];
             while (read(p->wake[0], drain, sizeof drain) > 0) {}
             if (atomic_exchange(&p->rekey_want, 0) &&
                 rt_rekey(p, p->rekey_kem, p->rekey_sig, p->rekey_reason) < 0) return;
         }
+        if (rt_rv2_step(p) < 0) return;
         if (!(pf[0].revents & (POLLIN | POLLHUP | POLLERR))) continue;
         uint8_t    buf[DC_MAX_RECORD];
         msg_type_t type;
         size_t     len;
         if (net_recv_frame(fd, &type, buf, sizeof(buf), &len) < 0) return;
-        if (type == MSG_REKEY_REQUEST) {                         /* the peer asks: same flow, its side */
+        if (type == MSG_REKEY_REQUEST) {                         /* only the Gateway starts a rekey: refuse, keep the session as it is */
             if (len != sizeof(msg_rekey_request_t)) return;
-            outbox_pause(&p->out);
+            msg_rekey_ack_t no = { .accepted = 0 };
             pthread_mutex_lock(&p->send_mu);
-            rt_set_timeouts(fd, 20000);
-            int rc = handle_rekey_request(&p->g, buf, len);
-            rt_set_timeouts(fd, 0);
+            int rc = NET_SEND(fd, MSG_REKEY_ACK, &no);
             pthread_mutex_unlock(&p->send_mu);
-            outbox_resume(&p->out);
-            if (rc < 0) { RLOG("%s: rekey it asked for FAILED -- closing", p->name); return; }
-            RLOG("%s: rekeyed at its request -- KEM=%s", p->name, rt_kem_name(p->g.kem_mode));
+            if (rc < 0) return;
+            RLOG("%s: asked for a rekey -- refused (only the gateway starts a rekey)", p->name);
             continue;
         }
         if (type == MSG_HELLO_REQUEST) continue;
@@ -2489,7 +2698,9 @@ static void rt_read_loop(rt_peer_t *p)
             RLOG("%s: a record failed to decrypt (forged / replayed) -- closing", p->name);
             return;
         }
-        rt_route_record(p, pt, n);
+        rv2_gw_wear(&p->g, n);                                   /* P1-1 item 4: what this key opens wears it too */
+        if (rt_route_record(p, pt, n) < 0) return;
+        if (rt_rv2_step(p) < 0) return;
     }
 }
 
@@ -2619,7 +2830,14 @@ static void rt_risk_tick(void)
 {
     static uint64_t last;
     uint64_t now = rt_now();
-    if (now - last < 60000) return;
+    if (g_hup && g_rv2_eng) {                                   /* SIGHUP: reload the policy file */
+        g_hup = 0;
+        rv2_event ev[64]; char err[256] = "";
+        int n = rv2_gw_reload_paths(g_rv2_policy, NULL, ev, 64, err, sizeof err);
+        if (n < 0) RLOG("SIGHUP: policy reload rejected, the old policy stays (%s)", err[0] ? err : "?");
+        else { RLOG("SIGHUP: policy %s reloaded -- %d re-evaluation event(s)", g_rv2_policy, n); rt_risk_events(ev, n); }
+    }
+    if (now - last < rv2_tick_period_ms()) return;
     last = now;
     rv2_event ev[64];
     rt_risk_events(ev, rv2_tick(g_rv2_eng, ev, 64));
@@ -2999,7 +3217,7 @@ static int router_main(int argc, char *argv[])
                         "         [--idle-max S] [--keepalive S] [--pq-ratio R] [--queue N] [--queue-ttl S] [--outbox N]\n"
                         "         [--probe S] [--dial-timeout S] [--device-mode pq|classical|risk]\n"
                         "         [--manifest-dir DIR --manifest-issuer-pk FILE] [--policy F] [--registry F]\n"
-                        "         [--aes-hw] [--fpga-swap] [--fpga-loaded aes|keccak] [--fpga-cmd PATH]\n"
+                        "         [--aes-hw] [--fpga-swap] [--fpga-loaded aes|keccak|combined] [--fpga-cmd PATH]\n"
                         "         [--fpga-dwell S] [--fpga-grace S] [--fpga-wait S]\n");
         return 2;
     }
@@ -3042,6 +3260,7 @@ static int router_main(int argc, char *argv[])
 
     R.link = l2_open(l2_spec);
     if (!R.link) return 1;
+    g_l2_link = R.link;
     rt_spawn(rt_accept_thread, NULL);
     RLOG("listening for devices on %s", l2_spec);
 
@@ -3080,6 +3299,10 @@ static int router_main(int argc, char *argv[])
  *   --listen PORT   accept the TCP connection instead of dialing it
  *   --reconnect     after a dropped / failed session, wait and connect (or accept) again
  *   --console       send each line typed on stdin to the server as an encrypted record
+ *   --aes-hw        records on the AES-GCM accelerator (the HAL falls back to software on its own)
+ *   --fpga-swap     AES-GCM by default, Keccak loaded for PQ handshakes (single-design bitstreams)
+ *   --fpga-loaded aes|keccak|combined   what is loaded when no loader wrote the state file
+ *   --fpga-cmd PATH the loader --fpga-swap runs (default scripts/fpga_swap.sh)
  *   risk options    see rv2_cli_option() and the comment at the top of this file
  */
 int main(int argc, char *argv[]) {
@@ -3091,6 +3314,8 @@ int main(int argc, char *argv[]) {
     int         reconnect   = 0;
     int         rc = 0;
     const char *decl_types[2] = { NULL, NULL };   /* stream types declared at connect (optional) */
+    int         fpga_swap = 0;                    /* --fpga-swap: AES-GCM by default, Keccak for PQ handshakes */
+    const char *fpga_loaded = NULL;               /* --fpga-loaded aes|keccak|combined (no state file) */
 #ifdef USE_KECCAK_HW
     /* route liboqs SHA-3/SHAKE (ML-KEM, ML-DSA) through the FPGA; must precede any OQS_* call */
     oqs_sha3_hw_install(KECCAK_BACKEND_AUTO);
@@ -3107,6 +3332,10 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--l2") && i + 1 < argc) { l2_spec = argv[++i]; g_peer_cn = TRUST_ROLE_DEVICE; }
         else if (!strcmp(argv[i], "--reconnect"))          reconnect = 1;
         else if (!strcmp(argv[i], "--console"))            g_console = 1;
+        else if (!strcmp(argv[i], "--aes-hw"))             g_aes_hw = 1;
+        else if (!strcmp(argv[i], "--fpga-swap"))          fpga_swap = 1;
+        else if (!strcmp(argv[i], "--fpga-loaded") && i + 1 < argc) fpga_loaded = argv[++i];
+        else if (!strcmp(argv[i], "--fpga-cmd") && i + 1 < argc)    g_swap_cmd = argv[++i];
         else if (i + 1 < argc && rv2_cli_option(argv[i], argv[i + 1])) i++;
         else if (npos < 8)                                 pos[npos++] = argv[i];
     }
@@ -3121,6 +3350,10 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "The risk engine needs the peer's signed manifest: --manifest FILE (or --manifest-dir DIR)\n"
                         "and --manifest-issuer-pk FILE. Without one every session is refused (fail closed).\n");
         return 2;
+    }
+    if (g_aes_hw || fpga_swap) {                  /* the same hardware set-up as router mode */
+        fpga_policy_t fpol = { .dwell_ms = 2000, .grace_ms = 500, .wait_ms = 0 };
+        if (rt_fpga_setup(fpga_swap, fpga_loaded, &fpol) < 0) return 1;
     }
 
     signal(SIGUSR1,    handle_sigusr1);
@@ -3143,6 +3376,7 @@ int main(int argc, char *argv[]) {
     if (l2_spec) {
         l2 = l2_open(l2_spec);
         if (!l2) return 1;
+        g_l2_link = l2;
         printf("  Waiting for a peer on layer 2 (%s) ...\n", l2_spec);
     } else if (listen_port) {
         listen_fd = conn_listen(listen_port);

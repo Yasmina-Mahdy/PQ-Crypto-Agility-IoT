@@ -147,8 +147,8 @@ WOLFSSL_SRC_CACHE := $(HOME)/.cache/pq-crypto-agility-iot/wolfssl-src
 # ── Targets ───────────────────────────────────────────────────────────────────
 .PHONY: all server server_store gateway device_pc client client_store ca_tool rv2_manifest_tool clean \
         deps deps-liboqs deps-libsodium deps-oqsprovider deps-wolfssl clean-deps \
-        run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-pq-interop test-gateway-negotiate test-wolf-mlkem test-wolf-mldsa test-pq-certs test-cert-verify-v2 test-l2-pq-messages test-router-units test-router-e2e test-router-load bench-fpga-swap test-kdf-kat-pq test-l2-e2e-pq test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
-        test-risk-e2e
+        run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-pq-interop test-gateway-negotiate test-wolf-mlkem test-wolf-mldsa test-pq-certs test-cert-verify-v2 test-l2-pq-messages test-router-units test-router-e2e test-router-streams sim-fleet test-fleet test-router-load bench-fpga-swap test-kdf-kat-pq test-l2-e2e-pq test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
+        test-risk-e2e synth_demo test-synth
 
 # `client` is not in `all`: it needs wolfSSL (`make deps-wolfssl`), which the
 # Gateway/Server path does not.
@@ -185,6 +185,15 @@ server: server.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC
 # $$PQ_PKI_DIR/client_identity_*.key.
 device_pc: server.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS)         $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/client/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	$(CC) $(CFLAGS) $(SERVER_INCLUDES) -I$(TRUST_GEN) -I$(TRUST_GEN)/client -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
+
+# Synthetic demo data (session-management/synth_data.c): print what a stream type would send, and its unit test. No
+# crypto, no hardware. `./synth_demo ecg-waveform-stream 5`; see tools/synth_demo.c.
+synth_demo: tools/synth_demo.c session-management/synth_data.c
+	$(CC) $(CFLAGS) -I. -o $@ $^ -lm
+test-synth: tests/test_synth.c session-management/synth_data.c
+	@mkdir -p build
+	$(CC) $(CFLAGS) -I. -o build/test_synth $^ -lm
+	./build/test_synth
 
 # Server that enrolls itself (the flow the client_store / ESP32 runs): -DTRUST_NODE_CERT_STORE, so the
 # certificate is NOT compiled in — only the CA public key and node_id.h (`ca_tool embed --node server
@@ -384,6 +393,8 @@ test-l2:
 	./build/test_l2_stream
 	$(CC) $(CFLAGS) -I. -o build/test_l2_link test_l2_link.c $(L2_SRCS) -lpthread
 	./build/test_l2_link
+	$(CC) $(CFLAGS) -I. -o build/test_l2_stale tests/test_l2_stale.c session-management/l2_stream.c -lpthread
+	./build/test_l2_stale
 
 # The routing label, the idle-timeout rules (with their research basis) and the AP station-list parser.
 test-router-units:
@@ -393,6 +404,21 @@ test-router-units:
 
 # Devices <-> gateway (--router) <-> servers (--router) on this PC: names from certificates, labels,
 # the classical / PQ connections per server, idle timeouts, finding an offline device, queues.
+# One router gateway, three devices of different classes, per-stream decisions on each device hop (P1-1). PC only: the
+# devices are server.c in its --l2 device role, so no wolfSSL is needed.
+test-router-streams: ca_tool rv2_manifest_tool
+	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" 	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" 	CRYPTO_SRCS="$(CRYPTO_SRCS)" RISK_SRCS="$(RISK_SRCS)" 	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" 	TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" 	./scripts/test_router_streams.sh
+
+# Fleet simulation (P1-2): N devices of many classes, M servers, one router gateway. `make sim-fleet FLEET_ARGS="12 3 --duration 90"`;
+# `make test-fleet` = 8 devices, 2 servers, 60 s, with the checks (no drop, oracle agreement, PQ only on PQ hops).
+FLEET_ARGS ?= 8 2 --duration 60
+FLEET_ENV = CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" 	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" 	CRYPTO_SRCS="$(CRYPTO_SRCS)" RISK_SRCS="$(RISK_SRCS)" 	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" 	TRUST_PORT_SRC="$(TRUST_PORT_POSIX)"
+sim-fleet: ca_tool rv2_manifest_tool
+	$(FLEET_ENV) ./scripts/sim_fleet.sh $(FLEET_ARGS)
+
+test-fleet: ca_tool rv2_manifest_tool
+	$(FLEET_ENV) ./scripts/sim_fleet.sh 8 2 --duration 60 --assert
+
 test-router-e2e: ca_tool rv2_manifest_tool
 	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" WOLFSSL_ROOT="$(abspath $(WOLFSSL_SRC_CACHE))" \
 	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" \

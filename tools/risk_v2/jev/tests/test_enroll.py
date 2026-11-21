@@ -149,6 +149,45 @@ class TestEnroll(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(json.loads(out.read_text())["entries"][-1]["data_class"], "telemetry")
 
+    def test_retention_hint_can_only_raise_the_horizon(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = json.loads(enroll(tmp, 8793, "status-ping-a", "heartbeat,uptime", dclass="telemetry")[1].read_text())["entries"][-1]
+        order = mapping.HORIZON_OF_LEVEL
+        for hint, hz in (("seconds", "ephemeral"), ("days", "short-term"), ("years", "long-term"), ("permanent", "permanent")):
+            with tempfile.TemporaryDirectory() as tmp:
+                r, out = enroll(tmp, 8793, "status-ping-b", "heartbeat,uptime", extra=("--retention-hint", hint), dclass="telemetry")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                e = json.loads(out.read_text())["entries"][-1]
+                self.assertEqual(order.index(e["horizon"]), max(order.index(base["horizon"]), order.index(hz)), f"hint {hint}: horizon = max(JEV, hint)")
+                self.assertGreaterEqual(order.index(e["horizon"]), order.index(base["horizon"]), "a hint never lowers the horizon")
+                info = json.loads(r.stdout.strip().splitlines()[-1])
+                self.assertEqual(info["jev_horizon"], base["horizon"])
+                self.assertEqual(info["retention_hint"], hint)
+                self.assertIn("horizon: JEV", r.stderr)
+                if order.index(hz) > order.index(base["horizon"]):
+                    self.assertIn("retention hint", e["label_rationale"])
+
+    def test_direction_is_forwarded_to_the_description_and_is_part_of_the_cache_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r1, _ = enroll(tmp, 8793, "dose-setting", "rate,drug_name", extra=("--direction", "command"), dclass="config")
+            self.assertEqual(r1.returncode, 0, r1.stderr)
+            self.assertFalse(json.loads(r1.stdout.strip().splitlines()[-1])["cached"])
+            r2, _ = enroll(tmp, 8793, "dose-setting", "rate,drug_name", extra=("--direction", "command"), dclass="config")
+            self.assertTrue(json.loads(r2.stdout.strip().splitlines()[-1])["cached"], "same declaration, same direction: served from cache")
+            r3, _ = enroll(tmp, 8793, "dose-setting", "rate,drug_name", extra=("--direction", "telemetry"), dclass="config")
+            self.assertFalse(json.loads(r3.stdout.strip().splitlines()[-1])["cached"], "another direction is another cache entry")
+            r4, _ = enroll(tmp, 8793, "dose-setting", "rate,drug_name", dclass="config")
+            self.assertFalse(json.loads(r4.stdout.strip().splitlines()[-1])["cached"], "no direction is another cache entry too")
+            self.assertEqual(json.loads(r1.stdout.strip().splitlines()[-1])["direction"], "command")
+
+    def test_data_class_kinds_one_off_versus_recurring(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r, out = enroll(tmp, 8793, "bulk-export-a", "spo2,patient_id", dclass="log")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(json.loads(out.read_text())["entries"][-1]["aggregation"], "one-off")
+            r, out = enroll(tmp, 8793, "telemetry-a", "spo2,patient_id", dclass="telemetry")
+            self.assertEqual(json.loads(out.read_text())["entries"][-1]["aggregation"], "recurring")
+
     def test_deterministic_output(self):
         outs = []
         for _ in range(2):

@@ -22,13 +22,23 @@
  *                      used by the tests.
  *   "unix:OWN"         the same, without a default peer (a gateway with many devices).
  *
- * Many peers at once: one stream per peer address (MAC, or socket path for unix:).
- * A peer's first HELLO / DATA seq 0 starts a session that l2_accept() hands out; a
- * new epoch from a known peer (it restarted) ends that session and starts a new one.
+ * Many peers at once: one stream per peer address (MAC, or socket path for unix:) and
+ * epoch. A peer's first HELLO / DATA seq 0 starts a session that l2_accept() hands out.
+ * A new epoch from a known peer means it restarted -- or that someone on the link claims
+ * it did, since nothing about that frame is authenticated:
+ *   - a session that is not authenticated yet ends, and the new epoch starts a new one;
+ *   - an AUTHENTICATED session (l2_set_frame_keys(), then the peer's first valid tagged
+ *     frame) is NOT ended. The new epoch starts a second session with the same address
+ *     alongside it. The application replaces the old session only once the new one's
+ *     handshake has completed (gateway.c: the router closes the device's previous
+ *     connection when the same certificate name connects again), and an old session whose
+ *     peer really is gone ends by itself after L2S_IDLE_DEAD_MS of silence.
+ * So a forged "I restarted" frame can no longer end an authenticated session.
  */
 
 #include <stddef.h>
 #include <stdint.h>
+#include "l2_stream.h"
 
 typedef struct l2_link l2_link_t;
 
@@ -59,6 +69,18 @@ int l2_dial_addr(l2_link_t *l, const l2_addr_t *peer);
 
 /* Number of open sessions (accepted, pending or dialled). */
 int l2_session_count(l2_link_t *l);
+
+/* Frame authentication for the session behind `fd` (an fd from l2_accept / l2_dial), right
+ * after its key exchange, once -- see l2_stream.h. mac = crypto_api.h's hmac_sha256; key_tx =
+ * session_ctx_t.l2_key_enc, key_rx = .l2_key_dec. peer_has_keys: 1 on the device (it derives on
+ * reading the gateway's key exchange), 0 on the gateway (it derives after sending it). Both
+ * directions are then authenticated before the handshake completes. 0, or -1 with errno ENOENT
+ * if fd is not one of this link's sessions (e.g. a TCP connection), EINVAL for a bad fd / no mac. */
+int l2_set_frame_keys(l2_link_t *l, int fd, l2s_mac_fn mac, const uint8_t key_tx[L2S_KEY_SIZE],
+                      const uint8_t key_rx[L2S_KEY_SIZE], int peer_has_keys);
+
+/* 1 if the session behind fd is authenticated (its peer has sent a valid tagged frame). */
+int l2_session_authenticated(l2_link_t *l, int fd);
 
 /* "aa:bb:cc:dd:ee:ff" or "unix:/path" (a bare "/path" too). 0 / -1. */
 int  l2_parse_addr(const char *s, l2_addr_t *out);

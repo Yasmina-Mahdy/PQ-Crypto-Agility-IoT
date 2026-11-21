@@ -105,16 +105,24 @@ static int fd_read(void *io, uint8_t *b, size_t n)
 
 static void say(void *io, const char *m) { (void)io; printf("  [DEV] %s\n", m); }
 
+static l2_link_t *g_link;
+/* dev_io_t.l2_keys: as l2_device_pc (io = &fd). Tampering the hello modes does not change these keys. */
+static void frame_keys(void *io, const uint8_t tx[32], const uint8_t rx[32])
+{
+    l2_set_frame_keys(g_link, *(int *)io, hmac_sha256, tx, rx, 1);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) { fprintf(stderr, "usage: %s <iface | unix:OWN,PEER>\n", argv[0]); return 2; }
     setvbuf(stdout, NULL, _IOLBF, 0);
     l2_link_t *l = l2_open(argv[1]);
     if (!l) return 1;
+    g_link = l;
     int fd = l2_dial(l);
     if (fd < 0) return 1;
 
-    dev_io_t io = { .write = fd_write, .read = fd_read, .log = say, .io = &fd };
+    dev_io_t io = { .write = fd_write, .read = fd_read, .log = say, .io = &fd, .l2_keys = frame_keys };
     dev_session_t *d = dev_new(&io);
     if (!d) return 1;
     int rc = dev_handshake(d);

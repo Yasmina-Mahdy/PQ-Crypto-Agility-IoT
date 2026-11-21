@@ -20,6 +20,7 @@
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <sys/stat.h>
 #include <sys/random.h>
 #include <linux/if_packet.h>
 #include <linux/if_ether.h>
@@ -28,8 +29,7 @@
 #include "l2_stream.h"
 
 #define MAX_PEERS     1024
-#define CLOSED_SLOTS  128
-#define CLOSED_HOLD_MS 10000     /* stragglers of a closed session are ignored this long */
+#define CLOSED_SLOTS  128        /* epochs of ended sessions: their late or replayed frames are ignored */
 
 typedef struct peer {
     struct peer *next;
@@ -39,13 +39,15 @@ typedef struct peer {
     l2s_t        s;
     int          app;           /* pump's end of the socketpair */
     int          user;          /* the app's end while an incoming session waits for l2_accept */
+    dev_t        user_dev;      /* identity of the app's end (fstat), to find this session from */
+    ino_t        user_ino;      /* the fd the app holds: see l2_set_frame_keys() */
     int          pending;
     int          dying;         /* ended (peer restarted); removed on the next pump round */
     int          app_eof, shut_wr;
     uint32_t     eof_ms;
 } peer_t;
 
-typedef struct { l2_addr_t addr; uint16_t epoch; uint32_t until; int used; } closed_t;
+typedef struct { l2_addr_t addr; uint32_t epoch; int used; } closed_t;
 
 struct l2_link {
     int       raw_fd;
@@ -77,10 +79,10 @@ static uint32_t now_ms(void *ctx)
     return (uint32_t)(t.tv_sec * 1000u + t.tv_nsec / 1000000u);
 }
 
-static uint16_t rand_epoch(void)
+static uint32_t rand_epoch(void)
 {
-    uint16_t e = 0;
-    if (getrandom(&e, sizeof(e), 0) != sizeof(e)) e = (uint16_t)(now_ms(NULL) ^ getpid());
+    uint32_t e = 0;
+    if (getrandom(&e, sizeof(e), 0) != sizeof(e)) e = now_ms(NULL) ^ ((uint32_t)getpid() << 16);
     return e;
 }
 
@@ -133,7 +135,7 @@ static int link_send(void *ctx, const uint8_t *pkt, size_t len)
         return sendto(l->raw_fd, pkt, len, 0, (struct sockaddr *)&to, sizeof(to)) < 0 ? -1 : 0;
     }
 
-    uint8_t frame[ETH_HLEN + 46 + L2S_HDR_SIZE + L2S_MSS];
+    uint8_t frame[ETH_HLEN + 46 + L2S_MAX_PKT];
     const uint8_t *dst = p->addr_set ? p->addr.mac : BCAST;
     memcpy(frame, dst, 6);
     memcpy(frame + 6, l->my_mac, 6);
@@ -193,6 +195,25 @@ static peer_t *find_peer(l2_link_t *l, const l2_addr_t *a)
     return NULL;
 }
 
+/* The session a packet from `a` carrying `epoch` belongs to. A peer can have two sessions at
+ * once -- an authenticated one, and a new one it started after restarting that is still in
+ * its handshake -- so sessions are told apart by the peer's epoch, not by its address alone. */
+static peer_t *find_session(l2_link_t *l, const l2_addr_t *a, uint32_t epoch)
+{
+    for (peer_t *p = l->peers; p; p = p->next)
+        if (p->addr_set && !p->dying && p->s.peer_known && p->s.peer_epoch == epoch && l2_addr_equal(&p->addr, a))
+            return p;
+    return NULL;
+}
+
+/* A session with `a` that we dialled and that has not heard from it yet. */
+static peer_t *find_unanswered(l2_link_t *l, const l2_addr_t *a)
+{
+    for (peer_t *p = l->peers; p; p = p->next)
+        if (p->addr_set && !p->dying && !p->s.peer_known && l2_addr_equal(&p->addr, a)) return p;
+    return NULL;
+}
+
 static peer_t *new_peer(l2_link_t *l, const l2_addr_t *a)
 {
     if (l->npeers >= MAX_PEERS) { errno = EMFILE; return NULL; }
@@ -204,6 +225,8 @@ static peer_t *new_peer(l2_link_t *l, const l2_addr_t *a)
     if (a) { p->addr = *a; p->addr_set = 1; }
     p->user = sv[0];
     p->app  = sv[1];
+    struct stat st;
+    if (fstat(sv[0], &st) == 0) { p->user_dev = st.st_dev; p->user_ino = st.st_ino; }
     l2s_init(&p->s, link_send, now_ms, p, rand_epoch());
     p->next = l->peers;
     l->peers = p;
@@ -218,17 +241,46 @@ static void remember_closed(l2_link_t *l, const peer_t *p)
     l->closed_next = (l->closed_next + 1) % CLOSED_SLOTS;
     c->addr = p->addr;
     c->epoch = p->s.peer_epoch;
-    c->until = now_ms(NULL) + CLOSED_HOLD_MS;
     c->used = 1;
 }
 
-static int recently_closed(l2_link_t *l, const l2_addr_t *a, uint16_t epoch)
+/* `epoch` belonged to a session with `a` that has ended. Epochs are 32-bit random and new for
+ * every session, so a live peer never comes back with one: no time limit is needed (the slots
+ * are recycled, oldest first). */
+static int closed_epoch(l2_link_t *l, const l2_addr_t *a, uint32_t epoch)
 {
-    uint32_t now = now_ms(NULL);
     for (int i = 0; i < CLOSED_SLOTS; i++) {
         closed_t *c = &l->closed[i];
-        if (c->used && (int32_t)(c->until - now) > 0 && c->epoch == epoch && l2_addr_equal(&c->addr, a))
-            return 1;
+        if (c->used && c->epoch == epoch && l2_addr_equal(&c->addr, a)) return 1;
+    }
+    return 0;
+}
+
+/* A new session with p's peer inherits the epochs of that peer's earlier sessions -- ended ones
+ * from the closed list, and `prev`, the session this one replaces (still being torn down) -- so
+ * a late or replayed frame from one of them is dropped instead of ending this session too. The
+ * stream keeps them for as long as the session lives, whatever happens to the closed list. */
+static void inherit_old_epochs(l2_link_t *l, peer_t *p, const peer_t *prev)
+{
+    for (int i = 0; i < CLOSED_SLOTS; i++) {
+        const closed_t *c = &l->closed[i];
+        if (c->used && l2_addr_equal(&c->addr, &p->addr)) l2s_add_old_epoch(&p->s, c->epoch);
+    }
+    if (prev) {                                  /* added last: the most recent, kept for sure */
+        for (int i = 0; i < prev->s.n_old_epoch; i++) l2s_add_old_epoch(&p->s, prev->s.old_epoch[i]);
+        if (prev->s.peer_known) l2s_add_old_epoch(&p->s, prev->s.peer_epoch);
+    }
+}
+
+/* `epoch` is one `a` used before: an ended session's, a session's that is being torn down, or
+ * one a live session saw it leave behind. Its packets are late or replayed: never a restart. */
+static int old_epoch_of(l2_link_t *l, const l2_addr_t *a, uint32_t epoch)
+{
+    if (closed_epoch(l, a, epoch)) return 1;
+    for (peer_t *p = l->peers; p; p = p->next) {
+        if (!p->addr_set || !l2_addr_equal(&p->addr, a)) continue;
+        if (l2s_is_old_epoch(&p->s, epoch)) return 1;
+        if (p->dying && p->s.peer_known && p->s.peer_epoch == epoch) return 1;
     }
     return 0;
 }
@@ -243,45 +295,61 @@ static void free_peer(l2_link_t *l, peer_t *p)
     free(p);
 }
 
+/* An untagged HELLO, or an untagged DATA with seq 0. A tagged packet never starts a session:
+ * it belongs to an authenticated one. */
 static int is_start_packet(const uint8_t *pkt, int n)
 {
     if (n < L2S_HDR_SIZE) return 0;
-    uint16_t seq = (uint16_t)(pkt[3] | (pkt[4] << 8));
+    uint16_t seq = (uint16_t)(pkt[5] | (pkt[6] << 8));          /* header: see l2_stream.h */
     return pkt[0] == L2S_HELLO || (pkt[0] == L2S_DATA && seq == 0);
 }
 
-/* One packet from the link: hand it to its peer's stream, or start an incoming session. */
+/* One packet from the link: hand it to its session's stream, or start an incoming session. */
 static void dispatch(l2_link_t *l, const uint8_t *pkt, int n, const l2_addr_t *src)
 {
     if (n < L2S_HDR_SIZE) return;
-    uint16_t epoch = (uint16_t)(pkt[1] | (pkt[2] << 8));
+    uint32_t epoch = (uint32_t)pkt[1] | ((uint32_t)pkt[2] << 8) | ((uint32_t)pkt[3] << 16) | ((uint32_t)pkt[4] << 24);
 
-    peer_t *p = find_peer(l, src);
-    if (p) {
-        if (p->s.peer_known && epoch != p->s.peer_epoch) {
-            p->dying = 1;                        /* the peer restarted: that session is over */
-            if (!is_start_packet(pkt, n)) return;
-            p = NULL;                            /* ...and this packet starts the next one */
-        } else {
-            l2s_input(&p->s, pkt, (size_t)n);
+    /* The session this peer runs under this epoch (its stream checks tags itself), or one we
+     * dialled that is waiting for the peer's first answer. */
+    peer_t *p = find_session(l, src, epoch);
+    if (!p) p = find_unanswered(l, src);
+    if (p) { l2s_input(&p->s, pkt, (size_t)n); return; }
+
+    /* A tagged packet for no session of ours (e.g. from before WE restarted): nothing can check it. */
+    if (pkt[0] & L2S_TAGGED) return;
+    /* An epoch of the peer's EARLIER run (a late or replayed frame) is not a restart: taking it
+     * for one would end the session that replaced that run. */
+    if (old_epoch_of(l, src, epoch)) return;
+
+    /* A new epoch from this address: the peer restarted -- or someone on the link claims so, as
+     * nothing about this packet is authenticated. Sessions with the peer that are not
+     * authenticated end here, as before: they have nothing to protect yet. An AUTHENTICATED
+     * session is NOT ended by this claim. It stays until the application replaces it, once the
+     * new session's handshake has completed (it then closes the old fd), or until the peer
+     * falls silent on it (L2S_IDLE_DEAD_MS) -- see l2_link.h. */
+    peer_t *prev = NULL;
+    for (peer_t *q = l->peers; q; q = q->next)
+        if (q->addr_set && !q->dying && l2_addr_equal(&q->addr, src) && !l2s_authenticated(&q->s)) {
+            q->dying = 1;
+            prev = q;
+        }
+    for (peer_t *q = l->peers; q; q = q->next)  /* a broadcast dial: the first answer is the peer */
+        if (!q->addr_set && !q->dying) {
+            q->addr = *src;
+            q->addr_set = 1;
+            inherit_old_epochs(l, q, prev);
+            l2s_input(&q->s, pkt, (size_t)n);
             return;
         }
-    }
-    if (!p) {                                    /* a broadcast dial: the first answer is the peer */
-        for (peer_t *q = l->peers; q; q = q->next)
-            if (!q->addr_set && !q->dying) {
-                q->addr = *src;
-                q->addr_set = 1;
-                l2s_input(&q->s, pkt, (size_t)n);
-                return;
-            }
-    }
     /* A session starts with HELLO, or DATA seq 0. Anything else is a straggler from a
-     * session that already ended; so is a start packet carrying a closed session's epoch. */
-    if (!is_start_packet(pkt, n) || recently_closed(l, src, epoch)) return;
+     * session that already ended. */
+    if (!is_start_packet(pkt, n)) return;
     p = new_peer(l, src);
     if (!p) return;
+    inherit_old_epochs(l, p, prev);
     p->pending = 1;
+    l2s_set_quiet(&p->s, 1);                     /* until l2_accept hands it out: see l2s_set_quiet */
     l2s_input(&p->s, pkt, (size_t)n);
     pthread_cond_broadcast(&l->cv);
 }
@@ -437,6 +505,7 @@ int l2_accept_from(l2_link_t *l, int timeout_ms, l2_addr_t *peer_out)
             int fd = oldest->user;
             oldest->user = -1;
             oldest->pending = 0;
+            l2s_set_quiet(&oldest->s, 0);
             if (peer_out) *peer_out = oldest->addr;
             int packet = l->is_packet;
             l2_addr_t a = oldest->addr;
@@ -469,6 +538,7 @@ static int dial(l2_link_t *l, const l2_addr_t *peer)
     if (peer && find_peer(l, peer)) { pthread_mutex_unlock(&l->mu); errno = EBUSY; return -1; }
     peer_t *p = new_peer(l, peer);
     if (!p) { pthread_mutex_unlock(&l->mu); return -1; }
+    if (peer) inherit_old_epochs(l, p, NULL);
     int fd = p->user;
     p->user = -1;
     l2s_hello(&p->s);
@@ -489,6 +559,35 @@ int l2_dial_addr(l2_link_t *l, const l2_addr_t *peer)
 {
     if (!peer || (l->is_packet ? peer->path[0] != 0 : peer->path[0] == 0)) { errno = EINVAL; return -1; }
     return dial(l, peer);
+}
+
+int l2_set_frame_keys(l2_link_t *l, int fd, l2s_mac_fn mac, const uint8_t key_tx[L2S_KEY_SIZE],
+                      const uint8_t key_rx[L2S_KEY_SIZE], int peer_has_keys)
+{
+    struct stat st;
+    if (!mac || fstat(fd, &st) < 0) { errno = EINVAL; return -1; }
+    pthread_mutex_lock(&l->mu);
+    for (peer_t *p = l->peers; p; p = p->next)
+        if (!p->dying && p->user_ino == st.st_ino && p->user_dev == st.st_dev) {
+            l2s_set_auth(&p->s, mac, key_tx, key_rx, peer_has_keys);
+            pthread_mutex_unlock(&l->mu);
+            return 0;
+        }
+    pthread_mutex_unlock(&l->mu);
+    errno = ENOENT;
+    return -1;
+}
+
+int l2_session_authenticated(l2_link_t *l, int fd)
+{
+    struct stat st;
+    if (fstat(fd, &st) < 0) return 0;
+    int r = 0;
+    pthread_mutex_lock(&l->mu);
+    for (peer_t *p = l->peers; p; p = p->next)
+        if (!p->dying && p->user_ino == st.st_ino && p->user_dev == st.st_dev) { r = l2s_authenticated(&p->s); break; }
+    pthread_mutex_unlock(&l->mu);
+    return r;
 }
 
 int l2_session_count(l2_link_t *l)

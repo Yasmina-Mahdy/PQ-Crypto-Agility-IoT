@@ -1,5 +1,6 @@
 #include "rv2_engine.h"
 #include "rv2_platform.h"
+#include "../core/rv2_json.h"
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -30,6 +31,7 @@ typedef struct rv2_session {
     rv2_stream *streams;
     rv2_pend *pend;
     rv2_wear wear;
+    char ef_logged[8][64]; int n_ef_logged;   /* enrolled_for admissions already logged in this session (one line per type) */
     struct rv2_session *next;
 } rv2_session;
 
@@ -37,7 +39,8 @@ struct rv2_engine {
     rv2_mutex *mu;
     rv2_clock clock; rv2_manifest_verifier verifier; rv2_log_fn log; void *log_ctx;
     rv2_escalate_fn escalate; void *escalate_ctx;
-    int have_policy; rv2_policy policy; rv2_registry_holder reg; int test_mode;
+    int have_policy; rv2_policy policy; rv2_registry_holder reg; int test_mode; size_t max_pending;
+    struct { char device[64], type[64]; } *ef; size_t nef, capef;   /* enrolled_for */
     uint64_t next_sid, seq, alerts;
     rv2_session *buckets[NBUCKETS];
 };
@@ -55,7 +58,7 @@ static void alert(rv2_engine *e, const char *code, uint64_t sid, uint32_t stream
 }
 static void wear_init(const rv2_engine *e, rv2_wear *w) {   /* v1 placeholders if no policy: 2^32 bytes, 2^20 records */
     if (e->have_policy) rv2_wear_init(w, e->policy.wear_bytes_limit, e->policy.wear_records_limit, e->policy.wear_request_fraction);
-    else rv2_wear_init(w, 4294967296.0, 1048576.0, 0.9);
+    else rv2_wear_init(w, RV2_WEAR_DEFAULT_BYTES, RV2_WEAR_DEFAULT_RECORDS, RV2_WEAR_DEFAULT_FRACTION);
 }
 static double now_days(rv2_engine *e) { return e->clock.days(e->clock.ctx); }
 static double now_years(rv2_engine *e) { return e->have_policy ? rv2_clock_years(&e->clock, &e->policy) : 0.0; }
@@ -90,10 +93,11 @@ static void evaluate(rv2_engine *e, rv2_stream *t, const char *reason) {
     } else { t->undecided = 1; t->mode = RV2_MODE_PQ; }          /* NFR-6: cannot decide -> PQ required */
 }
 static void log_decision(rv2_engine *e, uint64_t sid, const rv2_stream *t, const char *ev, const char *action) {
-    elog(e, "ev=%s sess=%llu stream=%u type=%s tier=%s L=%.6g f_now=%.6g f_nowL=%.6g p_q=%.6g q=%.6g rho=%.6g mode=%s action=%s reason=%s policy=%s registry=%s entry_v=%d",
+    elog(e, "ev=%s sess=%llu stream=%u type=%s tier=%s L=%.6g f_now=%.6g f_nowL=%.6g p_q=%.6g q=%.6g rho=%.6g mode=%s action=%s reason=%s policy=%s registry=%s entry_v=%d%s",
          ev, (unsigned long long)sid, t->id, t->type, t->undecided ? "unknown" : rv2_tier_name(t->ev.tier), t->ev.L, t->ev.f_now, t->ev.f_now_l,
          t->ev.p_q, t->ev.q, t->ev.rho, rv2_mode_name(t->mode), action, t->reason,
-         t->undecided ? "none" : t->ev.policy_version, t->registry_version, t->entry_version);
+         t->undecided ? "none" : t->ev.policy_version, t->registry_version, t->entry_version,
+         (!t->undecided && t->ev.clamped) ? " clamped=1" : "");   /* the curve was evaluated past its last point (flat tail) */
 }
 static void refuse(rv2_engine *e, uint64_t sid, uint32_t id, const char *type, rv2_reason why, int do_alert, rv2_open_result *res, rv2_mode sm) {
     memset(res, 0, sizeof *res);
@@ -129,6 +133,60 @@ static void admit(rv2_engine *e, rv2_session *s, uint32_t id, const char *type, 
     log_decision(e, s->id, t, initial ? "session_stream" : "stream_open", act);
 }
 
+static int ef_has(rv2_engine *e, const char *dev, const char *type) {
+    for (size_t i = 0; i < e->nef; i++) if (!strcmp(e->ef[i].device, dev) && !strcmp(e->ef[i].type, type)) return 1;
+    return 0;
+}
+int rv2_enrolled_for_add(rv2_engine *e, const char *dev, const char *type) {
+    if (!e || !dev || !type || !dev[0] || !type[0] || strlen(dev) > 63 || strlen(type) > 63) return -1;
+    int rc = 0;
+    rv2_mutex_lock(e->mu);
+    if (!ef_has(e, dev, type)) {
+        if (e->nef == e->capef) {
+            size_t nc = e->capef ? e->capef * 2 : 16;
+            void *p = realloc(e->ef, nc * sizeof *e->ef);
+            if (!p) rc = -1; else { e->ef = p; e->capef = nc; }
+        }
+        if (rc == 0) { snprintf(e->ef[e->nef].device, 64, "%s", dev); snprintf(e->ef[e->nef].type, 64, "%s", type); e->nef++;
+                       elog(e, "ev=enrolled_for_added device=%s type=%s", dev, type); }
+    }
+    rv2_mutex_unlock(e->mu);
+    return rc;
+}
+int rv2_enrolled_for_has(rv2_engine *e, const char *dev, const char *type) {
+    int r; if (!e || !dev || !type) return 0;
+    rv2_mutex_lock(e->mu); r = ef_has(e, dev, type); rv2_mutex_unlock(e->mu); return r;
+}
+size_t rv2_enrolled_for_count(rv2_engine *e) { size_t n; if (!e) return 0; rv2_mutex_lock(e->mu); n = e->nef; rv2_mutex_unlock(e->mu); return n; }
+int rv2_enrolled_for_get(rv2_engine *e, size_t i, char *device, char *type) {   /* both buffers: >= 64 bytes */
+    int ok = 0;
+    if (!e || !device || !type) return -1;
+    rv2_mutex_lock(e->mu);
+    if (i < e->nef) { memcpy(device, e->ef[i].device, 64); memcpy(type, e->ef[i].type, 64); ok = 1; }
+    rv2_mutex_unlock(e->mu);
+    return ok ? 0 : -1;
+}
+int rv2_enrolled_for_load(rv2_engine *e, const char *path, char *err, size_t errlen) {
+    char *txt; size_t len;
+    if (!e || !path) return -1;
+    if (rv2_read_file(path, &txt, &len) < 0) return 1;
+    rv2_jnode *root = rv2_json_parse(txt, err, errlen); free(txt);
+    if (!root) return -1;
+    const rv2_jnode *arr = rv2_json_get(root, "enrolled_for");
+    int rc = 0;
+    if (root->t != J_OBJ || root->n != 1 || !arr || arr->t != J_ARR) { snprintf(err, errlen, "enrolled_for: expected {\"enrolled_for\": [...]}"); rc = -1; }
+    for (size_t i = 0; rc == 0 && i < arr->n; i++) {
+        const rv2_jnode *o = arr->kids[i], *d = o->t == J_OBJ ? rv2_json_get(o, "device") : NULL, *t = o->t == J_OBJ ? rv2_json_get(o, "type") : NULL;
+        if (!d || !t || d->t != J_STR || t->t != J_STR || o->n != 2 || !d->str[0] || !t->str[0] || strlen(d->str) > 63 || strlen(t->str) > 63) { snprintf(err, errlen, "enrolled_for: entry %zu is not {device, type}", i); rc = -1; }
+    }
+    if (rc == 0) {
+        rv2_mutex_lock(e->mu); e->nef = 0; rv2_mutex_unlock(e->mu);
+        for (size_t i = 0; i < arr->n; i++) rv2_enrolled_for_add(e, rv2_json_get(arr->kids[i], "device")->str, rv2_json_get(arr->kids[i], "type")->str);
+    }
+    rv2_json_free(root);
+    return rc;
+}
+
 /* Core of IF-2. `initial` = declared at session open (sets starting mode, never escalates). */
 static void open_one(rv2_engine *e, rv2_session *s, uint32_t id, const char *type, rv2_initiator opener, int initial, rv2_open_result *res) {
     const rv2_entry *ent = NULL; int al = 0; rv2_reason r;
@@ -136,6 +194,20 @@ static void open_one(rv2_engine *e, rv2_session *s, uint32_t id, const char *typ
     if (find_stream(s, id)) { refuse(e, s->id, id, type, RV2_REJ_STREAM_ID_IN_USE, 0, res, target(s)); return; }
     if (e->reg.cur) {
         r = rv2_lookup_stream(e->reg.cur, &s->manifest, s->manifest.device_class, type, opener, &ent, &al);
+        if (r == RV2_REJ_TYPE_NOT_IN_MANIFEST && opener == RV2_INIT_DEVICE && ef_has(e, s->manifest.device_id, type) && s->manifest.n_types < RV2_MAX_MTYPES) {
+            rv2_manifest m2 = s->manifest;                    /* admitted as if listed: the type was enrolled for this device (P1-3) */
+            snprintf(m2.stream_types[m2.n_types++], sizeof m2.stream_types[0], "%s", type);
+            ent = NULL; al = 0;
+            r = rv2_lookup_stream(e->reg.cur, &m2, m2.device_class, type, opener, &ent, &al);
+            if (r == RV2_OK) {
+                int seen = 0;
+                for (int i = 0; i < s->n_ef_logged; i++) if (!strcmp(s->ef_logged[i], type)) seen = 1;
+                if (!seen) {
+                    if (s->n_ef_logged < 8) snprintf(s->ef_logged[s->n_ef_logged++], sizeof s->ef_logged[0], "%s", type);
+                    elog(e, "ev=admitted sess=%llu stream=%u type=%s admitted=enrolled_for device=%s", (unsigned long long)s->id, id, type, s->manifest.device_id);
+                }
+            }
+        }
         if (r != RV2_OK) { refuse(e, s->id, id, type, r, 1, res, target(s)); return; }
         if (al) alert(e, "deprecated_type", s->id, id, type);
     }
@@ -150,10 +222,15 @@ rv2_engine *rv2_engine_create(const rv2_engine_cfg *cfg, char *err, size_t errle
     if (!e || !(e->mu = rv2_mutex_new())) { free(e); return NULL; }
     e->clock = cfg->clock.days ? cfg->clock : rv2_clock_system();
     e->verifier = cfg->verifier; e->log = cfg->log; e->log_ctx = cfg->log_ctx; e->escalate = cfg->escalate; e->escalate_ctx = cfg->escalate_ctx; e->test_mode = cfg->test_mode; e->next_sid = 1;
-    if (cfg->policy_path && !rv2_policy_load(cfg->policy_path, &e->policy, m, sizeof m)) e->have_policy = 1;
+    e->max_pending = (cfg->max_pending && cfg->max_pending < RV2_MAX_PENDING) ? cfg->max_pending : RV2_MAX_PENDING;
+    if (cfg->policy_path && !rv2_policy_load(cfg->policy_path, &e->policy, m, sizeof m)) {
+        if (rv2_policy_check_span(&e->policy, rv2_clock_years(&e->clock, &e->policy), m, sizeof m) == 0) e->have_policy = 1;
+        else if (err) snprintf(err, errlen, "%s", m);
+    }
     else if (err) snprintf(err, errlen, "%s", m[0] ? m : "no policy path");
     rv2_registry_holder_reload(&e->reg, cfg->registry_path ? cfg->registry_path : "", e->test_mode, floor(now_days(e)), m, sizeof m);
     if (!e->reg.cur && err && !err[0]) snprintf(err, errlen, "%s", m);
+    if (e->have_policy && e->policy.warnings[0]) elog(e, "ev=policy_warning text=%s", e->policy.warnings);
     elog(e, "ev=engine_start decidable=%d policy=%s registry=%s", e->have_policy && e->reg.cur != NULL, e->have_policy ? e->policy.version : "none", reg_version(e));
     return e;
 }
@@ -162,7 +239,14 @@ void rv2_engine_destroy(rv2_engine *e) {
     for (int b = 0; b < NBUCKETS; b++)
         for (rv2_session *s = e->buckets[b], *n; s; s = n) { n = s->next; while (s->streams) unlink_stream(s, s->streams); while (s->pend) unlink_pend(s, s->pend); free(s); }
     rv2_registry_holder_free(&e->reg);
+    free(e->ef);
     rv2_mutex_free(e->mu); free(e);
+}
+double rv2_engine_tick_hours(rv2_engine *e) {
+    double h = 0;
+    if (!e) return 0;
+    rv2_mutex_lock(e->mu); if (e->have_policy) h = e->policy.calendar_tick_hours; rv2_mutex_unlock(e->mu);
+    return h;
 }
 int rv2_engine_decidable(const rv2_engine *e) { return e && e->have_policy && e->reg.cur; }
 uint64_t rv2_alert_count(rv2_engine *e) { if (!e) return 0; rv2_mutex_lock(e->mu); uint64_t a = e->alerts; rv2_mutex_unlock(e->mu); return a; }
@@ -210,7 +294,7 @@ int rv2_open_stream_ex(rv2_engine *e, uint64_t sid, uint32_t id, const char *typ
     rv2_session *s = find(e, sid);
     if (!s) refuse(e, sid, id, type, RV2_REJ_BAD_SESSION, 0, res, RV2_MODE_CLASSICAL);
     else if (allow_pending && opener == RV2_INIT_DEVICE && type && type[0] && e->reg.cur && !find_stream(s, id) && !find_pend(s, id) &&
-             (allow_pending == RV2_PENDING_DECLARED_UNDEFINED || !rv2_registry_find(e->reg.cur, type)) && count_pend(s) < RV2_MAX_PENDING) {
+             (allow_pending == RV2_PENDING_DECLARED_UNDEFINED || !rv2_registry_find(e->reg.cur, type)) && count_pend(s) < e->max_pending) {
         rv2_pend *p = calloc(1, sizeof *p);
         if (!p) refuse(e, sid, id, type, RV2_REJ_BAD_SESSION, 1, res, target(s));
         else {
@@ -432,12 +516,12 @@ int rv2_reload(rv2_engine *e, const char *pol, const char *reg, rv2_event *ev, s
     if (!e) return -1;
     rv2_policy np; rv2_registry *nr = NULL;
     rv2_mutex_lock(e->mu);
-    if (pol && rv2_policy_load(pol, &np, err, errlen)) { elog(e, "ev=reload_failed what=policy"); rv2_mutex_unlock(e->mu); return -1; }
+    if (pol && (rv2_policy_load(pol, &np, err, errlen) || rv2_policy_check_span(&np, rv2_clock_years(&e->clock, &np), err, errlen))) { elog(e, "ev=reload_failed what=policy"); rv2_mutex_unlock(e->mu); return -1; }
     if (reg) {
         nr = calloc(1, sizeof *nr);
         if (!nr || rv2_registry_load(reg, e->test_mode, floor(now_days(e)), nr, err, errlen)) { free(nr); elog(e, "ev=reload_failed what=registry"); rv2_mutex_unlock(e->mu); return -1; }
     }
-    if (pol) { e->policy = np; e->have_policy = 1; }
+    if (pol) { e->policy = np; e->have_policy = 1; if (np.warnings[0]) elog(e, "ev=policy_warning text=%s", np.warnings); }
     if (nr) { if (e->reg.cur) { rv2_registry_free(e->reg.cur); free(e->reg.cur); } e->reg.cur = nr; }
     if (pol)   /* new wear limits apply to existing sessions' counters */
         for (int b = 0; b < NBUCKETS; b++) for (rv2_session *s = e->buckets[b]; s; s = s->next) {

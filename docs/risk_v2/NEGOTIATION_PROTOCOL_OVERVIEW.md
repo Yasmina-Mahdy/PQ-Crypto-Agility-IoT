@@ -81,8 +81,8 @@ Used when the session's mode must change without redoing the whole handshake. Sa
 
 | Step | Direction | Message | Purpose |
 |---|---|---|---|
-| R1 | initiator -> other | `RekeyRequest` (0x20): `new_kem_mode`, `new_sig_mode`, `reason` | **Ask for a mode change.** `reason` is a byte for logging/intent: `0x01` = risk escalation in the base protocol code (the Risk v2 docs use `0x03` for stream escalation; neither value changes protocol behaviour). Either side may send it; **the Gateway wins** if both send at once. |
-| R2 | other -> initiator | `RekeyAck` (0x21): `accepted` | **Accept/refuse.** The Gateway, when it is the responder, runs `negotiate_modes()` and refuses with `accepted=0` if the peer never offered that mode (no `MSG_ERROR` here). If the Gateway is the *initiator*, it runs `negotiate_modes()` *before* sending, so it never asks for something the peer cannot do. |
+| R1 | Gateway -> peer | `RekeyRequest` (0x20): `new_kem_mode`, `new_sig_mode`, `reason` | **Ask for a mode change.** `reason` is a byte for logging/intent: `0x01` = risk escalation in the base protocol code (the Risk v2 docs use `0x03` for stream escalation; neither value changes protocol behaviour). **Only the Gateway sends it**; a peer's `RekeyRequest` is refused with `RekeyAck accepted=0` and the session carries on. |
+| R2 | peer -> Gateway | `RekeyAck` (0x21): `accepted` | **Accept/refuse.** The Gateway runs `negotiate_modes()` *before* sending R1, so it never asks for a mode the peer did not offer; a peer that still cannot do it answers `accepted=0` and the session carries on unchanged. |
 | R3 | both | (internal) `session_rekey` | Switch the session's KEM/SIG mode. |
 | R4 | Server -> GW | `KeyExchange` (public key) | Same as steps 6-7: a **fresh** key exchange in the *new* mode (a real new ML-KEM exchange when going to PQ). |
 | R5 | GW -> Server | `KeyExchange` (ciphertext) | |
@@ -90,7 +90,7 @@ Used when the session's mode must change without redoing the whole handshake. Sa
 | R7 | both | `SignedCertificate` + `CertVerify`, both ways | **Re-authenticate** in the new SIG mode (certs and keys of the new mode are used, so a Classical->PQ rekey switches to the PQ cert). |
 | R8 | Server -> GW | `RekeyDone` (0x22): `active` | **New keys are live.** No `Finished` in this flow; confirmation is `RekeyDone` + certificates/CertVerify. |
 
-While waiting for `RekeyAck`, data records sealed under the *old* keys may still arrive; they are delivered normally. After the ACK, no data flows until the new keys are up. Crossed requests: the Gateway's request wins and the Server's is dropped; a `HelloRequest` from the Gateway supersedes a pending Server rekey.
+While waiting for `RekeyAck`, data records sealed under the *old* keys may still arrive; they are delivered normally. After the ACK, no data flows until the new keys are up. A peer never starts a rekey, so a peer `RekeyRequest` that arrives while the Gateway's own rekey or renegotiation is in progress is a protocol error and closes the session.
 
 After a successful rekey the Gateway calls `risk_notify_rekeyed(session_id)`.
 
@@ -128,7 +128,7 @@ For Risk v2 this means:
 3. **The decision happens before any key exists** (step 2). It cannot depend on anything learned after the key exchange within the initial handshake.
 4. **A rekey is a fresh key exchange**, not a re-derivation: R4-R6 generate a new KEM exchange in the new mode.
 5. **`reason` in `RekeyRequest` carries no logic** in the base code; do not build behaviour on it.
-6. **Server/peer does not run risk.** The base `server.c` `handle_rekey_request` simply acks and follows; the capability enforcement is on the Gateway side.
+6. **Server/peer does not run risk and never starts a rekey.** `server.c` / `device_session.c` only answer the Gateway's request; what a peer can influence is the streams it opens, which the Gateway's risk engine turns into a rekey when needed.
 7. **Authentication and confidentiality are separate.** Signature mode (certs, CertVerify) follows the same Classical/PQ switch in the current code (`rec_sig = rec_kem`), but the HNDL argument that justifies PQ in risk concerns the **KEM** (confidentiality).
 
 ## 8. Open questions / discrepancies I noticed while reading (not verified by running anything)
