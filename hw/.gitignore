@@ -1,0 +1,21 @@
+# Only the released bitstreams/overlays in release/ are committed (their sha256
+# is in release/MANIFEST.txt). Any other build output stays out.
+*.bit
+*.bin
+*.dtbo
+*.xsa
+!release/**/*.bit
+!release/**/*.bit.bin
+!release/**/*.dtbo
+
+# Vivado / simulator outputs
+.Xil/
+*.jou
+*.log
+*.str
+vivado_pid*
+xsim.dir/
+*.wdb
+*.pb
+webtalk*
+*.vcd
