@@ -21,6 +21,17 @@
 #define KECCAK_E_STALE      -7   /* output FIFO not empty before start */
 #define KECCAK_E_OVERFLOW   -8   /* core reported output FIFO overflow */
 #define KECCAK_E_BUSY       -9   /* an asynchronous job is already in flight (not a failure) */
+#define KECCAK_E_SRESET    -10   /* the core soft reset did not complete (CTRL bit 0 still 1 after the timeout) */
+
+/* Core soft reset (CTRL bit 0). Issued ONLY when the ID register read KECCAK_ID_VALUE AND VERSION bit 0 (soft reset
+ * present) was set at open; for any other ID class (BYTESWAPPED, ABSENT, UNKNOWN) or VERSION bit 0 clear it is skipped and
+ * nothing is written. Keeps MODE / OUT_LANES / SCRATCH, so the MODE cache stays valid; does not touch the DMA. Timeout
+ * KECCAK_SRESET_TIMEOUT_MS. Recovery after a failed job does: DMA reset (both channels, status cleared), then this. */
+#define KECCAK_SRESET_TIMEOUT_MS 10u
+int      keccak_hw_core_reset(void);           /* 0 = reset done, 1 = skipped (not gated in), KECCAK_E_SRESET / KECCAK_E_NODEV */
+int      keccak_hw_soft_reset_supported(void); /* 1 = ID MATCH and VERSION bit 0 set */
+uint32_t keccak_hw_version(void);              /* VERSION read once at open (0 if not read) */
+int      keccak_hw_id_class(void);             /* pq_id_class_t of the ID read at open (PQ_ID_ABSENT before open) */
 
 /* Map registers + DMA buffer and reset the DMA. Idempotent. */
 int  keccak_hw_open(void);
