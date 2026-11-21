@@ -92,6 +92,11 @@ static void reset_world(const char *board) {
     setenv("KECCAK_PHYS_SIZE", "0x10000", 1);
 }
 
+/* A board whose Keccak addresses are unset (0). No preset is like that any more (both combined presets carry all four
+ * addresses), so the refusal path is tested with this test-only board, installed through the shared selection. */
+static const pq_board_t UNSET_BOARD = { "unsetboard", 0x43C00000UL, 0x40400000UL, "udmabuf0", "udmabuf1", 32, 100, 0, 0, "aes_dma", "keccak_dma", 0, 0, NULL, NULL };
+static void reset_world_unset(void) { reset_world(NULL); atomic_store(&pq_board_selected, &UNSET_BOARD); }
+
 #define TD 0x43C00000UL          /* arbitrary fake bases for a 32-bit-DMA board (test values only) */
 #define TI 0x43C10000UL
 #define SENT 0xDEADBEEFu
@@ -151,11 +156,21 @@ int main(void) {
     CHECK("PQ_BOARD=kr260 gives the same open", keccak_hw_open() == KECCAK_OK && mapped(0xA0000000UL) && mapped(0xA0010000UL));
     keccak_hw_close();
 
-    printf("\n[b] pynqz2 without Keccak addresses: refused, no hardware access, no KR260 fallback\n");
-    reset_world("pynqz2");
+    printf("\n[a2] the combined presets open the Keccak hardware at their own preset addresses\n");
+    reset_world("pynqz2"); g_expect_ip = 0x43C10000UL;
+    CHECK("PQ_BOARD=pynqz2: open maps DMA 0x40410000 and IP 0x43C10000, nothing at the KR260 addresses",
+          keccak_hw_open() == KECCAK_OK && mapped(0x40410000UL) && mapped(0x43C10000UL) && !mapped(0xA0000000UL) && !mapped(0xA0010000UL));
+    keccak_hw_close();
+    reset_world("kr260_combined"); g_expect_ip = 0xA0030000UL;
+    CHECK("PQ_BOARD=kr260_combined: open maps DMA 0xA0020000 and IP 0xA0030000 (not the single-design 0xA0000000/0xA0010000)",
+          keccak_hw_open() == KECCAK_OK && mapped(0xA0020000UL) && mapped(0xA0030000UL) && !mapped(0xA0000000UL) && !mapped(0xA0010000UL));
+    keccak_hw_close();
+
+    printf("\n[b] a board without Keccak addresses (test-only board): refused, no hardware access, no KR260 fallback\n");
+    reset_world_unset();
     rc = keccak_hw_open();
     CHECK("open fails (KECCAK_E_NODEV)", rc == KECCAK_E_NODEV);
-    CHECK("  message: \"no Keccak addresses for pynqz2\"", strstr(keccak_hw_last_error(), "no Keccak addresses for pynqz2") != NULL);
+    CHECK("  message: \"no Keccak addresses for unsetboard\"", strstr(keccak_hw_last_error(), "no Keccak addresses for unsetboard") != NULL);
     CHECK("  one line", strchr(keccak_hw_last_error(), '\n') == NULL);
     CHECK("  /dev/mem never opened, nothing mapped", n_devmem_open == 0 && n_mmap == 0);
     CHECK("  the KR260 addresses were never mapped", !mapped(0xA0000000UL) && !mapped(0xA0010000UL));
@@ -163,8 +178,8 @@ int main(void) {
     CHECK("  not open afterwards", keccak_hw_is_open() == 0);
     reset_world("zybo");
     CHECK("unknown PQ_BOARD: refused too (message names the board variable)", keccak_hw_open() == KECCAK_E_NODEV && strstr(keccak_hw_last_error(), "PQ_BOARD") && n_devmem_open == 0 && n_mmap == 0);
-    reset_world("pynqz2"); setenv("KECCAK_DMA_BASE", "0x43C00000", 1);
-    CHECK("pynqz2 with only KECCAK_DMA_BASE: refused", keccak_hw_open() == KECCAK_E_NODEV && n_devmem_open == 0 && n_mmap == 0);
+    reset_world_unset(); setenv("KECCAK_DMA_BASE", "0x43C00000", 1);
+    CHECK("unset board with only KECCAK_DMA_BASE: refused", keccak_hw_open() == KECCAK_E_NODEV && n_devmem_open == 0 && n_mmap == 0);
 
     printf("\n[c] *_MSB writes: 64-bit KR260 yes, 32-bit DMA no (sentinels in the MSB registers)\n");
     msb_t k = run_msb("kr260", 0, KECCAK_IP_BASE_DEFAULT);
