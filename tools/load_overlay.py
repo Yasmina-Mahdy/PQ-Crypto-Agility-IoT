@@ -12,9 +12,10 @@ PQ_CLK_* lines of hal/board_config.h (the one place to edit; this script reads t
 
 On a mismatch it REFUSES: exit status 3, a message with expected vs read for both clocks, and nothing further happens.
 Exit status: 0 = loaded and both clocks fine, 3 = a clock is wrong, 2 = bad usage / load or read failure.
-On exit 0 after a real load it writes the word `combined` to the FPGA state file (hal/fpga_state.h: $PQ_FPGA_STATE_FILE, default
-/run/pq_fpga_personality), which is what the gateway's combined mode and the HALs read; nothing is written on exit 2 or 3, nor in a --fake-clocks
-dry run. If that file cannot be written (not root?) a warning says so and the exit status stays 0.
+Right before a real load it writes `none` to the FPGA state file, and on exit 0 it then writes the word `combined` (hal/fpga_state.h: $PQ_FPGA_STATE_FILE, default
+/run/pq_fpga_personality), which is what the gateway's combined mode and the HALs read. On exit 2 or 3 after a load was started the file stays at `none`;
+nothing is written in a --fake-clocks dry run, nor when the arguments are rejected before a load starts. If the file cannot be written (not root?) a
+warning says so and the exit status is unchanged.
 
 RULE: NO OTHER PYNQ PROCESS MAY RUN AFTER THIS. Starting PYNQ again (an Overlay, Clocks, a notebook, another loader)
 can reprogram the PL clocks or the bitstream behind the HAL's back. This script exits right after the check and
@@ -152,6 +153,9 @@ def run(argv, overlay_loader=real_overlay_loader, clock_reader=real_clock_reader
             if not os.path.isfile(p):
                 print("load_overlay.py: no such file: %s" % p, file=err)
                 return ERROR
+        sp = state_path()                                  # reset first, as scripts/fpga_swap.sh does: a failed load must not leave an old "combined"
+        if not write_state(sp, "none"):
+            print("WARNING: could not write %s: an old state may still be recorded there (run as root, or set PQ_FPGA_STATE_FILE)" % sp, file=err)
         try:
             overlay_loader(args.bit, args.dtbo)
             print("overlay loaded: %s + %s" % (os.path.basename(args.bit), os.path.basename(args.dtbo)), file=out)
@@ -174,7 +178,6 @@ def run(argv, overlay_loader=real_overlay_loader, clock_reader=real_clock_reader
         return REFUSED
     print("clocks OK: AES %d Hz (expected %d), Keccak %d Hz (expected %d)" % (read_aes, exp_aes, read_kec, exp_kec), file=out)
     if not args.fake_clocks:
-        sp = state_path()
         if write_state(sp):
             print("state file %s = combined (the gateway and the HALs now see the combined design)" % sp, file=out)
         else:
