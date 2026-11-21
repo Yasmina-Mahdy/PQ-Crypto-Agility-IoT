@@ -19,18 +19,21 @@ KR260 (B, Sunday). Load the bitstream first with the usual script (scripts/fpga_
 read: /run/pq_fpga_personality). Then, from the repo root, ONE command per bitstream (it sets PQ_BOARD=kr260 itself):
     sudo python3 tools/pq_benchmark.py --board kr260 --bitstream path/to/the_loaded.bit
   AES bitstream loaded  -> AXI-Lite and DMA poll rows are filled in, Keccak rows are skipped (state file says "aes").
-  Keccak bitstream      -> the other way round.   "combined" bitstream -> both (give the Keccak addresses if they are not
-  the board preset (pynqz2: none yet):  --keccak-dma-base 0xA0020000 --keccak-ip-base 0xA0030000).
+  Keccak bitstream      -> the other way round.   Combined bitstream -> both: use --board kr260_combined (preset with the
+  KR260 combined addresses: AES 0xA0000000/0xA0010000, Keccak DMA 0xA0020000, Keccak core 0xA0030000). --keccak-dma-base /
+  --keccak-ip-base still override the Keccak addresses of any preset (e.g. single-design kr260).
   Now that the W7 interrupt path is in the HAL, the DMA IRQ rows fill in with the SAME command once a .dtbo with the UIO node exists (no code change; see
   `--list-backends` for what is detected). Use --out DIR to keep two bitstreams' results apart (default
   docs/hw_runs/<date>_kr260; an existing folder gets a _2, _3 ... suffix). sudo makes the output files root-owned:
   `sudo chown -R $USER docs/hw_runs` afterwards.
 
-PYNQ-Z2. The overlay is loaded ONLY with ~/load_overlay.py, which reads fclk0 back in the same process. Save that output:
-    sudo XILINX_XRT=/usr /usr/local/share/pynq-venv/bin/python3 ~/load_overlay.py | tee ~/results/overlay.log
-    sudo python3 tools/pq_benchmark.py --board pynqz2 --overlay-log ~/results/overlay.log --bitstream ~/pq/aes_gcm_pynq_wrapper.bit
-  (or --fclk0-mhz 100.0). Nothing may start PYNQ after the overlay is loaded; this tool does not, and fclk0 is taken ONLY
-  from that log / option ("not provided" otherwise). PQ_BOARD=pynqz2 is set for every child by the tool (sudo would drop
+PYNQ-Z2. The overlay is B's COMBINED bitstream (AES core 0x43C00000, Keccak core 0x43C10000; the old AES-only
+aes_gcm_pynq_wrapper.bit is retired). It is loaded ONLY with tools/load_overlay.py, which reads fclk0 AND fclk1 back in the
+same process and refuses a wrong clock. Save that output (<combined .bit from B> / <combined .dtbo from B> = B's file names):
+    sudo XILINX_XRT=/usr /usr/local/share/pynq-venv/bin/python3 tools/load_overlay.py --board pynqz2 --bit <combined .bit from B> --dtbo <combined .dtbo from B> | tee ~/results/overlay.log
+    sudo python3 tools/pq_benchmark.py --board pynqz2 --overlay-log ~/results/overlay.log --bitstream <combined .bit from B>
+  (or --fclk0-mhz 100.0 --fclk1-mhz 50.0; both are recorded in metadata.json). Nothing may start PYNQ after the overlay is loaded; this tool does not, and fclk0/fclk1 are taken ONLY
+  from that log / options ("not provided" otherwise). PQ_BOARD=pynqz2 is set for every child by the tool (sudo would drop
   it if you set it yourself; you do not need to).
 
 PC dry run (no hardware, /dev/mem never opened, results are NOT results):
@@ -46,7 +49,7 @@ What gets skipped, and why (decided by real checks at run time, nothing is hardc
   DMA IRQ           board=pc (the interrupt path is tested against a fake UIO device in ctest instead), or no UIO device with the
                     board's aes_uio name in /sys/class/uio (no .dtbo; AES_GCM_UIO overrides the name)
   Keccak hardware   state file says another design / Keccak self-test fails; on the PYNQ-Z2 also "no Keccak addresses"
-                    (board_config.h has none yet; give --keccak-dma-base/--keccak-ip-base when B delivers the bitstream)
+                    (the pynqz2 / kr260_combined presets have them; a preset with none needs --keccak-dma-base/--keccak-ip-base)
   hardware-on KEM/DSA  needs the Keccak hardware above (liboqs SHA-3 callbacks -> Keccak HAL)
 A skip never fails the run; exit code is 0 unless the tool itself breaks. skipped.csv lists every skip with its reason.
 
@@ -178,6 +181,9 @@ def build(force=False):
 
 
 # ---------------------------------------------------------------------------------------------------------- children
+BOARDS = ["pc", "kr260", "kr260_combined", "pynqz2"]      # the PQ_BOARD presets of hal/board_config.h, plus pc (dry run)
+
+
 class Ctx:
     pass
 
@@ -481,6 +487,21 @@ def read_fclk0(args):
     return {"value_mhz": "not provided", "source": "neither --overlay-log nor --fclk0-mhz given"}
 
 
+def read_fclk1(args):
+    """Second PL clock (Keccak) of a combined bitstream, from the 'fclk1 MHz <value>' line tools/load_overlay.py prints
+    (or --fclk1-mhz). Same rules as fclk0; a log from the old single-clock loader simply has no such line."""
+    if args.fclk1_mhz is not None:
+        return {"value_mhz": args.fclk1_mhz, "source": "--fclk1-mhz (given by the operator)"}
+    if args.overlay_log and os.path.exists(args.overlay_log):
+        with open(args.overlay_log, errors="replace") as f:
+            t = f.read()
+        m = re.findall(r"fclk1\s*MHz\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)", t, re.I)
+        if m:
+            return {"value_mhz": float(m[-1]), "source": "--overlay-log " + os.path.basename(args.overlay_log) + " (output of load_overlay.py)"}
+        return {"value_mhz": "not provided", "source": "--overlay-log %s has no 'fclk1 MHz <value>' line (old single-clock loader?)" % os.path.basename(args.overlay_log)}
+    return {"value_mhz": "not provided", "source": "neither --overlay-log nor --fclk1-mhz given"}
+
+
 def write_csv(path, cols, rows):
     with open(path, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
@@ -497,7 +518,7 @@ def make_readme(ctx, outdir, summ, meta):
     else:
         L += ["# Benchmark run: %s, %s" % (ctx.board, meta["date"]), ""]
     L += ["Written by `tools/pq_benchmark.py` (measurement engine `tools/pqbench/pqbench.c`). Command lines, versions, environment and",
-          "fclk0 are in `metadata.json`; HAL/stderr output in `run.log`.", "",
+          "fclk0/fclk1 are in `metadata.json`; HAL/stderr output in `run.log`.", "",
           "- `raw.csv` one row per repeat. `summary.csv` median/min/max/n per cell + speedup vs the baseline. `skipped.csv` every skipped",
           "  backend or cell with its reason. `baseline_check.csv` in-harness OpenSSL vs `openssl speed` (see below).",
           "- Method: key and buffers set up once, uncounted warm-up, timed loop of %.2f s, fresh IV every call, encrypt + 16-byte tag out" % ctx.seconds,
@@ -569,15 +590,16 @@ def validate(d):
 # ---------------------------------------------------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser(description="W10 benchmark (see the usage note at the top of this file)", formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--board", required=False, choices=["pc", "kr260", "pynqz2"], help="REQUIRED, no default: pc (dry run) | kr260 | pynqz2")
+    ap.add_argument("--board", required=False, choices=BOARDS, help="REQUIRED, no default: pc (dry run) | kr260 (single-design bitstreams) | kr260_combined (AES+Keccak in one bitstream) | pynqz2 (combined)")
     ap.add_argument("--repeats", type=int, default=5)
     ap.add_argument("--seconds", type=float, default=0.3, help="timed window per measurement (default 0.3)")
     ap.add_argument("--quick", action="store_true", help="1 repeat, short window, fewer sizes: for dry runs")
     ap.add_argument("--only", help="comma list of sections: " + ",".join(SECTIONS))
     ap.add_argument("--list-backends", action="store_true", help="print every backend as available or skipped (+reason), run nothing")
     ap.add_argument("--bitstream", help="path of the loaded .bit (its sha256 goes into the metadata)")
-    ap.add_argument("--overlay-log", help="saved output of ~/load_overlay.py (fclk0 is read from it, never from PYNQ)")
-    ap.add_argument("--fclk0-mhz", type=float, help="fclk0 as printed by load_overlay.py")
+    ap.add_argument("--overlay-log", help="saved output of tools/load_overlay.py (fclk0 and fclk1 are read from it, never from PYNQ)")
+    ap.add_argument("--fclk0-mhz", type=float, help="fclk0 as printed by tools/load_overlay.py")
+    ap.add_argument("--fclk1-mhz", type=float, help="fclk1 as printed by tools/load_overlay.py (combined bitstream, Keccak clock)")
     ap.add_argument("--baseline-tolerance", type=float, default=5.0, help="percent: harness OpenSSL vs `openssl speed` (default 5)")
     ap.add_argument("--keccak-dma-base", help="Keccak AXI DMA base address (hex); sets KECCAK_DMA_BASE")
     ap.add_argument("--keccak-ip-base", help="Keccak core base address (hex); sets KECCAK_IP_BASE")
@@ -596,7 +618,7 @@ def main():
     if args.smoke:
         args.board = "pc"
     if not args.board:
-        ap.error("--board is required (pc | kr260 | pynqz2); there is no default so that nobody forgets it")
+        ap.error("--board is required (%s); there is no default so that nobody forgets it" % " | ".join(BOARDS))
 
     ctx = Ctx()
     ctx.args, ctx.board, ctx.dry = args, args.board, args.board == "pc"
@@ -653,8 +675,11 @@ def main():
     os.makedirs(outdir, exist_ok=True) if not args.list_backends else None
     ctx.log = open(os.path.join(outdir, "run.log"), "w") if not args.list_backends else open(os.devnull, "w")
     fclk = read_fclk0(args)
+    fclk1 = read_fclk1(args)
     if ctx.board != "pc" and fclk["value_mhz"] == "not provided":
         say("NOTE: fclk0 not provided (--overlay-log / --fclk0-mhz): recorded as 'not provided'.")
+    if ctx.board in ("pynqz2", "kr260_combined") and fclk1["value_mhz"] == "not provided":
+        say("NOTE: fclk1 not provided (--overlay-log / --fclk1-mhz): recorded as 'not provided'.")
     ctx.info, ctx.back = list_backends(ctx)
     say("Board: %s%s | machine %s | HAL software AES backend: %s | libsodium %s | OpenSSL %s | wolfSSL %s | liboqs %s" % (
         ctx.board, " (DRY RUN, not a result)" if ctx.dry else "", ctx.info.get("machine"), ctx.info.get("hal_sw_aes_backend"), ctx.info.get("libsodium"),
@@ -688,7 +713,7 @@ def main():
                "AES_GCM_DMA_MIN_BYTES", "PQ_FPGA_STATE_FILE", "PQ_ID_CHECK", "KECCAK_BACKEND", "KECCAK_MIN_HW_BYTES", "KECCAK_SQUEEZE_LANES"]
     envrec = {k: child_env(ctx).get(k, "unset") for k in envkeys}
     envrec["OPENSSL_armcap"] = "unset for all rows except openssl_scalar / openssl_speed_scalar (set to 0 there)"
-    envrec["note"] = "PQ_BOARD is set by the tool for every child process of --board kr260|pynqz2 and removed for pc"
+    envrec["note"] = "PQ_BOARD is set by the tool for every child process of --board kr260|kr260_combined|pynqz2 and removed for pc"
     meta = dict(
         tool_version=TOOL_VERSION,
         dry_run="YES: --board pc dry run, hardware skipped, NOT a result" if ctx.dry else "no",
@@ -698,7 +723,7 @@ def main():
         bitstream_sha256=sha, uname_r=platform.release(), cpu_model=cpu_model(),
         library_versions={k: ctx.info.get(k) for k in ("libsodium", "openssl_runtime", "openssl_headers", "wolfssl", "liboqs")} | {"openssl_speed_tool": ctx.speed_version or spd_ver or "not found"},
         compiler="gcc (pqbench built with): " + str(ctx.info.get("compiler")) + " | " + (sh(["gcc", "--version"]).splitlines() or ["?"])[0],
-        repeats=ctx.repeats, window_s=ctx.seconds, env=envrec, commands=ctx.commands, fclk0=fclk,
+        repeats=ctx.repeats, window_s=ctx.seconds, env=envrec, commands=ctx.commands, fclk0=fclk, fclk1=fclk1,
         hal_sw_aes_backend=ctx.info.get("hal_sw_aes_backend"),
         hw_lock_note="Hardware calls (AES AXI-Lite/DMA, Keccak) from several session threads are serialised: a blocking mutex in the benchmark "
                      "in front of the HAL's own non-blocking lock (hal_hw_lock_try: in-process mutex + flock /run/aes_gcm_hw.lock). The HAL itself "
