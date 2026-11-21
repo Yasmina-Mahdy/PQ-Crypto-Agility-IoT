@@ -29,14 +29,8 @@
 /* Bits added by the RTL fix (STATUS never stale, decrypt). Pending the
  * aes_gcm_regs.h update (docs/aes_gcm_regs_h.patch); these guards become
  * no-ops once the header defines them. */
-#ifndef AES_CTRL_DECRYPT
-#define AES_CTRL_DECRYPT        (1u << 3)   /* with INIT: 1 = decrypt */
-#endif
 #ifndef AES_STATUS_TAG_READY
 #define AES_STATUS_TAG_READY    (1u << 2)   /* TAG0-3 valid for last DONE */
-#endif
-#ifndef AES_STATUS_BUSY
-#define AES_STATUS_BUSY         (1u << 4)   /* command pending/in progress */
 #endif
 #ifndef AES_STATUS_ERR
 #define AES_STATUS_ERR          (1u << 5)   /* NEXT/DONE without INIT */

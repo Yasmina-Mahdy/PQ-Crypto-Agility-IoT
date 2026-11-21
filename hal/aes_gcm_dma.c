@@ -34,16 +34,7 @@
 #include "dma_irq.h"
 #include "dma_buf.h"
 
-/* accelerator registers not (yet) in aes_gcm_regs.h - see docs/aes_gcm_regs_h.patch */
-#ifndef AES_CTRL_DECRYPT
-#define AES_CTRL_DECRYPT   (1u << 3)
-#endif
-#ifndef AES_CTRL_STREAM
-#define AES_CTRL_STREAM    (1u << 4)
-#endif
-#ifndef AES_STATUS_BUSY
-#define AES_STATUS_BUSY    (1u << 4)
-#endif
+/* accelerator registers not (yet) in aes_gcm_regs.h (CTRL_DECRYPT, CTRL_STREAM, STATUS_BUSY, the ID/VERSION/soft reset are) */
 #ifndef AES_STATUS_ERR
 #define AES_STATUS_ERR     (1u << 5)
 #endif
@@ -68,6 +59,8 @@
 #define DMASR_IDLE       (1u << 1)
 #define DMASR_ERR_MASK   (7u << 4)    /* DMAIntErr, DMASlvErr, DMADecErr */
 #define DMASR_IOC        (1u << 12)
+#define AES_DMASR_IRQ_CLEAR  ((1u << 12) | (1u << 13) | (1u << 14))   /* IOC, delay and error interrupt status: write 1 to clear */
+#define SRESET_TIMEOUT_MS 10   /* core soft reset: BUSY clears in ~17 clocks (<1 us); 10 ms is >1000x margin and far below a job timeout */
 #define DMA_MAX_LENGTH   ((1u << 26) - 1)   /* c_sg_length_width = 26 */
 
 #define POLL_TIMEOUT 10000000
@@ -86,6 +79,8 @@ typedef struct {
     int       dma_bits;               /* 32/64: at 32 the DMA has no *_MSB registers (never written) */
     int       cached;                 /* buffer mapped cacheable: explicit cache maintenance needed */
     int       fd_sync_cpu, fd_sync_dev;   /* sysfs sync_for_cpu / sync_for_device (cached mode) */
+    pq_id_class_t id_class;           /* AES ID register classified when the core was mapped (sim: at every open) */
+    uint32_t  version;                /* VERSION register read then; bit 0 = soft reset present */
 } dma_dev_t;
 
 #ifdef AES_GCM_HW_SIM
@@ -100,8 +95,10 @@ static int dev_open(dma_dev_t *d) {
     const pq_board_t *board = pq_board_get();            /* NULL: unknown PQ_BOARD, refuse */
     if (!board) return CRYPTO_ERR_BACKEND;
     d->dma_bits = board->dma_addr_bits;
+    uint32_t id = aes_gcm_sim_read(AES_REG_ID);          /* read once per open in the sim (harmless) */
+    d->version = aes_gcm_sim_read(AES_REG_VERSION); d->id_class = pq_aes_id_classify(id);
     if (pq_id_check_mode())                              /* warn-only; the sim checks on every open */
-        pq_aes_id_report(aes_gcm_sim_read(AES_REG_ID), aes_gcm_sim_read(AES_REG_VERSION));
+        pq_aes_id_report(id, d->version);
     return aes_gcm_sim_dma_buffer(&d->buf, &d->buf_phys, &d->buf_size) ? CRYPTO_ERR_BACKEND : CRYPTO_OK;
 }
 static void dev_close(dma_dev_t *d) { (void)d; }
@@ -219,8 +216,13 @@ static int dev_init_locked(void) {
         if (fdev >= 0) close(fdev);
         return CRYPTO_ERR_BACKEND;
     }
-    if (pq_id_check_mode())                    /* before first use; warn-only, never fails */
-        pq_aes_id_report(((volatile uint32_t *)g)[AES_REG_ID / 4], ((volatile uint32_t *)g)[AES_REG_VERSION / 4]);
+    {   /* ID and VERSION once, when the core is mapped (reads are harmless): the class gates the soft reset; the warning is
+         * warn-only and only with PQ_ID_CHECK=warn (default off, unchanged); never refuses. */
+        uint32_t id = ((volatile uint32_t *)g)[AES_REG_ID / 4];
+        g_dev.version = ((volatile uint32_t *)g)[AES_REG_VERSION / 4];
+        g_dev.id_class = pq_aes_id_classify(id);
+        if (pq_id_check_mode()) pq_aes_id_report(id, g_dev.version);
+    }
     g_dev.dma_bits = board->dma_addr_bits;
     g_dev.cached = cached; g_dev.fd_sync_cpu = fcpu; g_dev.fd_sync_dev = fdev;
     g_buf_fd = bfd;                                   /* kept open */
@@ -325,15 +327,51 @@ static int dma_wait(dma_dev_t *d, uint32_t sr) {
     return CRYPTO_ERR_BACKEND;
 }
 
-/* Returns CRYPTO_OK once the reset bit self-cleared, CRYPTO_ERR_BACKEND if it did not (F6). */
-static int dma_recover(dma_dev_t *d) {
-    dma_wr(d, DMA_MM2S_DMACR, DMACR_RESET);   /* soft reset resets both channels */
+/* Core soft reset, gated: only when the ID register classified as MATCH AND VERSION bit 0 (soft reset present) is set; else
+ * nothing is written (on an old bitstream 0x7C may alias a real register with bit 0 set, and a write to CTRL could hit one).
+ * CTRL = bit 5 ALONE as one full 32-bit write (it clears all of CTRL and drops any other command bit), then poll STATUS
+ * bit 4 (BUSY) until 0, at most SRESET_TIMEOUT_MS (10 ms: ~17 clocks, microseconds, in reality). Afterwards CTRL is 0, so the next
+ * command's 0->1 edge fires. KEY / NONCE / TAG_IN / BLKCFG / AAD_LEN / MSG_LEN are kept by the hardware; this driver
+ * caches no CTRL, mode or key state (every job writes INIT|DECRYPT and STREAM afresh, and the key, nonce and lengths too).
+ * Returns CRYPTO_OK = done, 1 = skipped (not gated in), CRYPTO_ERR_BACKEND = timeout. */
+static int core_soft_reset_ok(const dma_dev_t *d) { return d->id_class == PQ_ID_MATCH && (d->version & AES_VERSION_SOFT_RESET); }
+static int core_soft_reset(dma_dev_t *d) {
+    if (!core_soft_reset_ok(d)) return 1;
+    gcm_wr(d, AES_REG_CTRL, AES_CTRL_SOFT_RESET);
+    int64_t deadline = now_ms() + SRESET_TIMEOUT_MS;
+    while (gcm_rd(d, AES_REG_STATUS) & AES_STATUS_BUSY)
+        if (now_ms() > deadline) return CRYPTO_ERR_BACKEND;
+    return CRYPTO_OK;
+}
+
+/* Wait until the reset bit of one channel's DMACR self-cleared. */
+static int dma_reset_done(dma_dev_t *d, uint32_t cr) {
     int64_t deadline = now_ms() + 100;
     for (int t = 0; t < 1000000; t++) {
-        if (!(dma_rd(d, DMA_MM2S_DMACR) & DMACR_RESET)) return CRYPTO_OK;
+        if (!(dma_rd(d, cr) & DMACR_RESET)) return CRYPTO_OK;
         if ((t & 0xFFF) == 0xFFF && now_ms() > deadline) break;
     }
     return CRYPTO_ERR_BACKEND;
+}
+
+/* Recovery after a failed or hung job. Order matters (a running DMA would feed old data into a freshly reset core):
+ * (a) reset BOTH DMA channels (DMACR bit 2 on MM2S and on S2MM) and wait until each reads 0, (b) clear the DMASR interrupt
+ * status of both channels (write 1 to clear; no UIO fd is written here, and dma_irq_arm clears the source again through the
+ * clear callback before it re-enables, so the level rule stays), (c) the core soft reset if gated in, polled until done.
+ * (d) the re-probe is hal.c's (after its backoff). CRYPTO_OK, or CRYPTO_ERR_BACKEND if a reset did not complete; *core_timeout
+ * tells the caller it was the core's (for the one-time warning). */
+static int dma_recover(dma_dev_t *d, int *core_timeout) {
+    *core_timeout = 0;
+    dma_wr(d, DMA_MM2S_DMACR, DMACR_RESET);
+    dma_wr(d, DMA_S2MM_DMACR, DMACR_RESET);
+    int rc = dma_reset_done(d, DMA_MM2S_DMACR);
+    if (dma_reset_done(d, DMA_S2MM_DMACR) != CRYPTO_OK) rc = CRYPTO_ERR_BACKEND;
+    if (rc != CRYPTO_OK) return rc;                       /* DMA stuck: do not reset the core under a running DMA */
+    dma_wr(d, DMA_MM2S_DMASR, AES_DMASR_IRQ_CLEAR);
+    dma_wr(d, DMA_S2MM_DMASR, AES_DMASR_IRQ_CLEAR);
+    int sr = core_soft_reset(d);
+    if (sr == CRYPTO_ERR_BACKEND) { *core_timeout = 1; return CRYPTO_ERR_BACKEND; }
+    return CRYPTO_OK;
 }
 
 /* One GCM operation through the DMA. in/len: PT (encrypt) or CT (decrypt).
@@ -414,10 +452,12 @@ static int dma_gcm(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12], in
 fail:
     /* The operation failed either way (CRYPTO_ERR_BACKEND); a reset that does not complete is
      * reported once because the next operation may then fail too. */
-    if (dma_recover(d) != CRYPTO_OK) {
-        static _Atomic int warned;
-        if (!atomic_exchange(&warned, 1))
-            fprintf(stderr, "aes_gcm_dma: DMA soft reset did not complete after an error; the engine may be stuck\n");
+    int core_to = 0;
+    if (dma_recover(d, &core_to) != CRYPTO_OK) {
+        static _Atomic int warned, warned_core;
+        if (core_to ? !atomic_exchange(&warned_core, 1) : !atomic_exchange(&warned, 1))
+            fprintf(stderr, core_to ? "aes_gcm_dma: AES core soft reset did not complete after an error (STATUS busy stuck); the engine may be stuck\n"
+                                    : "aes_gcm_dma: DMA soft reset did not complete after an error; the engine may be stuck\n");
     }
     return CRYPTO_ERR_BACKEND;
 }

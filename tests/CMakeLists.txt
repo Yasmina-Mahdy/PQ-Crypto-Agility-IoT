@@ -103,6 +103,13 @@ target_include_directories(test_aes_dma_irq PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SO
 target_link_libraries(test_aes_dma_irq PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
 add_test(NAME test_aes_dma_irq COMMAND test_aes_dma_irq)
 
+# AES core ID/VERSION classify, soft reset (gating, timeout, recovery order, next job): aes_gcm_dma.c #included in simulation
+add_executable(test_aes_sreset test_aes_sreset.c
+    ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c)
+target_include_directories(test_aes_sreset PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
+target_link_libraries(test_aes_sreset PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
+add_test(NAME test_aes_sreset COMMAND test_aes_sreset)
+
 # Audit F2: every access to the DMA buffer is one aligned 32-bit load/store (hal/dma_buf.h). The AES DMA code is built in
 # simulation with access tracing (-DPQ_DMABUF_TRACE) and checked at odd offsets/lengths against libsodium.
 add_executable(test_dma_buf test_dma_buf.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c)
