@@ -18,6 +18,7 @@ static int tests_run, tests_passed;
     else printf("  FAIL  %s  (line %d)\n", label, __LINE__); } while (0)
 
 static fake_uio_t U;
+static int lvl_aes(void *c) { (void)c; return atomic_load(&fk_done) != 0; }   /* DMASR bit 12 of the fake S2MM channel */
 static void make_ctx(session_ctx_t *c, uint8_t salt) {
     memset(c, 0, sizeof *c); c->backend = BACKEND_HW;
     for (int i = 0; i < 32; i++) { c->aes_key_enc[i] = (uint8_t)(salt + i); c->aes_key_dec[i] = (uint8_t)(salt + i); }
@@ -35,7 +36,7 @@ static void scenario(unsigned delay_us, int stuck, int fire) {
 static void engine(unsigned poll_us, unsigned floor_ms, void (*hook)(void *, int)) {
     fk_reset_counters();
     hal_aes_gcm_dma_irq_reset_for_test(-1, 0, 1, 1, NULL, NULL);           /* detach the old one */
-    fake_uio_open(&U);
+    fake_uio_open(&U); U.level_fn = lvl_aes;                               /* level-sensitive line: re-fires while bit 12 is set */
     hal_aes_gcm_dma_irq_reset_for_test(dup(U.dev), poll_us, floor_ms, 1000, hook, NULL);
 }
 static void engine_end(void) {
@@ -43,6 +44,8 @@ static void engine_end(void) {
     hal_aes_gcm_dma_irq_reset_for_test(-1, 0, 1, 1, NULL, NULL);
     fake_uio_close(&U);
 }
+/* re-attach the engine's UIO with the order hook (samples the interrupt line at the fd write) */
+#define ORDER_ENGINE() do { hal_aes_gcm_dma_irq_reset_for_test(-1, 0, 1, 1, NULL, NULL); hal_aes_gcm_dma_irq_reset_for_test(dup(U.dev), 50, 400, 1000, fake_uio_order_hook, &U); } while (0)
 static int run_enc(session_ctx_t *c, size_t n, size_t al, int *match, int (*fn)(session_ctx_t *, const uint8_t *, size_t, const uint8_t *, size_t, uint8_t *, size_t *)) {
     static uint8_t pt[600], ad[64], ct[700], ref[700]; size_t cl = 0;
     for (size_t i = 0; i < n; i++) pt[i] = (uint8_t)(i * 7 + 1);
@@ -76,7 +79,7 @@ int main(void) {
     CHECK("  ...it slept and woke on the interrupt (slept 1, irq 1, fast 0, missed 0)", st.slept == 1 && st.irq == 1 && st.fast == 0 && st.missed == 0);
     usleep(20000);                                                         /* the fake kernel counts the re-arm writes asynchronously */
     CHECK("  ...IOC_IrqEn (DMACR bit 12) was set on the S2MM channel", (atomic_load(&fk_s2mm_dmacr) & (1u << 12)) != 0);
-    CHECK("  ...the interrupt status was cleared (write 1 to DMASR.IOC) and the UIO re-armed twice (arm + after the wake)", atomic_load(&fk_ioc_clears) == 1 && atomic_load(&U.rearms) == 2);
+    CHECK("  ...bit 12 cleared 3x (pre-job arm, before the wake re-enable, the caller's final clear) and the UIO re-armed twice (arm + after the wake)", atomic_load(&fk_ioc_clears) == 3 && atomic_load(&U.rearms) == 2);
     CHECK("  ...seq_num_enc advanced", c.seq_num_enc == 1);
     engine_end();
 
@@ -146,6 +149,22 @@ int main(void) {
         CHECK("decrypt through the interrupt: plaintext correct, seq_num_dec advanced", hal_aes_gcm_dma_irq_decrypt(&c, ct, cl, ad, 7, out, &pl) == CRYPTO_OK && pl == 120 && !memcmp(out, pt, 120) && c.seq_num_dec == 41);
         c.seq_num_dec = 40; ct[cl - 1] ^= 1;
         CHECK("tampered tag: CRYPTO_ERR_AUTH, seq_num_dec unchanged", hal_aes_gcm_dma_irq_decrypt(&c, ct, cl, ad, 7, out, &pl) == CRYPTO_ERR_AUTH && c.seq_num_dec == 40); }
+    engine_end();
+
+    printf("\n[g] level interrupt: DMASR bit 12 is cleared BEFORE the fd is re-enabled (wait and pre-job drain)\n");
+    engine(50, 400, NULL); ORDER_ENGINE(); scenario(4000, 0, 1); make_ctx(&c, 9);
+    CHECK("wait: encrypt through the interrupt, correct", run_enc(&c, 100, 0, &match, hal_aes_gcm_dma_irq_encrypt) == CRYPTO_OK && match);
+    usleep(20000);
+    hal_aes_gcm_dma_irq_get_stats(&st);
+    CHECK("  ...no re-enable with the level still high (rearm_high 0), one interrupt, no spurious wake, no false missed", atomic_load(&U.rearm_high) == 0 && atomic_load(&U.reenable_high) == 0 && atomic_load(&U.reenable_calls) == 2 && atomic_load(&U.fired) == 1 && st.spurious == 0 && st.missed == 0);
+    engine_end();
+    engine(50, 400, NULL); ORDER_ENGINE(); scenario(3000, 0, 1); make_ctx(&c, 10);
+    atomic_store(&U.enabled, 1); atomic_store(&fk_done, 1); fake_uio_fire(&U);   /* leftover of an earlier job: bit 12 set, event pending */
+    usleep(5000);
+    CHECK("pre-job drain: encrypt after a leftover is correct", run_enc(&c, 100, 0, &match, hal_aes_gcm_dma_irq_encrypt) == CRYPTO_OK && match);
+    usleep(20000);
+    hal_aes_gcm_dma_irq_get_stats(&st);
+    CHECK("  ...arm cleared bit 12 before re-enabling (rearm_high 0), the wake-up was the job's own (irq 1, spurious 0)", atomic_load(&U.rearm_high) == 0 && atomic_load(&U.reenable_high) == 0 && atomic_load(&U.reenable_calls) == 2 && st.irq == 1 && st.spurious == 0);
     engine_end();
 
     printf("\npolling is still the default\n");

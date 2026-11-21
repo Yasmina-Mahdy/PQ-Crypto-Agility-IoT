@@ -18,8 +18,10 @@
  *   3. dma_irq_wait()       poll the status register for dma.poll_us (default 50 us: small jobs finish in microseconds
  *                           and sleeping would cost more); if still not done: check the status ONCE more (a job that
  *                           finished before the sleep is not missed: no lost wakeup), then poll() the UIO fd with a
- *                           timeout scaled to the job size. After an interrupt: read() the 4-byte count, write the
- *                           4-byte 1 (re-arm), look at the status. The caller clears IOC in DMASR (write 1 to clear).
+ *                           timeout scaled to the job size. After an interrupt: read() the 4-byte count, read the
+ *                           status, clear IOC in DMASR (write 1 to clear, q->clear), THEN write the 4-byte 1 (re-arm): the
+ *                           lines are level-high, so the source must be down before the interrupt is enabled again.
+ *                           The same order in dma_irq_arm. After the fast (poll) path the caller clears IOC itself.
  *   4. timeout: read the status once. IOC set = the interrupt was missed: counted, the result is still correct.
  *      Not done = hardware failure: DMA_IRQ_TIMEOUT, the caller returns an error (AES: CRYPTO_ERR_BACKEND, which
  *      hal.c records in its failure path, so the software fallback and the re-probe backoff apply; Keccak:
@@ -56,7 +58,8 @@ enum { DMA_IRQ_DONE_POLL = 0,      /* finished inside the poll window, never sle
 
 /* Test hook points inside dma_irq_wait */
 enum { DMA_IRQ_PT_BEFORE_CHECK = 1,   /* poll window over, status not yet re-read */
-       DMA_IRQ_PT_AFTER_CHECK = 2 };  /* status re-read (not done), poll() not yet entered */
+       DMA_IRQ_PT_AFTER_CHECK = 2,    /* status re-read (not done), poll() not yet entered */
+       DMA_IRQ_PT_BEFORE_REENABLE = 3 };  /* the source was cleared; the very next statement writes 1 to the UIO fd */
 
 typedef struct {
     unsigned long jobs, fast, slept, irq, missed, timeouts, rearms, spurious;
@@ -69,7 +72,26 @@ typedef struct {
     dma_irq_stats_t st;
     void   (*hook)(void *arg, int point);   /* tests only */
     void    *hook_arg;
+    /* Clears the source of the interrupt: write 1 to bit 12 (IOC_Irq) of this engine's S2MM DMASR (offset 0x34).
+     * The lines are LEVEL-high, so the source must be cleared BEFORE the UIO fd is re-enabled, or the interrupt
+     * re-fires at once. dma_irq.h calls it right before every re-enable write (dma_irq_arm and dma_irq_wait), so
+     * that ordering lives in this file only. The engine sets clear/clear_ctx before dma_irq_arm of each job
+     * (clear_ctx may point at per-job state); NULL = nothing to clear (unit tests of the wait logic alone). */
+    void   (*clear)(void *ctx);
+    void    *clear_ctx;
 } dma_irq_t;
+
+static inline void dma_irq_clear_source(dma_irq_t *q) { if (q->clear) q->clear(q->clear_ctx); }
+
+/* Re-enable the interrupt in the kernel (4-byte write of 1). ALWAYS clear the source first (level interrupt). */
+static inline int dma_irq_reenable(dma_irq_t *q) {
+    dma_irq_clear_source(q);
+    if (q->hook) q->hook(q->hook_arg, DMA_IRQ_PT_BEFORE_REENABLE);   /* tests: is the line down right now? */
+    uint32_t one = 1;
+    if (write(q->fd, &one, sizeof one) != (ssize_t)sizeof one) return -1;
+    q->st.rearms++;
+    return 0;
+}
 
 static inline int64_t dma_irq_now_us(void) {
     struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -147,10 +169,7 @@ static inline int dma_irq_arm(dma_irq_t *q) {
         uint32_t cnt;
         if (read(q->fd, &cnt, sizeof cnt) != (ssize_t)sizeof cnt) break;
     }
-    uint32_t one = 1;
-    if (write(q->fd, &one, sizeof one) != (ssize_t)sizeof one) return -1;
-    q->st.rearms++;
-    return 0;
+    return dma_irq_reenable(q);
 }
 
 /* Wait for completion. status(ctx) returns the channel's DMASR. Returns DMA_IRQ_*. */
@@ -180,9 +199,8 @@ static inline int dma_irq_wait(dma_irq_t *q, uint32_t (*status)(void *ctx), void
         if (r > 0 && (p.revents & POLLIN)) {
             uint32_t cnt;
             if (read(q->fd, &cnt, sizeof cnt) == (ssize_t)sizeof cnt) {
-                uint32_t one = 1;                        /* re-enable, or the next interrupt never arrives */
-                if (write(q->fd, &one, sizeof one) == (ssize_t)sizeof one) q->st.rearms++;
-                s = status(ctx);
+                s = status(ctx);                         /* read the status BEFORE clearing it ... */
+                dma_irq_reenable(q);                     /* ... then clear IOC, THEN write the fd (or the next interrupt never arrives) */
                 if (s & DMA_DMASR_ERR_MASK) return DMA_IRQ_ERR;
                 if (s & DMA_DMASR_IOC) { q->st.irq++; return DMA_IRQ_DONE_IRQ; }
                 q->st.spurious++;                        /* an event from an earlier job: keep waiting */
