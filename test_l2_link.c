@@ -11,6 +11,8 @@
 #include <unistd.h>
 #include <pthread.h>
 #include <poll.h>
+#include <signal.h>
+#include <time.h>
 #include <sys/socket.h>
 #include "session-management/l2_link.h"
 
@@ -107,6 +109,77 @@ static void multi_peer(void)
     unlink(pg); unlink(p1); unlink(p2); unlink(p3);
 }
 
+/* 1.4 at the link level: the accepting application does not read() its fd for 10 s. The
+ * socketpair fills, then the stream's receive buffer, so the receiver answers L2S_BUSY and the
+ * sender backs off. Before the fix the sender took the silence for a dead link after ~6 s and
+ * the session ended. The amount is well above the socketpair buffers on both sides (default
+ * SO_SNDBUF ~208 KiB each), so the stream's receive buffer really does fill: proved by the
+ * writer still being blocked when the pause ends. */
+#define NB (1024 * 1024)
+static unsigned char bsrc[NB], bgot[NB];
+static volatile size_t bw;              /* bytes the writer got into its fd so far */
+static volatile int    bw_err;
+
+static void *busy_writer(void *arg)
+{
+    int fd = *(int *)arg;
+    while (bw < NB) {
+        ssize_t k = send(fd, bsrc + bw, NB - bw, MSG_NOSIGNAL);
+        if (k <= 0) { bw_err = 1; break; }
+        bw += (size_t)k;
+    }
+    return NULL;
+}
+
+static double mono_s(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec + t.tv_nsec / 1e9;
+}
+
+static void slow_reader(void)
+{
+    signal(SIGPIPE, SIG_IGN);
+    const char *pd = "/tmp/l2test_busy_d.sock", *pg = "/tmp/l2test_busy_g.sock";
+    char sd[256], sg[128];
+    unlink(pd); unlink(pg);
+    snprintf(sd, sizeof sd, "unix:%s,%s", pd, pg);
+    snprintf(sg, sizeof sg, "unix:%s", pg);
+    l2_link_t *G = l2_open(sg), *D = l2_open(sd);
+    if (!G || !D) { printf("FAIL: open (slow reader)\n"); fails++; return; }
+    for (int i = 0; i < NB; i++) bsrc[i] = (unsigned char)(i * 13 + 1);
+
+    int fd = l2_dial(D);
+    pthread_t th;
+    pthread_create(&th, NULL, busy_writer, &fd);
+    int g = l2_accept(G, 5000);
+    CHECK(fd >= 0 && g >= 0, "slow reader: session up");
+    if (fd < 0 || g < 0) { pthread_join(th, NULL); l2_close(D); l2_close(G); return; }
+
+    sleep(10);                                        /* the application does not read */
+    size_t w_pause = bw;
+    printf("      [1.4] after a 10 s read pause the writer had got %zu of %d bytes in (blocked: %s), sessions %d\n",
+           w_pause, NB, w_pause < NB ? "yes" : "no", l2_session_count(G));
+    CHECK(w_pause < NB && !bw_err, "slow reader: the backpressure reached the writer (still blocked, no error) after 10 s");
+    CHECK(l2_session_count(G) == 1, "slow reader: the session survived 10 s of a full receiver (was: ended after ~6 s)");
+
+    double t0 = mono_s();
+    int rd = read_all(g, bgot, NB);
+    double dt = mono_s() - t0;
+    pthread_join(th, NULL);
+    printf("      [1.4] after the pause, %d bytes read in %.2f s\n", NB, dt);
+    CHECK(rd == 0 && !bw_err && bw == NB && memcmp(bsrc, bgot, NB) == 0,
+          "slow reader: all 1 MiB arrives intact once the application reads again");
+    char c = 0;
+    CHECK(write(g, "!", 1) == 1 && read_all(fd, &c, 1) == 0 && c == '!' && l2_session_count(G) == 1,
+          "slow reader: the same session still carries data afterwards");
+
+    close(fd); close(g);
+    l2_close(D); l2_close(G);
+    unlink(pd); unlink(pg);
+}
+
 int main(void)
 {
     const char *pa = "/tmp/l2test_a.sock", *pb = "/tmp/l2test_b.sock";
@@ -145,6 +218,7 @@ int main(void)
     unlink(pa); unlink(pb);
 
     multi_peer();
+    slow_reader();
 
     printf(fails ? "\nFAILED (%d)\n" : "\nALL PASSED\n", fails);
     return fails != 0;
