@@ -145,7 +145,7 @@ int main(void) {
     CHECK("KR260 preset: DMA 0xA0000000, IP 0xA0010000 (the Keccak driver's old defaults)",
           PQ_BOARD_KR260.keccak_dma_base == 0xA0000000UL && PQ_BOARD_KR260.keccak_ip_base == 0xA0010000UL);
     /* no preset has unset Keccak addresses any more: the refusal path uses a board of its own */
-    static const pq_board_t UNSET = { "unsetboard", 0x43C00000UL, 0x40400000UL, "udmabuf0", "udmabuf1", 32, 100, 0, 0, "aes_dma", "keccak_dma", 0, 0, NULL, NULL };
+    static const pq_board_t UNSET = { "unsetboard", 0x43C00000UL, 0x40400000UL, "udmabuf0", "udmabuf1", 32, 100, 0, 0, "aes_dma", "keccak_dma", 0, 0, NULL, NULL, 0, 0 };
     CHECK("PYNQ-Z2 preset: Keccak addresses set (0x40410000 / 0x43C10000)", PQ_BOARD_PYNQZ2.keccak_dma_base == 0x40410000UL && PQ_BOARD_PYNQZ2.keccak_ip_base == 0x43C10000UL);
     CHECK("kr260: pq_keccak_bases returns the preset", pq_keccak_bases(&PQ_BOARD_KR260, &kd, &ki, why, sizeof why) == 0 && kd == 0xA0000000UL && ki == 0xA0010000UL);
     kd = ki = 0x1234000UL;
@@ -226,6 +226,30 @@ int main(void) {
               !strcmp(s0->name, "kr260") && s0->dma_addr_bits == 64 && !strcmp(s0->aes_udmabuf, "udmabuf0") && !strcmp(s0->keccak_udmabuf, "udmabuf0") && s0->fclk0_mhz == 100 &&
               !strcmp(s0->aes_uio, "aes_dma") && !strcmp(s0->keccak_uio, "keccak_dma") && s0->aes_irq_chan == 0 && s0->keccak_irq_chan == 0 && !s0->aes_core_uio && !s0->keccak_core_uio);
         CHECK("unset PQ_BOARD is still the single-design kr260 (default unchanged)", (pq_board_reset(), pq_board_get() == &PQ_BOARD_KR260));
+    }
+
+    printf("\n[j] two expected clocks per board, and the tolerance\n");
+    {
+        const pq_board_t *k = &PQ_BOARD_KR260_COMBINED, *z = &PQ_BOARD_PYNQZ2, *s0 = &PQ_BOARD_KR260;
+        CHECK("PYNQ-Z2 combined: AES 100 MHz (FCLK0), Keccak 50 MHz (FCLK1)", z->aes_clk_hz == 100000000UL && z->keccak_clk_hz == 50000000UL);
+        CHECK("KR260 combined: AES 99,999,999 Hz (pl0_ref), Keccak 249,999,998 Hz (pl1_ref)", k->aes_clk_hz == 99999999UL && k->keccak_clk_hz == 249999998UL);
+        CHECK("single-design KR260: pl_clk0 per design, AES 99,999,999 / Keccak 249,999,998 (what fpga_swap.sh always used); fclk0_mhz still 100",
+              s0->aes_clk_hz == 99999999UL && s0->keccak_clk_hz == 249999998UL && s0->fclk0_mhz == 100);
+        CHECK("tolerance is 1 % (10000 ppm)", PQ_CLK_TOLERANCE_PPM == 10000UL);
+        CHECK("exact reading passes", pq_clock_ok(100000000UL, 100000000UL) && pq_clock_ok(50000000UL, 50000000UL));
+        CHECK("in tolerance: 99,999,999 Hz for 100,000,000 passes", pq_clock_ok(100000000UL, 99999999UL));
+        CHECK("in tolerance: the KR260 board's real readings pass", pq_clock_ok(k->aes_clk_hz, 99999999UL) && pq_clock_ok(k->keccak_clk_hz, 249999998UL));
+        CHECK("edge: exactly 1 % off passes, one Hz more fails (100 MHz)", pq_clock_ok(100000000UL, 99000000UL) && !pq_clock_ok(100000000UL, 98999999UL) &&
+              pq_clock_ok(100000000UL, 101000000UL) && !pq_clock_ok(100000000UL, 101000001UL));
+        CHECK("clearly wrong rejected: 50 MHz when 100 expected, 250 MHz when 100 expected, 100 MHz when 50 expected",
+              !pq_clock_ok(100000000UL, 50000000UL) && !pq_clock_ok(100000000UL, 250000000UL) && !pq_clock_ok(50000000UL, 100000000UL));
+        CHECK("unset expected (0) or unreadable (0) never passes", !pq_clock_ok(0, 100000000UL) && !pq_clock_ok(100000000UL, 0));
+        CHECK("pq_clocks_check pynqz2: match 0; AES wrong 1; Keccak wrong 2; both wrong 3",
+              pq_clocks_check(z, 100000000UL, 50000000UL) == 0 && pq_clocks_check(z, 50000000UL, 50000000UL) == 1 &&
+              pq_clocks_check(z, 100000000UL, 100000000UL) == 2 && pq_clocks_check(z, 50000000UL, 100000000UL) == 3);
+        CHECK("pq_clocks_check kr260_combined: Keccak at 199,999,998 (the possible later value) is refused until the line is changed",
+              pq_clocks_check(k, 99999999UL, 199999998UL) == 2 && pq_clocks_check(k, 99999999UL, 249999998UL) == 0);
+        CHECK("pq_clocks_check(NULL) refuses", pq_clocks_check(NULL, 1, 1) == 3);
     }
 
     printf("\n%d/%d passed\n", tests_passed, tests_run);
