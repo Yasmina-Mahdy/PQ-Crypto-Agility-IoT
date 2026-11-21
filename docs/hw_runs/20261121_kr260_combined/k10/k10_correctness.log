@@ -1,0 +1,59 @@
+# k10 correctness with AES_GCM_DMA_CACHED=1 Sat Nov 21 12:50:29 UTC 2026; AES clock 99,999,999 Hz, Keccak clock 249,999,998 Hz (pl1_ref)
+== hal_hw_test 200 1
+hal_hw_test: N=200 seed=1 (replay: hal_hw_test 200 1)
+libsodium: not probed (build with -DHAVE_SODIUM -lsodium)
+[AXI-Lite] NIST TC13/TC14
+[DMA] NIST TC13/TC14
+throughput (encrypt, no AAD):
+  OpenSSL (software)          16 B :      2.09 MB/s       7.7 us/op
+  HW AXI-Lite                 16 B :      2.44 MB/s       6.6 us/op
+  HW DMA                      16 B :      1.02 MB/s      15.6 us/op
+  OpenSSL (software)        1024 B :    103.24 MB/s       9.9 us/op
+  HW AXI-Lite               1024 B :      6.86 MB/s     149.2 us/op
+  HW DMA                    1024 B :     37.19 MB/s      27.5 us/op
+  OpenSSL (software)       65536 B :    508.29 MB/s     128.9 us/op
+  HW AXI-Lite              65536 B :      7.07 MB/s    9272.8 us/op
+  HW DMA                   65536 B :     85.19 MB/s     769.3 us/op
+RESULT [AXI-Lite]: 808 pass, 0 fail
+RESULT [DMA]: 808 pass, 0 fail
+EXIT: 0
+
+== build/k6/hw_crypto_api_crosscheck 1
+hw_crypto_api_crosscheck: seed=1 AES_GCM_DMA_MIN_BYTES=(unset) (effective threshold 17)
+PASS: 1 round(s), 21 lengths x 7 AAD sizes, 3654 checks
+per-path counts (calls served): AXI-Lite enc 10 dec 45 | DMA enc 137 dec 683 | SW fallback enc 0 dec 0 (busy 0) | BACKEND_SW enc 147 dec 294
+EXIT: 0
+
+== hw_concurrent_test --seconds 20
+hw_concurrent_test: engines AES-GCM + Keccak, backend HARDWARE, timed, base seed 54590018455 (rerun: --seed 54590018455)
+  20.0 s per engine
+  AES-GCM thread seed 13504896323208100142
+  Keccak thread seed 12658102580293909565
+  env: PQ_BOARD=kr260_combined AES_GCM_DMA_IRQ=(unset) KECCAK_IRQ=(unset) AES_GCM_DMA_MIN_BYTES=(unset)
+       KECCAK_VERIFY=(unset) KECCAK_MIN_HW_BYTES=(unset) KECCAK_SQUEEZE_LANES=(unset) KECCAK_STRICT=(unset)
+  threads pinned: AES-GCM on core 0, Keccak on core 1
+  overlap requirement: at least one overlapping pair (--min-overlap 0)
+  FPGA state file /run/pq_fpga_personality: ok
+  Keccak HAL backend: FPGA
+  AES software backend (reference for fallbacks only): libsodium
+
+[AES-GCM] 19354 ops (39917 HAL calls) in 20.001 s: 967.7 ops/s, 58.49 MB/s through the HAL (75.3% of the time inside HAL calls)
+  paths: AXI-Lite 120 DMA 39797
+  mismatches 0, auth-check failures 0, unexpected SW fallbacks 0, expected SW 0, HW failures 0, HW busy 0
+[Keccak] 41557 ops (41557 HAL calls) in 20.000 s: 2077.8 ops/s, 61.25 MB/s through the HAL (11.0% of the time inside HAL calls)
+  paths: software 212 FPGA 41345
+  mismatches 0, auth-check failures 0, unexpected SW fallbacks 0, expected SW 212, HW failures 0, HW busy 0
+  HAL AES stats: axi 59/61 dma 19295/20502 (enc/dec), sw_fallback 0/0, sw 0/0, busy 0, other-process busy 0
+  HAL Keccak stats: hw_calls 41345 sw_calls 212 hw_fail 0 hw_busy 0
+
+Overlap of HAL calls served by the hardware in progress at the same time
+  (an interval is the whole HAL call: lock, buffer copies and register set-up included, so this is an
+   upper bound on the time both ENGINES computed together; the engine phase alone is not timed)
+  threads pinned to separate cores; both running: 20.000 s (start offset 0.001 ms)
+  AES calls overlapping a Keccak call: 24214 of 39917 (60.7%)
+  Keccak calls overlapping an AES call: 33832 of 41345 (81.8%)
+  time with both HAL calls in progress: 1.663 s = 11.0% of AES call time (15.062 s), 75.6% of Keccak call time (2.201 s), 8.3% of the common window; 75.6% of the smaller (checked against --min-overlap 0.0)
+
+RESULT: PASS
+EXIT: 0
+new dmesg lines: 0

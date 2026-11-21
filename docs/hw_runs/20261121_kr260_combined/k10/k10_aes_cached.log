@@ -1,0 +1,29 @@
+# k10 AES default vs AES_GCM_DMA_CACHED=1 Sat Nov 21 12:49:57 UTC 2026; AES clock 99,999,999 Hz, Keccak clock 249,999,998 Hz (pl1_ref); state combined; udmabuf0 sync_mode 2, quirk_mmap_mode 2; taskset core 2
+== default
+mode: AES_GCM_DMA_CACHED=(unset: default write-combine), polling, 1000 calls per size, CPU 2
+
+65536 B: 1000 calls, every ciphertext+tag checked vs OpenSSL: 0 mismatches, 0 bad return codes
+  paths during the timed loop: dma_enc 1000, axi_enc 0, sw_fallback 0
+  wall 2371.6 us/call, 27.63 MB/s | user 2365.8 us/call | system 4.9 us/call | CPU busy 100.0 % | switches vol 0 invol 33
+
+4096 B: 1000 calls, every ciphertext+tag checked vs OpenSSL: 0 mismatches, 0 bad return codes
+  paths during the timed loop: dma_enc 1000, axi_enc 0, sw_fallback 0
+  wall 160.8 us/call, 25.48 MB/s | user 157.6 us/call | system 3.0 us/call | CPU busy 99.9 % | switches vol 0 invol 4
+
+RESULT: PASS
+EXIT: 0
+
+== AES_GCM_DMA_CACHED=1
+mode: AES_GCM_DMA_CACHED=1, polling, 1000 calls per size, CPU 2
+
+65536 B: 1000 calls, every ciphertext+tag checked vs OpenSSL: 0 mismatches, 0 bad return codes
+  paths during the timed loop: dma_enc 1000, axi_enc 0, sw_fallback 0
+  wall 778.5 us/call, 84.19 MB/s | user 747.7 us/call | system 30.1 us/call | CPU busy 99.9 % | switches vol 0 invol 16
+
+4096 B: 1000 calls, every ciphertext+tag checked vs OpenSSL: 0 mismatches, 0 bad return codes
+  paths during the timed loop: dma_enc 1000, axi_enc 0, sw_fallback 0
+  wall 69.6 us/call, 58.84 MB/s | user 56.7 us/call | system 12.9 us/call | CPU busy 100.0 % | switches vol 0 invol 1
+
+RESULT: PASS
+EXIT: 0
+new dmesg lines: 0
