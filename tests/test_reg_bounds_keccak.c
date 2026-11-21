@@ -74,6 +74,42 @@ int main(void) {
     cap_start(); keccak_hw_reg_write(0, PQ_AXI_DMA_WINDOW, 0xDEAD); keccak_hw_reg_write(0, 0x31, 0xDEAD); cap_stop();
     CHECK("DMA block: 0x60 and unaligned 0x31 refused (sentinels intact), counted", W_DMA[PQ_AXI_DMA_WINDOW >> 2] == (0xB5000000u | (PQ_AXI_DMA_WINDOW >> 2)) && W_DMA[0x31 >> 2] == (0xB5000000u | (0x31 >> 2)) && keccak_hw_reg_bad_count() == kb + 2);
     CHECK("the guard is per block: DMA window (0x60) does not widen the core window: offset 0x40 on the core is refused", (cap_start(), keccak_hw_reg_read(1, 0x40) == 0xFFFFFFFFu) && (cap_stop(), 1));
+    printf("\n[d] each kind of bad access on its own: out-of-range / misaligned x read / write, core and DMA block\n");
+    {
+        struct { const char *what; int blk; int is_write; uint32_t off; } k[] = {
+            { "core read, out of range (0x30)", 1, 0, 0x30 }, { "core write, out of range (0x30)", 1, 1, 0x30 },
+            { "core read, misaligned (0x0D)", 1, 0, 0x0D },   { "core write, misaligned (0x0D)", 1, 1, 0x0D },
+            { "DMA read, out of range (0x60)", 0, 0, 0x60 },  { "DMA write, out of range (0x60)", 0, 1, 0x60 },
+            { "DMA read, misaligned (0x31)", 0, 0, 0x31 },    { "DMA write, misaligned (0x31)", 0, 1, 0x31 } };
+        for (unsigned i = 0; i < 8; i++) {
+            char lab[200]; unsigned long c0 = keccak_hw_reg_bad_count(); uint32_t rv = 0;
+            volatile uint32_t *w = k[i].blk ? W_IP : W_DMA; uint32_t before[0x40]; for (unsigned j = 0; j < 0x40; j++) before[j] = w[j];
+            cap_start();
+            if (k[i].is_write) keccak_hw_reg_write(k[i].blk, k[i].off, 0xBEEF); else rv = keccak_hw_reg_read(k[i].blk, k[i].off);
+            const char *m = cap_stop(); int same = 1; for (unsigned j = 0; j < 0x40; j++) if (w[j] != before[j]) same = 0;
+            snprintf(lab, sizeof lab, "%s: the window is untouched, %scounter +1, no further message", k[i].what, k[i].is_write ? "" : "returns 0xFFFFFFFF, ");
+            CHECK(lab, same && (k[i].is_write || rv == 0xFFFFFFFFu) && keccak_hw_reg_bad_count() == c0 + 1 && count_of(m, "register offset") == 0);
+        }
+    }
+
+    printf("\n[e] every defined offset passes through unchanged (core: MODE .. VERSION; DMA block: all ten registers)\n");
+    {
+        uint32_t core[] = { KECCAK_REG_MODE, KECCAK_REG_OUT_LANES, KECCAK_REG_STATUS, KECCAK_REG_SCRATCH, KECCAK_REG_CTRL, KECCAK_REG_ID, KECCAK_REG_VERSION };
+        uint32_t dmar[] = { DMA_MM2S_DMACR, DMA_MM2S_DMASR, DMA_MM2S_SA, DMA_MM2S_SA_MSB, DMA_MM2S_LENGTH, DMA_S2MM_DMACR, DMA_S2MM_DMASR, DMA_S2MM_DA, DMA_S2MM_DA_MSB, DMA_S2MM_LENGTH };
+        unsigned long c0 = keccak_hw_reg_bad_count(); int ok = 1;
+        for (unsigned i = 0; i < 7; i++) {
+            uint32_t v = 0xC0DE0000u + i; keccak_hw_reg_write(1, core[i], v);
+            if (W_IP[core[i] >> 2] != v || keccak_hw_reg_read(1, core[i]) != v) ok = 0;
+            for (unsigned j = 0; j < 8; j++) if (j != core[i] / 4 && j < 8 && W_IP[j] == v) ok = 0;      /* landed nowhere else (no alias) */
+        }
+        CHECK("all 7 core offsets (incl. CTRL 0x10, ID 0x18, VERSION 0x1C): written to exactly that window word, read back, nowhere else", ok);
+        ok = 1;
+        for (unsigned i = 0; i < 10; i++) {
+            uint32_t v = 0xD0DE0000u + i; keccak_hw_reg_write(0, dmar[i], v);
+            if (W_DMA[dmar[i] >> 2] != v || keccak_hw_reg_read(0, dmar[i]) != v) ok = 0;
+        }
+        CHECK("all 10 DMA-block offsets (first MM2S_DMACR 0x00, last S2MM_LENGTH 0x58): written and read back at exactly that word", ok && keccak_hw_reg_bad_count() == c0);
+    }
     keccak_hw_close();
 
     printf("\n%d/%d passed\n", tests_passed, tests_run);
