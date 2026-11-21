@@ -142,6 +142,7 @@ static volatile int g_fast_mode  = 0;
 static volatile int g_large_mode = 0;
 static int          g_console    = 0;   /* --console: send stdin lines as records */
 static const char  *g_peer_cn    = TRUST_ROLE_SERVER; /* names the peer's cert may carry; --l2 peers are devices (TRUST_ROLE_DEVICE) */
+static l2_link_t   *g_l2_link    = NULL;  /* --l2: the layer-2 link (both modes), for l2_set_frame_keys() */
 
 static void handle_sigusr1(int sig)    { (void)sig; g_fast_mode  = 1; }
 static void handle_sigusr2(int sig)    { (void)sig; g_fast_mode  = 0; }
@@ -262,6 +263,8 @@ typedef struct {
     void           *router_peer;        /* router mode: the rt_peer_t this session belongs to */
     int             router_dev;         /* router mode, a DEVICE hop: it may run the stream layer (P1-1) */
     uint32_t        lab_serial;         /* labelling tickets of this session carry it, so one JEV queue serves many sessions */
+    int             l2_auth_logged;     /* --l2: "layer-2 frames authenticated" was logged for this session */
+    int             l2_keyed;           /* --l2: frame keys installed (once, at the first key exchange) */
 } gw_ctx_t;
 
 static int rt_route_record(void *peer, const uint8_t *pt, size_t len);   /* router mode, below */
@@ -912,6 +915,18 @@ static int step9_derive_keys(gw_ctx_t *g) {
     g->sess.seq_num_dec = 0;
     g->rx_seq           = 0;
     log_info("Session keys ready");
+
+    /* Layer 2: authenticate this session's frames from here on (session-management/l2_stream.h),
+     * once per connection -- a rekey or renegotiation runs this step again but keeps these keys.
+     * We sent our key exchange before deriving, so the device gets the keys only when it reads it:
+     * we tag once its first tagged frame arrives (its certificate at the latest), and require tags
+     * from then on. So both directions are authenticated before the handshake completes; only the
+     * hellos and the key exchange, before any key exists, are not. Not an L2 session (TCP): ENOENT. */
+    if (g_l2_link && !g->l2_keyed &&
+        l2_set_frame_keys(g_l2_link, g->conn_fd, hmac_sha256, g->sess.l2_key_enc, g->sess.l2_key_dec, 0) == 0) {
+        g->l2_keyed = 1;
+        log_info("Layer-2 frame keys installed (right after the key exchange)");
+    }
     return 0;
 }
 
@@ -1153,6 +1168,10 @@ static int deliver_payload(gw_ctx_t *g, const uint8_t *frame, size_t len) {
     uint8_t  plaintext[DC_MAX_PLAINTEXT + 1];
     size_t   pt_len;
     uint64_t seq;
+    if (g_l2_link && !g->l2_auth_logged && l2_session_authenticated(g_l2_link, g->conn_fd)) {
+        g->l2_auth_logged = 1;
+        log_info("Layer-2 frames authenticated ✓ (a forged restart frame can no longer end this session)");
+    }
     int rc = dc_open(&g->sess, frame, len, plaintext, sizeof(plaintext), &pt_len, &seq);
     if (rc == DC_ERR_REPLAY)    { log_err("record seq != expected (replay / reorder) — closing"); return -1; }
     if (rc == DC_ERR_MALFORMED) { log_err("malformed encrypted record — closing");               return -1; }
@@ -1750,6 +1769,14 @@ static int run_handshake(gw_ctx_t *g) {
     if (step1_recv_gateway_hello(g) < 0) return -1;
     if (step2_evaluate_risk(g) < 0) return -1;
     if (handshake_finish(g) < 0) return -1;
+
+    /* The frame keys went in right after the key exchange (step9_derive_keys), and the device's
+     * certificate and Finished could only arrive in tagged frames: so by now every frame of this
+     * session must carry a valid tag, before it is ever used as an established session. */
+    if (g_l2_link && l2_session_authenticated(g_l2_link, g->conn_fd)) {
+        g->l2_auth_logged = 1;
+        log_info("Layer-2 frames authenticated before the handshake completed ✓");
+    }
 
     printf("\n  ╔══════════════════════════════════════╗\n");
     printf("  ║   HANDSHAKE COMPLETE ✓               ║\n");
@@ -3233,6 +3260,7 @@ static int router_main(int argc, char *argv[])
 
     R.link = l2_open(l2_spec);
     if (!R.link) return 1;
+    g_l2_link = R.link;
     rt_spawn(rt_accept_thread, NULL);
     RLOG("listening for devices on %s", l2_spec);
 
@@ -3348,6 +3376,7 @@ int main(int argc, char *argv[]) {
     if (l2_spec) {
         l2 = l2_open(l2_spec);
         if (!l2) return 1;
+        g_l2_link = l2;
         printf("  Waiting for a peer on layer 2 (%s) ...\n", l2_spec);
     } else if (listen_port) {
         listen_fd = conn_listen(listen_port);

@@ -27,6 +27,14 @@ typedef struct {
     int (*read)(void *io, uint8_t *buf, size_t len);
     void (*log)(void *io, const char *msg);          /* may be NULL */
     void *io;
+    /* May be NULL. Called once per session, right after the key exchange (before the device's
+     * certificate goes out), with the layer-2 frame keys: tx tags what we send, rx checks what we
+     * receive. Install them on the stream at once, with peer_has_keys = 1 -- l2s_set_auth() on the
+     * bare stream (ESP32), l2_set_frame_keys() on a Linux l2_link fd. Our certificate and Finished
+     * then go out tagged and the gateway answers in tagged frames, so both directions are
+     * authenticated before the handshake completes (session-management/l2_stream.h). A rekey does
+     * not call it again: the frame keys stay those of the first key exchange. */
+    void (*l2_keys)(void *io, const uint8_t tx[32], const uint8_t rx[32]);
 } dev_io_t;
 
 typedef struct dev_session dev_session_t;
@@ -73,5 +81,11 @@ const char *dev_strerror(int code);
 
 /* The modes of the established session (KEM_CLASSICAL / KEM_PQ, SIG_CLASSICAL / SIG_PQ). */
 void dev_modes(const dev_session_t *d, int *kem, int *sig);
+
+/* The layer-2 frame keys of the established session (tx = what we send, rx = what we receive),
+ * as derived by the first key exchange; a later rekey does not change them. To install them,
+ * use dev_io_t.l2_keys (at the key exchange), not this: installing only after the handshake
+ * leaves its end unprotected. 0, or -1 before the handshake completed. */
+int dev_l2_keys(const dev_session_t *d, uint8_t tx[32], uint8_t rx[32]);
 
 #endif

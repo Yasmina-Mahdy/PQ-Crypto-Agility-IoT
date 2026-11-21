@@ -70,5 +70,13 @@ typedef struct {
     // Will probably expand to different variables for KEM/ DSA/ AES
     backend_t   backend;            /* Decided internally by Crypto API based on HW availability */
 
+    /* --- Layer-2 frame authentication keys (written by kdf_derive) ---
+     * HMAC-SHA256 keys for the per-frame tags of the layer-2 stream (l2_stream.h), one per
+     * direction like the AES keys: l2_key_enc tags what we send, l2_key_dec checks what we
+     * receive. Own HKDF labels, so they are independent of the AES keys. The L2 link takes a
+     * copy once, right after the first handshake; a later rekey does not change that copy. */
+    uint8_t     l2_key_enc[32];
+    uint8_t     l2_key_dec[32];
+
 } session_ctx_t;
 #endif /* SESSION_CTX_H */
