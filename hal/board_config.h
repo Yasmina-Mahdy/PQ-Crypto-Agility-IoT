@@ -56,9 +56,10 @@
  *     250 MHz, set by that design's overlay); the two values are alternatives, never concurrent.
  * KR260 values are what /sys/kernel/debug/clk/pl0_ref/clk_rate and pl1_ref/clk_rate read (99,999,999 / 249,999,998 Hz,
  * not the nominal 100 / 250 MHz). Keccak may move to 199,999,998 Hz later: change PQ_CLK_KR260_COMBINED_KECCAK_HZ (and
- * the single-design line if that design changes too) and nothing else. PYNQ-Z2: FCLK0 100 MHz (AES), FCLK1 50 MHz (Keccak). */
+ * the single-design line if that design changes too) and nothing else. PYNQ-Z2: FCLK0 100 MHz (AES), FCLK1 58.823528 MHz (Keccak; 1000 MHz IO PLL / 17, B asked for 60; the kernel may read it back as
+ * 58,823,529 Hz, so 58823529 is the expected value, 58,823,528 passes as well). */
 #define PQ_CLK_PYNQZ2_AES_HZ            100000000UL
-#define PQ_CLK_PYNQZ2_KECCAK_HZ          50000000UL
+#define PQ_CLK_PYNQZ2_KECCAK_HZ          58823529UL
 #define PQ_CLK_KR260_COMBINED_AES_HZ     99999999UL
 #define PQ_CLK_KR260_COMBINED_KECCAK_HZ 249999998UL
 #define PQ_CLK_KR260_AES_HZ              99999999UL
