@@ -49,6 +49,7 @@ typedef struct { rv2_engine *eng; uint64_t sid; rv2_wire w; Esc esc; } Rig;
 static rv2_wire_desc D(void);
 static void rig(Rig *r) {
     harness_reset(); memset(r, 0, sizeof *r);
+    if (system("rm -f " WORK "/registry-*.json") != 0) {}
     r->eng = mk_engine(); r->sid = open_sess(r->eng, "bedside-monitor", "device-heartbeat,time-sync", "", 1, 1).session_id;
     rv2_wire_init(&r->w, r->eng, r->sid, RV2_PEER_DEVICE, esc_fn, &r->esc);
 }
@@ -77,6 +78,7 @@ static size_t drain(rv2_label *l, uint64_t *now, rv2_label_done *out, size_t cap
 int main(void) {
     rv2_label_done done[4]; uint64_t now = 0; char err[200];
     mkdir(WORK, 0700);
+    if (system("rm -f " WORK "/registry-*.json") != 0) {}   /* a clean work dir: registry numbering now continues from what is there (P0-2) */
     put(STUB, STUB_SRC);
     write_reg(GOOD, "test-unlisted-pq", "permanent", "irreversible", "recurring", "bedside-monitor");
     setenv("STUB_ARGS", WORK "/args.txt", 1); setenv("STUB_REG", GOOD, 1);
@@ -171,6 +173,60 @@ int main(void) {
       FILE *f = fopen(WORK "/args.txt", "rb"); char a[2048] = "\n"; size_t k = f ? fread(a + 1, 1, sizeof a - 2, f) : 0; if (f) fclose(f); a[k + 1] = 0;
       CHECK("second_job_was_built_on_the_first_applied_registry", strstr(a, "\n--registry\n" WORK "/registry-1.json\n") != NULL && strstr(a, "registry-2.json") != NULL);
       rv2_label_destroy(l); rv2_wire_close(&r.w); rv2_engine_destroy(r.eng); }
+
+    /* ---- P0-2: numbering continues after a restart, an existing file is never overwritten ---- */
+    { if (system("rm -f " WORK "/registry-*.json") != 0) {}
+      put(WORK "/registry-3.json", "KEEP-3"); setenv("STUB_MODE", "ok", 1); now = 0;
+      rv2_label *l = mk_label(5000); rv2_wire_desc d = D(); rv2_label_submit(l, 1, "type-one", &d, "bedside-monitor");
+      CHECK("seq_continues_after_the_highest_existing_file", drain(l, &now, done, 1, 500) == 1 && done[0].ok && strstr(done[0].registry_path, "registry-4.json"));
+      char b[16] = ""; FILE *f = fopen(WORK "/registry-3.json", "rb"); if (f) { size_t k = fread(b, 1, 15, f); b[k] = 0; fclose(f); }
+      CHECK("existing_registry_file_untouched", !strcmp(b, "KEEP-3"));
+      rv2_label_destroy(l);
+      if (system("rm -f " WORK "/registry-*.json") != 0) {}
+      l = mk_label(5000);                                        /* seq starts at 0; now a file appears under the number it would take */
+      put(WORK "/registry-1.json", "KEEP-1"); rv2_label_submit(l, 2, "type-two", &d, "bedside-monitor");
+      CHECK("o_excl_collision_fails_the_job", drain(l, &now, done, 1, 500) == 1 && !done[0].ok && done[0].exit_code == -3);
+      CHECK("o_excl_collision_is_refused_not_retried", !rv2_label_jev_unavailable(&done[0]));
+      b[0] = 0; f = fopen(WORK "/registry-1.json", "rb"); if (f) { size_t k = fread(b, 1, 15, f); b[k] = 0; fclose(f); }
+      CHECK("o_excl_collision_leaves_the_file_alone", !strcmp(b, "KEEP-1"));
+      rv2_label_destroy(l);
+      if (system("rm -f " WORK "/registry-*.json") != 0) {}      /* a failed job leaves no file behind */
+      setenv("STUB_MODE", "fail", 1); l = mk_label(5000); rv2_label_submit(l, 3, "type-three", &d, "bedside-monitor");
+      CHECK("failed_job_leaves_no_registry_file", drain(l, &now, done, 1, 500) == 1 && access(WORK "/registry-1.json", F_OK) != 0);
+      rv2_label_destroy(l); setenv("STUB_MODE", "ok", 1); }
+
+    /* ---- P0-2: which registry a restarted gateway runs ---- */
+    { char path[600], why[400]; const double today = 20755.0;
+      if (system("rm -f " WORK "/registry-*.json") != 0) {}
+      CHECK("pick_no_enrolled_file_uses_base", rv2_label_pick_registry(WORK, CATALOGUE, 0, today, path, sizeof path, why, sizeof why) == 0 && !strcmp(path, CATALOGUE));
+      write_reg(WORK "/registry-1.json", "enrolled-one", "permanent", "irreversible", "recurring", "bedside-monitor");
+      write_reg(WORK "/registry-2.json", "enrolled-one", "permanent", "irreversible", "recurring", "bedside-monitor");
+      put(WORK "/registry-3.json", "not json");
+      CHECK("pick_newest_valid_skips_a_broken_leftover", rv2_label_pick_registry(WORK, CATALOGUE, 0, today, path, sizeof path, why, sizeof why) == 0 && !strcmp(path, WORK "/registry-2.json"));
+      /* hand edit: change the wording of one base entry's rationale inside the newest file */
+      char *mod = tu_replace(WORK "/registry-2.json", "Labelled permanent/irreversible/recurring because a patient's cardiac", "EDITED BY HAND because a patient's cardiac");
+      CHECK("test_setup_edit_applied", mod != NULL);
+      if (mod) { put(WORK "/registry-2.json", mod); free(mod); }
+      CHECK("pick_refuses_a_file_that_changes_a_base_entry", rv2_label_pick_registry(WORK, CATALOGUE, 0, today, path, sizeof path, why, sizeof why) == -1 && strstr(why, "refusing to start"));
+      if (system("rm -f " WORK "/registry-*.json") != 0) {} }
+
+    /* ---- P0-3: an enrolment's reload that raises a session's mode is not lost ---- */
+    { harness_reset(); setenv("STUB_MODE", "ok", 1); now = 0; g_escalations = 0;
+      rv2_engine *e = mk_engine(); rv2_session_result sr = open_sess(e, "asset-tag", "device-heartbeat,equipment-asset-scan", "", 1, 1);
+      uint64_t sid = sr.session_id; gw_open(e, sid, 1, "equipment-asset-scan", RV2_INIT_DEVICE);
+      rv2_mode m0; rv2_session_mode(e, sid, &m0);
+      advance_years(5);                                          /* the type crosses rho = 1 now, and no tick has run yet */
+      if (system("rm -f " WORK "/registry-*.json") != 0) {}
+      rv2_label *l = mk_label(5000); rv2_wire_desc d = D(); rv2_label_submit(l, 1, "type-one", &d, "asset-tag");
+      CHECK("p03_precondition_classical_before_the_enrolment", m0 == RV2_MODE_CLASSICAL && drain(l, &now, done, 1, 500) == 1 && done[0].ok);
+      CHECK("p03_apply_ok", rv2_label_apply(l, e, &done[0], err, sizeof err) == 0);
+      rv2_event ev[8]; size_t ne = rv2_label_take_events(l, ev, 8);
+      CHECK("p03_the_reload_raised_one_escalation_event_for_the_session", ne == 1 && ev[0].kind == RV2_EV_ESCALATE && ev[0].session_id == sid && !ev[0].handled);
+      CHECK("p03_events_are_removed_once_taken", rv2_label_take_events(l, ev, 8) == 0);
+      CHECK("p03_the_next_tick_does_not_escalate_a_second_time", rv2_tick(e, ev, 8) == 0);
+      rv2_escalation_done(e, sid, 1); rv2_mode m1; rv2_session_mode(e, sid, &m1);
+      CHECK("p03_session_is_pq_after_the_rekey", m1 == RV2_MODE_PQ);
+      rv2_label_destroy(l); rv2_engine_destroy(e); }
 
     printf("%s\n", tu_fail ? "LABEL TESTS FAILED" : "label tests ok");
     return tu_fail ? 1 : 0;

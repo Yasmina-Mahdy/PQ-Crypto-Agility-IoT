@@ -191,6 +191,9 @@ int kem_encapsulate(session_ctx_t *ctx, uint8_t *pk, uint8_t *ciphertext_out, ui
 static const uint8_t KDF_SALT[] = "PQ-Agility-Gateway-v1";
 static const char LABEL_GW_TO_PEER[] = "gateway-to-peer";
 static const char LABEL_PEER_TO_GW[] = "peer-to-gateway";
+/* Layer-2 frame authentication keys (session_ctx_t.l2_key_*), as Crypto/src/kdf.c. */
+static const char LABEL_L2_GW_TO_PEER[] = "l2-auth gateway-to-peer";
+static const char LABEL_L2_PEER_TO_GW[] = "l2-auth peer-to-gateway";
 
 /* Info = label || nonce_gw || nonce_peer || pk_gateway || pk_peer, as Crypto/src/kdf.c.
  * pk_gateway = the gateway's kem_ct, pk_peer = the decapsulating side's KEM pk; each is up to
@@ -220,6 +223,20 @@ static int derive_one(const uint8_t prk[32], uint8_t *info, const char *label, c
     return CRYPTO_OK;
 }
 
+/* One 32-byte layer-2 frame key, same info layout as derive_one() (as derive_l2_key in kdf.c). */
+static int derive_l2(const uint8_t prk[32], uint8_t *info, const char *label, const uint8_t *nonce_gw,
+                     const uint8_t *nonce_peer, const uint8_t *pk_gateway, size_t pk_gateway_len,
+                     const uint8_t *pk_peer, size_t pk_peer_len, uint8_t *key_out)
+{
+    size_t ll = strlen(label), off = 0;
+    memcpy(info, label, ll);                        off += ll;
+    memcpy(info + off, nonce_gw, NONCE_SIZE);       off += NONCE_SIZE;
+    memcpy(info + off, nonce_peer, NONCE_SIZE);     off += NONCE_SIZE;
+    memcpy(info + off, pk_gateway, pk_gateway_len); off += pk_gateway_len;
+    memcpy(info + off, pk_peer, pk_peer_len);       off += pk_peer_len;
+    return wc_HKDF_Expand(WC_SHA256, prk, 32, info, (word32)off, key_out, 32) == 0 ? CRYPTO_OK : CRYPTO_ERR_GENERAL;
+}
+
 int kdf_derive(session_ctx_t *ctx, uint8_t *shared_secret, size_t secret_len,
                uint8_t *nonce_gw, uint8_t *nonce_peer,
                const uint8_t *pk_gateway, size_t pk_gateway_len,
@@ -246,6 +263,17 @@ int kdf_derive(session_ctx_t *ctx, uint8_t *shared_secret, size_t secret_len,
     int rc = derive_one(prk, info, enc_label, nonce_gw, nonce_peer, pk_gateway, pk_gateway_len, pk_peer, pk_peer_len, ctx->aes_key_enc, ctx->iv_seed_enc);
     if (rc == CRYPTO_OK)
         rc = derive_one(prk, info, dec_label, nonce_gw, nonce_peer, pk_gateway, pk_gateway_len, pk_peer, pk_peer_len, ctx->aes_key_dec, ctx->iv_seed_dec);
+    if (rc == CRYPTO_OK)        /* layer-2 frame keys: enc = the direction we send in */
+        rc = derive_l2(prk, info, party == PARTY_GATEWAY ? LABEL_L2_GW_TO_PEER : LABEL_L2_PEER_TO_GW, nonce_gw, nonce_peer,
+                       pk_gateway, pk_gateway_len, pk_peer, pk_peer_len, ctx->l2_key_enc);
+    if (rc == CRYPTO_OK)
+        rc = derive_l2(prk, info, party == PARTY_GATEWAY ? LABEL_L2_PEER_TO_GW : LABEL_L2_GW_TO_PEER, nonce_gw, nonce_peer,
+                       pk_gateway, pk_gateway_len, pk_peer, pk_peer_len, ctx->l2_key_dec);
+    if (rc != CRYPTO_OK) {
+        wipe(ctx->aes_key_enc, 32); wipe(ctx->iv_seed_enc, 12);
+        wipe(ctx->aes_key_dec, 32); wipe(ctx->iv_seed_dec, 12);
+        wipe(ctx->l2_key_enc, 32);  wipe(ctx->l2_key_dec, 32);
+    }
     wipe(prk, sizeof(prk));
     free(info);
     if (rc != CRYPTO_OK) return rc;

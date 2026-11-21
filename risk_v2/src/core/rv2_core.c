@@ -1,4 +1,5 @@
 #include "rv2_core.h"
+#include <stdio.h>
 #include <string.h>
 
 static const char *const H_NAMES[] = { "ephemeral", "short-term", "long-term", "permanent" };
@@ -40,12 +41,27 @@ rv2_tier rv2_tier_of(rv2_reversibility r, rv2_aggregation a) {
     return tr > ta ? tr : ta;
 }
 
+rv2_tier rv2_policy_tier(const rv2_policy *p, rv2_reversibility r, rv2_aggregation a) {
+    return p->tier_rule[r][a];
+}
+
+int rv2_policy_check_span(const rv2_policy *p, double now_years, char *err, size_t errlen) {
+    double longest = 0;
+    for (int h = 0; h < RV2_H_COUNT; h++) if (p->horizon_years[h] > longest) longest = p->horizon_years[h];
+    double end = now_years + longest + p->y_years, last = p->curve_t[p->n_points - 1];
+    if (end > last + RV2_CURVE_END_SLACK_YEARS) {
+        if (err && errlen) snprintf(err, errlen, "policy: the arrival curve ends at year %.4g but now + longest horizon + y = %.4g: extend the curve", last, end);
+        return -1;
+    }
+    return 0;
+}
+
 int rv2_evaluate(const rv2_policy *p, rv2_horizon h, rv2_reversibility r, rv2_aggregation a,
                  double now_years, rv2_eval *o) {
     if ((unsigned)h >= RV2_H_COUNT || (unsigned)r > RV2_R_IRREVERSIBLE || (unsigned)a > RV2_A_RECURRING) return -1;
     memset(o, 0, sizeof *o);
     memcpy(o->policy_version, p->version, sizeof o->policy_version);
-    o->tier = rv2_tier_of(r, a);
+    o->tier = rv2_policy_tier(p, r, a);
     o->L = p->horizon_years[h] + p->y_years;
     o->now_years = now_years;
     o->f_now = rv2_curve_f(p, now_years, &o->clamped);
@@ -81,7 +97,7 @@ int rv2_date_to_days(const char *s, double *days) {
 }
 
 double rv2_clock_years(const rv2_clock *c, const rv2_policy *p) {
-    return (c->days(c->ctx) - p->epoch_days) / 365.25;
+    return (c->days(c->ctx) - p->epoch_days) / RV2_DAYS_PER_YEAR;
 }
 static double fixed_days(void *ctx) { return *(double *)ctx; }
 rv2_clock rv2_clock_fixed(double *d) { rv2_clock c = { fixed_days, d }; return c; }

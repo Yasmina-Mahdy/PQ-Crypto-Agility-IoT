@@ -5,6 +5,11 @@
  *
  * Wire format: the stream identity lives INSIDE the plaintext of the existing encrypted data record
  * (MSG_ENCRYPTED_PAYLOAD). Frame types, record header, AEAD associated data and key derivation are unchanged.
+ * Router device hops (P1-1): the stream layer sits OUTERMOST, then the route label:  [ stream_id 4 LE ][ route label ][ payload ].
+ * The gateway unwraps the stream (decides OPENs, drops records on streams that are not open), then reads the label as usual. Replies from
+ * a server ride on the device's first open stream. The server hop keeps its rule "PQ data never travels over a Classical connection":
+ * a device hop that escalated (any of its streams needs PQ) sends everything over the PQ server connection, so no PQ stream's record is
+ * ever on a Classical connection (a Classical stream on a PQ hop is over-protected, never under-protected). That is why RELAY-1 is not needed here.
  * Always on between gateway.c and server.c: the hello's sender offers WIRE_CAP_STREAMS (session-management/protocol.h).
  * Device firmware without it gets the manifest rule instead (gateway.c, rv2_gw_open).
  *
@@ -21,6 +26,10 @@
  *   The map (RFC 8949, definite lengths, shortest-form integers, keys in ascending order) has integer keys:
  *     1 stream_type (text, must equal the OPEN type)   2 device_type (uint = ISO/IEEE 11073-10101 code, or text)
  *     3 fields (array of 1..8 uint-or-text, field NAMES only)   4 department (text)   5 direction (optional uint, 0 telemetry, 1 command)
+ *     6 kind (optional uint: 0 telemetry, 1 event, 2 bulk upload, 3 configuration; absent = telemetry)
+ *     7 retention (optional uint: 0 seconds, 1 days, 2 years, 3 permanent). It may only RAISE the horizon JEV labels the type with:
+ *       horizon = max(JEV, hint), never lower, so a device cannot lower its mode by its wording. Both are logged.
+ *   Optional keys 5, 6, 7 are each present or absent, always in ascending key order (the map has 4..7 entries).
  *   Text is 1..40 bytes of [A-Za-z0-9 _-/&]. Anything else (unknown key, wrong type, indefinite length, tag, float, trailing byte,
  *   non-shortest integer, desc_len over the cap) is MALFORMED and the OPEN is refused. A uint is kept as the text "mdc:<n>" and turned into
  *   words by the labelling tool (never by this layer). An OPEN with no tail is a version-1 OPEN and parses exactly as before.
@@ -87,7 +96,10 @@ typedef struct {
     char device[RV2_WIRE_DESC_STR + 1], data_class[RV2_WIRE_DESC_STR + 1], department[RV2_WIRE_DESC_STR + 1];
     char fields[RV2_WIRE_DESC_FIELDS][RV2_WIRE_DESC_STR + 1]; size_t n_fields;
     int has_direction, direction;   /* key 5: 0 telemetry, 1 command */
-    /* data_class is NOT on the wire: the decoder sets it to "telemetry" (recurring, the conservative reading); the builder ignores it */
+    int has_kind, kind;             /* key 6: 0 telemetry, 1 event, 2 bulk upload, 3 configuration (absent: telemetry) */
+    int has_retention, retention;   /* key 7: 0 seconds, 1 days, 2 years, 3 permanent: a hint that can only RAISE the horizon JEV gives */
+    /* data_class is NOT on the wire: the decoder derives it from key 6 (absent -> "telemetry", the conservative recurring reading:
+     * 0 telemetry, 1 event, 2 log (one-off bulk upload), 3 config); the builder ignores it */
 } rv2_wire_desc;
 /* For an OPEN of "undefined", type holds the PROPOSED name (key 1) and declared_undefined is 1. */
 typedef struct { uint8_t op; uint32_t id; int initiator_server; uint8_t reason; char type[RV2_WIRE_MAX_TYPE + 1]; rv2_wire_desc desc; int declared_undefined; } rv2_wire_ctl;
@@ -112,7 +124,7 @@ typedef struct {
     rv2_wire_escalate_fn escalate; void *escalate_ctx;
     rv2_wire_slot slots[RV2_WIRE_MAX_STREAMS];
     uint64_t held_timeout_ms, label_timeout_ms;   /* defaults RV2_WIRE_HELD_TIMEOUT_MS / RV2_WIRE_LABEL_TIMEOUT_MS; settable */
-    rv2_wire_pending pend[RV2_MAX_PENDING];
+    rv2_wire_pending pend[RV2_MAX_PENDING]; size_t max_pending;
     int escalating;                  /* an escalation is in flight (async) */
     int fatal;                       /* the gateway must close the session (protocol violation or failed escalation) */
     uint64_t dropped, malformed, refused;
@@ -128,6 +140,7 @@ rv2_wire_verdict rv2_wire_on_plaintext(rv2_wire *w, const uint8_t *pt, size_t le
                                        uint32_t *stream_id, const uint8_t **data, size_t *dlen);
 int  rv2_wire_poll(rv2_wire *w, uint64_t now_ms);                     /* held-stream timeouts (refused); parked streams past a non-zero label timeout are refused (label_unavailable); returns how many were refused */
 void rv2_wire_set_timeouts(rv2_wire *w, uint64_t held_ms, uint64_t label_ms);
+void rv2_wire_set_max_pending(rv2_wire *w, size_t n);   /* parked "undefined" streams allowed at once (1..RV2_MAX_PENDING) */
 /* Phase 7: unknown type with a description (device-opened). Parked streams, for the labelling adapter. */
 size_t rv2_wire_pending_count(const rv2_wire *w);
 rv2_wire_pending *rv2_wire_pending_get(rv2_wire *w, size_t i);      /* NULL past the end; set ->submitted = 1 once handed to the adapter */
@@ -154,4 +167,6 @@ void rv2_wire_peer_note_request(rv2_wire_peer *p, uint32_t id);
 int  rv2_wire_peer_on_ctl(rv2_wire_peer *p, const uint8_t *payload, size_t len, rv2_wire_ctl *out);
 uint32_t rv2_wire_peer_first_accepted(const rv2_wire_peer *p);
 int  rv2_wire_peer_accepted(const rv2_wire_peer *p, uint32_t id);
+/* "NAME:DEVICE:FIELD,FIELD:DEPARTMENT" -> the proposed name and a declaration (present = 1). 0 ok, -1 malformed. */
+int  rv2_wire_parse_undefined_spec(const char *spec, char *name, size_t cap, rv2_wire_desc *d);
 #endif
