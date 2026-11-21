@@ -33,18 +33,21 @@ engine has its own fd, so a combined AES+Keccak bitstream with two UIO devices w
 `compatible = "generic-uio"` or equivalent with the S2MM interrupt), or the names must be passed with `AES_GCM_UIO` / `KECCAK_UIO`.
 
 ## Sunday, PYNQ-Z2 (once B's .dtbo exists) - NOT yet run
-Rules: overlay only with `~/load_overlay.py`; nothing else PYNQ afterwards; `PQ_BOARD=pynqz2`.
+Rules: overlay only with `tools/load_overlay.py` (checks BOTH PL clocks, then exits); nothing else PYNQ afterwards; `PQ_BOARD=pynqz2`.
+The `pynqz2` preset is B's COMBINED bitstream (AES core 0x43C00000, Keccak core 0x43C10000, AES DMA 0x40400000, Keccak DMA 0x40410000). The old AES-only
+`aes_gcm_pynq_wrapper.bit` (core 0x40000000) is retired and would hit the wrong addresses. `<combined .bit from B>` / `<combined .dtbo from B>` are
+placeholders: fill in B's file names.
 ```
-sudo XILINX_XRT=/usr /usr/local/share/pynq-venv/bin/python3 ~/load_overlay.py | tee ~/results/overlay.log
+sudo XILINX_XRT=/usr /usr/local/share/pynq-venv/bin/python3 tools/load_overlay.py --board pynqz2 --bit <combined .bit from B> --dtbo <combined .dtbo from B> | tee ~/results/overlay.log
 # load B's .dtbo the way B documents it, then check the UIO device and its name:
 for f in /sys/class/uio/uio*/name; do echo "$f: $(cat $f)"; done          # expect aes_dma (and keccak_dma on a combined design)
 ls -l /dev/uio*
 cd ~/pq
 PQ_BOARD=pynqz2 ./build/pynq_smoke                                        # functional check first (polling), as on 19 Nov
 # AES: polling vs interrupt, same command as the normal benchmark (rows dma_poll and dma_irq):
-sudo python3 tools/pq_benchmark.py --board pynqz2 --overlay-log ~/results/overlay.log --bitstream ~/pq/aes_gcm_pynq_wrapper.bit --only aes_grid
+sudo python3 tools/pq_benchmark.py --board pynqz2 --overlay-log ~/results/overlay.log --bitstream <combined .bit from B> --only aes_grid
 # pure sleep path (no poll window), for the latency comparison:
-sudo env PQ_IRQ_POLL_US=0 python3 tools/pq_benchmark.py --board pynqz2 --overlay-log ~/results/overlay.log --bitstream ~/pq/aes_gcm_pynq_wrapper.bit --only aes_grid --out docs/hw_runs/<date>_pynqz2_irq_poll0
+sudo env PQ_IRQ_POLL_US=0 python3 tools/pq_benchmark.py --board pynqz2 --overlay-log ~/results/overlay.log --bitstream <combined .bit from B> --only aes_grid --out docs/hw_runs/<date>_pynqz2_irq_poll0
 # through the HAL (what the gateway would use):
 sudo env PQ_BOARD=pynqz2 AES_GCM_DMA_IRQ=1 ./build/pynq_smoke
 ```
