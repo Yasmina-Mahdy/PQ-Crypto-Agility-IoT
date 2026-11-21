@@ -148,7 +148,7 @@ WOLFSSL_SRC_CACHE := $(HOME)/.cache/pq-crypto-agility-iot/wolfssl-src
 .PHONY: all server server_store gateway device_pc client client_store ca_tool rv2_manifest_tool clean \
         deps deps-liboqs deps-libsodium deps-oqsprovider deps-wolfssl clean-deps \
         run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-pq-interop test-gateway-negotiate test-wolf-mlkem test-wolf-mldsa test-pq-certs test-cert-verify-v2 test-l2-pq-messages test-router-units test-router-e2e test-router-streams sim-fleet test-fleet test-router-load bench-fpga-swap test-kdf-kat-pq test-l2-e2e-pq test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
-        test-risk-e2e synth_demo test-synth
+        test-risk-e2e test-l2-attacks synth_demo test-synth
 
 # `client` is not in `all`: it needs wolfSSL (`make deps-wolfssl`), which the
 # Gateway/Server path does not.
@@ -586,3 +586,13 @@ test-risk-e2e: ca_tool rv2_manifest_tool
 	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" \
 	TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" \
 	sh ./scripts/test_risk_e2e.sh
+
+# On-path attacker between the real gateway and device over layer 2 (tools/l2_mitm.py):
+# tampered / forged / dropped / replayed frames at every phase; nothing tampered is ever accepted.
+test-l2-attacks: ca_tool rv2_manifest_tool
+	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" \
+	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" \
+	CRYPTO_SRCS="$(CRYPTO_SRCS)" RISK_SRCS="$(RISK_SRCS)" \
+	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" \
+	TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" \
+	sh ./scripts/test_l2_attacks.sh
