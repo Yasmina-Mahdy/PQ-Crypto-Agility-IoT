@@ -1,0 +1,36 @@
+# k9 test B Sat Nov 21 12:40:30 UTC 2026; AES clock 99,999,999 Hz, Keccak clock 249,999,998 Hz (pl1_ref); state combined; taskset core 2
+== polling
+mode: AES_GCM_DMA_IRQ=(unset: polling) PQ_IRQ_POLL_US=(unset), 1000 calls per size, CPU 2, CLK_TCK 100
+
+65536 B: check vs OpenSSL OK; paths during the timed loop: dma_enc 1000, axi_enc 0, sw_fallback 0
+  wall 2.3624 s = 2362.4 us/call, 27.74 MB/s
+  /proc/self/stat: utime 2.36 s, stime 0.01 s  (ticks of 1/100 s)
+  getrusage:       utime 2.3557 s (2355.7 us/call), stime 0.0060 s (6.0 us/call); CPU busy 100.0 % of wall
+  context switches during the loop: voluntary 0, involuntary 39
+
+4096 B: check vs OpenSSL OK; paths during the timed loop: dma_enc 1000, axi_enc 0, sw_fallback 0
+  wall 0.1586 s = 158.6 us/call, 25.83 MB/s
+  /proc/self/stat: utime 0.16 s, stime 0.00 s  (ticks of 1/100 s)
+  getrusage:       utime 0.1537 s (153.7 us/call), stime 0.0050 s (5.0 us/call); CPU busy 100.1 % of wall
+  context switches during the loop: voluntary 0, involuntary 2
+
+RESULT: PASS
+EXIT: 0
+
+== interrupts, no poll window
+mode: AES_GCM_DMA_IRQ=1 PQ_IRQ_POLL_US=0, 1000 calls per size, CPU 2, CLK_TCK 100
+
+65536 B: check vs OpenSSL OK; paths during the timed loop: dma_enc 1000, axi_enc 0, sw_fallback 0
+  wall 2.4226 s = 2422.6 us/call, 27.05 MB/s
+  /proc/self/stat: utime 2.33 s, stime 0.02 s  (ticks of 1/100 s)
+  getrusage:       utime 2.3252 s (2325.2 us/call), stime 0.0269 s (26.9 us/call); CPU busy 97.1 % of wall
+  context switches during the loop: voluntary 1000, involuntary 37
+
+4096 B: check vs OpenSSL OK; paths during the timed loop: dma_enc 1000, axi_enc 0, sw_fallback 0
+  wall 0.2075 s = 207.5 us/call, 19.74 MB/s
+  /proc/self/stat: utime 0.17 s, stime 0.02 s  (ticks of 1/100 s)
+  getrusage:       utime 0.1660 s (166.0 us/call), stime 0.0191 s (19.1 us/call); CPU busy 89.2 % of wall
+  context switches during the loop: voluntary 998, involuntary 3
+
+RESULT: PASS
+EXIT: 0
