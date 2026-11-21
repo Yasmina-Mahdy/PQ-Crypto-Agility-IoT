@@ -33,7 +33,9 @@
  *     --seed N           base seed (default: time ^ pid); the per-thread seeds are printed, rerun with --seed N
  *     --aes-only / --keccak-only   one engine only (solo baselines)
  *     --sw               software backends (BACKEND_SW, KECCAK_BACKEND_SW): checks the test itself on a PC
- *     --self-check-fail  corrupt one reference result per engine on purpose: the test must report it and exit 1
+ *     --self-check-fail  inject one fault per check type on purpose (AES: encrypt reference, decrypt reference, a tamper
+ *                        that flips nothing; Keccak: digest reference): every one must be detected, then exit 1.
+ *                        Needs >= 16 AES ops for the tamper check. Failures beyond the injected ones are reported.
  *   Environment as usual, nothing special here: PQ_BOARD, AES_GCM_DMA_IRQ, KECCAK_IRQ, AES_GCM_DMA_MIN_BYTES, ...
  *
  * Exit: 0 = every check passed (and, without --sw, every engine was served by the hardware with no unexpected
@@ -142,19 +144,30 @@ static void mismatch(worker_t *w, uint64_t op, const char *what, size_t len, con
                      size_t n, const char *extra) {
     w->mismatches++;
     if (w->printed++ >= MAX_PRINTS) return;
-    printf("MISMATCH [%s] op %" PRIu64 " seed %" PRIu64 " len %zu: %s", ENG_NAME[w->engine], op, w->seed, len, what);
-    if (extra) printf(" (%s)", extra);
+    char line[512];                                      /* built first, printed in one call: no interleaving between threads */
+    int m = snprintf(line, sizeof line, "MISMATCH [%s] op %" PRIu64 " seed %" PRIu64 " len %zu: %s",
+                     ENG_NAME[w->engine], op, w->seed, len, what);
+#define ADD(...) do { if (m >= 0 && (size_t)m < sizeof line) m += snprintf(line + m, sizeof line - (size_t)m, __VA_ARGS__); } while (0)
+    if (extra) ADD(" (%s)", extra);
     if (got && want) {
         size_t i = 0;
         while (i < n && got[i] == want[i]) i++;
         if (i < n) {
-            printf(": first difference at byte %zu: got", i);
-            for (size_t k = i; k < n && k < i + 8; k++) printf(" %02x", got[k]);
-            printf(" want");
-            for (size_t k = i; k < n && k < i + 8; k++) printf(" %02x", want[k]);
+            ADD(": first difference at byte %zu: got", i);
+            for (size_t k = i; k < n && k < i + 8; k++) ADD(" %02x", got[k]);
+            ADD(" want");
+            for (size_t k = i; k < n && k < i + 8; k++) ADD(" %02x", want[k]);
         }
     }
-    printf("\n");
+#undef ADD
+    printf("%s\n", line);
+}
+
+/* GUARD bytes past every output the HAL writes must stay untouched (catches a backend writing past the length) */
+#define GUARD 32u
+static int guard_ok(const uint8_t *p, uint8_t fill) {
+    for (unsigned i = 0; i < GUARD; i++) if (p[i] != fill) return 0;
+    return 1;
 }
 
 /* ------------------------------------------------------------------ AES-GCM */
@@ -178,13 +191,16 @@ static int aes_path(const hal_stats_t *a, const hal_stats_t *b) {
     return P_SW;
 }
 
-typedef struct { uint8_t *pt, *ref, *hw, *out, *tmp; uint8_t aad[MAX_AAD], aadt[MAX_AAD]; EVP_CIPHER_CTX *evp; } aes_buf_t;
+/* buffers of MAX_MSG + 16 + GUARD bytes; ref = CT||TAG under the encrypt key, refd = CT||TAG under the decrypt key */
+typedef struct { uint8_t *pt, *ref, *refd, *hw, *out, *tmp, *ptx; uint8_t aad[MAX_AAD], aadt[MAX_AAD]; EVP_CIPHER_CTX *evp; } aes_buf_t;
+#define AES_BUF (MAX_MSG + 16 + GUARD)
 
 /* After a rejected decrypt the backends leave the output untouched (DMA), zeroed (AXI-Lite) or filled with a marker
- * (libsodium 1.0.23 writes 0xd0), so "released" is judged against the plaintext, not against a fill pattern: any
- * 16-byte block equal to the plaintext's block, or a final partial block of >= 4 bytes equal to it. The plaintext is
- * random, so a chance match is <= 2^-32 per op. A flipped CT bit garbles one block only, so a backend that releases
- * its decryption anyway is caught by the other blocks. Messages of 1..3 bytes cannot be judged and are not. */
+ * (libsodium 1.0.23 writes 0xd0), so "released" is judged against what a leaking backend would hand out, not against
+ * a fill pattern: any 16-byte block equal to that block of `pt`, or a final partial block of >= 4 bytes equal to it.
+ * The plaintext is random, so a chance match is <= 2^-32 per op. GCM is CTR mode: a flipped CT bit flips exactly
+ * that plaintext bit, so for a CT flip the caller checks against pt AND against pt with the same bit flipped.
+ * Messages of 1..3 bytes cannot be judged and are not. */
 static int plaintext_released(const uint8_t *out, const uint8_t *pt, size_t pl) {
     size_t i = 0;
     for (; i + 16 <= pl; i += 16) if (!memcmp(out + i, pt + i, 16)) return 1;
@@ -213,21 +229,29 @@ static int aes_call(worker_t *w, int dir, session_ctx_t *c, const uint8_t *in, s
     return r;
 }
 
-static void aes_op(worker_t *w, rng_t *g, aes_buf_t *b, uint64_t op) {
-    uint8_t key[32], seed[12], iv[12];
-    char d[96];
-    rnd_bytes(g, key, 32);
-    rnd_bytes(g, seed, 12);
-    uint64_t seq = rnd64(g) & 0x0000FFFFFFFFFFFFull;    /* +1 never wraps */
+static void build_iv(const uint8_t seed[12], uint64_t seq, uint8_t iv[12]) {   /* spec of hal/aes_gcm_sw.c build_iv */
     memcpy(iv, seed, 12);
-    for (int i = 0; i < 8; i++) iv[4 + i] ^= (uint8_t)(seq >> (8 * i));   /* hal/aes_gcm_sw.c build_iv */
+    for (int i = 0; i < 8; i++) iv[4 + i] ^= (uint8_t)(seq >> (8 * i));
+}
+
+static void aes_op(worker_t *w, rng_t *g, aes_buf_t *b, uint64_t op) {
+    /* separate encrypt and decrypt keys, IV seeds and seq_nums (the gateway uses one per direction): a backend that
+     * decrypts with the encrypt material, or advances the other direction's counter, fails */
+    uint8_t key[32], seed[12], iv[12], keyd[32], seedd[12], ivd[12];
+    char d[112];
+    rnd_bytes(g, key, 32); rnd_bytes(g, seed, 12);
+    rnd_bytes(g, keyd, 32); rnd_bytes(g, seedd, 12);
+    uint64_t seq = rnd64(g) & 0x0000FFFFFFFFFFFFull, seqd = rnd64(g) & 0x0000FFFFFFFFFFFFull;   /* +1 never wraps */
+    build_iv(seed, seq, iv);
+    build_iv(seedd, seqd, ivd);
     size_t al = rnd(g) % (MAX_AAD + 1);
     if (rnd(g) & 1) al |= 1;
     if (al > MAX_AAD) al = MAX_AAD - 1;
     size_t pl = pick_len(g, MAX_MSG);
     rnd_bytes(g, b->aad, al);
     rnd_bytes(g, b->pt, pl);
-    if (ref_aes_encrypt(b->evp, key, iv, b->aad, al, b->pt, pl, b->ref, b->ref + pl)) {
+    if (ref_aes_encrypt(b->evp, key, iv, b->aad, al, b->pt, pl, b->ref, b->ref + pl) ||
+        ref_aes_encrypt(b->evp, keyd, ivd, b->aad, al, b->pt, pl, b->refd, b->refd + pl)) {
         fprintf(stderr, "OpenSSL AES-GCM reference failed\n");
         exit(2);
     }
@@ -235,57 +259,77 @@ static void aes_op(worker_t *w, rng_t *g, aes_buf_t *b, uint64_t op) {
     session_ctx_t c;
     memset(&c, 0, sizeof c);
     c.backend = w->sw ? BACKEND_SW : BACKEND_HW;
-    memcpy(c.aes_key_enc, key, 32); memcpy(c.aes_key_dec, key, 32);
-    memcpy(c.iv_seed_enc, seed, 12); memcpy(c.iv_seed_dec, seed, 12);
-    c.seq_num_enc = c.seq_num_dec = seq;
+    memcpy(c.aes_key_enc, key, 32);  memcpy(c.aes_key_dec, keyd, 32);
+    memcpy(c.iv_seed_enc, seed, 12); memcpy(c.iv_seed_dec, seedd, 12);
+    c.seq_num_enc = seq;
+    c.seq_num_dec = seqd;
 
-    /* 1. encrypt: CT||TAG == OpenSSL */
+    /* 1. encrypt: CT||TAG == OpenSSL (encrypt key), only seq_num_enc advances, nothing written past CT||TAG */
     size_t olen = 0;
-    memset(b->hw, 0x5C, pl + 16);
+    memset(b->hw, 0x5C, pl + 16 + GUARD);
     int r = aes_call(w, 0, &c, b->pt, pl, b->aad, al, b->hw, &olen);
     w->bytes += pl;
-    int inj = w->inject && !w->inject_done;              /* --self-check-fail: corrupt this op's reference copy */
-    if (inj) { b->ref[pl] ^= 0x01; w->inject_done = 1; }
-    if (r != CRYPTO_OK || olen != pl + 16 || c.seq_num_enc != seq + 1 || memcmp(b->hw, b->ref, pl + 16)) {
-        snprintf(d, sizeof d, "ret=%d olen=%zu seq+%" PRIu64 " aad=%zu", r, olen, c.seq_num_enc - seq, al);
+    int inj = w->inject && !(w->inject_done & 1);        /* --self-check-fail: corrupt this op's reference copy */
+    if (inj) { b->ref[pl] ^= 0x01; w->inject_done |= 1; }
+    if (r != CRYPTO_OK || olen != pl + 16 || c.seq_num_enc != seq + 1 || c.seq_num_dec != seqd ||
+        memcmp(b->hw, b->ref, pl + 16) || !guard_ok(b->hw + pl + 16, 0x5C)) {
+        snprintf(d, sizeof d, "ret=%d olen=%zu seq_enc+%" PRIu64 " seq_dec+%" PRIu64 " aad=%zu guard=%s", r, olen,
+                 c.seq_num_enc - seq, c.seq_num_dec - seqd, al, guard_ok(b->hw + pl + 16, 0x5C) ? "ok" : "OVERWRITTEN");
         mismatch(w, op, "encrypt (CT||TAG vs OpenSSL)", pl, b->hw, b->ref, pl + 16, d);
-        if (inj) w->inject_seen = 1;
+        if (inj) w->inject_seen |= 1;
     }
     if (inj) b->ref[pl] ^= 0x01;                         /* the rest of this op uses the true reference */
 
-    /* 2. decrypt OpenSSL's CT||TAG: plaintext back, seq_num_dec + 1 */
-    memset(b->out, 0x5C, pl + 16);
+    /* 2. decrypt OpenSSL's CT||TAG (decrypt key): plaintext back, only seq_num_dec advances, nothing past pl */
+    memset(b->out, 0x5C, pl + 16 + GUARD);
     olen = 0;
-    r = aes_call(w, 1, &c, b->ref, pl + 16, b->aad, al, b->out, &olen);
+    r = aes_call(w, 1, &c, b->refd, pl + 16, b->aad, al, b->out, &olen);
     w->bytes += pl;
-    if (r != CRYPTO_OK || olen != pl || c.seq_num_dec != seq + 1 || memcmp(b->out, b->pt, pl)) {
-        snprintf(d, sizeof d, "ret=%d olen=%zu seq+%" PRIu64 " aad=%zu", r, olen, c.seq_num_dec - seq, al);
-        mismatch(w, op, "decrypt (plaintext)", pl, b->out, b->pt, pl, d);
+    const uint8_t *want = b->pt;
+    inj = w->inject && !(w->inject_done & 2) && pl > 0;  /* --self-check-fail: a wrong expected plaintext */
+    if (inj) { memcpy(b->ptx, b->pt, pl); b->ptx[pl - 1] ^= 0x80; want = b->ptx; w->inject_done |= 2; }
+    if (r != CRYPTO_OK || olen != pl || c.seq_num_dec != seqd + 1 || c.seq_num_enc != seq + 1 ||
+        memcmp(b->out, want, pl) || !guard_ok(b->out + pl, 0x5C)) {
+        snprintf(d, sizeof d, "ret=%d olen=%zu seq_dec+%" PRIu64 " seq_enc+%" PRIu64 " aad=%zu guard=%s", r, olen,
+                 c.seq_num_dec - seqd, c.seq_num_enc - seq, al, guard_ok(b->out + pl, 0x5C) ? "ok" : "OVERWRITTEN");
+        mismatch(w, op, "decrypt (plaintext)", pl, b->out, want, pl, d);
+        if (inj) w->inject_seen |= 2;
     }
 
-    /* 3. every 16th op: one flipped bit in TAG, CT or AAD must be rejected, nothing released */
+    /* 3. every 16th op: one flipped bit in TAG, CT or AAD must be rejected, nothing released, seq_num_dec unchanged */
     if (op % TAMPER_EVERY == TAMPER_EVERY - 1) {
-        memcpy(b->tmp, b->ref, pl + 16);
+        memcpy(b->tmp, b->refd, pl + 16);
         memcpy(b->aadt, b->aad, al);
         int target;
         do target = (int)(rnd(g) % 3); while ((target == 1 && pl == 0) || (target == 2 && al == 0));
         uint8_t bit = (uint8_t)(1u << (rnd(g) % 8));
+        inj = w->inject && !(w->inject_done & 4);        /* --self-check-fail: "tamper" without flipping anything */
+        if (inj) { bit = 0; w->inject_done |= 4; }
+        size_t pos = 0;
         const char *tname = target == 0 ? "TAG" : target == 1 ? "CT" : "AAD";
         if (target == 0) b->tmp[pl + rnd(g) % 16] ^= bit;
-        else if (target == 1) b->tmp[rnd(g) % pl] ^= bit;
+        else if (target == 1) { pos = rnd(g) % pl; b->tmp[pos] ^= bit; }
         else b->aadt[rnd(g) % al] ^= bit;
-        c.seq_num_dec = seq;
-        memset(b->out, 0xA5, pl + 16);
+        c.seq_num_dec = seqd;
+        memset(b->out, 0xA5, pl + 16 + GUARD);
         olen = 0;
         r = aes_call(w, 1, &c, b->tmp, pl + 16, b->aadt, al, b->out, &olen);
         w->bytes += pl;
         int leaked = plaintext_released(b->out, b->pt, pl);
-        if (r != CRYPTO_ERR_AUTH || leaked || c.seq_num_dec != seq) {
+        if (target == 1 && !leaked) {                    /* CTR: a leaking backend hands out pt with that bit flipped */
+            memcpy(b->ptx, b->pt, pl);
+            b->ptx[pos] ^= bit;
+            leaked = plaintext_released(b->out, b->ptx, pl);
+        }
+        int guard = guard_ok(b->out + pl, 0xA5);
+        if (r != CRYPTO_ERR_AUTH || leaked || c.seq_num_dec != seqd || !guard) {
             w->auth_fail++;
+            if (inj) w->inject_seen |= 4;
             if (w->printed++ < MAX_PRINTS)
                 printf("AUTH-CHECK FAIL [AES-GCM] op %" PRIu64 " seed %" PRIu64 " len %zu aad %zu: flipped %s bit: "
-                       "ret=%d (want %d) plaintext released=%d seq_num_dec moved=%d\n",
-                       op, w->seed, pl, al, tname, r, CRYPTO_ERR_AUTH, leaked, c.seq_num_dec != seq);
+                       "ret=%d (want %d) plaintext released=%d seq_num_dec moved=%d guard=%s%s\n",
+                       op, w->seed, pl, al, tname, r, CRYPTO_ERR_AUTH, leaked, c.seq_num_dec != seqd,
+                       guard ? "ok" : "OVERWRITTEN", inj ? " [injected]" : "");
         }
     }
 }
@@ -308,7 +352,7 @@ static int ref_keccak(EVP_MD_CTX *c, int mode, const uint8_t *in, size_t inlen, 
     return EVP_DigestFinal_ex(c, out, &l) && l == outlen ? 0 : -1;
 }
 
-typedef struct { uint8_t *msg; uint8_t out[KECCAK_MAX_OUT_BYTES], ref[KECCAK_MAX_OUT_BYTES]; EVP_MD_CTX *evp; } kec_buf_t;
+typedef struct { uint8_t *msg; uint8_t out[KECCAK_MAX_OUT_BYTES + GUARD], ref[KECCAK_MAX_OUT_BYTES]; EVP_MD_CTX *evp; } kec_buf_t;
 
 static void keccak_op(worker_t *w, rng_t *g, kec_buf_t *b, uint64_t op) {
     static const size_t digest[4] = {28, 32, 48, 64};
@@ -319,7 +363,7 @@ static void keccak_op(worker_t *w, rng_t *g, kec_buf_t *b, uint64_t op) {
     if (ref_keccak(b->evp, mode, b->msg, inlen, b->ref, outlen)) { fprintf(stderr, "OpenSSL Keccak reference failed\n"); exit(2); }
 
     hal_keccak_stats s0, s1;
-    memset(b->out, 0x5C, outlen);
+    memset(b->out, 0x5C, outlen + GUARD);
     hal_keccak_get_stats(&s0);
     uint64_t t0 = now_ns();
     int r = hal_keccak_hash(mode, b->msg, inlen, b->out, outlen);
@@ -335,13 +379,15 @@ static void keccak_op(worker_t *w, rng_t *g, kec_buf_t *b, uint64_t op) {
     }
     ivec_push(&w->iv, t0, t1, p);
 
-    int inj = w->inject && !w->inject_done;
-    if (inj) { b->ref[0] ^= 0x01; w->inject_done = 1; }
-    if (r != 0 || memcmp(b->out, b->ref, outlen)) {
-        char d[64];
-        snprintf(d, sizeof d, "%s, out %zu B, ret=%d, path %s", MODE_NAME[mode], outlen, r, PATH_NAME[p]);
+    int inj = w->inject && !(w->inject_done & 1);
+    if (inj) { b->ref[0] ^= 0x01; w->inject_done |= 1; }
+    int guard = guard_ok(b->out + outlen, 0x5C);         /* e.g. lanes*8 bytes copied instead of outlen */
+    if (r != 0 || memcmp(b->out, b->ref, outlen) || !guard) {
+        char d[96];
+        snprintf(d, sizeof d, "%s, out %zu B, ret=%d, path %s, guard %s", MODE_NAME[mode], outlen, r, PATH_NAME[p],
+                 guard ? "ok" : "OVERWRITTEN");
         mismatch(w, op, "digest vs OpenSSL", inlen, b->out, b->ref, outlen, d);
-        if (inj) w->inject_seen = 1;
+        if (inj) w->inject_seen |= 1;
     }
 }
 
@@ -352,9 +398,12 @@ static void *worker_main(void *arg) {
     aes_buf_t ab = {0};
     kec_buf_t *kb = NULL;
     if (w->engine == ENG_AES) {
-        ab.pt = malloc(MAX_MSG + 16); ab.ref = malloc(MAX_MSG + 16); ab.hw = malloc(MAX_MSG + 16);
-        ab.out = malloc(MAX_MSG + 16); ab.tmp = malloc(MAX_MSG + 16); ab.evp = EVP_CIPHER_CTX_new();
-        if (!ab.pt || !ab.ref || !ab.hw || !ab.out || !ab.tmp || !ab.evp) { fprintf(stderr, "out of memory\n"); exit(2); }
+        ab.pt = malloc(AES_BUF); ab.ref = malloc(AES_BUF); ab.refd = malloc(AES_BUF); ab.hw = malloc(AES_BUF);
+        ab.out = malloc(AES_BUF); ab.tmp = malloc(AES_BUF); ab.ptx = malloc(AES_BUF); ab.evp = EVP_CIPHER_CTX_new();
+        if (!ab.pt || !ab.ref || !ab.refd || !ab.hw || !ab.out || !ab.tmp || !ab.ptx || !ab.evp) {
+            fprintf(stderr, "out of memory\n");
+            exit(2);
+        }
     } else {
         kb = calloc(1, sizeof *kb);
         if (!kb || !(kb->msg = malloc(MAX_MSG)) || !(kb->evp = EVP_MD_CTX_new())) { fprintf(stderr, "out of memory\n"); exit(2); }
@@ -370,7 +419,8 @@ static void *worker_main(void *arg) {
     }
     w->end_ns = now_ns();
     if (w->engine == ENG_AES) {
-        free(ab.pt); free(ab.ref); free(ab.hw); free(ab.out); free(ab.tmp); EVP_CIPHER_CTX_free(ab.evp);
+        free(ab.pt); free(ab.ref); free(ab.refd); free(ab.hw); free(ab.out); free(ab.tmp); free(ab.ptx);
+        EVP_CIPHER_CTX_free(ab.evp);
     } else {
         free(kb->msg); EVP_MD_CTX_free(kb->evp); free(kb);
     }
@@ -426,9 +476,19 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         char *end;
-        if (!strcmp(a, "--seconds") && i + 1 < argc) { seconds = strtod(argv[++i], &end); if (*end || seconds <= 0) usage(argv[0]); }
-        else if (!strcmp(a, "--ops") && i + 1 < argc) { ops = strtoull(argv[++i], &end, 0); if (*end || ops == 0) usage(argv[0]); }
-        else if (!strcmp(a, "--seed") && i + 1 < argc) { seed = strtoull(argv[++i], &end, 0); if (*end) usage(argv[0]); have_seed = 1; }
+        if (!strcmp(a, "--seconds") && i + 1 < argc) {
+            seconds = strtod(argv[++i], &end);
+            if (*end || !(seconds > 0 && seconds <= 86400)) usage(argv[0]);   /* also rejects nan and inf */
+        } else if (!strcmp(a, "--ops") && i + 1 < argc) {
+            const char *v = argv[++i];
+            ops = strtoull(v, &end, 0);
+            if (*end || *v == '-' || ops == 0 || ops > 1000000000ull) usage(argv[0]);
+        } else if (!strcmp(a, "--seed") && i + 1 < argc) {
+            const char *v = argv[++i];
+            seed = strtoull(v, &end, 0);
+            if (*end || *v == '-' || !*v) usage(argv[0]);
+            have_seed = 1;
+        }
         else if (!strcmp(a, "--aes-only")) kec_on = 0;
         else if (!strcmp(a, "--keccak-only")) aes_on = 0;
         else if (!strcmp(a, "--sw")) sw = 1;
@@ -454,7 +514,8 @@ int main(int argc, char **argv) {
     for (int e = 0; e < 2; e++) if (on[e]) printf("  %s thread seed %" PRIu64 "\n", ENG_NAME[e], w[e].seed);
     printf("  env: PQ_BOARD=%s AES_GCM_DMA_IRQ=%s KECCAK_IRQ=%s AES_GCM_DMA_MIN_BYTES=%s\n", env_or("PQ_BOARD"),
            env_or("AES_GCM_DMA_IRQ"), env_or("KECCAK_IRQ"), env_or("AES_GCM_DMA_MIN_BYTES"));
-    if (inject) printf("  --self-check-fail: one reference result per engine is corrupted on purpose\n");
+    if (inject) printf("  --self-check-fail: faults injected on purpose (AES: encrypt and decrypt references, one tamper "
+                       "that flips nothing; Keccak: one digest reference)\n");
 
     if (kec_on) {
         keccak_backend_t kb = hal_keccak_init(sw ? KECCAK_BACKEND_SW : KECCAK_BACKEND_HW);
@@ -481,7 +542,7 @@ int main(int argc, char **argv) {
     if (nthr == 2) pthread_barrier_destroy(&bar);
 
     /* ---------------- per-engine report */
-    int fail = 0, broken = 0;
+    int fail = 0, broken = 0, real_fail = 0;
     printf("\n");
     for (int e = 0; e < 2; e++) {
         if (!on[e]) continue;
@@ -500,9 +561,21 @@ int main(int argc, char **argv) {
         if (x->mismatches || x->auth_fail) fail = 1;
         if (!sw && hw == 0) { printf("  FAIL: the hardware served none of the calls\n"); fail = 1; }
         if (!sw && (x->unexpected_sw || x->hw_fail)) { printf("  FAIL: hardware calls fell back to software\n"); fail = 1; }
-        if (inject && !x->inject_seen) {
-            printf("  SELF-CHECK BROKEN: the corrupted reference was %s\n", x->inject_done ? "NOT detected" : "never used");
-            broken = 1;
+        if (inject) {
+            /* AES: bit 0 encrypt compare, bit 1 decrypt compare, bit 2 tamper verdict; Keccak: bit 0 digest compare.
+             * Each must have been used AND detected; failures beyond the injected ones are real and reported. */
+            unsigned want = e == ENG_AES ? 7u : 1u;
+            uint64_t inj_mis = e == ENG_AES ? 2 : 1, inj_auth = e == ENG_AES ? 1 : 0;
+            if ((unsigned)x->inject_seen != want) {
+                printf("  SELF-CHECK BROKEN: injected faults used 0x%x, detected 0x%x, expected 0x%x%s\n",
+                       (unsigned)x->inject_done, (unsigned)x->inject_seen, want,
+                       e == ENG_AES && !(x->inject_done & 4) ? " (the tamper check needs at least 16 AES ops)" : "");
+                broken = 1;
+            } else if (x->mismatches > inj_mis || x->auth_fail > inj_auth) {
+                printf("  REAL FAILURES besides the injected ones: %" PRIu64 " mismatches, %" PRIu64 " auth-check failures\n",
+                       x->mismatches - inj_mis, x->auth_fail - inj_auth);
+                real_fail = 1;
+            }
         }
     }
     hal_stats_t hs; hal_get_stats(&hs);
@@ -541,7 +614,11 @@ int main(int argc, char **argv) {
     for (int e = 0; e < 2; e++) free(w[e].iv.v);
 
     if (broken) { printf("\nRESULT: SELF-CHECK BROKEN (exit 3)\n"); return 3; }
-    if (inject) { printf("\nRESULT: FAIL as intended (--self-check-fail: every injected mismatch was detected)\n"); return 1; }
+    if (inject) {
+        printf("\nRESULT: FAIL as intended (--self-check-fail: every injected fault was detected)%s\n",
+               real_fail ? ", AND real failures were found as well (see above)" : "");
+        return 1;
+    }
     printf("\nRESULT: %s\n", fail ? "FAIL" : "PASS");
     return fail ? 1 : 0;
 }
