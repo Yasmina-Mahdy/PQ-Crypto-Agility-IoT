@@ -59,3 +59,5 @@ void        hal_aes_gcm_dma_irq_get_stats(dma_irq_stats_t *out);
  * bytes_per_ms (0 keeps the default) shorten the waits; hook = dma_irq_t test hook (may be NULL). */
 void        hal_aes_gcm_dma_irq_reset_for_test(int fd, unsigned poll_us, unsigned floor_ms, unsigned bytes_per_ms,
                                                void (*hook)(void *, int), void *hook_arg);
+/* Register accesses refused by the offset check in aes_gcm_dma.c (bad offset: nothing read or written; hal/reg_guard.h). */
+unsigned long hal_aes_gcm_dma_reg_bad_count(void);

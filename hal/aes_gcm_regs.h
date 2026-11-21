@@ -1,6 +1,8 @@
 #ifndef AES_GCM_REGS_H
 #define AES_GCM_REGS_H
 
+#include "reg_guard.h"
+
 /*
  * aes_gcm_regs.h
  *
@@ -135,5 +137,18 @@
  * Total number of 32-bit registers in the AXI wrapper
  * ---------------------------------------------------------------- */
 #define AES_GCM_NUM_REGS        22
+
+/* The AES core decodes only the low 7 address bits: its register map repeats every 0x80 bytes (see reg_guard.h). The drivers refuse any
+ * offset that is not 4-byte aligned and below this. */
+#define AES_CORE_WINDOW         0x80u
+
+/* Every offset defined here lies inside the window and is word aligned (a failure here is a real bug, not a test to silence). */
+#define AES_REGS_ASSERT_(n) _Static_assert(PQ_REG_OFFSET_OK(n, AES_CORE_WINDOW), #n " outside the AES core window or not 4-byte aligned")
+AES_REGS_ASSERT_(AES_REG_KEY0);   AES_REGS_ASSERT_(AES_REG_KEY7);
+AES_REGS_ASSERT_(AES_REG_BLOCK0); AES_REGS_ASSERT_(AES_REG_BLOCK3);
+AES_REGS_ASSERT_(AES_REG_NONCE0); AES_REGS_ASSERT_(AES_REG_NONCE3);
+AES_REGS_ASSERT_(AES_REG_CTRL);   AES_REGS_ASSERT_(AES_REG_STATUS);
+AES_REGS_ASSERT_(AES_REG_TAG0);   AES_REGS_ASSERT_(AES_REG_TAG3);
+AES_REGS_ASSERT_(AES_REG_ID);     AES_REGS_ASSERT_(AES_REG_VERSION);
 
 #endif /* AES_GCM_REGS_H */

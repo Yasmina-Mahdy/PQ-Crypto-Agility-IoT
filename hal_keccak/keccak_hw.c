@@ -158,6 +158,7 @@ size_t keccak_hw_max_input(void) { return (4u << 20) - OUT_AREA; }
 uint32_t keccak_hw_reg_read(int b, unsigned o) { (void)b; (void)o; return 0; }
 void keccak_hw_reg_write(int b, unsigned o, uint32_t v) { (void)b; (void)o; (void)v; }
 void keccak_hw_dma_reset(void) {}
+unsigned long keccak_hw_reg_bad_count(void) { return 0; }       /* simulation: no register access */
 int  keccak_hw_core_reset(void) { return 1; }                 /* simulation: no core registers, nothing to reset */
 int  keccak_hw_soft_reset_supported(void) { return 0; }
 uint32_t keccak_hw_version(void) { return 0; }
@@ -259,12 +260,26 @@ static int g_job_prof;
 static uint64_t g_job_p0, g_job_p1, g_job_p2;
 static int g_wide = 1;          /* KECCAK_WIDE=0: 8-byte instead of 16-byte buffer accesses */
 
+/* Every register access goes through these: the offset is checked against the window of the block it addresses (the core's repeats
+ * every 0x20 bytes, so a wrong offset would silently hit a real register; see hal/reg_guard.h). A bad offset never touches the
+ * hardware: a read gives 0xFFFFFFFF, a write does nothing, one line is logged once, and keccak_hw_reg_bad_count() counts. */
+static pq_regguard_t g_kg_ip  = PQ_REGGUARD_INIT("hal_keccak core", KECCAK_CORE_WINDOW);
+static pq_regguard_t g_kg_dma = PQ_REGGUARD_INIT("hal_keccak dma",  PQ_AXI_DMA_WINDOW);
+static inline pq_regguard_t *kguard(volatile uint32_t *base) { return base == g_ip ? &g_kg_ip : &g_kg_dma; }
+unsigned long keccak_hw_reg_bad_count(void) { return pq_regguard_count(&g_kg_ip) + pq_regguard_count(&g_kg_dma); }
 static inline uint32_t rd(volatile uint32_t *base, unsigned off) {
+    if (!pq_regguard_ok(kguard(base), off)) return PQ_REG_BAD_READ;
     return base[off >> 2];
 }
 static inline void wr(volatile uint32_t *base, unsigned off, uint32_t v) {
+    if (!pq_regguard_ok(kguard(base), off)) return;
     base[off >> 2] = v;
     __sync_synchronize();
+}
+/* the same store without the barrier, for the start-up fast path that issues several writes and fences once afterwards */
+static inline void wr_nb(volatile uint32_t *base, unsigned off, uint32_t v) {
+    if (!pq_regguard_ok(kguard(base), off)) return;
+    base[off >> 2] = v;
 }
 
 /* The upper 32 address bits: only a DMA built with 64-bit addressing has these registers. */
@@ -801,12 +816,12 @@ static int start_core(int mode, const uint8_t *in, size_t inlen,
         wr(g_dma, DMA_S2MM_DMACR, DMACR_RS | (use_irq ? DMA_DMACR_IOC_IRQEN : 0));
         g_dmacr_irq = use_irq;
     }
-    if (g_mode_c != mode)            { g_ip[KECCAK_REG_MODE >> 2] = (uint32_t)mode;      g_mode_c = mode; }
-    if (g_lanes_c != (int)out_lanes) { g_ip[KECCAK_REG_OUT_LANES >> 2] = out_lanes;      g_lanes_c = (int)out_lanes; }
+    if (g_mode_c != mode)            { wr_nb(g_ip, KECCAK_REG_MODE, (uint32_t)mode);      g_mode_c = mode; }
+    if (g_lanes_c != (int)out_lanes) { wr_nb(g_ip, KECCAK_REG_OUT_LANES, out_lanes);      g_lanes_c = (int)out_lanes; }
 
     /* arm the receive side first so the output FIFO can never overflow */
-    g_dma[DMA_S2MM_LENGTH >> 2] = (uint32_t)out_bytes;
-    g_dma[DMA_MM2S_LENGTH >> 2] = (uint32_t)inlen;
+    wr_nb(g_dma, DMA_S2MM_LENGTH, (uint32_t)out_bytes);
+    wr_nb(g_dma, DMA_MM2S_LENGTH, (uint32_t)inlen);
     __sync_synchronize();
 
     g_job_lanes = out_lanes;
@@ -837,8 +852,8 @@ static int finish_core(uint8_t *out) {
     uint64_t p3 = g_job_prof ? now_ns() : 0;
 
     uint32_t got = rd(g_dma, DMA_S2MM_LENGTH);
-    g_dma[DMA_MM2S_DMASR >> 2] = DMASR_IRQ_CLEAR;
-    g_dma[DMA_S2MM_DMASR >> 2] = DMASR_IRQ_CLEAR;
+    wr_nb(g_dma, DMA_MM2S_DMASR, DMASR_IRQ_CLEAR);
+    wr_nb(g_dma, DMA_S2MM_DMASR, DMASR_IRQ_CLEAR);
     uint32_t st = rd(g_ip, KECCAK_REG_STATUS);
     __sync_synchronize();
 
