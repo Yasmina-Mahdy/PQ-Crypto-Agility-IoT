@@ -1,21 +1,37 @@
 # PYNQ-Z2 vs KR260: datasheet limits vs our designs
 
-2026-11-19 · R&Y
+2026-11-19 · R&Y · updated 2026-11-21 (B's numbers added)
 
 ## Datasheet limits vs what our designs use
 
-The KR260 has about 2.2x the LUTs, 5.7x the DSPs and a 64-bit CPU at twice the clock; our AES design uses 5.93% of its LUTs. The Z2 "actual" cells stay empty until B's reports arrive. Source names in brackets are listed at the end.
+The KR260 has about 2.2x the LUTs, 5.7x the DSPs and a 64-bit CPU at twice the clock; our AES design uses 5.93% of its LUTs. B's first numbers (21 Nov) are in the Z2 cells as percentages only (design still to be confirmed); absolute counts, Fmax and the `.hwh` data wait on B's reports. Source names in brackets are listed at the end.
 
 | Item | PYNQ-Z2 limit | PYNQ-Z2 actual | KR260 limit | KR260 actual |
 | --- | --- | --- | --- | --- |
-| LUTs | 53,200 [DS190] | waiting on B's report | 117,120 [DS987] | 6,948 used (5.93%), AES design [Vivado report] |
-| Flip-flops | 106,400 [DS190] | waiting on B's report | 234,240 [DS987] | 8,427 used (3.60%) |
-| Block RAM / DSP | 140 x 36 Kb (4.9 Mb) / 220 [DS190] | waiting on B's report | 144 x 36 Kb (5.1 Mb) + 64 UltraRAM / 1,248 [DS987] | 0 / 0, pure logic |
+| LUTs | 53,200 [DS190] | 80% (B's report, design to be confirmed) | 117,120 [DS987] | 6,948 used (5.93%), AES design [Vivado report] |
+| Flip-flops | 106,400 [DS190] | 28% (B's report, design to be confirmed) | 234,240 [DS987] | 8,427 used (3.60%) |
+| Block RAM / DSP | 140 x 36 Kb (4.9 Mb) / 220 [DS190] | BRAM 6%, DSP 0 (B's report, design to be confirmed) | 144 x 36 Kb (5.1 Mb) + 64 UltraRAM / 1,248 [DS987] | 0 / 0, pure logic |
 | CPU | 2x Cortex-A9, 32-bit. 667 MHz max at -1 [DS190]; 650 MHz on the board [TUL] | read on the board | 4x Cortex-A53, 64-bit. 1,333 MHz max at -2 [DS925]; 1.5 GHz is the -3 grade | read on the board |
-| Fabric clock | set per design | 100 MHz (`fclk0`, 17 Nov run) | set per design | 100 MHz (`pl0_ref` = 99,999,999 Hz); Fmax about 187 MHz from timing slack |
+| Fabric clock | set per design | 100 MHz (`fclk0`, 17 Nov run). The combined build runs `fclk0` = 100 MHz (AES) and `fclk1` = 50 MHz (Keccak) | set per design | 100 MHz (`pl0_ref` = 99,999,999 Hz); Fmax about 187 MHz from timing slack. The combined build runs `pl_clk0` = 99,999,999 Hz (AES) and `pl_clk1` = 249,999,998 Hz (Keccak), which may become 199,999,998 Hz |
 | PS-PL AXI data width | GP 32-bit, HP 32 or 64-bit, ACP 64-bit [DS190] | AXI-Lite 32-bit; DMA width: read from the `.hwh` | HP, HPC and LPD slave ports 32, 64 or 128-bit [PG201]; master (HPM) widths not stated on that page | read from B's block design |
 | DDR | 512 MB DDR3, 16-bit bus [TUL-Farnell]; 1 GB address space [DS190] | CMA 128 MB; buffers 1 MiB (AES) + 4 MiB (Keccak) | 4 GB, 64-bit DDR4 [DS987] | read on the board |
 | DMA address width | AXI DMA IP supports above 32 bits (the `_MSB` registers) [PG021]; 1 GB of DDR fits in 32 | read from the `.hwh` | same IP; 4 GB of DDR | read from B's design; the Keccak driver skips `_MSB` writes at 32-bit |
+
+## B's reports (21 Nov 2026)
+
+Relayed by B on 21 Nov 2026; the report files themselves have not been seen, so these are as reported. Percentages only: no absolute counts are derived from them.
+
+| Item | Result (as reported) | Design |
+| --- | --- | --- |
+| Z2 utilisation | LUT 80%, FF 28%, BRAM 6%, DSP 0 | design to be confirmed (probably the combined build) |
+| Z2 AES | 100 MHz, WNS +0.428 ns | not stated |
+| Z2 Keccak | failed timing at 250 MHz (worst path 14.1 ns); rebuilt at 50 MHz; new numbers still to come | Keccak |
+| KR260 AES | 100 MHz, WNS +3.264 ns | design to be confirmed |
+| KR260 Keccak | 250 MHz, WNS +0.438 ns, WHS about 0.01 ns | Keccak |
+
+**Open conflict (kept visible).** This document already has KR260 AES WNS 4.653 ns at 100 MHz from the AES-only Vivado report (6,948 LUTs, 5.93%). B's +3.264 ns for the KR260 AES at 100 MHz is a different number, probably from the combined design (where the AES core shares the fabric with Keccak). Both stay in this document, each labelled with its design: 4.653 ns = AES-only design; 3.264 ns = design to be confirmed. Question for B: which design is each number from?
+
+Clocks of the combined builds (from the board config): Z2 `fclk0` = 100 MHz (AES) and `fclk1` = 50 MHz (Keccak); KR260 `pl_clk0` = 99,999,999 Hz (AES) and `pl_clk1` = 249,999,998 Hz (Keccak), which may become 199,999,998 Hz.
 
 ## Caveats from checking the sources
 
@@ -30,7 +46,7 @@ Use 1,333 MHz for the KR260's A53 in the thesis, and 117,120 for its LUTs. The r
 
 ## Check on the actual boards
 
-Each item compares a real reading with a limit in the table above. The commands are from memory and have not been run on our boards, so confirm each file or tool exists before relying on it. On the Z2, obey the board rules: overlay only via `~/load_overlay.py`, no other PYNQ process afterwards (so no PYNQ Python for clock reads), and `PQ_BOARD=pynqz2` for anything that touches hardware.
+Each item compares a real reading with a limit in the table above. The commands are from memory and have not been run on our boards, so confirm each file or tool exists before relying on it. On the Z2, obey the board rules: overlay only via `tools/load_overlay.py` (it checks both clocks and refuses on a mismatch), no other PYNQ process afterwards (so no PYNQ Python for clock reads), and `PQ_BOARD=pynqz2` for anything that touches hardware.
 
 **PYNQ-Z2**
 
@@ -54,12 +70,14 @@ Each item compares a real reading with a limit in the table above. The commands 
 
 ## Waiting on B
 
-The utilisation and timing half of task 9 needs these. Until they arrive, the Z2 "actual" cells stay empty.
+The utilisation and timing half of task 9 needs these. B's percentages and WNS of 21 Nov are in the section above; what is still missing:
 
-- Z2 AES design: utilisation (LUT, FF, BRAM, DSP) and timing (WNS, Fmax).
+- Z2 AES design: absolute counts (LUT, FF, BRAM, DSP) and Fmax (only percentages and WNS were given).
+- Z2 Keccak design at 50 MHz (the rebuild): utilisation and timing.
 - The `.hwh` for each Z2 design, for DMA widths, address width and which PS port the DMA uses.
-- Keccak design reports for the KR260 and, once it exists, the Z2.
-- The combined AES+Keccak bitstream's reports, and its address map and interrupt wiring.
+- Keccak design reports for the KR260 in absolute counts, and for the Z2 once it exists.
+- The combined AES+Keccak bitstream's reports in absolute counts, and its address map and interrupt wiring.
+- Which design each of B's 21 Nov numbers belongs to (Z2 utilisation, KR260 AES WNS +3.264 ns).
 
 ## Sources
 
@@ -76,6 +94,8 @@ Read as search results only, not opened in full:
 - [TUL] [PYNQ-Z2 Reference Manual v1.1 (mirror)](https://imi.pmf.kg.ac.rs/moodle/mod/resource/view.php?id=11497)
 - [TUL-Farnell] [TUL PYNQ-Z2 product specification](https://www.farnell.com/datasheets/2632678.pdf)
 - [AMD KR260 page](https://www.amd.com/en/products/system-on-modules/kria/k26/kr260-robotics-starter-kit.html)
+
+B's reports, relayed 21 Nov 2026 (report files not seen).
 
 From the project docs: `handoff_master.md` (KR260 AES Vivado report: 6,948 LUTs, 8,427 FFs, 100 MHz, WNS 4.653 ns) and `claude/pynq_z2_progress_2026-11-17.md` (Z2 100 MHz fclk0, 128 MB CMA, buffer addresses).
 
