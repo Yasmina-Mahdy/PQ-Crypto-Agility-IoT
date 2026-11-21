@@ -1,0 +1,23 @@
+# step1 install Sat Nov 21 10:55:07 UTC 2026
+cp ok
+total 7644
+drwxr-xr-x 2 root root    4096 Nov 21 10:55 .
+drwxr-xr-x 7 root root    4096 Nov 21 10:55 ..
+-rw-r--r-- 1 root root    5966 Nov 21 10:55 MANIFEST.txt
+-rw-r--r-- 1 root root 7797692 Nov 21 10:55 combined.bit.bin
+-rw-r--r-- 1 root root    2310 Nov 21 10:55 combined.dtbo
+-rw-r--r-- 1 root root    2598 Nov 21 10:55 combined.dtso
+-rw-r--r-- 1 root root      56 Nov 21 10:55 shell.json
+MATCH    combined.bit.bin 2b168786cf5d5ccffa55cf0cc62d5ca302c095be6d5c5acc4de5e0fb64f1484f
+MATCH    combined.dtbo e5e67954bba42a020bb3c056ed1b64aa9fcc4ffcc3af4346432fb85ce4545cf7
+MATCH    shell.json 2967ccbc1f75c8d4accd1b6fecc11b16a32a5d7992e56c6eebceb99a3410f777
+MATCH    combined.dtso 52f4f4e7d5336c69c48583807bcfc67383f7f45ea0854c977cd3960f488e6d86
+-- folders under /lib/firmware/xilinx:
+total 56
+drwxr-xr-x   7 root root  4096 2026-11-21 10:55:07.591849714 +0000 .
+drwxr-xr-x 102 root root 32768 2026-11-16 15:24:48.759785020 +0000 ..
+drwxr-xr-x   2 root root  4096 2026-11-16 13:49:30.501338594 +0000 aes
+drwxr-xr-x   2 root root  4096 2026-11-21 10:55:07.621850429 +0000 combined
+drwxr-xr-x   2 root root  4096 2025-04-23 17:11:02.000000000 +0000 k24-starter-kits
+drwxr-xr-x   2 root root  4096 2025-04-23 17:11:02.000000000 +0000 k26-starter-kits
+drwxr-xr-x   2 root root  4096 2026-10-28 19:07:51.904356652 +0000 keccak

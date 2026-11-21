@@ -1,0 +1,23 @@
+# k6 pre-checks Sat Nov 21 12:23:28 UTC 2026; Keccak clock 249,999,998 Hz (pl1_ref), AES clock 99,999,999 Hz
+-- running: 0 test processes; load 0.12 0.38 1.42
+OK      extern/libsodium/install/lib/libsodium.a (787082 B)
+OK      extern/libsodium/install/include/sodium.h (3091 B)
+OK      extern/libsodium/src/libsodium/.libs/libsodium.a (787082 B)
+OK      extern/libsodium/src/libsodium/include/sodium.h (3091 B)
+OK      extern/liboqs/build/lib/liboqs.a (12773870 B)
+OK      extern/liboqs/build/include/oqs/oqs.h (535 B)
+OK      trust/generated/ca_pk.h (12766 B)
+OK      trust/generated/gateway/node_cert.h (36188 B)
+OK      pki/gateway_identity_classical.key (96 B)
+OK      pki/gateway_identity_pq.key (5984 B)
+#define OQS_VERSION_TEXT "0.15.0"
+-rw-r--r-- 1 root root 103745 Sep 16 18:47 /usr/include/open
+OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)
+state file: combined
+udmabuf0 sync_mode: 2, udmabuf1 present: /dev/udmabuf1
+cpu aes flag: aes
+IDs: AES 0x4147434D Keccak 0x4B454343; clocks pl0=99999999 pl1=249999998
+dmesg lines: 955
+locks in use: 
+repo 60d98a8 status: ?? hw_concurrent_test ?? hw_error_paths ?? tools/hw_concurrent_test.c 
+-rwxrwxr-x 1 ubuntu ubuntu 13867816 Nov 21 10:52 gateway
