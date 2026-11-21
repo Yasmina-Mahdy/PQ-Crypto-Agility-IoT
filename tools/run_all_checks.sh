@@ -19,7 +19,7 @@ SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/pqc-checks.XXXXXX")"
 REQUIRED_TESTS="test_kem test_kdf test_utils test_aead test_hal_equiv test_hal_fallback
 multi_session_stress test_seq_exhaustion test_kdf_binding test_hw_oversize
 test_aead_null test_session_wipe test_e2e_loopback test_multi_thread test_failure_cases
-test_fpga_state test_board_config test_keccak_board test_keccak_suspend test_hal_reprobe test_dma_irq test_aes_dma_irq test_dma_buf test_keccak_irq test_sw_aes_noinit test_hal_probe_log test_load_overlay"
+test_fpga_state test_board_config test_keccak_board test_keccak_suspend test_hal_reprobe test_dma_irq test_aes_dma_irq test_dma_buf test_keccak_irq test_sw_aes_noinit test_hal_probe_log test_load_overlay test_fpga_swap"
 
 EXTERN_SRC="${EXTERN_DIR:-$REPO/extern}"
 if [ -z "${EXTERN_DIR:-}" ] && [ ! -f "$REPO/extern/libsodium/configure.ac" ]; then
@@ -62,6 +62,19 @@ echo "[checks] OK: $ran tests passed (required: $(echo $REQUIRED_TESTS | wc -w))
 echo "[checks] benchmark tool smoke (pc, schema)"
 python3 "$SCRATCH/tools/pq_benchmark.py" --smoke >"$SCRATCH/bench_smoke.log" 2>&1 || { tail -40 "$SCRATCH/bench_smoke.log"; echo "[checks] FAIL: benchmark smoke"; exit 1; }
 tail -1 "$SCRATCH/bench_smoke.log"
+# --board names: every PQ_BOARD preset is accepted by both benchmark front ends, anything else is refused (no hardware: the
+# hardware backends are skipped on a PC host whatever the board name).
+echo "[checks] benchmark --board names (pqbench + pq_benchmark.py)"
+PQB="$SCRATCH/build/pqbench/pqbench"
+[ -x "$PQB" ] || { echo "[checks] FAIL: pqbench not built by the smoke run ($PQB)"; exit 1; }
+for b in pc kr260 kr260_combined pynqz2; do
+    "$PQB" list --board "$b" >"$SCRATCH/pqb_$b.log" 2>&1 || { tail -5 "$SCRATCH/pqb_$b.log"; echo "[checks] FAIL: pqbench list --board $b"; exit 1; }
+    python3 "$SCRATCH/tools/pq_benchmark.py" --help | grep -q "kr260_combined" || { echo "[checks] FAIL: pq_benchmark.py --help does not list kr260_combined"; exit 1; }
+done
+"$PQB" list --board bogus >/dev/null 2>&1 && { echo "[checks] FAIL: pqbench accepted --board bogus"; exit 1; }
+python3 "$SCRATCH/tools/pq_benchmark.py" --board bogus --list-backends >/dev/null 2>&1 && { echo "[checks] FAIL: pq_benchmark.py accepted --board bogus"; exit 1; }
+python3 "$SCRATCH/tools/pq_benchmark.py" --board kr260_combined --list-backends >"$SCRATCH/bench_kc.log" 2>&1 || { tail -20 "$SCRATCH/bench_kc.log"; echo "[checks] FAIL: pq_benchmark.py --board kr260_combined --list-backends"; exit 1; }
+grep -q "^INFO,board,kr260_combined" "$SCRATCH/pqb_kr260_combined.log" || { echo "[checks] FAIL: pqbench list --board kr260_combined did not report the board"; head -5 "$SCRATCH/pqb_kr260_combined.log"; exit 1; }
 
 # Crypto API: surface check (same functions/signatures/constants in crypto_api.c and crypto_api_wolf.c) and conformance tests
 # (one source, two backends: NIST CAVP + independent vectors, then cross-backend record files in both directions).

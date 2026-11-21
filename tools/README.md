@@ -18,5 +18,5 @@ before trusting a result from a new bitstream.
 ## W10 benchmark
 
 `pq_benchmark.py` (orchestrator, **usage note for the board runs at the top of the file**) + `pqbench/pqbench.c` (measurement engine,
-built on first use into `build/pqbench/`). `--board pc|kr260|pynqz2` is required; results go to `docs/hw_runs/<date>_<board>/`
+built on first use into `build/pqbench/`). `--board pc|kr260|kr260_combined|pynqz2` is required; results go to `docs/hw_runs/<date>_<board>/`
 (`pc` = `<date>_pc_dryrun`, a dry run, not a result). `--list-backends` shows what is available and why not; `--validate DIR` checks a folder.
