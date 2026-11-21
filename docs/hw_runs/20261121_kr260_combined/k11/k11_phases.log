@@ -1,0 +1,67 @@
+# k11 phase timing Sat Nov 21 13:03:50 UTC 2026; AES clock 99,999,999 Hz, Keccak clock 249,999,998 Hz (pl1_ref); state combined; udmabuf0 sync_mode 2; core 2
+== cached mode (AES_GCM_DMA_CACHED=1)
+build: scratch copy of hal/aes_gcm_dma.c with timestamps only (same code path as the HAL)
+mode: AES_GCM_DMA_CACHED=1, polling, 1000 calls per size, CPU 2
+
+65536 B: every ciphertext+tag vs OpenSSL: 0 mismatches (first -1), 0 bad return codes
+  phase                         median us   share
+  zero input area                   86.31   11.3%
+  write input                       90.74   11.9%
+  sync_for_device                   15.62    2.0%
+  registers + INIT + kick            3.70    0.5%
+  wait (S2MM, MM2S, STATUS)         44.66    5.9%
+  sync_for_cpu                       8.44    1.1%
+  read out (CT + tag)              417.84   54.8%
+  wipe                              86.23   11.3%
+  sum of phase medians             753.54   98.7%
+  measured call                    763.15  (median wall per call; 85.88 MB/s)
+
+4096 B: every ciphertext+tag vs OpenSSL: 0 mismatches (first -1), 0 bad return codes
+  phase                         median us   share
+  zero input area                    5.58    8.8%
+  write input                        6.18    9.8%
+  sync_for_device                    5.09    8.1%
+  registers + INIT + kick            3.48    5.5%
+  wait (S2MM, MM2S, STATUS)          5.90    9.4%
+  sync_for_cpu                       4.26    6.8%
+  read out (CT + tag)               26.47   42.0%
+  wipe                               5.49    8.7%
+  sum of phase medians              62.45   99.0%
+  measured call                     63.05  (median wall per call; 64.96 MB/s)
+
+RESULT: PASS
+EXIT: 0
+
+== default mode (reference)
+build: scratch copy of hal/aes_gcm_dma.c with timestamps only (same code path as the HAL)
+mode: AES_GCM_DMA_CACHED=(unset), polling, 1000 calls per size, CPU 2
+
+65536 B: every ciphertext+tag vs OpenSSL: 0 mismatches (first -1), 0 bad return codes
+  phase                         median us   share
+  zero input area                   86.34    3.6%
+  write input                       89.35    3.8%
+  sync_for_device                    0.08    0.0%
+  registers + INIT + kick            3.67    0.2%
+  wait (S2MM, MM2S, STATUS)         44.68    1.9%
+  sync_for_cpu                       0.08    0.0%
+  read out (CT + tag)             2059.50   86.8%
+  wipe                              86.24    3.6%
+  sum of phase medians            2369.95   99.9%
+  measured call                   2372.44  (median wall per call; 27.62 MB/s)
+
+4096 B: every ciphertext+tag vs OpenSSL: 0 mismatches (first -1), 0 bad return codes
+  phase                         median us   share
+  zero input area                    5.59    3.6%
+  write input                        6.12    4.0%
+  sync_for_device                    0.08    0.1%
+  registers + INIT + kick            3.44    2.2%
+  wait (S2MM, MM2S, STATUS)          5.91    3.8%
+  sync_for_cpu                       0.07    0.0%
+  read out (CT + tag)              127.06   82.2%
+  wipe                               5.54    3.6%
+  sum of phase medians             153.81   99.5%
+  measured call                    154.55  (median wall per call; 26.50 MB/s)
+
+RESULT: PASS
+EXIT: 0
+new dmesg lines: 0

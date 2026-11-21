@@ -1,0 +1,9 @@
+# k11 final checks Sat Nov 21 13:06:16 UTC 2026
+sync_mode: udmabuf0 2, udmabuf1 1 (expected 2 and 1, unchanged); quirk_mmap_mode 2
+status: combined; IDs: AES 0x4147434D Keccak 0x4B454343
+fpga_swap: combined clocks ok: pl_clk0(AES) 99999999 Hz pl_clk1(Keccak) 249999998 Hz
+dmesg lines: 955 (K11 start: 955)
+locks in use: []
+leftover test processes: 0
+repo HAL unchanged: 0 modified files in hal/ and hal_keccak/
+ssh: ubuntu@kria via eth0 UP 192.168.0.145/24 fe80::9314:7d97:9f98:1566/64  up up 2 hours, 54 minutes
