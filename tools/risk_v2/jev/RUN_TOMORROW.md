@@ -11,7 +11,7 @@ Check free memory first: `nvidia-smi` (the 9B model needs the card mostly to its
 
 ## 1. Start the Open-Jev server (terminal 1, leave it running)
 ```powershell
-cd C:\thesis\Open-Jev
+cd C:\thesis_JEV\Open-Jev
 .\.venv\Scripts\Activate.ps1
 dir models                       # find the 9B folder name
 python -m jev.server --checkpoint models\Open-Jev-9B\package\checkpoint --device cuda:0 --max-length 4096 --batch-size 1 --no-prefix-cache
