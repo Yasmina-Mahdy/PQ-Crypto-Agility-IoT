@@ -1,0 +1,7 @@
+# k6 final checks Sat Nov 21 12:27:26 UTC 2026
+status: combined; IDs: AES 0x4147434D Keccak 0x4B454343; clocks pl0=99999999 pl1=249999998
+dmesg lines before: 955, now: 955
+locks in use: []
+leftover: gateway 0, sockets 0
+ssh: ubuntu@kria via eth0 UP 192.168.0.145/24 fe80::9314:7d97:9f98:1566/64  up up 2 hours, 16 minutes
+repo status:  M gateway ?? hw_concurrent_test ?? hw_error_paths ?? tools/hw_concurrent_test.c 

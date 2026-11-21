@@ -1,0 +1,21 @@
+# k10 read micro-test Sat Nov 21 12:52:04 UTC 2026; AES clock 99,999,999 Hz, Keccak clock 249,999,998 Hz (pl1_ref); state combined; taskset core 2
+udmabuf0: sync_mode=2 quirk_mmap_mode=2 dma_coherent=0
+udmabuf1: sync_mode=1 quirk_mmap_mode=2 dma_coherent=0
+
+Part 1: Keccak buffer udmabuf1 (O_SYNC, as keccak_hw.c), output area = last 1024 B
+  (a) AES HAL 32-bit loop (pq_dmabuf_read)            32 B:      1.024 us  (    31.2 MB/s)
+  (b) Keccak HAL ldp pairs (buf_read_w)               32 B:      0.228 us  (   140.4 MB/s)
+  (c) glibc memcpy (child process)                    32 B:      0.228 us  (   140.4 MB/s)
+  (a) AES HAL 32-bit loop (pq_dmabuf_read)          4096 B:    131.140 us  (    31.2 MB/s)
+  (b) Keccak HAL ldp pairs (buf_read_w)             4096 B:     28.985 us  (   141.3 MB/s)
+  (c) glibc memcpy (child process)                  4096 B:     21.394 us  (   191.5 MB/s)
+
+Part 2: AES buffer udmabuf0, 64 KB read with the AES HAL 32-bit loop
+  O_SYNC mapping (default mode)                    65536 B:   2100.515 us  (    31.2 MB/s)
+  no O_SYNC (cached mode), warm cache              65536 B:    511.909 us  (   128.0 MB/s)
+  no O_SYNC, read right after sync_for_cpu         65536 B:    536.389 us  (   122.2 MB/s)
+    the sync_for_cpu write itself (64 KB)          65536 B:      7.580 us  (  8645.9 MB/s)
+  no O_SYNC, read right after sync_for_cpu          4096 B:     32.671 us  (   125.4 MB/s)
+    the sync_for_cpu write itself (4 KB)            4096 B:      3.940 us  (  1039.6 MB/s)
+EXIT: 0
+new dmesg lines since K10 start: 0

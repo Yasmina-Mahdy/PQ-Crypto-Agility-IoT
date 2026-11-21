@@ -1,0 +1,28 @@
+# k6 test builds Sat Nov 21 12:25:07 UTC 2026
+multi_session_stress: exit 1 warnings 0
+collect2: error: ld returned 1 exit status
+test_failure_cases: exit 1 warnings 0
+collect2: error: ld returned 1 exit status
+test_multi_session_hw: exit 1 warnings 0
+collect2: error: ld returned 1 exit status
+hw_crypto_api_crosscheck: exit 1 warnings 2
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+collect2: error: ld returned 1 exit status
+ls: cannot access 'build/k6': No such file or directory
+ M gateway
+?? hw_concurrent_test
+?? hw_error_paths
+?? tools/hw_concurrent_test.c
+
+# k6 test builds, retry after creating build/k6 (build/ was root-owned from the K5/K7 sudo benchmark runs) Sat Nov 21 12:25:57 UTC 2026
+multi_session_stress: exit 0 warnings 0
+test_failure_cases: exit 0 warnings 0
+test_multi_session_hw: exit 0 warnings 0
+hw_crypto_api_crosscheck: exit 0 warnings 2
+      1 Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+      1 hal/hal.c:59:49: warning: "/*" within comment [-Wcomment]
+total 19204
+-rwxrwxr-x 1 ubuntu ubuntu 5668216 Nov 21 12:26 hw_crypto_api_crosscheck
+-rwxrwxr-x 1 ubuntu ubuntu 6874304 Nov 21 12:26 multi_session_stress
+-rwxrwxr-x 1 ubuntu ubuntu 6940104 Nov 21 12:26 test_failure_cases
+-rwxrwxr-x 1 ubuntu ubuntu  300680 Nov 21 12:26 test_multi_session_hw

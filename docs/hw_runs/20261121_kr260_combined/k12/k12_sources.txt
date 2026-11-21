@@ -1,0 +1,11 @@
+# k12 sources used on the board (~/pq-cachedefault = ~/pq-60d98a8 + the hal-kr260-cached-default changes up to efe654a), sha256
+3416dbac1a53d3e1feda11a76d15e22dda2c9b2b1ceda03a172306975ec1bdc3  hal/aes_gcm_dma.c
+f76f672ce99907d5c74cd18e54d0f4cb808a0839118eecdfcc7f19a50b82f690  hal/aes_gcm_dma.h
+d3013d2b57f8c686d8d9174a94e1835b77e86d2f72926d1f7fb31450a4a06d6f  hal/hal.c
+9770fb7e04de860fff2be5467f4eda5c387b4fcc3af4514de5f6676dac31dd6c  tests/hw_crypto_api_crosscheck.c
+ba1094ad951fc04dda3668f9af9bdaaff229902b508aa8d589a39399c0f1ce8d  tests/test_dma_cached_mode.c
+d28f74f46773a0de128ec30f494c10e30604b6bb0cc004263c76cadba69a97a2  tests/fake_aes_dma.h
+02ec3cad0dc8442e16b8782dde4c97714f7633cde9eda2ef127512b0c55db383  tests/CMakeLists.txt
+d011d5d53e4f01f4f8ca0e9bb1ec36f2e4b9e30273d761f1610ced79a04a38d9  tools/run_all_checks.sh
+c9c3273295c8b2882fe8e7c1858b11f6df42812d6ecbd46525c8c0dd02be10d4  docs/stage2_bringup_plan.md
+test programs (scratch, ~/k12): d5e751cfbe0da9c790da7ca7c7c44eb842a20c0101028abdc1fdfa3e8ef4e371  padwipe.c d9da432f93c951fad5d473d3ec952b5d7233e2f59abb7eb89f6d5978d2b984de  sweep.c 33e275019c5a9d001da2af220ecd5e1f5eb773ab40e92382a3ab7bf882dbade7  aes_timing.c 

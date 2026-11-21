@@ -1,0 +1,34 @@
+# k4 keccak_nist_test concurrent, repo 60d98a8
+Keccak clock 249,999,998 Hz (pl1_ref), AES clock 99,999,999 Hz
+START 1795259062.630969600
+backend: FPGA, vectors: board/nist_vectors.bin (585985 words, 4412 records)
+==== NIST CAVP ShortMsg / LongMsg / VariableOut ====
+  suite                         run  skipped  empty*  failed
+  SHA3-224  ShortMsg            145        0       1       0
+  SHA3-224  LongMsg             100        0       0       0
+  SHA3-256  ShortMsg            137        0       1       0
+  SHA3-256  LongMsg             100        0       0       0
+  SHA3-384  ShortMsg            105        0       1       0
+  SHA3-384  LongMsg             100        0       0       0
+  SHA3-512  ShortMsg             73        0       1       0
+  SHA3-512  LongMsg             100        0       0       0
+  SHAKE128  ShortMsg            337        0       1       0
+  SHAKE128  LongMsg             100        0       0       0
+  SHAKE128  VariableOut        1126        0       0       0
+  SHAKE256  ShortMsg            273        0       1       0
+  SHAKE256  LongMsg             100        0       0       0
+  SHAKE256  VariableOut        1246        0       0       0
+  SHAKE128  squeeze sweep*      185        0      37       0
+  SHAKE256  squeeze sweep*      185        0      37       0
+  TOTAL                        4412        0      80       0
+  (empty* = zero-length message, computed in software; * squeeze sweep expected values come from a reference model, not NIST)
+==== NIST CAVP Monte Carlo (5 of 100 outer iterations per function) ====
+  MCT SHA3-224 5 checkpoints x 1000 hashes, 0 wrong
+  MCT SHA3-256 5 checkpoints x 1000 hashes, 0 wrong
+  MCT SHA3-384 5 checkpoints x 1000 hashes, 0 wrong
+  MCT SHA3-512 5 checkpoints x 1000 hashes, 0 wrong
+  MCT SHAKE128 5 checkpoints x 1000 hashes, 0 wrong
+  MCT SHAKE256 5 checkpoints x 1000 hashes, 0 wrong
+RESULT: PASS
+EXIT: 0
+END 1795259063.240183663

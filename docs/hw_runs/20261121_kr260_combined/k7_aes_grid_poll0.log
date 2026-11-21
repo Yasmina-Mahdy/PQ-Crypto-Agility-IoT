@@ -1,0 +1,15 @@
+# k7 aes_grid PQ_IRQ_POLL_US=0 start Sat Nov 21 12:03:00 UTC 2026 repo 60d98a8; AES clock 99,999,999 Hz, Keccak clock 249,999,998 Hz (pl1_ref); clocks pl0=99999999 pl1=249999998 state=combined
+NOTE: fclk0 not provided (--overlay-log / --fclk0-mhz): recorded as 'not provided'.
+NOTE: fclk1 not provided (--overlay-log / --fclk1-mhz): recorded as 'not provided'.
+Board: kr260_combined | machine aarch64 | HAL software AES backend: libsodium | libsodium 1.0.23 | OpenSSL OpenSSL 3.0.13 30 Jan 2024 | wolfSSL not built in | liboqs 0.15.0
+== aes_grid: AES-256-GCM, sizes [16, 64, 256, 1024, 4096, 16384, 65536], sessions [1, 2, 4, 8, 16, 32], variants enc:0:a
+   libsodium        210 rows, 0 skipped cells, 96 s
+   wolfcrypt        skipped: wolfSSL not found at build time (no libwolfssl.a / headers)
+   openssl          210 rows, 0 skipped cells, 77 s
+   openssl_scalar   210 rows, 0 skipped cells, 69 s
+   axi_lite         210 rows, 0 skipped cells, 69 s
+   dma_poll         210 rows, 0 skipped cells, 65 s
+   dma_irq          210 rows, 0 skipped cells, 65 s
+
+Wrote /home/ubuntu/results_kr260/k7_aes_grid_poll0  (1260 raw rows, 252 summary cells, 1 skipped entries, 441 s)
+EXIT: 0 elapsed 442 s end Sat Nov 21 12:10:22 UTC 2026

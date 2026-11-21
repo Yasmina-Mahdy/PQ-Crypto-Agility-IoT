@@ -1,0 +1,37 @@
+# k4c self-check Sat Nov 21 11:27:01 UTC 2026; Keccak clock 249,999,998 Hz (pl1_ref), AES clock 99,999,999 Hz; read now pl0=99999999 pl1=249999998 state=combined
+hw_concurrent_test: engines AES-GCM + Keccak, backend HARDWARE, timed, base seed 11707449350 (rerun: --seed 11707449350)
+  5.0 s per engine
+  AES-GCM thread seed 17986707357236995167
+  Keccak thread seed 8889640678855900748
+  env: PQ_BOARD=kr260_combined AES_GCM_DMA_IRQ=(unset) KECCAK_IRQ=(unset) AES_GCM_DMA_MIN_BYTES=(unset)
+       KECCAK_VERIFY=(unset) KECCAK_MIN_HW_BYTES=(unset) KECCAK_SQUEEZE_LANES=(unset) KECCAK_STRICT=(unset)
+  threads pinned: AES-GCM on core 0, Keccak on core 1
+  overlap requirement: at least one overlapping pair (--min-overlap 0)
+  --self-check-fail: faults injected on purpose (AES: encrypt and decrypt references, one tamper that flips nothing; Keccak: one digest reference)
+  FPGA state file /run/pq_fpga_personality: ok
+  Keccak HAL backend: FPGA
+  AES software backend (reference for fallbacks only): libsodium
+MISMATCH [Keccak] op 0 seed 8889640678855900748 len 59967: digest vs OpenSSL (SHA3-224, out 28 B, ret=0, path FPGA, guard ok): first difference at byte 0: got cd 4f b6 98 e0 0c a5 33 want cc 4f b6 98 e0 0c a5 33
+MISMATCH [AES-GCM] op 0 seed 17986707357236995167 len 35200: encrypt (CT||TAG vs OpenSSL) (ret=0 olen=35216 seq_enc+1 seq_dec+0 aad=60 guard=ok): first difference at byte 35200: got 10 89 d2 dd a9 42 d4 ae want 11 89 d2 dd a9 42 d4 ae
+MISMATCH [AES-GCM] op 0 seed 17986707357236995167 len 35200: decrypt (plaintext) (ret=0 olen=35200 seq_dec+1 seq_enc+1 aad=60 guard=ok): first difference at byte 35199: got 2e want ae
+AUTH-CHECK FAIL [AES-GCM] op 15 seed 17986707357236995167 len 36226 aad 50: flipped CT bit: ret=0 (want -3) plaintext released=1 seq_num_dec moved=1 guard=ok [injected]
+
+[AES-GCM] 2017 ops (4160 HAL calls) in 5.003 s: 403.2 ops/s, 24.67 MB/s through the HAL (89.4% of the time inside HAL calls)
+  paths: AXI-Lite 19 DMA 4141
+  mismatches 2, auth-check failures 1, unexpected SW fallbacks 0, expected SW 0, HW failures 0, HW busy 0
+[Keccak] 10399 ops (10399 HAL calls) in 5.000 s: 2079.7 ops/s, 61.32 MB/s through the HAL (11.0% of the time inside HAL calls)
+  paths: software 56 FPGA 10343
+  mismatches 1, auth-check failures 0, unexpected SW fallbacks 0, expected SW 56, HW failures 0, HW busy 0
+  HAL AES stats: axi 9/10 dma 2008/2133 (enc/dec), sw_fallback 0/0, sw 0/0, busy 0, other-process busy 0
+  HAL Keccak stats: hw_calls 10343 sw_calls 56 hw_fail 0 hw_busy 0
+
+Overlap of HAL calls served by the hardware in progress at the same time
+  (an interval is the whole HAL call: lock, buffer copies and register set-up included, so this is an
+   upper bound on the time both ENGINES computed together; the engine phase alone is not timed)
+  threads pinned to separate cores; both running: 5.000 s (start offset 0.001 ms)
+  AES calls overlapping a Keccak call: 3275 of 4160 (78.7%)
+  Keccak calls overlapping an AES call: 9489 of 10343 (91.7%)
+  time with both HAL calls in progress: 0.488 s = 10.9% of AES call time (4.470 s), 89.0% of Keccak call time (0.548 s), 9.8% of the common window; 89.0% of the smaller (checked against --min-overlap 0.0)
+
+RESULT: FAIL as intended (--self-check-fail: every injected fault was detected)
+EXIT: 1

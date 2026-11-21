@@ -1,0 +1,52 @@
+# k3 build Sat Nov 21 10:59:19 UTC 2026 repo 60d98a8
+== keccak: make board
+cc -Wall -Wextra -O2 -std=gnu11 -o keccak_board_test keccak_board_test.c keccak_sw.c keccak_hw.c hal_keccak.c -lpthread
+keccak_hw.c: In function ‘start_core’:
+keccak_hw.c:801:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+  801 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+In file included from /usr/include/stdio.h:980,
+                 from keccak_hw.c:42:
+In function ‘snprintf’,
+    inlined from ‘start_core’ at keccak_hw.c:801:9:
+/usr/include/aarch64-linux-gnu/bits/stdio2.h:54:10: note: ‘__builtin___snprintf_chk’ output between 32 and 287 bytes into a destination of size 256
+   54 |   return __builtin___snprintf_chk (__s, __n, __USE_FORTIFY_LEVEL - 1,
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   55 |                                    __glibc_objsize (__s), __fmt,
+      |                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   56 |                                    __va_arg_pack ());
+      |                                    ~~~~~~~~~~~~~~~~~
+cc -Wall -Wextra -O2 -std=gnu11 -o keccak_nist_test keccak_nist_test.c keccak_sw.c keccak_hw.c hal_keccak.c -lpthread
+keccak_nist_test.c:54:17: warning: ‘bmask’ defined but not used [-Wunused-function]
+   54 | static uint64_t bmask(unsigned n) { return n >= 8 ? ~0ULL : (1ULL << (8 * n)) - 1; }
+      |                 ^~~~~
+keccak_hw.c: In function ‘start_core’:
+keccak_hw.c:801:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+  801 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+In file included from /usr/include/stdio.h:980,
+                 from keccak_hw.c:42:
+In function ‘snprintf’,
+    inlined from ‘start_core’ at keccak_hw.c:801:9:
+/usr/include/aarch64-linux-gnu/bits/stdio2.h:54:10: note: ‘__builtin___snprintf_chk’ output between 32 and 287 bytes into a destination of size 256
+   54 |   return __builtin___snprintf_chk (__s, __n, __USE_FORTIFY_LEVEL - 1,
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   55 |                                    __glibc_objsize (__s), __fmt,
+      |                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   56 |                                    __va_arg_pack ());
+      |                                    ~~~~~~~~~~~~~~~~~
+keccak exit: 0
+== hal_hw_test
+hal_hw_test.c:31: warning: "_GNU_SOURCE" redefined
+   31 | #define _GNU_SOURCE        /* as in the other HAL files; dma_irq.h needs O_CLOEXEC, which _POSIX_C_SOURCE 199309L hides */
+      | 
+<command-line>: note: this is the location of the previous definition
+hal_hw_test exit: 0
+== hw_error_paths
+hw_error_paths exit: 0
+-rwxrwxr-x 1 ubuntu ubuntu  76960 Nov 21 10:59 hal/hal_hw_test
+-rwxrwxr-x 1 ubuntu ubuntu  80304 Nov 21 10:59 hal_keccak/keccak_board_test
+-rwxrwxr-x 1 ubuntu ubuntu  80120 Nov 21 10:59 hal_keccak/keccak_nist_test
+-rwxrwxr-x 1 ubuntu ubuntu 297320 Nov 21 10:59 hw_error_paths
+-- git status:
+?? hw_error_paths

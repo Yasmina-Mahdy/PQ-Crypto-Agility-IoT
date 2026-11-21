@@ -1,0 +1,49 @@
+# k3 hw_error_paths (cwd repo root) Sat Nov 21 11:02:15 UTC 2026 repo 60d98a8
+clocks now: pl0_ref=99999999 (AES) pl1_ref=249999998; state=combined
+=== hw_error_paths (DMA buffer see sysfs: /sys/class/u-dma-buf/udmabuf0/size) ===
+
+[AXI-Lite] tampered input
+  encrypt 100 B + 5 B AAD                                        -> 0 (OK)  [as expected]
+  decrypt with flipped TAG bit                                   -> -3 (AUTH)  [as expected]
+    pt_out afterwards: wiped to zero; plaintext released: no; seq_num_dec = 0 (want 0)
+  no plaintext released, seq_num_dec unchanged                   [ok]
+  decrypt with flipped CIPHERTEXT bit                            -> -3 (AUTH)  [as expected]
+  decrypt with wrong AAD                                         -> -3 (AUTH)  [as expected]
+  decrypt shorter than a tag (8 B)                               -> -2 (INVALID)  [as expected]
+  NEXT operation: valid decrypt still works                      -> 0 (OK)  [as expected]
+  ... plaintext correct, seq_num_dec == 1                        [ok]
+
+[DMA] tampered input
+  encrypt 100 B + 5 B AAD                                        -> 0 (OK)  [as expected]
+  decrypt with flipped TAG bit                                   -> -3 (AUTH)  [as expected]
+    pt_out afterwards: untouched (0xAA sentinel); plaintext released: no; seq_num_dec = 0 (want 0)
+  no plaintext released, seq_num_dec unchanged                   [ok]
+  decrypt with flipped CIPHERTEXT bit                            -> -3 (AUTH)  [as expected]
+  decrypt with wrong AAD                                         -> -3 (AUTH)  [as expected]
+  decrypt shorter than a tag (8 B)                               -> -2 (INVALID)  [as expected]
+  NEXT operation: valid decrypt still works                      -> 0 (OK)  [as expected]
+  ... plaintext correct, seq_num_dec == 1                        [ok]
+
+[DMA] oversize requests (1 MiB buffer: out_off + out_len must fit)
+  encrypt 2 MiB (far over the buffer)                            -> -5 (UNSUPPORTED)  [as expected]
+  ... seq_num_enc unchanged (0)                                  [ok]
+  NEXT operation: encrypt 16 B                                   -> 0 (OK)  [as expected]
+  ... output == libsodium, seq_num_enc == 1                      [ok]
+  encrypt 524272 B (largest that fits)                           -> 0 (OK)  [as expected]
+  ... output == libsodium                                        [ok]
+  encrypt 524273 B (one byte over)                               -> -5 (UNSUPPORTED)  [as expected]
+  ... seq_num_enc unchanged                                      [ok]
+  NEXT operation: encrypt 16 B                                   -> 0 (OK)  [as expected]
+  ... output == libsodium                                        [ok]
+  encrypt with 2 MiB AAD                                         -> -5 (UNSUPPORTED)  [as expected]
+  NEXT operation: encrypt 16 B                                   -> 0 (OK)  [as expected]
+  ... output == libsodium                                        [ok]
+
+[AXI-Lite] oversize request (limit 2^32-2 blocks = ~64 GiB; refused before any register access)
+  encrypt pt_len = 2^40 (small valid pointer)                    -> -5 (UNSUPPORTED)  [as expected]
+  ... seq_num_enc unchanged                                      [ok]
+  NEXT operation: encrypt 16 B                                   -> 0 (OK)  [as expected]
+  ... output == libsodium                                        [ok]
+
+ALL AS EXPECTED: 0 unexpected result(s)
+EXIT: 0
