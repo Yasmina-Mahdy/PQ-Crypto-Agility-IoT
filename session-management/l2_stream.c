@@ -251,10 +251,10 @@ void l2s_input(l2s_t *s, const uint8_t *pkt, size_t len)
             uint32_t now = s->now_ms(s->ctx);
             s->tx_retries = 0;                   /* an answer: not the silence MAX_RETRIES is for */
             s->busy_count++;
-            if (!s->busy_since_ms) s->busy_since_ms = now | 1u;   /* nonzero: 0 means "not busy" */
+            if (!s->busy_since_ms) s->busy_since_ms = now ? now : 1u;   /* nonzero: 0 means "not busy" */
             s->rto_ms = s->rto_ms * 2 > L2S_BUSY_RTO_MAX_MS ? L2S_BUSY_RTO_MAX_MS : s->rto_ms * 2;
             s->tx_sent_ms = now;                 /* wait a full rto_ms from this reply */
-            if (now - s->busy_since_ms >= L2S_BUSY_MAX_MS) s->dead = 1;
+            if ((int32_t)(now - s->busy_since_ms) >= (int32_t)L2S_BUSY_MAX_MS) s->dead = 1;
         }
         break;
 
@@ -275,7 +275,7 @@ void l2s_tick(l2s_t *s)
     }
 
     /* Bounded even if a full peer stops answering BUSY but keeps the link alive otherwise. */
-    if (s->busy_since_ms && now - s->busy_since_ms >= L2S_BUSY_MAX_MS) { s->dead = 1; return; }
+    if (s->busy_since_ms && (int32_t)(now - s->busy_since_ms) >= (int32_t)L2S_BUSY_MAX_MS) { s->dead = 1; return; }
 
     if (s->tx_inflight || s->tx_fin_inflight) {
         if (now - s->tx_sent_ms < s->rto_ms) return;

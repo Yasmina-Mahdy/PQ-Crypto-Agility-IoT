@@ -44,11 +44,11 @@ for n in $(grep -E '^[a-z0-9_]+$' wolfcrypt_min/sources.txt); do WC_SRCS="$WC_SR
 for v in cls pq both; do
     EXTRA=""; [ "$v" = pq ] && EXTRA="-DDEVICE_PQ_KEM"; [ "$v" = both ] && EXTRA="-DDEVICE_PQ_KEM -DDEVICE_PQ_SIG"
     mkdir -p "$T/obj_$v"
-    for f in session-management/device_session.c Crypto/src/crypto_api_wolf.c session-management/l2_link.c \
+    for f in session-management/device_session.c risk_v2/src/wire/rv2_wire_codec.c Crypto/src/crypto_api_wolf.c session-management/l2_link.c \
              session-management/l2_stream.c trust/src/cert_verify.c $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC \
              $TRUST_PORT_SRC trust/src/trust_backend_wolfssl.c $WC_SRCS; do
         o="$T/obj_$v/$(echo "$f" | tr '/' '_').o"
-        $CC -std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS $EXTRA -I. -I./session-management -I./Crypto/include \
+        $CC -std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS $EXTRA -I. -I./session-management -I./risk_v2/include -I./Crypto/include \
             -I./esp32/components/wolfcrypt_min/include -I./wolfcrypt_min -I"$WOLFSSL_ROOT" -I"$T/gen" -I"$T/gen/client" \
             -c "$f" -o "$o" || { echo "device build failed: $f ($v)"; exit 1; }
     done

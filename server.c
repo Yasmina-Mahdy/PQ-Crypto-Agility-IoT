@@ -1568,6 +1568,9 @@ int main(int argc, char *argv[]) {
         return rrc;
     }
 
+    static srv_ctx_t s_tmpl;                    /* identity only: each connection starts from it */
+    memcpy(&s_tmpl, &s, sizeof(s));
+
     int listen_fd = -1;
     if (l2_spec) {
         l2 = l2_open(l2_spec);
@@ -1601,6 +1604,11 @@ int main(int argc, char *argv[]) {
         }
 
         int handshook = 0;
+        /* Every connection starts from the identity-only context, as server_router() does per
+         * connection: with --reconnect the previous session's transcript hash, sequence numbers,
+         * streams and keys must not carry over (a carried-over transcript made every handshake
+         * after the first fail CertVerify). */
+        memcpy(&s, &s_tmpl, sizeof(s));
         if (conn_fd < 0) rc = 1;
         else             rc = run_session(&s, conn_fd, peer_ip, &handshook);
 
@@ -1614,5 +1622,6 @@ int main(int argc, char *argv[]) {
     if (listen_fd >= 0) close(listen_fd);
     if (l2) l2_close(l2);
     sodium_memzero(s.id_sk, sizeof(s.id_sk));
+    sodium_memzero(s_tmpl.id_sk, sizeof(s_tmpl.id_sk));
     return rc;
 }
