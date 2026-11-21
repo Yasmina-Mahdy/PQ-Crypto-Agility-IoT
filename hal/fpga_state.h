@@ -49,4 +49,17 @@ static inline int fpga_state_is(const char *design)
     return strcmp(t, design) == 0;
 }
 
+/* 1: the state file says exactly "combined" (one bitstream with both designs); 0: it exists and says something else;
+ * -1: there is no file. */
+static inline int fpga_state_is_combined(void)
+{
+    FILE *f = fopen(fpga_state_path(), "r");
+    if (!f) return -1;
+    char t[32] = "";
+    if (!fgets(t, sizeof t, f)) t[0] = '\0';
+    fclose(f);
+    t[strcspn(t, " \t\r\n")] = '\0';
+    return strcmp(t, "combined") == 0;
+}
+
 #endif /* FPGA_STATE_H */
