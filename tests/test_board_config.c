@@ -108,8 +108,8 @@ int main(void) {
         char lab[96];
         sim_id = ids[i]; clear_log(); unsetenv("PQ_ID_CHECK");
         snprintf(lab, sizeof lab, "default mode, ID reads 0x%08x: AXI-Lite and DMA still OK", ids[i]);
-        CHECK(lab, axi_enc() == CRYPTO_OK && dma_enc() == CRYPTO_OK);
-        CHECK("  ...and the ID register was not even read", id_reads == 0);
+        CHECK(lab, axi_enc() == CRYPTO_OK && id_reads == 0 && dma_enc() == CRYPTO_OK);
+        CHECK("  ...the AXI-Lite path does not read the ID with the check off; the DMA path reads it ONCE per mapping of the core (task 5: for the soft-reset gating, no warning)", id_reads == 1);
         setenv("PQ_ID_CHECK", "warn", 1); clear_log();
         snprintf(lab, sizeof lab, "warn mode, ID reads 0x%08x: AXI-Lite and DMA still OK", ids[i]);
         CHECK(lab, axi_enc() == CRYPTO_OK && dma_enc() == CRYPTO_OK);
