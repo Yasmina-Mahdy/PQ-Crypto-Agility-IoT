@@ -124,7 +124,8 @@ static void *busy_writer(void *arg)
 {
     int fd = *(int *)arg;
     while (bw < NB) {
-        ssize_t k = send(fd, bsrc + bw, NB - bw, MSG_NOSIGNAL);
+        size_t chunk = NB - bw < 4096 ? NB - bw : 4096;     /* small chunks: bw shows the progress */
+        ssize_t k = send(fd, bsrc + bw, chunk, MSG_NOSIGNAL);
         if (k <= 0) { bw_err = 1; break; }
         bw += (size_t)k;
     }
