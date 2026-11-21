@@ -1,8 +1,18 @@
 # KR260 combined bitstream, board session 2026-11-21
 
-Date: 2026-11-21 (board clock UTC, about 10:43 to 12:31).
+Date: 2026-11-21 (board clock UTC, about 10:43 to 13:38).
 Board: AMD/Xilinx KR260 (Kria K26 SOM), Ubuntu kernel 6.8.0-1036-xilinx, reached over eth0.
 Code on the board: commit 60d98a8 (branch pynqz2-w5-board-config), cloned to ~/pq-60d98a8.
+
+Which code produced which results:
+- K1-K11 used code 60d98a8, with the AES DMA buffer in its old default, uncached write-combine mode
+  (32-bit copies). Their AES numbers describe that mode.
+- K12 used branch hal-kr260-cached-default (commits 4ec7f5c, b0dad3d, efe654a, ba77294) in a copy on the
+  board, ~/pq-cachedefault: cached DMA mode by default on kr260_combined. k12/k12_sources.txt has the
+  sha256 of every changed file.
+- The K7 benchmark is the "before" for AES. An "after" run of the benchmark with the new default is still
+  to do.
+- PYNQ-Z2 results are not included; this folder is the KR260 only.
 Concurrent test: tools/hw_concurrent_test.c from branch hw-concurrent-test, commits 6e3181e, 9b917ae,
 f78896b, a606bd2 (the copy on the board was not committed there).
 Libraries: libsodium 1.0.23 and liboqs 0.15.0, read from the board's older checkout (not rebuilt);
@@ -90,6 +100,52 @@ K7 benchmark (tools/pq_benchmark.py):
   0.1 us per 136-byte block.
 - No throttling: CPU fixed at 1.333 GHz (no cpufreq driver), AMS temperatures 27-30 C before and after.
 
+K9 AES DMA micro-test (k9/; code 60d98a8, uncached default): the read-back from the uncached buffer is
+the limit.
+- CPU copies on /dev/udmabuf0 mapped as the HAL maps it (O_SYNC): the HAL's 32-bit read loop 32.8 MB/s,
+  its 32-bit writes 663 MB/s; memcpy reads 193 MB/s, memcpy writes 4884 MB/s; malloc about 5.5 GB/s.
+- A 64 KB encrypt through the HAL took 2362 us per call, 2356 us of it user CPU time (4 KB: 159 us).
+  With interrupts and no poll window: 2423 us, 1000 voluntary context switches, CPU still 97 % busy.
+- From the code: per 64 KB encrypt 49152 uncached 32-bit stores and 16388 uncached 32-bit loads, and 28
+  register writes per call whatever the size.
+
+K10 AES_GCM_DMA_CACHED=1 (k10/; code 60d98a8, the existing opt-in cached mode):
+- 64 KB encrypt 2372 -> 778.5 us (27.6 -> 84.2 MB/s), 4 KB 160.8 -> 69.6 us; every ciphertext and tag of
+  4000 calls (own plaintext each) matched OpenSSL.
+- With the option on: hal_hw_test 808/808, hw_crypto_api_crosscheck 3654 checks with software fallback 0,
+  hw_concurrent_test 0 mismatches. A 16 B DMA call got slower (15.6 vs 8.3 us: two sysfs syncs per call).
+- No board change was needed (quirk-mmap on, sync_mode 2 accepted). udmabuf1, the Keccak buffer, is in
+  sync_mode 1. Keccak has no cached option; it reads its digest with 128-bit loads (32 B in 0.23 us, about
+  15 % of its 1.55 us finish-and-copy-out step) and serves outputs above 1016 B in software.
+
+K11 phase timing (k11/; code 60d98a8 plus a timestamped scratch copy of aes_gcm_dma.c): the HAL's 32-bit
+copy helpers are the cost.
+- Without O_SYNC the u-dma-buf mapping is Normal write-back cacheable (driver source; confirmed by speed
+  and cache counters, same as malloc memory).
+- Cached mode, 64 KB, 763 us per call: read-out 418 us (55 %), zeroing the input 86, writing it 91, wipe
+  86, hardware wait 45 (6 %), the two cache syncs 24.
+- The HAL's 32-bit read helper reaches about 160 MB/s on the cached mapping and on malloc alike (35
+  instructions per word); memcpy reads it at 2634 MB/s cold and 4953 MB/s warm.
+- Ceiling experiment on the copy (not the HAL): memcpy read-out, no input zeroing, no wipe 201 us
+  (325 MB/s); with memcpy for the input too 130 us (505 MB/s); every result matched OpenSSL.
+
+K12 HAL change (k12/; branch hal-kr260-cached-default):
+- Cached DMA mode is the default on kr260_combined; AES_GCM_DMA_CACHED=0 forces the old mode and =1 forces
+  cached on any board; pynqz2, the single-design kr260 and an unknown board stay uncached. One stderr line
+  says which mode is active and why. In cached mode: memcpy copies, only the padding bytes zeroed, the
+  plaintext wipe kept (memset plus a cache clean, on success, error and timeout paths). AXI-Lite/DMA
+  threshold 128 B in cached mode (measured crossover about 105 B; 17 B stays for the uncached mode;
+  AES_GCM_DMA_MIN_BYTES overrides both). The uncached path is unchanged.
+- Padding and wipe on the hardware: 134 jobs per mode, 0 mismatches, padding zero when every cached job
+  started, 0 plaintext bytes left in DRAM after any call, the same output with the default, =1 and =0.
+- hal_hw_test 808/808 (DMA 64 KB 126 us, 519 MB/s); hw_crypto_api_crosscheck 3654 checks, software
+  fallback 0, in three runs: default (128 B), AES_GCM_DMA_MIN_BYTES=17, AES_GCM_DMA_CACHED=0 (the first run
+  stopped on the test's old 17 B path expectation; fixed in efe654a); test_multi_session_hw 57/57 with a
+  hardware share of 47.9 / 21.7 / 22.2 / 12.7 % at N = 2 / 4 / 8 / 16 (K6: 26.8 / 8.2 / 10.0 / 6.1 %);
+  hw_concurrent_test 20 s 0 mismatches, 0 unexpected fallbacks, Keccak unchanged.
+- Through the HAL: 64 KB 149.6 us (438 MB/s) vs 2349.6 us with =0; 4 KB 34.3 us vs 158.8 us.
+- Gateway startup prints the new mode line; SHA-3 on the FPGA 1624 calls, 0 failed.
+
 No new dmesg lines during the session. SSH stayed up; the board did not reboot.
 
 ## Caveats
@@ -109,6 +165,9 @@ No new dmesg lines during the session. SSH stayed up; the board did not reboot.
 - The concurrent-test overlap is whole-HAL-call time (lock, copies, register set-up and engine), an
   upper bound on the time both engines computed together.
 - A kria-dashboard web service (snap) ran in the background during all runs.
+- The AES hardware numbers of K1-K11 (including the K7 benchmark) are for the old uncached DMA mode; the
+  cached default of K12 has not been through the full benchmark yet.
+- PYNQ-Z2: not run in this session; the cached mode stays off there until its own correctness run.
 
 ## Files
 
@@ -172,6 +231,19 @@ K7:
 K8:
 - k8_env.log: final checkclk, status, ID registers, kernel, firmware and bitstream sha256, code
   commit, folder size.
+
+K9-K12 have their own folders:
+- k9/: code notes on the AES DMA path, udmabuf_rw.c and its log (copy speed on the buffer), aes_split.c
+  and its log (whole calls with CPU time and context switches), end checks.
+- k10/: code notes on AES_GCM_DMA_CACHED=1 and the Keccak buffer, default vs cached timing
+  (aes_cached.c), correctness runs with the option on, the read micro-test of both buffers (kread.c), the
+  Keccak output test (keccak_out.c, shakecheck.py, vectors), end checks.
+- k11/: u-dma-buf driver notes, phase timing of a scratch copy of aes_gcm_dma.c (make_phases_copy.py,
+  aes_gcm_dma_phases.c, phases.c), read loops with cache counters (read_loops.c), the ceiling experiment,
+  end checks.
+- k12/: build log, padding and wipe (padwipe.c), the AXI-Lite/DMA sweep (sweep.c), hal_hw_test,
+  hw_crypto_api_crosscheck (three runs), test_multi_session_hw, hw_concurrent_test, timing default vs =0
+  (aes_timing.c), gateway startup, end checks, and k12_sources.txt (sha256 of the changed files).
 
 Each benchmark folder holds summary.csv (median/min/max per cell), raw.csv (every repeat),
 skipped.csv, baseline_check.csv, metadata.json, run.log and the tool's own README.md.
