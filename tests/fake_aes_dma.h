@@ -78,8 +78,10 @@ static void fk_complete_now(void) {          /* the job is done: IOC status up, 
 static void *fk_thread(void *a) { (void)a; usleep((useconds_t)atomic_load(&fk_scn.delay_us)); fk_complete_now(); return NULL; }
 static void fk_join(void) { if (fk_th_live) { pthread_join(fk_th, NULL); fk_th_live = 0; } }
 
+static void (*fk_stream_hook)(void);        /* optional: called when STREAM fires, before the fake reads the input (tests inspect the buffer) */
 static void fk_launch(void) {
     fk_join();
+    if (fk_stream_hook) fk_stream_hook();
     atomic_fetch_add(&fk_stream_launches, 1); atomic_store(&fk_decrypt_seen_at_stream, fk_decrypt); atomic_store(&fk_result_valid, 1);
     atomic_fetch_add(&fk_streams, 1);
     fk_compute();
