@@ -12,7 +12,7 @@ The KR260 has about 2.2x the LUTs, 5.7x the DSPs and a 64-bit CPU at twice the c
 | Flip-flops | 106,400 [DS190] | 28% (B's report, design to be confirmed) | 234,240 [DS987] | 8,427 used (3.60%) |
 | Block RAM / DSP | 140 x 36 Kb (4.9 Mb) / 220 [DS190] | BRAM 6%, DSP 0 (B's report, design to be confirmed) | 144 x 36 Kb (5.1 Mb) + 64 UltraRAM / 1,248 [DS987] | 0 / 0, pure logic |
 | CPU | 2x Cortex-A9, 32-bit. 667 MHz max at -1 [DS190]; 650 MHz on the board [TUL] | read on the board | 4x Cortex-A53, 64-bit. 1,333 MHz max at -2 [DS925]; 1.5 GHz is the -3 grade | read on the board |
-| Fabric clock | set per design | 100 MHz (`fclk0`, 17 Nov run). The combined build runs `fclk0` = 100 MHz (AES) and `fclk1` = 50 MHz (Keccak) | set per design | 100 MHz (`pl0_ref` = 99,999,999 Hz); Fmax about 187 MHz from timing slack. The combined build runs `pl_clk0` = 99,999,999 Hz (AES) and `pl_clk1` = 249,999,998 Hz (Keccak), which may become 199,999,998 Hz |
+| Fabric clock | set per design | 100 MHz (`fclk0`, 17 Nov run). The combined build runs `fclk0` = 100 MHz (AES) and `fclk1` = 58.82 MHz (Keccak; 58,823,529 Hz) | set per design | 100 MHz (`pl0_ref` = 99,999,999 Hz); Fmax about 187 MHz from timing slack. The combined build runs `pl_clk0` = 99,999,999 Hz (AES) and `pl_clk1` = 249,999,998 Hz (Keccak), which may become 199,999,998 Hz |
 | PS-PL AXI data width | GP 32-bit, HP 32 or 64-bit, ACP 64-bit [DS190] | AXI-Lite 32-bit; DMA width: read from the `.hwh` | HP, HPC and LPD slave ports 32, 64 or 128-bit [PG201]; master (HPM) widths not stated on that page | read from B's block design |
 | DDR | 512 MB DDR3, 16-bit bus [TUL-Farnell]; 1 GB address space [DS190] | CMA 128 MB; buffers 1 MiB (AES) + 4 MiB (Keccak) | 4 GB, 64-bit DDR4 [DS987] | read on the board |
 | DMA address width | AXI DMA IP supports above 32 bits (the `_MSB` registers) [PG021]; 1 GB of DDR fits in 32 | read from the `.hwh` | same IP; 4 GB of DDR | read from B's design; the Keccak driver skips `_MSB` writes at 32-bit |
@@ -25,13 +25,29 @@ Relayed by B on 21 Nov 2026; the report files themselves have not been seen, so 
 | --- | --- | --- |
 | Z2 utilisation | LUT 80%, FF 28%, BRAM 6%, DSP 0 | design to be confirmed (probably the combined build) |
 | Z2 AES | 100 MHz, WNS +0.428 ns | not stated |
-| Z2 Keccak | failed timing at 250 MHz (worst path 14.1 ns); rebuilt at 50 MHz; new numbers still to come | Keccak |
+| Z2 Keccak | failed timing at 250 MHz (worst path 14.1 ns); a 50 MHz rebuild was planned, then built at 58.82 MHz instead: WNS +1.249 ns, WHS +0.032 ns (section "Z2 timing, B's rebuild" below); utilisation of the rebuild still to come | Keccak |
 | KR260 AES | 100 MHz, WNS +3.264 ns | design to be confirmed |
 | KR260 Keccak | 250 MHz, WNS +0.438 ns, WHS about 0.01 ns | Keccak |
 
 **Open conflict (kept visible).** This document already has KR260 AES WNS 4.653 ns at 100 MHz from the AES-only Vivado report (6,948 LUTs, 5.93%). B's +3.264 ns for the KR260 AES at 100 MHz is a different number, probably from the combined design (where the AES core shares the fabric with Keccak). Both stay in this document, each labelled with its design: 4.653 ns = AES-only design; 3.264 ns = design to be confirmed. Question for B: which design is each number from?
 
-Clocks of the combined builds (from the board config): Z2 `fclk0` = 100 MHz (AES) and `fclk1` = 50 MHz (Keccak); KR260 `pl_clk0` = 99,999,999 Hz (AES) and `pl_clk1` = 249,999,998 Hz (Keccak), which may become 199,999,998 Hz.
+Clocks of the combined builds (from the board config): Z2 `fclk0` = 100 MHz (AES) and `fclk1` = 58.82 MHz = 58,823,529 Hz (Keccak; the kernel may read 58,823,528); KR260 `pl_clk0` = 99,999,999 Hz (AES) and `pl_clk1` = 249,999,998 Hz (Keccak), which may become 199,999,998 Hz.
+
+## Z2 timing, B's rebuild (combined bitstream, FCLK1 at 58.82 MHz)
+
+Relayed by B; the report files have not been seen. B asked for 60 MHz on `FCLK_CLK1` and got 58.823528 MHz (1000 MHz IO PLL / 17); the kernel may read it
+back as 58,823,529 Hz, which is the value in the board config (1 % tolerance). AES (`FCLK0`) stays at 100 MHz.
+
+| Domain | Clock | WNS | WHS |
+| --- | --- | --- | --- |
+| AES | 100 MHz | +0.388 ns | +0.013 ns |
+| Keccak | 58.82 MHz | +1.249 ns | +0.032 ns |
+
+- **CDC:** clean apart from 2 expected CDC-11 warnings on the SmartConnect reset fan-out.
+- **Why 58.82 MHz and not 50 MHz (as B stated):** the Keccak `tkeep` path is 14.1 ns, and 58.82 MHz (a 17 ns period) is the fastest PS divider that meets it. The `tkeep`
+  RTL fix is planned for later.
+- **Earlier report vs this one:** B's first 21 Nov report gave Z2 AES WNS +0.428 ns at 100 MHz; this rebuild gives +0.388 ns. Both are kept: they are different builds
+  (design to be confirmed for the first), and the open question to B is which numbers belong to which bitstream.
 
 ## Caveats from checking the sources
 
@@ -73,7 +89,7 @@ Each item compares a real reading with a limit in the table above. The commands 
 The utilisation and timing half of task 9 needs these. B's percentages and WNS of 21 Nov are in the section above; what is still missing:
 
 - Z2 AES design: absolute counts (LUT, FF, BRAM, DSP) and Fmax (only percentages and WNS were given).
-- Z2 Keccak design at 50 MHz (the rebuild): utilisation and timing.
+- Z2 Keccak design at 58.82 MHz (the rebuild): utilisation (timing is in the section above).
 - The `.hwh` for each Z2 design, for DMA widths, address width and which PS port the DMA uses.
 - Keccak design reports for the KR260 in absolute counts, and for the Z2 once it exists.
 - The combined AES+Keccak bitstream's reports in absolute counts, and its address map and interrupt wiring.
@@ -95,7 +111,7 @@ Read as search results only, not opened in full:
 - [TUL-Farnell] [TUL PYNQ-Z2 product specification](https://www.farnell.com/datasheets/2632678.pdf)
 - [AMD KR260 page](https://www.amd.com/en/products/system-on-modules/kria/k26/kr260-robotics-starter-kit.html)
 
-B's reports, relayed 21 Nov 2026 (report files not seen).
+B's reports, relayed 21 Nov 2026 (report files not seen), and B's Z2 rebuild at 58.82 MHz (timing numbers relayed, report files not seen).
 
 From the project docs: `handoff_master.md` (KR260 AES Vivado report: 6,948 LUTs, 8,427 FFs, 100 MHz, WNS 4.653 ns) and `claude/pynq_z2_progress_2026-11-17.md` (Z2 100 MHz fclk0, 128 MB CMA, buffer addresses).
 

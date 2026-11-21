@@ -7,7 +7,7 @@
 What it does, in ONE process: Overlay(bit) is loaded, the .dtbo is inserted, then fclk0 AND fclk1 are read back and
 compared with the board's expected clocks. The expected values and the tolerance are NOT in this file: they are the
 PQ_CLK_* lines of hal/board_config.h (the one place to edit; this script reads that header).
-  pynqz2          fclk0 (AES) 100 MHz, fclk1 (Keccak) 50 MHz        read with pynq.Clocks
+  pynqz2          fclk0 (AES) 100 MHz, fclk1 (Keccak) 58.82 MHz (58,823,529 Hz)   read with pynq.Clocks
   kr260_combined  pl_clk0 (AES) 99,999,999 Hz, pl_clk1 (Keccak) 249,999,998 Hz   read from /sys/kernel/debug/clk/pl{0,1}_ref
 
 On a mismatch it REFUSES: exit status 3, a message with expected vs read for both clocks, and nothing further happens.
