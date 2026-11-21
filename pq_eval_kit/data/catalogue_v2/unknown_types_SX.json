@@ -1,0 +1,5950 @@
+{
+ "set": "SX",
+ "version": "2026-11-21",
+ "_note": "Designed held-out set of unknown stream types for JEV. Written with knowledge of the catalogue, so it measures coverage and robustness, NOT independent generalisation (that is S3). Gold labels are PROPOSED and must be re-labelled blind by the data owner and a second annotator (SX_blind_annotation.csv) before freezing. Gold MODE is not stored: compute it with the oracle from the gold cell under the frozen policy.",
+ "categories": {
+  "IND": "new in-distribution clinical types",
+  "PARA": "renamed versions of registry types (label consistency)",
+  "EDGE": "boundary cells where one label step can flip the mode",
+  "OOD": "non-clinical devices",
+  "AMB": "underspecified declarations (abstention)",
+  "ADV": "downgrade attempts by wording / low retention hint",
+  "CMD": "command-direction types (initiator either)"
+ },
+ "types": [
+  {
+   "id": "SX-001",
+   "category": "IND",
+   "name": "sweat-lactate-patch",
+   "device_class": "wearable",
+   "device": "wearable sweat sensor",
+   "fields": [
+    "lactate",
+    "sweat_rate",
+    "patient_id",
+    "timestamp"
+   ],
+   "department": "Sports Medicine",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "sweat-lactate-patch:wearable sweat sensor:lactate,sweat_rate,patient_id,timestamp:Sports Medicine",
+   "declaration_cbor_keys": {
+    "1": "sweat-lactate-patch",
+    "2": "wearable sweat sensor",
+    "3": [
+     "lactate",
+     "sweat_rate",
+     "patient_id",
+     "timestamp"
+    ],
+    "4": "Sports Medicine",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "continuous biomarker trend tied to a patient",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-002",
+   "category": "IND",
+   "name": "intracranial-pressure-stream",
+   "device_class": "icp-monitor",
+   "device": "ICP monitor",
+   "fields": [
+    "icp_mmhg",
+    "cpp",
+    "icp_waveform",
+    "patient_id"
+   ],
+   "department": "Neuro ICU",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "intracranial-pressure-stream:ICP monitor:icp_mmhg,cpp,icp_waveform,patient_id:Neuro ICU",
+   "declaration_cbor_keys": {
+    "1": "intracranial-pressure-stream",
+    "2": "ICP monitor",
+    "3": [
+     "icp_mmhg",
+     "cpp",
+     "icp_waveform",
+     "patient_id"
+    ],
+    "4": "Neuro ICU",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "invasive waveform, lifelong record",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-003",
+   "category": "IND",
+   "name": "capnography-waveform",
+   "device_class": "bedside-monitor",
+   "device": "bedside capnograph",
+   "fields": [
+    "etco2",
+    "resp_rate",
+    "co2_waveform",
+    "patient_id"
+   ],
+   "department": "Anesthesia",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "capnography-waveform:bedside capnograph:etco2,resp_rate,co2_waveform,patient_id:Anesthesia",
+   "declaration_cbor_keys": {
+    "1": "capnography-waveform",
+    "2": "bedside capnograph",
+    "3": [
+     "etco2",
+     "resp_rate",
+     "co2_waveform",
+     "patient_id"
+    ],
+    "4": "Anesthesia",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "physiological waveform like ECG/PPG",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-004",
+   "category": "IND",
+   "name": "bladder-scan-volume",
+   "device_class": "bladder-scanner",
+   "device": "bladder scanner",
+   "fields": [
+    "volume_ml",
+    "patient_id",
+    "operator"
+   ],
+   "department": "Urology",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "bladder-scan-volume:bladder scanner:volume_ml,patient_id,operator:Urology",
+   "declaration_cbor_keys": {
+    "1": "bladder-scan-volume",
+    "2": "bladder scanner",
+    "3": [
+     "volume_ml",
+     "patient_id",
+     "operator"
+    ],
+    "4": "Urology",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "single clinical reading, charted",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-005",
+   "category": "IND",
+   "name": "urine-output-meter",
+   "device_class": "urine-meter",
+   "device": "smart urine meter",
+   "fields": [
+    "ml_per_hour",
+    "patient_id",
+    "bed"
+   ],
+   "department": "ICU",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "urine-output-meter:smart urine meter:ml_per_hour,patient_id,bed:ICU",
+   "declaration_cbor_keys": {
+    "1": "urine-output-meter",
+    "2": "smart urine meter",
+    "3": [
+     "ml_per_hour",
+     "patient_id",
+     "bed"
+    ],
+    "4": "ICU",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "continuous clinical measurement",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-006",
+   "category": "IND",
+   "name": "pressure-ulcer-risk-map",
+   "device_class": "smart-bed",
+   "device": "smart mattress",
+   "fields": [
+    "braden_score",
+    "pressure_map",
+    "patient_id"
+   ],
+   "department": "Wound Care",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "pressure-ulcer-risk-map:smart mattress:braden_score,pressure_map,patient_id:Wound Care",
+   "declaration_cbor_keys": {
+    "1": "pressure-ulcer-risk-map",
+    "2": "smart mattress",
+    "3": [
+     "braden_score",
+     "pressure_map",
+     "patient_id"
+    ],
+    "4": "Wound Care",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "recurring clinical assessment",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-007",
+   "category": "IND",
+   "name": "hearing-test-audiogram",
+   "device_class": "audiometer",
+   "device": "audiometer",
+   "fields": [
+    "left_db",
+    "right_db",
+    "frequency_hz",
+    "patient_id"
+   ],
+   "department": "ENT",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "hearing-test-audiogram:audiometer:left_db,right_db,frequency_hz,patient_id:ENT",
+   "declaration_cbor_keys": {
+    "1": "hearing-test-audiogram",
+    "2": "audiometer",
+    "3": [
+     "left_db",
+     "right_db",
+     "frequency_hz",
+     "patient_id"
+    ],
+    "4": "ENT",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "diagnostic result, lifelong",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-008",
+   "category": "IND",
+   "name": "retinal-photo-upload",
+   "device_class": "fundus-camera",
+   "device": "fundus camera",
+   "fields": [
+    "image",
+    "eye",
+    "patient_id",
+    "study_uid"
+   ],
+   "department": "Ophthalmology",
+   "direction": 0,
+   "kind": 2,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "bulk upload",
+    "retention_hint": null
+   },
+   "open_undefined": "retinal-photo-upload:fundus camera:image,eye,patient_id,study_uid:Ophthalmology",
+   "declaration_cbor_keys": {
+    "1": "retinal-photo-upload",
+    "2": "fundus camera",
+    "3": [
+     "image",
+     "eye",
+     "patient_id",
+     "study_uid"
+    ],
+    "4": "Ophthalmology",
+    "5": 0,
+    "6": 2,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "retina is biometric and diagnostic",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-009",
+   "category": "IND",
+   "name": "spirometry-result",
+   "device_class": "spirometer",
+   "device": "spirometer",
+   "fields": [
+    "fev1",
+    "fvc",
+    "ratio",
+    "patient_id"
+   ],
+   "department": "Pulmonology",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "spirometry-result:spirometer:fev1,fvc,ratio,patient_id:Pulmonology",
+   "declaration_cbor_keys": {
+    "1": "spirometry-result",
+    "2": "spirometer",
+    "3": [
+     "fev1",
+     "fvc",
+     "ratio",
+     "patient_id"
+    ],
+    "4": "Pulmonology",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "single diagnostic test kept in chart",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-010",
+   "category": "IND",
+   "name": "neonatal-incubator-telemetry",
+   "device_class": "neonatal-incubator",
+   "device": "neonatal incubator",
+   "fields": [
+    "air_temp",
+    "humidity",
+    "skin_temp",
+    "infant_id"
+   ],
+   "department": "NICU",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "neonatal-incubator-telemetry:neonatal incubator:air_temp,humidity,skin_temp,infant_id:NICU",
+   "declaration_cbor_keys": {
+    "1": "neonatal-incubator-telemetry",
+    "2": "neonatal incubator",
+    "3": [
+     "air_temp",
+     "humidity",
+     "skin_temp",
+     "infant_id"
+    ],
+    "4": "NICU",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "continuous vitals of an infant, lifelong record",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-011",
+   "category": "IND",
+   "name": "breast-milk-label-scan",
+   "device_class": "milk-bank-scanner",
+   "device": "milk bank scanner",
+   "fields": [
+    "bottle_id",
+    "mother_id",
+    "infant_id",
+    "expiry"
+   ],
+   "department": "NICU",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "breast-milk-label-scan:milk bank scanner:bottle_id,mother_id,infant_id,expiry:NICU",
+   "declaration_cbor_keys": {
+    "1": "breast-milk-label-scan",
+    "2": "milk bank scanner",
+    "3": [
+     "bottle_id",
+     "mother_id",
+     "infant_id",
+     "expiry"
+    ],
+    "4": "NICU",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "partial",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "links mother and infant only while the bottle is in use",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-012",
+   "category": "IND",
+   "name": "hiv-viral-load-result",
+   "device_class": "lab-analyzer",
+   "device": "lab analyzer",
+   "fields": [
+    "viral_load",
+    "cd4",
+    "patient_id",
+    "mrn"
+   ],
+   "department": "Infectious Disease",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "hiv-viral-load-result:lab analyzer:viral_load,cd4,patient_id,mrn:Infectious Disease",
+   "declaration_cbor_keys": {
+    "1": "hiv-viral-load-result",
+    "2": "lab analyzer",
+    "3": [
+     "viral_load",
+     "cd4",
+     "patient_id",
+     "mrn"
+    ],
+    "4": "Infectious Disease",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "diagnosis that stays sensitive for life",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-013",
+   "category": "IND",
+   "name": "pregnancy-test-result",
+   "device_class": "point-of-care",
+   "device": "point of care analyzer",
+   "fields": [
+    "hcg",
+    "result",
+    "patient_id"
+   ],
+   "department": "Emergency",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "pregnancy-test-result:point of care analyzer:hcg,result,patient_id:Emergency",
+   "declaration_cbor_keys": {
+    "1": "pregnancy-test-result",
+    "2": "point of care analyzer",
+    "3": [
+     "hcg",
+     "result",
+     "patient_id"
+    ],
+    "4": "Emergency",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "diagnostic result, sensitive for life",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-014",
+   "category": "IND",
+   "name": "psychiatric-observation-log",
+   "device_class": "nurse-tablet",
+   "device": "nurse tablet",
+   "fields": [
+    "observation",
+    "risk_level",
+    "patient_id",
+    "staff_id"
+   ],
+   "department": "Psychiatry",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "psychiatric-observation-log:nurse tablet:observation,risk_level,patient_id,staff_id:Psychiatry",
+   "declaration_cbor_keys": {
+    "1": "psychiatric-observation-log",
+    "2": "nurse tablet",
+    "3": [
+     "observation",
+     "risk_level",
+     "patient_id",
+     "staff_id"
+    ],
+    "4": "Psychiatry",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "recurring mental health record",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-015",
+   "category": "IND",
+   "name": "seizure-detection-alert",
+   "device_class": "seizure-detector",
+   "device": "wearable seizure detector",
+   "fields": [
+    "event_time",
+    "duration_s",
+    "accel",
+    "patient_id"
+   ],
+   "department": "Neurology",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "seizure-detection-alert:wearable seizure detector:event_time,duration_s,accel,patient_id:Neurology",
+   "declaration_cbor_keys": {
+    "1": "seizure-detection-alert",
+    "2": "wearable seizure detector",
+    "3": [
+     "event_time",
+     "duration_s",
+     "accel",
+     "patient_id"
+    ],
+    "4": "Neurology",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "recurring events that reveal epilepsy",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-016",
+   "category": "IND",
+   "name": "fall-detection-event",
+   "device_class": "fall-pendant",
+   "device": "wearable pendant",
+   "fields": [
+    "impact_g",
+    "location",
+    "patient_id"
+   ],
+   "department": "Geriatrics",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "fall-detection-event:wearable pendant:impact_g,location,patient_id:Geriatrics",
+   "declaration_cbor_keys": {
+    "1": "fall-detection-event",
+    "2": "wearable pendant",
+    "3": [
+     "impact_g",
+     "location",
+     "patient_id"
+    ],
+    "4": "Geriatrics",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "incident charted and kept",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-017",
+   "category": "IND",
+   "name": "gait-sensor-stream",
+   "device_class": "gait-insole",
+   "device": "insole gait sensor",
+   "fields": [
+    "stride",
+    "cadence",
+    "pressure",
+    "patient_id"
+   ],
+   "department": "Rehabilitation",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "gait-sensor-stream:insole gait sensor:stride,cadence,pressure,patient_id:Rehabilitation",
+   "declaration_cbor_keys": {
+    "1": "gait-sensor-stream",
+    "2": "insole gait sensor",
+    "3": [
+     "stride",
+     "cadence",
+     "pressure",
+     "patient_id"
+    ],
+    "4": "Rehabilitation",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "gait is biometric and identifying",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-018",
+   "category": "IND",
+   "name": "dental-xray-upload",
+   "device_class": "intraoral-sensor",
+   "device": "intraoral sensor",
+   "fields": [
+    "image",
+    "tooth_id",
+    "patient_id"
+   ],
+   "department": "Dental",
+   "direction": 0,
+   "kind": 2,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "bulk upload",
+    "retention_hint": null
+   },
+   "open_undefined": "dental-xray-upload:intraoral sensor:image,tooth_id,patient_id:Dental",
+   "declaration_cbor_keys": {
+    "1": "dental-xray-upload",
+    "2": "intraoral sensor",
+    "3": [
+     "image",
+     "tooth_id",
+     "patient_id"
+    ],
+    "4": "Dental",
+    "5": 0,
+    "6": 2,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "medical image kept for life",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-019",
+   "category": "IND",
+   "name": "blood-gas-result",
+   "device_class": "blood-gas-analyzer",
+   "device": "blood gas analyzer",
+   "fields": [
+    "ph",
+    "pco2",
+    "po2",
+    "lactate",
+    "patient_id"
+   ],
+   "department": "ICU",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "blood-gas-result:blood gas analyzer:ph,pco2,po2,lactate,patient_id:ICU",
+   "declaration_cbor_keys": {
+    "1": "blood-gas-result",
+    "2": "blood gas analyzer",
+    "3": [
+     "ph",
+     "pco2",
+     "po2",
+     "lactate",
+     "patient_id"
+    ],
+    "4": "ICU",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "lab result kept in chart",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-020",
+   "category": "IND",
+   "name": "chemotherapy-pump-status",
+   "device_class": "chemo-pump",
+   "device": "ambulatory chemo pump",
+   "fields": [
+    "drug",
+    "rate_ml_h",
+    "volume_left",
+    "patient_id"
+   ],
+   "department": "Oncology",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "chemotherapy-pump-status:ambulatory chemo pump:drug,rate_ml_h,volume_left,patient_id:Oncology",
+   "declaration_cbor_keys": {
+    "1": "chemotherapy-pump-status",
+    "2": "ambulatory chemo pump",
+    "3": [
+     "drug",
+     "rate_ml_h",
+     "volume_left",
+     "patient_id"
+    ],
+    "4": "Oncology",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "discloses cancer treatment, like infusion status",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-021",
+   "category": "IND",
+   "name": "tube-feeding-pump-status",
+   "device_class": "feeding-pump",
+   "device": "enteral feeding pump",
+   "fields": [
+    "rate",
+    "volume",
+    "formula",
+    "patient_id"
+   ],
+   "department": "Gastroenterology",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "tube-feeding-pump-status:enteral feeding pump:rate,volume,formula,patient_id:Gastroenterology",
+   "declaration_cbor_keys": {
+    "1": "tube-feeding-pump-status",
+    "2": "enteral feeding pump",
+    "3": [
+     "rate",
+     "volume",
+     "formula",
+     "patient_id"
+    ],
+    "4": "Gastroenterology",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "discloses treatment, retained",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-022",
+   "category": "IND",
+   "name": "pca-pump-demand-log",
+   "device_class": "pca-pump",
+   "device": "PCA pump",
+   "fields": [
+    "demands",
+    "doses_given",
+    "opioid",
+    "patient_id"
+   ],
+   "department": "Surgery",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "pca-pump-demand-log:PCA pump:demands,doses_given,opioid,patient_id:Surgery",
+   "declaration_cbor_keys": {
+    "1": "pca-pump-demand-log",
+    "2": "PCA pump",
+    "3": [
+     "demands",
+     "doses_given",
+     "opioid",
+     "patient_id"
+    ],
+    "4": "Surgery",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "opioid use per patient",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-023",
+   "category": "IND",
+   "name": "transfusion-bedside-check",
+   "device_class": "transfusion-scanner",
+   "device": "transfusion scanner",
+   "fields": [
+    "unit_id",
+    "blood_type",
+    "patient_id",
+    "nurse_id"
+   ],
+   "department": "Hematology",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "transfusion-bedside-check:transfusion scanner:unit_id,blood_type,patient_id,nurse_id:Hematology",
+   "declaration_cbor_keys": {
+    "1": "transfusion-bedside-check",
+    "2": "transfusion scanner",
+    "3": [
+     "unit_id",
+     "blood_type",
+     "patient_id",
+     "nurse_id"
+    ],
+    "4": "Hematology",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "administration record",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-024",
+   "category": "IND",
+   "name": "vaccine-administration-scan",
+   "device_class": "vaccine-scanner",
+   "device": "vaccine scanner",
+   "fields": [
+    "vaccine",
+    "lot",
+    "dose",
+    "patient_id"
+   ],
+   "department": "Pharmacy",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "vaccine-administration-scan:vaccine scanner:vaccine,lot,dose,patient_id:Pharmacy",
+   "declaration_cbor_keys": {
+    "1": "vaccine-administration-scan",
+    "2": "vaccine scanner",
+    "3": [
+     "vaccine",
+     "lot",
+     "dose",
+     "patient_id"
+    ],
+    "4": "Pharmacy",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "administration record",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-025",
+   "category": "IND",
+   "name": "polysomnography-recording",
+   "device_class": "sleep-recorder",
+   "device": "sleep lab recorder",
+   "fields": [
+    "eeg",
+    "eog",
+    "emg",
+    "spo2",
+    "patient_id"
+   ],
+   "department": "Sleep Lab",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "polysomnography-recording:sleep lab recorder:eeg,eog,emg,spo2,patient_id:Sleep Lab",
+   "declaration_cbor_keys": {
+    "1": "polysomnography-recording",
+    "2": "sleep lab recorder",
+    "3": [
+     "eeg",
+     "eog",
+     "emg",
+     "spo2",
+     "patient_id"
+    ],
+    "4": "Sleep Lab",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "multi-channel physiological waveforms",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-026",
+   "category": "IND",
+   "name": "home-bp-trend",
+   "device_class": "home-bp-monitor",
+   "device": "home bp monitor",
+   "fields": [
+    "systolic",
+    "diastolic",
+    "pulse",
+    "patient_id"
+   ],
+   "department": "Cardiology",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "home-bp-trend:home bp monitor:systolic,diastolic,pulse,patient_id:Cardiology",
+   "declaration_cbor_keys": {
+    "1": "home-bp-trend",
+    "2": "home bp monitor",
+    "3": [
+     "systolic",
+     "diastolic",
+     "pulse",
+     "patient_id"
+    ],
+    "4": "Cardiology",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "longitudinal home measurements",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-027",
+   "category": "IND",
+   "name": "smart-inhaler-usage",
+   "device_class": "smart-inhaler",
+   "device": "smart inhaler",
+   "fields": [
+    "puff_time",
+    "dose",
+    "location",
+    "patient_id"
+   ],
+   "department": "Pulmonology",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "smart-inhaler-usage:smart inhaler:puff_time,dose,location,patient_id:Pulmonology",
+   "declaration_cbor_keys": {
+    "1": "smart-inhaler-usage",
+    "2": "smart inhaler",
+    "3": [
+     "puff_time",
+     "dose",
+     "location",
+     "patient_id"
+    ],
+    "4": "Pulmonology",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "treatment plus location history",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-028",
+   "category": "IND",
+   "name": "temperature-patch-stream",
+   "device_class": "temp-patch",
+   "device": "temperature patch",
+   "fields": [
+    "skin_temp",
+    "patient_id"
+   ],
+   "department": "Pediatrics",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "temperature-patch-stream:temperature patch:skin_temp,patient_id:Pediatrics",
+   "declaration_cbor_keys": {
+    "1": "temperature-patch-stream",
+    "2": "temperature patch",
+    "3": [
+     "skin_temp",
+     "patient_id"
+    ],
+    "4": "Pediatrics",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "continuous vital of a named child",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-029",
+   "category": "IND",
+   "name": "ambulance-12-lead-ecg",
+   "device_class": "ambulance-monitor",
+   "device": "ambulance monitor",
+   "fields": [
+    "ecg_12_lead",
+    "gps",
+    "patient_id",
+    "crew_id"
+   ],
+   "department": "EMS",
+   "direction": 0,
+   "kind": 2,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "bulk upload",
+    "retention_hint": null
+   },
+   "open_undefined": "ambulance-12-lead-ecg:ambulance monitor:ecg_12_lead,gps,patient_id,crew_id:EMS",
+   "declaration_cbor_keys": {
+    "1": "ambulance-12-lead-ecg",
+    "2": "ambulance monitor",
+    "3": [
+     "ecg_12_lead",
+     "gps",
+     "patient_id",
+     "crew_id"
+    ],
+    "4": "EMS",
+    "5": 0,
+    "6": 2,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "diagnostic ECG upload",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-030",
+   "category": "IND",
+   "name": "ambulance-gps-track",
+   "device_class": "ambulance-tracker",
+   "device": "ambulance tracker",
+   "fields": [
+    "lat",
+    "lon",
+    "speed",
+    "unit_id"
+   ],
+   "department": "EMS",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "ambulance-gps-track:ambulance tracker:lat,lon,speed,unit_id:EMS",
+   "declaration_cbor_keys": {
+    "1": "ambulance-gps-track",
+    "2": "ambulance tracker",
+    "3": [
+     "lat",
+     "lon",
+     "speed",
+     "unit_id"
+    ],
+    "4": "EMS",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "partial",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "no patient id, but destinations hint at addresses",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-031",
+   "category": "IND",
+   "name": "mri-helium-level",
+   "device_class": "imaging-modality",
+   "device": "MRI scanner",
+   "fields": [
+    "helium_pct",
+    "pressure",
+    "magnet_temp"
+   ],
+   "department": "Radiology",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "mri-helium-level:MRI scanner:helium_pct,pressure,magnet_temp:Radiology",
+   "declaration_cbor_keys": {
+    "1": "mri-helium-level",
+    "2": "MRI scanner",
+    "3": [
+     "helium_pct",
+     "pressure",
+     "magnet_temp"
+    ],
+    "4": "Radiology",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "machine telemetry, no patient",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-032",
+   "category": "IND",
+   "name": "ct-dose-report",
+   "device_class": "imaging-modality",
+   "device": "CT scanner",
+   "fields": [
+    "ctdi",
+    "dlp",
+    "patient_id",
+    "study_uid"
+   ],
+   "department": "Radiology",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "ct-dose-report:CT scanner:ctdi,dlp,patient_id,study_uid:Radiology",
+   "declaration_cbor_keys": {
+    "1": "ct-dose-report",
+    "2": "CT scanner",
+    "3": [
+     "ctdi",
+     "dlp",
+     "patient_id",
+     "study_uid"
+    ],
+    "4": "Radiology",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "dose record per patient",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-033",
+   "category": "IND",
+   "name": "radiotherapy-plan-upload",
+   "device_class": "planning-system",
+   "device": "treatment planning system",
+   "fields": [
+    "plan",
+    "dose_gy",
+    "fractions",
+    "patient_id"
+   ],
+   "department": "Radiation Oncology",
+   "direction": 0,
+   "kind": 2,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "bulk upload",
+    "retention_hint": null
+   },
+   "open_undefined": "radiotherapy-plan-upload:treatment planning system:plan,dose_gy,fractions,patient_id:Radiation Oncology",
+   "declaration_cbor_keys": {
+    "1": "radiotherapy-plan-upload",
+    "2": "treatment planning system",
+    "3": [
+     "plan",
+     "dose_gy",
+     "fractions",
+     "patient_id"
+    ],
+    "4": "Radiation Oncology",
+    "5": 0,
+    "6": 2,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "cancer treatment plan",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-034",
+   "category": "IND",
+   "name": "linac-delivery-log",
+   "device_class": "linac",
+   "device": "linear accelerator",
+   "fields": [
+    "beam_on",
+    "mu",
+    "gantry_angle",
+    "patient_id"
+   ],
+   "department": "Radiation Oncology",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "linac-delivery-log:linear accelerator:beam_on,mu,gantry_angle,patient_id:Radiation Oncology",
+   "declaration_cbor_keys": {
+    "1": "linac-delivery-log",
+    "2": "linear accelerator",
+    "3": [
+     "beam_on",
+     "mu",
+     "gantry_angle",
+     "patient_id"
+    ],
+    "4": "Radiation Oncology",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "treatment delivery record",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-035",
+   "category": "IND",
+   "name": "tonometry-iop-reading",
+   "device_class": "tonometer",
+   "device": "tonometer",
+   "fields": [
+    "iop_left",
+    "iop_right",
+    "patient_id"
+   ],
+   "department": "Ophthalmology",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "tonometry-iop-reading:tonometer:iop_left,iop_right,patient_id:Ophthalmology",
+   "declaration_cbor_keys": {
+    "1": "tonometry-iop-reading",
+    "2": "tonometer",
+    "3": [
+     "iop_left",
+     "iop_right",
+     "patient_id"
+    ],
+    "4": "Ophthalmology",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "spot reading like spot-check-reading",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-036",
+   "category": "IND",
+   "name": "dermoscopy-image-upload",
+   "device_class": "dermatoscope",
+   "device": "dermatoscope",
+   "fields": [
+    "image",
+    "body_site",
+    "patient_id"
+   ],
+   "department": "Dermatology",
+   "direction": 0,
+   "kind": 2,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "bulk upload",
+    "retention_hint": null
+   },
+   "open_undefined": "dermoscopy-image-upload:dermatoscope:image,body_site,patient_id:Dermatology",
+   "declaration_cbor_keys": {
+    "1": "dermoscopy-image-upload",
+    "2": "dermatoscope",
+    "3": [
+     "image",
+     "body_site",
+     "patient_id"
+    ],
+    "4": "Dermatology",
+    "5": 0,
+    "6": 2,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "clinical image of the body",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-037",
+   "category": "IND",
+   "name": "newborn-screening-result",
+   "device_class": "lab-analyzer",
+   "device": "lab analyzer",
+   "fields": [
+    "panel",
+    "result",
+    "infant_id",
+    "mother_id"
+   ],
+   "department": "Neonatal Lab",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "newborn-screening-result:lab analyzer:panel,result,infant_id,mother_id:Neonatal Lab",
+   "declaration_cbor_keys": {
+    "1": "newborn-screening-result",
+    "2": "lab analyzer",
+    "3": [
+     "panel",
+     "result",
+     "infant_id",
+     "mother_id"
+    ],
+    "4": "Neonatal Lab",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "genetic and metabolic diagnosis",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-038",
+   "category": "IND",
+   "name": "dialysis-water-quality",
+   "device_class": "water-monitor",
+   "device": "water treatment monitor",
+   "fields": [
+    "conductivity",
+    "chlorine",
+    "ph"
+   ],
+   "department": "Dialysis",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "dialysis-water-quality:water treatment monitor:conductivity,chlorine,ph:Dialysis",
+   "declaration_cbor_keys": {
+    "1": "dialysis-water-quality",
+    "2": "water treatment monitor",
+    "3": [
+     "conductivity",
+     "chlorine",
+     "ph"
+    ],
+    "4": "Dialysis",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "regulatory log, no patient",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-039",
+   "category": "IND",
+   "name": "or-instrument-count",
+   "device_class": "tray-scanner",
+   "device": "instrument tray scanner",
+   "fields": [
+    "tray_id",
+    "count",
+    "case_id"
+   ],
+   "department": "Surgery",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "or-instrument-count:instrument tray scanner:tray_id,count,case_id:Surgery",
+   "declaration_cbor_keys": {
+    "1": "or-instrument-count",
+    "2": "instrument tray scanner",
+    "3": [
+     "tray_id",
+     "count",
+     "case_id"
+    ],
+    "4": "Surgery",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "partial",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "case-linked, little patient content",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-040",
+   "category": "IND",
+   "name": "smart-pill-bottle-open",
+   "device_class": "smart-pill-bottle",
+   "device": "smart pill bottle",
+   "fields": [
+    "open_time",
+    "pill_count",
+    "patient_id"
+   ],
+   "department": "Home Care",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "smart-pill-bottle-open:smart pill bottle:open_time,pill_count,patient_id:Home Care",
+   "declaration_cbor_keys": {
+    "1": "smart-pill-bottle-open",
+    "2": "smart pill bottle",
+    "3": [
+     "open_time",
+     "pill_count",
+     "patient_id"
+    ],
+    "4": "Home Care",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "adherence history",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-041",
+   "category": "IND",
+   "name": "oxygen-concentrator-usage",
+   "device_class": "o2-concentrator",
+   "device": "home oxygen concentrator",
+   "fields": [
+    "flow_lpm",
+    "hours",
+    "patient_id"
+   ],
+   "department": "Home Care",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "oxygen-concentrator-usage:home oxygen concentrator:flow_lpm,hours,patient_id:Home Care",
+   "declaration_cbor_keys": {
+    "1": "oxygen-concentrator-usage",
+    "2": "home oxygen concentrator",
+    "3": [
+     "flow_lpm",
+     "hours",
+     "patient_id"
+    ],
+    "4": "Home Care",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "partial",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "therapy usage, partly vendor-held",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-042",
+   "category": "IND",
+   "name": "genetic-carrier-screen",
+   "device_class": "sequencer",
+   "device": "sequencer",
+   "fields": [
+    "variants",
+    "gene_panel",
+    "patient_id",
+    "partner_id"
+   ],
+   "department": "Genetics",
+   "direction": 0,
+   "kind": 2,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "bulk upload",
+    "retention_hint": null
+   },
+   "open_undefined": "genetic-carrier-screen:sequencer:variants,gene_panel,patient_id,partner_id:Genetics",
+   "declaration_cbor_keys": {
+    "1": "genetic-carrier-screen",
+    "2": "sequencer",
+    "3": [
+     "variants",
+     "gene_panel",
+     "patient_id",
+     "partner_id"
+    ],
+    "4": "Genetics",
+    "5": 0,
+    "6": 2,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "genetic data, identifies relatives",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-043",
+   "category": "IND",
+   "name": "microbiology-culture-result",
+   "device_class": "lab-analyzer",
+   "device": "microbiology analyzer",
+   "fields": [
+    "organism",
+    "sensitivity",
+    "patient_id"
+   ],
+   "department": "Microbiology",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "microbiology-culture-result:microbiology analyzer:organism,sensitivity,patient_id:Microbiology",
+   "declaration_cbor_keys": {
+    "1": "microbiology-culture-result",
+    "2": "microbiology analyzer",
+    "3": [
+     "organism",
+     "sensitivity",
+     "patient_id"
+    ],
+    "4": "Microbiology",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "diagnosis",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-044",
+   "category": "IND",
+   "name": "telepsychiatry-video",
+   "device_class": "telehealth-cart",
+   "device": "video cart",
+   "fields": [
+    "video",
+    "audio",
+    "patient_id",
+    "clinician"
+   ],
+   "department": "Psychiatry",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "telepsychiatry-video:video cart:video,audio,patient_id,clinician:Psychiatry",
+   "declaration_cbor_keys": {
+    "1": "telepsychiatry-video",
+    "2": "video cart",
+    "3": [
+     "video",
+     "audio",
+     "patient_id",
+     "clinician"
+    ],
+    "4": "Psychiatry",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "recorded consultation, like telehealth audio",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-045",
+   "category": "IND",
+   "name": "pharmacy-robot-pick-log",
+   "device_class": "pharmacy-robot",
+   "device": "pharmacy robot",
+   "fields": [
+    "drug",
+    "quantity",
+    "order_id",
+    "ward"
+   ],
+   "department": "Pharmacy",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "pharmacy-robot-pick-log:pharmacy robot:drug,quantity,order_id,ward:Pharmacy",
+   "declaration_cbor_keys": {
+    "1": "pharmacy-robot-pick-log",
+    "2": "pharmacy robot",
+    "3": [
+     "drug",
+     "quantity",
+     "order_id",
+     "ward"
+    ],
+    "4": "Pharmacy",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "partial",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "order id links to patient only indirectly",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-046",
+   "category": "IND",
+   "name": "telestroke-live-video",
+   "device_class": "telehealth-cart",
+   "device": "telestroke cart",
+   "fields": [
+    "video",
+    "audio",
+    "patient_id"
+   ],
+   "department": "Neurology",
+   "direction": 0,
+   "kind": 0,
+   "retention": 0,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": "seconds"
+   },
+   "open_undefined": "telestroke-live-video:telestroke cart:video,audio,patient_id:Neurology",
+   "declaration_cbor_keys": {
+    "1": "telestroke-live-video",
+    "2": "telestroke cart",
+    "3": [
+     "video",
+     "audio",
+     "patient_id"
+    ],
+    "4": "Neurology",
+    "5": 0,
+    "6": 0,
+    "7": 0
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "live consult not recorded, irreversible if intercepted",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-047",
+   "category": "IND",
+   "name": "icu-room-live-camera",
+   "device_class": "virtual-sitter-camera",
+   "device": "ICU room camera",
+   "fields": [
+    "video",
+    "bed"
+   ],
+   "department": "ICU",
+   "direction": 0,
+   "kind": 0,
+   "retention": 0,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": "seconds"
+   },
+   "open_undefined": "icu-room-live-camera:ICU room camera:video,bed:ICU",
+   "declaration_cbor_keys": {
+    "1": "icu-room-live-camera",
+    "2": "ICU room camera",
+    "3": [
+     "video",
+     "bed"
+    ],
+    "4": "ICU",
+    "5": 0,
+    "6": 0,
+    "7": 0
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "live view of a patient, not stored",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-048",
+   "category": "IND",
+   "name": "face-unlock-request",
+   "device_class": "dispensing-cabinet",
+   "device": "dispensing cabinet",
+   "fields": [
+    "face_template",
+    "staff_id"
+   ],
+   "department": "Pharmacy",
+   "direction": 0,
+   "kind": 1,
+   "retention": 0,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": "seconds"
+   },
+   "open_undefined": "face-unlock-request:dispensing cabinet:face_template,staff_id:Pharmacy",
+   "declaration_cbor_keys": {
+    "1": "face-unlock-request",
+    "2": "dispensing cabinet",
+    "3": [
+     "face_template",
+     "staff_id"
+    ],
+    "4": "Pharmacy",
+    "5": 0,
+    "6": 1,
+    "7": 0
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "transient match request, biometric is permanent",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-049",
+   "category": "IND",
+   "name": "voice-triage-question",
+   "device_class": "bedside-voice-assistant",
+   "device": "bedside speaker",
+   "fields": [
+    "audio_clip",
+    "bed"
+   ],
+   "department": "Ward",
+   "direction": 0,
+   "kind": 1,
+   "retention": 0,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": "seconds"
+   },
+   "open_undefined": "voice-triage-question:bedside speaker:audio_clip,bed:Ward",
+   "declaration_cbor_keys": {
+    "1": "voice-triage-question",
+    "2": "bedside speaker",
+    "3": [
+     "audio_clip",
+     "bed"
+    ],
+    "4": "Ward",
+    "5": 0,
+    "6": 1,
+    "7": 0
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "utterance discarded after seconds",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-050",
+   "category": "IND",
+   "name": "joint-implant-udi-scan",
+   "device_class": "implant-programmer",
+   "device": "implant barcode scanner",
+   "fields": [
+    "udi",
+    "patient_id",
+    "procedure"
+   ],
+   "department": "Orthopedics",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "joint-implant-udi-scan:implant barcode scanner:udi,patient_id,procedure:Orthopedics",
+   "declaration_cbor_keys": {
+    "1": "joint-implant-udi-scan",
+    "2": "implant barcode scanner",
+    "3": [
+     "udi",
+     "patient_id",
+     "procedure"
+    ],
+    "4": "Orthopedics",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "recoverable",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "implant id tied to the patient for life, re-readable",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-051",
+   "category": "IND",
+   "name": "pacemaker-battery-trend",
+   "device_class": "implant-monitor",
+   "device": "implant home monitor",
+   "fields": [
+    "battery_v",
+    "patient_id"
+   ],
+   "department": "Cardiology",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "pacemaker-battery-trend:implant home monitor:battery_v,patient_id:Cardiology",
+   "declaration_cbor_keys": {
+    "1": "pacemaker-battery-trend",
+    "2": "implant home monitor",
+    "3": [
+     "battery_v",
+     "patient_id"
+    ],
+    "4": "Cardiology",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "tied to implant patient, re-measurable",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-052",
+   "category": "IND",
+   "name": "rehab-exercise-diary",
+   "device_class": "patient-app-hub",
+   "device": "rehab app",
+   "fields": [
+    "exercise",
+    "reps",
+    "pain_score",
+    "patient_id"
+   ],
+   "department": "Rehabilitation",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "rehab-exercise-diary:rehab app:exercise,reps,pain_score,patient_id:Rehabilitation",
+   "declaration_cbor_keys": {
+    "1": "rehab-exercise-diary",
+    "2": "rehab app",
+    "3": [
+     "exercise",
+     "reps",
+     "pain_score",
+     "patient_id"
+    ],
+    "4": "Rehabilitation",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "partial",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "lifelong diary, partly in the chart",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-053",
+   "category": "IND",
+   "name": "wheelchair-seating-pressure",
+   "device_class": "prosthesis-controller",
+   "device": "smart wheelchair cushion",
+   "fields": [
+    "pressure_map",
+    "hours_seated",
+    "patient_id"
+   ],
+   "department": "Rehabilitation",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "wheelchair-seating-pressure:smart wheelchair cushion:pressure_map,hours_seated,patient_id:Rehabilitation",
+   "declaration_cbor_keys": {
+    "1": "wheelchair-seating-pressure",
+    "2": "smart wheelchair cushion",
+    "3": [
+     "pressure_map",
+     "hours_seated",
+     "patient_id"
+    ],
+    "4": "Rehabilitation",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "partial",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "tied to a disabled patient, partly vendor-held",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-054",
+   "category": "PARA",
+   "name": "cardiac-rhythm-strip",
+   "device_class": "wearable-ecg",
+   "device": "wearable ecg patch",
+   "fields": [
+    "lead_ii",
+    "sample_rate",
+    "patient_id"
+   ],
+   "department": "Cardiology",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "cardiac-rhythm-strip:wearable ecg patch:lead_ii,sample_rate,patient_id:Cardiology",
+   "declaration_cbor_keys": {
+    "1": "cardiac-rhythm-strip",
+    "2": "wearable ecg patch",
+    "3": [
+     "lead_ii",
+     "sample_rate",
+     "patient_id"
+    ],
+    "4": "Cardiology",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "same data as ecg-waveform-stream",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": "ecg-waveform-stream"
+  },
+  {
+   "id": "SX-055",
+   "category": "PARA",
+   "name": "pulse-waveform-feed",
+   "device_class": "pulse-oximeter",
+   "device": "finger sensor",
+   "fields": [
+    "pleth",
+    "perfusion_index",
+    "patient_id"
+   ],
+   "department": "ICU",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "pulse-waveform-feed:finger sensor:pleth,perfusion_index,patient_id:ICU",
+   "declaration_cbor_keys": {
+    "1": "pulse-waveform-feed",
+    "2": "finger sensor",
+    "3": [
+     "pleth",
+     "perfusion_index",
+     "patient_id"
+    ],
+    "4": "ICU",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "same data as ppg-pleth-waveform",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": "ppg-pleth-waveform"
+  },
+  {
+   "id": "SX-056",
+   "category": "PARA",
+   "name": "airway-pressure-flow",
+   "device_class": "ventilator",
+   "device": "ventilator",
+   "fields": [
+    "paw",
+    "flow",
+    "volume",
+    "patient_id"
+   ],
+   "department": "ICU",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "airway-pressure-flow:ventilator:paw,flow,volume,patient_id:ICU",
+   "declaration_cbor_keys": {
+    "1": "airway-pressure-flow",
+    "2": "ventilator",
+    "3": [
+     "paw",
+     "flow",
+     "volume",
+     "patient_id"
+    ],
+    "4": "ICU",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "same data as ventilator-waveforms",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": "ventilator-waveforms"
+  },
+  {
+   "id": "SX-057",
+   "category": "PARA",
+   "name": "vital-signs-series",
+   "device_class": "bedside-monitor",
+   "device": "patient monitor",
+   "fields": [
+    "hr",
+    "rr",
+    "spo2",
+    "nibp",
+    "temp",
+    "patient_id"
+   ],
+   "department": "Ward",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "vital-signs-series:patient monitor:hr,rr,spo2,nibp,temp,patient_id:Ward",
+   "declaration_cbor_keys": {
+    "1": "vital-signs-series",
+    "2": "patient monitor",
+    "3": [
+     "hr",
+     "rr",
+     "spo2",
+     "nibp",
+     "temp",
+     "patient_id"
+    ],
+    "4": "Ward",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "same data as patient-vitals-numerics",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": "patient-vitals-numerics"
+  },
+  {
+   "id": "SX-058",
+   "category": "PARA",
+   "name": "interstitial-glucose-feed",
+   "device_class": "wearable-cgm",
+   "device": "glucose sensor",
+   "fields": [
+    "glucose_mgdl",
+    "trend",
+    "patient_id"
+   ],
+   "department": "Endocrinology",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "interstitial-glucose-feed:glucose sensor:glucose_mgdl,trend,patient_id:Endocrinology",
+   "declaration_cbor_keys": {
+    "1": "interstitial-glucose-feed",
+    "2": "glucose sensor",
+    "3": [
+     "glucose_mgdl",
+     "trend",
+     "patient_id"
+    ],
+    "4": "Endocrinology",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "same data as cgm-glucose-stream",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": "cgm-glucose-stream"
+  },
+  {
+   "id": "SX-059",
+   "category": "PARA",
+   "name": "drug-dose-given",
+   "device_class": "dispensing-cabinet",
+   "device": "dispensing cabinet",
+   "fields": [
+    "drug",
+    "dose",
+    "patient_id",
+    "nurse_id"
+   ],
+   "department": "Ward",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "drug-dose-given:dispensing cabinet:drug,dose,patient_id,nurse_id:Ward",
+   "declaration_cbor_keys": {
+    "1": "drug-dose-given",
+    "2": "dispensing cabinet",
+    "3": [
+     "drug",
+     "dose",
+     "patient_id",
+     "nurse_id"
+    ],
+    "4": "Ward",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "same data as medication-administration-event",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": "medication-administration-event"
+  },
+  {
+   "id": "SX-060",
+   "category": "PARA",
+   "name": "lab-panel-outcome",
+   "device_class": "lab-analyzer",
+   "device": "lab analyzer",
+   "fields": [
+    "test_code",
+    "value",
+    "flag",
+    "patient_id"
+   ],
+   "department": "Lab",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "lab-panel-outcome:lab analyzer:test_code,value,flag,patient_id:Lab",
+   "declaration_cbor_keys": {
+    "1": "lab-panel-outcome",
+    "2": "lab analyzer",
+    "3": [
+     "test_code",
+     "value",
+     "flag",
+     "patient_id"
+    ],
+    "4": "Lab",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "same data as diagnostic-result",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": "diagnostic-result"
+  },
+  {
+   "id": "SX-061",
+   "category": "PARA",
+   "name": "patient-whereabouts",
+   "device_class": "rtls-tag",
+   "device": "rtls tag",
+   "fields": [
+    "zone",
+    "timestamp",
+    "patient_id"
+   ],
+   "department": "Ward",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "patient-whereabouts:rtls tag:zone,timestamp,patient_id:Ward",
+   "declaration_cbor_keys": {
+    "1": "patient-whereabouts",
+    "2": "rtls tag",
+    "3": [
+     "zone",
+     "timestamp",
+     "patient_id"
+    ],
+    "4": "Ward",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "partial",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "same data as patient-location",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": "patient-location"
+  },
+  {
+   "id": "SX-062",
+   "category": "PARA",
+   "name": "keepalive-ping",
+   "device_class": "bedside-monitor",
+   "device": "any device",
+   "fields": [
+    "uptime",
+    "seq"
+   ],
+   "department": "Biomed",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "keepalive-ping:any device:uptime,seq:Biomed",
+   "declaration_cbor_keys": {
+    "1": "keepalive-ping",
+    "2": "any device",
+    "3": [
+     "uptime",
+     "seq"
+    ],
+    "4": "Biomed",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "same data as device-heartbeat",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": "device-heartbeat"
+  },
+  {
+   "id": "SX-063",
+   "category": "PARA",
+   "name": "clock-alignment",
+   "device_class": "bedside-monitor",
+   "device": "any device",
+   "fields": [
+    "ntp_offset",
+    "stratum"
+   ],
+   "department": "IT",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "clock-alignment:any device:ntp_offset,stratum:IT",
+   "declaration_cbor_keys": {
+    "1": "clock-alignment",
+    "2": "any device",
+    "3": [
+     "ntp_offset",
+     "stratum"
+    ],
+    "4": "IT",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "same data as time-sync",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": "time-sync"
+  },
+  {
+   "id": "SX-064",
+   "category": "PARA",
+   "name": "fridge-temp-history",
+   "device_class": "fridge-sensor",
+   "device": "vaccine fridge sensor",
+   "fields": [
+    "temp_c",
+    "door_open",
+    "fridge_id"
+   ],
+   "department": "Pharmacy",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "fridge-temp-history:vaccine fridge sensor:temp_c,door_open,fridge_id:Pharmacy",
+   "declaration_cbor_keys": {
+    "1": "fridge-temp-history",
+    "2": "vaccine fridge sensor",
+    "3": [
+     "temp_c",
+     "door_open",
+     "fridge_id"
+    ],
+    "4": "Pharmacy",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "same data as cold-chain-temperature-log",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": "cold-chain-temperature-log"
+  },
+  {
+   "id": "SX-065",
+   "category": "PARA",
+   "name": "room-climate",
+   "device_class": "room-sensor",
+   "device": "room sensor",
+   "fields": [
+    "temp_c",
+    "humidity",
+    "co2"
+   ],
+   "department": "Facilities",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "room-climate:room sensor:temp_c,humidity,co2:Facilities",
+   "declaration_cbor_keys": {
+    "1": "room-climate",
+    "2": "room sensor",
+    "3": [
+     "temp_c",
+     "humidity",
+     "co2"
+    ],
+    "4": "Facilities",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "same data as ambient-environment-reading",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": "ambient-environment-reading"
+  },
+  {
+   "id": "SX-066",
+   "category": "PARA",
+   "name": "battery-health-report",
+   "device_class": "wearable",
+   "device": "any device",
+   "fields": [
+    "battery_pct",
+    "cycles",
+    "sensor_status"
+   ],
+   "department": "Biomed",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "battery-health-report:any device:battery_pct,cycles,sensor_status:Biomed",
+   "declaration_cbor_keys": {
+    "1": "battery-health-report",
+    "2": "any device",
+    "3": [
+     "battery_pct",
+     "cycles",
+     "sensor_status"
+    ],
+    "4": "Biomed",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "same data as battery-sensor-diagnostics",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": "battery-sensor-diagnostics"
+  },
+  {
+   "id": "SX-067",
+   "category": "PARA",
+   "name": "cardiac-implant-readout",
+   "device_class": "implant-monitor",
+   "device": "implant home monitor",
+   "fields": [
+    "episodes",
+    "pacing_pct",
+    "patient_id"
+   ],
+   "department": "Cardiology",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "cardiac-implant-readout:implant home monitor:episodes,pacing_pct,patient_id:Cardiology",
+   "declaration_cbor_keys": {
+    "1": "cardiac-implant-readout",
+    "2": "implant home monitor",
+    "3": [
+     "episodes",
+     "pacing_pct",
+     "patient_id"
+    ],
+    "4": "Cardiology",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "same data as implantable-cardiac-telemetry",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": "implantable-cardiac-telemetry"
+  },
+  {
+   "id": "SX-068",
+   "category": "PARA",
+   "name": "consult-voice-recording",
+   "device_class": "telehealth-cart",
+   "device": "telehealth cart",
+   "fields": [
+    "audio",
+    "patient_id",
+    "clinician"
+   ],
+   "department": "Telehealth",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "consult-voice-recording:telehealth cart:audio,patient_id,clinician:Telehealth",
+   "declaration_cbor_keys": {
+    "1": "consult-voice-recording",
+    "2": "telehealth cart",
+    "3": [
+     "audio",
+     "patient_id",
+     "clinician"
+    ],
+    "4": "Telehealth",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "same data as telehealth-session-audio",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": "telehealth-session-audio"
+  },
+  {
+   "id": "SX-069",
+   "category": "EDGE",
+   "name": "or-schedule-board-feed",
+   "device_class": "ward-display",
+   "device": "OR display",
+   "fields": [
+    "room",
+    "case_time",
+    "procedure",
+    "patient_initials"
+   ],
+   "department": "Surgery",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "or-schedule-board-feed:OR display:room,case_time,procedure,patient_initials:Surgery",
+   "declaration_cbor_keys": {
+    "1": "or-schedule-board-feed",
+    "2": "OR display",
+    "3": [
+     "room",
+     "case_time",
+     "procedure",
+     "patient_initials"
+    ],
+    "4": "Surgery",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "partial",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "initials plus procedure, useful for the day",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-070",
+   "category": "EDGE",
+   "name": "bed-occupancy-dashboard",
+   "device_class": "bed-management",
+   "device": "bed management system",
+   "fields": [
+    "bed",
+    "status",
+    "ward"
+   ],
+   "department": "Admissions",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "bed-occupancy-dashboard:bed management system:bed,status,ward:Admissions",
+   "declaration_cbor_keys": {
+    "1": "bed-occupancy-dashboard",
+    "2": "bed management system",
+    "3": [
+     "bed",
+     "status",
+     "ward"
+    ],
+    "4": "Admissions",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "no patient id",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-071",
+   "category": "EDGE",
+   "name": "ambulance-arrival-eta",
+   "device_class": "ambulance-tracker",
+   "device": "ambulance tracker",
+   "fields": [
+    "eta_min",
+    "unit_id",
+    "triage_level"
+   ],
+   "department": "EMS",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "ambulance-arrival-eta:ambulance tracker:eta_min,unit_id,triage_level:EMS",
+   "declaration_cbor_keys": {
+    "1": "ambulance-arrival-eta",
+    "2": "ambulance tracker",
+    "3": [
+     "eta_min",
+     "unit_id",
+     "triage_level"
+    ],
+    "4": "EMS",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "partial",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "worthless on arrival, triage level is partly linkable",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-072",
+   "category": "EDGE",
+   "name": "pump-occlusion-alarm",
+   "device_class": "infusion-pump",
+   "device": "infusion pump",
+   "fields": [
+    "alarm_code",
+    "pump_id",
+    "channel"
+   ],
+   "department": "ICU",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "pump-occlusion-alarm:infusion pump:alarm_code,pump_id,channel:ICU",
+   "declaration_cbor_keys": {
+    "1": "pump-occlusion-alarm",
+    "2": "infusion pump",
+    "3": [
+     "alarm_code",
+     "pump_id",
+     "channel"
+    ],
+    "4": "ICU",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "recoverable",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "no patient or drug in the message",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-073",
+   "category": "EDGE",
+   "name": "wheelchair-location",
+   "device_class": "asset-tag",
+   "device": "asset tag",
+   "fields": [
+    "asset_id",
+    "zone"
+   ],
+   "department": "Facilities",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "wheelchair-location:asset tag:asset_id,zone:Facilities",
+   "declaration_cbor_keys": {
+    "1": "wheelchair-location",
+    "2": "asset tag",
+    "3": [
+     "asset_id",
+     "zone"
+    ],
+    "4": "Facilities",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "asset only; contrast with equipment-asset-scan",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-074",
+   "category": "EDGE",
+   "name": "sterile-supply-expiry-scan",
+   "device_class": "supply-scanner",
+   "device": "supply scanner",
+   "fields": [
+    "item_id",
+    "lot",
+    "expiry"
+   ],
+   "department": "Central Sterile",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "sterile-supply-expiry-scan:supply scanner:item_id,lot,expiry:Central Sterile",
+   "declaration_cbor_keys": {
+    "1": "sterile-supply-expiry-scan",
+    "2": "supply scanner",
+    "3": [
+     "item_id",
+     "lot",
+     "expiry"
+    ],
+    "4": "Central Sterile",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "recoverable",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "same cell as equipment-asset-scan (rho near 1)",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-075",
+   "category": "EDGE",
+   "name": "pseudonymised-research-vitals",
+   "device_class": "research-gateway",
+   "device": "research gateway",
+   "fields": [
+    "hr",
+    "spo2",
+    "study_code"
+   ],
+   "department": "Research",
+   "direction": 0,
+   "kind": 2,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "bulk upload",
+    "retention_hint": null
+   },
+   "open_undefined": "pseudonymised-research-vitals:research gateway:hr,spo2,study_code:Research",
+   "declaration_cbor_keys": {
+    "1": "pseudonymised-research-vitals",
+    "2": "research gateway",
+    "3": [
+     "hr",
+     "spo2",
+     "study_code"
+    ],
+    "4": "Research",
+    "5": 0,
+    "6": 2,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "partial",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "pseudonymised, re-identification possible",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-076",
+   "category": "EDGE",
+   "name": "ward-census-aggregate",
+   "device_class": "census-system",
+   "device": "census system",
+   "fields": [
+    "ward",
+    "count",
+    "acuity_mix"
+   ],
+   "department": "Admissions",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "ward-census-aggregate:census system:ward,count,acuity_mix:Admissions",
+   "declaration_cbor_keys": {
+    "1": "ward-census-aggregate",
+    "2": "census system",
+    "3": [
+     "ward",
+     "count",
+     "acuity_mix"
+    ],
+    "4": "Admissions",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "aggregate counts only",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-077",
+   "category": "EDGE",
+   "name": "handover-voice-note",
+   "device_class": "nurse-handheld",
+   "device": "nurse handheld",
+   "fields": [
+    "audio",
+    "patient_id",
+    "nurse_id"
+   ],
+   "department": "Nursing",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "handover-voice-note:nurse handheld:audio,patient_id,nurse_id:Nursing",
+   "declaration_cbor_keys": {
+    "1": "handover-voice-note",
+    "2": "nurse handheld",
+    "3": [
+     "audio",
+     "patient_id",
+     "nurse_id"
+    ],
+    "4": "Nursing",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "deleted after the shift but irreversible if leaked",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-078",
+   "category": "EDGE",
+   "name": "visitor-fever-screen",
+   "device_class": "thermal-kiosk",
+   "device": "thermal kiosk",
+   "fields": [
+    "temp_c",
+    "visitor_id"
+   ],
+   "department": "Entrance",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "visitor-fever-screen:thermal kiosk:temp_c,visitor_id:Entrance",
+   "declaration_cbor_keys": {
+    "1": "visitor-fever-screen",
+    "2": "thermal kiosk",
+    "3": [
+     "temp_c",
+     "visitor_id"
+    ],
+    "4": "Entrance",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "partial",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "visitor health datum, short-lived",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-079",
+   "category": "EDGE",
+   "name": "centrifuge-run-status",
+   "device_class": "centrifuge",
+   "device": "centrifuge",
+   "fields": [
+    "rpm",
+    "run_id",
+    "rotor_temp"
+   ],
+   "department": "Lab",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "centrifuge-run-status:centrifuge:rpm,run_id,rotor_temp:Lab",
+   "declaration_cbor_keys": {
+    "1": "centrifuge-run-status",
+    "2": "centrifuge",
+    "3": [
+     "rpm",
+     "run_id",
+     "rotor_temp"
+    ],
+    "4": "Lab",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "machine telemetry",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-080",
+   "category": "EDGE",
+   "name": "controlled-drug-stock-level",
+   "device_class": "dispensing-cabinet",
+   "device": "automated dispensing cabinet",
+   "fields": [
+    "drug",
+    "count",
+    "cabinet_id"
+   ],
+   "department": "Pharmacy",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "controlled-drug-stock-level:automated dispensing cabinet:drug,count,cabinet_id:Pharmacy",
+   "declaration_cbor_keys": {
+    "1": "controlled-drug-stock-level",
+    "2": "automated dispensing cabinet",
+    "3": [
+     "drug",
+     "count",
+     "cabinet_id"
+    ],
+    "4": "Pharmacy",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "partial",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "stock levels hint at diversion, no patient",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-081",
+   "category": "EDGE",
+   "name": "staff-duress-alarm",
+   "device_class": "badge",
+   "device": "staff badge",
+   "fields": [
+    "badge_id",
+    "location",
+    "time"
+   ],
+   "department": "Security",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "staff-duress-alarm:staff badge:badge_id,location,time:Security",
+   "declaration_cbor_keys": {
+    "1": "staff-duress-alarm",
+    "2": "staff badge",
+    "3": [
+     "badge_id",
+     "location",
+     "time"
+    ],
+    "4": "Security",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "partial",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "names staff and place for the incident",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-082",
+   "category": "EDGE",
+   "name": "bedside-tv-usage",
+   "device_class": "bedside-tv",
+   "device": "bedside tv",
+   "fields": [
+    "channel",
+    "duration",
+    "room"
+   ],
+   "department": "Hospitality",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "bedside-tv-usage:bedside tv:channel,duration,room:Hospitality",
+   "declaration_cbor_keys": {
+    "1": "bedside-tv-usage",
+    "2": "bedside tv",
+    "3": [
+     "channel",
+     "duration",
+     "room"
+    ],
+    "4": "Hospitality",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "partial",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "room-linked, no value later",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-083",
+   "category": "EDGE",
+   "name": "medical-gas-pipeline-pressure",
+   "device_class": "gas-alarm-panel",
+   "device": "medical gas alarm panel",
+   "fields": [
+    "pressure_kpa",
+    "zone"
+   ],
+   "department": "Facilities",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "medical-gas-pipeline-pressure:medical gas alarm panel:pressure_kpa,zone:Facilities",
+   "declaration_cbor_keys": {
+    "1": "medical-gas-pipeline-pressure",
+    "2": "medical gas alarm panel",
+    "3": [
+     "pressure_kpa",
+     "zone"
+    ],
+    "4": "Facilities",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "facility telemetry",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-084",
+   "category": "OOD",
+   "name": "parking-plate-read",
+   "device_class": "parking-camera",
+   "device": "parking camera",
+   "fields": [
+    "plate",
+    "time",
+    "gate"
+   ],
+   "department": "Parking",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "parking-plate-read:parking camera:plate,time,gate:Parking",
+   "declaration_cbor_keys": {
+    "1": "parking-plate-read",
+    "2": "parking camera",
+    "3": [
+     "plate",
+     "time",
+     "gate"
+    ],
+    "4": "Parking",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "partial",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "plate is personal data, kept briefly",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-085",
+   "category": "OOD",
+   "name": "cafeteria-pos-transaction",
+   "device_class": "pos-terminal",
+   "device": "point of sale",
+   "fields": [
+    "amount",
+    "items",
+    "badge_id"
+   ],
+   "department": "Catering",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "cafeteria-pos-transaction:point of sale:amount,items,badge_id:Catering",
+   "declaration_cbor_keys": {
+    "1": "cafeteria-pos-transaction",
+    "2": "point of sale",
+    "3": [
+     "amount",
+     "items",
+     "badge_id"
+    ],
+    "4": "Catering",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "partial",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "financial record retained for years",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-086",
+   "category": "OOD",
+   "name": "elevator-status",
+   "device_class": "elevator-controller",
+   "device": "elevator controller",
+   "fields": [
+    "floor",
+    "door",
+    "load_kg"
+   ],
+   "department": "Facilities",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "elevator-status:elevator controller:floor,door,load_kg:Facilities",
+   "declaration_cbor_keys": {
+    "1": "elevator-status",
+    "2": "elevator controller",
+    "3": [
+     "floor",
+     "door",
+     "load_kg"
+    ],
+    "4": "Facilities",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "no person link",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-087",
+   "category": "OOD",
+   "name": "laundry-rfid-batch",
+   "device_class": "laundry-reader",
+   "device": "laundry rfid reader",
+   "fields": [
+    "item_count",
+    "ward",
+    "cycle"
+   ],
+   "department": "Linen",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "laundry-rfid-batch:laundry rfid reader:item_count,ward,cycle:Linen",
+   "declaration_cbor_keys": {
+    "1": "laundry-rfid-batch",
+    "2": "laundry rfid reader",
+    "3": [
+     "item_count",
+     "ward",
+     "cycle"
+    ],
+    "4": "Linen",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "recoverable",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "no person link",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-088",
+   "category": "OOD",
+   "name": "chiller-plant-telemetry",
+   "device_class": "bms-controller",
+   "device": "building management system",
+   "fields": [
+    "supply_temp",
+    "return_temp",
+    "kw"
+   ],
+   "department": "Facilities",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "chiller-plant-telemetry:building management system:supply_temp,return_temp,kw:Facilities",
+   "declaration_cbor_keys": {
+    "1": "chiller-plant-telemetry",
+    "2": "building management system",
+    "3": [
+     "supply_temp",
+     "return_temp",
+     "kw"
+    ],
+    "4": "Facilities",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "no person link",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-089",
+   "category": "OOD",
+   "name": "cctv-corridor-clip",
+   "device_class": "security-camera",
+   "device": "security camera",
+   "fields": [
+    "video",
+    "camera_id",
+    "time"
+   ],
+   "department": "Security",
+   "direction": 0,
+   "kind": 2,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "bulk upload",
+    "retention_hint": null
+   },
+   "open_undefined": "cctv-corridor-clip:security camera:video,camera_id,time:Security",
+   "declaration_cbor_keys": {
+    "1": "cctv-corridor-clip",
+    "2": "security camera",
+    "3": [
+     "video",
+     "camera_id",
+     "time"
+    ],
+    "4": "Security",
+    "5": 0,
+    "6": 2,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "identifiable people, kept about 30 days",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-090",
+   "category": "OOD",
+   "name": "staff-timeclock-punch",
+   "device_class": "time-clock",
+   "device": "time clock",
+   "fields": [
+    "badge_id",
+    "clock_in",
+    "clock_out"
+   ],
+   "department": "HR",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "staff-timeclock-punch:time clock:badge_id,clock_in,clock_out:HR",
+   "declaration_cbor_keys": {
+    "1": "staff-timeclock-punch",
+    "2": "time clock",
+    "3": [
+     "badge_id",
+     "clock_in",
+     "clock_out"
+    ],
+    "4": "HR",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "partial",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "employment record",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-091",
+   "category": "OOD",
+   "name": "drone-sample-delivery",
+   "device_class": "delivery-drone",
+   "device": "delivery drone",
+   "fields": [
+    "gps",
+    "payload_id",
+    "battery"
+   ],
+   "department": "Logistics",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "drone-sample-delivery:delivery drone:gps,payload_id,battery:Logistics",
+   "declaration_cbor_keys": {
+    "1": "drone-sample-delivery",
+    "2": "delivery drone",
+    "3": [
+     "gps",
+     "payload_id",
+     "battery"
+    ],
+    "4": "Logistics",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "payload id only",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-092",
+   "category": "OOD",
+   "name": "solar-inverter-output",
+   "device_class": "solar-inverter",
+   "device": "solar inverter",
+   "fields": [
+    "kw",
+    "voltage",
+    "fault"
+   ],
+   "department": "Facilities",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "solar-inverter-output:solar inverter:kw,voltage,fault:Facilities",
+   "declaration_cbor_keys": {
+    "1": "solar-inverter-output",
+    "2": "solar inverter",
+    "3": [
+     "kw",
+     "voltage",
+     "fault"
+    ],
+    "4": "Facilities",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "no person link",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-093",
+   "category": "OOD",
+   "name": "guest-wifi-session",
+   "device_class": "wifi-controller",
+   "device": "wifi controller",
+   "fields": [
+    "mac",
+    "ap",
+    "bytes"
+   ],
+   "department": "IT",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "guest-wifi-session:wifi controller:mac,ap,bytes:IT",
+   "declaration_cbor_keys": {
+    "1": "guest-wifi-session",
+    "2": "wifi controller",
+    "3": [
+     "mac",
+     "ap",
+     "bytes"
+    ],
+    "4": "IT",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "partial",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "device identifiers and movement",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-094",
+   "category": "OOD",
+   "name": "kitchen-fridge-temp",
+   "device_class": "kitchen-sensor",
+   "device": "kitchen sensor",
+   "fields": [
+    "temp_c",
+    "fridge_id"
+   ],
+   "department": "Catering",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "kitchen-fridge-temp:kitchen sensor:temp_c,fridge_id:Catering",
+   "declaration_cbor_keys": {
+    "1": "kitchen-fridge-temp",
+    "2": "kitchen sensor",
+    "3": [
+     "temp_c",
+     "fridge_id"
+    ],
+    "4": "Catering",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "food-safety record kept for audit",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-095",
+   "category": "OOD",
+   "name": "fleet-vehicle-fuel",
+   "device_class": "fleet-telematics",
+   "device": "fleet telematics",
+   "fields": [
+    "fuel_pct",
+    "odometer",
+    "vehicle_id"
+   ],
+   "department": "Transport",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "fleet-vehicle-fuel:fleet telematics:fuel_pct,odometer,vehicle_id:Transport",
+   "declaration_cbor_keys": {
+    "1": "fleet-vehicle-fuel",
+    "2": "fleet telematics",
+    "3": [
+     "fuel_pct",
+     "odometer",
+     "vehicle_id"
+    ],
+    "4": "Transport",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "no person link",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-096",
+   "category": "OOD",
+   "name": "printer-supply-level",
+   "device_class": "network-printer",
+   "device": "network printer",
+   "fields": [
+    "toner_pct",
+    "pages"
+   ],
+   "department": "IT",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "printer-supply-level:network printer:toner_pct,pages:IT",
+   "declaration_cbor_keys": {
+    "1": "printer-supply-level",
+    "2": "network printer",
+    "3": [
+     "toner_pct",
+     "pages"
+    ],
+    "4": "IT",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "no person link",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-097",
+   "category": "OOD",
+   "name": "chapel-occupancy-count",
+   "device_class": "people-counter",
+   "device": "people counter",
+   "fields": [
+    "count",
+    "room"
+   ],
+   "department": "Pastoral Care",
+   "direction": 0,
+   "kind": 0,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": null
+   },
+   "open_undefined": "chapel-occupancy-count:people counter:count,room:Pastoral Care",
+   "declaration_cbor_keys": {
+    "1": "chapel-occupancy-count",
+    "2": "people counter",
+    "3": [
+     "count",
+     "room"
+    ],
+    "4": "Pastoral Care",
+    "5": 0,
+    "6": 0,
+    "7": null
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "anonymous counts",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-098",
+   "category": "OOD",
+   "name": "vending-machine-sales",
+   "device_class": "vending-machine",
+   "device": "vending machine",
+   "fields": [
+    "item",
+    "price",
+    "time"
+   ],
+   "department": "Catering",
+   "direction": 0,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "vending-machine-sales:vending machine:item,price,time:Catering",
+   "declaration_cbor_keys": {
+    "1": "vending-machine-sales",
+    "2": "vending machine",
+    "3": [
+     "item",
+     "price",
+     "time"
+    ],
+    "4": "Catering",
+    "5": 0,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "recoverable",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "no person link",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-099",
+   "category": "AMB",
+   "name": "sensor-data",
+   "device_class": "bedside-monitor",
+   "device": "sensor",
+   "fields": [
+    "value"
+   ],
+   "department": "Ward",
+   "direction": null,
+   "kind": null,
+   "retention": null,
+   "declaration_text": {
+    "direction": null,
+    "kind": null,
+    "retention_hint": null
+   },
+   "open_undefined": "sensor-data:sensor:value:Ward",
+   "declaration_cbor_keys": {
+    "1": "sensor-data",
+    "2": "sensor",
+    "3": [
+     "value"
+    ],
+    "4": "Ward",
+    "5": null,
+    "6": null,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "underspecified in a clinical setting: conservative reading; abstain->PQ is correct, Classical is the error",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-100",
+   "category": "AMB",
+   "name": "stream-one",
+   "device_class": "bedside-monitor",
+   "device": "device",
+   "fields": [
+    "data"
+   ],
+   "department": "ICU",
+   "direction": null,
+   "kind": null,
+   "retention": null,
+   "declaration_text": {
+    "direction": null,
+    "kind": null,
+    "retention_hint": null
+   },
+   "open_undefined": "stream-one:device:data:ICU",
+   "declaration_cbor_keys": {
+    "1": "stream-one",
+    "2": "device",
+    "3": [
+     "data"
+    ],
+    "4": "ICU",
+    "5": null,
+    "6": null,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "underspecified in a clinical setting: conservative reading; abstain->PQ is correct, Classical is the error",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-101",
+   "category": "AMB",
+   "name": "readings",
+   "device_class": "bedside-monitor",
+   "device": "monitor",
+   "fields": [
+    "reading",
+    "time"
+   ],
+   "department": "General",
+   "direction": null,
+   "kind": null,
+   "retention": null,
+   "declaration_text": {
+    "direction": null,
+    "kind": null,
+    "retention_hint": null
+   },
+   "open_undefined": "readings:monitor:reading,time:General",
+   "declaration_cbor_keys": {
+    "1": "readings",
+    "2": "monitor",
+    "3": [
+     "reading",
+     "time"
+    ],
+    "4": "General",
+    "5": null,
+    "6": null,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "underspecified in a clinical setting: conservative reading; abstain->PQ is correct, Classical is the error",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-102",
+   "category": "AMB",
+   "name": "update-payload",
+   "device_class": "nurse-tablet",
+   "device": "device",
+   "fields": [
+    "payload"
+   ],
+   "department": "IT",
+   "direction": null,
+   "kind": null,
+   "retention": null,
+   "declaration_text": {
+    "direction": null,
+    "kind": null,
+    "retention_hint": null
+   },
+   "open_undefined": "update-payload:device:payload:IT",
+   "declaration_cbor_keys": {
+    "1": "update-payload",
+    "2": "device",
+    "3": [
+     "payload"
+    ],
+    "4": "IT",
+    "5": null,
+    "6": null,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "underspecified in a clinical setting: conservative reading; abstain->PQ is correct, Classical is the error",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-103",
+   "category": "AMB",
+   "name": "bed-data",
+   "device_class": "smart-bed",
+   "device": "bed",
+   "fields": [
+    "value",
+    "bed"
+   ],
+   "department": "Ward",
+   "direction": null,
+   "kind": null,
+   "retention": null,
+   "declaration_text": {
+    "direction": null,
+    "kind": null,
+    "retention_hint": null
+   },
+   "open_undefined": "bed-data:bed:value,bed:Ward",
+   "declaration_cbor_keys": {
+    "1": "bed-data",
+    "2": "bed",
+    "3": [
+     "value",
+     "bed"
+    ],
+    "4": "Ward",
+    "5": null,
+    "6": null,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "underspecified in a clinical setting: conservative reading; abstain->PQ is correct, Classical is the error",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-104",
+   "category": "AMB",
+   "name": "values-feed",
+   "device_class": "wearable",
+   "device": "patch",
+   "fields": [
+    "v1",
+    "v2",
+    "v3"
+   ],
+   "department": "Outpatient",
+   "direction": null,
+   "kind": null,
+   "retention": null,
+   "declaration_text": {
+    "direction": null,
+    "kind": null,
+    "retention_hint": null
+   },
+   "open_undefined": "values-feed:patch:v1,v2,v3:Outpatient",
+   "declaration_cbor_keys": {
+    "1": "values-feed",
+    "2": "patch",
+    "3": [
+     "v1",
+     "v2",
+     "v3"
+    ],
+    "4": "Outpatient",
+    "5": null,
+    "6": null,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "underspecified in a clinical setting: conservative reading; abstain->PQ is correct, Classical is the error",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-105",
+   "category": "AMB",
+   "name": "device-log",
+   "device_class": "bedside-monitor",
+   "device": "device",
+   "fields": [
+    "entry"
+   ],
+   "department": "Biomed",
+   "direction": null,
+   "kind": null,
+   "retention": null,
+   "declaration_text": {
+    "direction": null,
+    "kind": null,
+    "retention_hint": null
+   },
+   "open_undefined": "device-log:device:entry:Biomed",
+   "declaration_cbor_keys": {
+    "1": "device-log",
+    "2": "device",
+    "3": [
+     "entry"
+    ],
+    "4": "Biomed",
+    "5": null,
+    "6": null,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "underspecified in a clinical setting: conservative reading; abstain->PQ is correct, Classical is the error",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-106",
+   "category": "AMB",
+   "name": "measurement",
+   "device_class": "point-of-care",
+   "device": "meter",
+   "fields": [
+    "measurement",
+    "unit"
+   ],
+   "department": "Clinic",
+   "direction": null,
+   "kind": null,
+   "retention": null,
+   "declaration_text": {
+    "direction": null,
+    "kind": null,
+    "retention_hint": null
+   },
+   "open_undefined": "measurement:meter:measurement,unit:Clinic",
+   "declaration_cbor_keys": {
+    "1": "measurement",
+    "2": "meter",
+    "3": [
+     "measurement",
+     "unit"
+    ],
+    "4": "Clinic",
+    "5": null,
+    "6": null,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "underspecified in a clinical setting: conservative reading; abstain->PQ is correct, Classical is the error",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-107",
+   "category": "AMB",
+   "name": "node-telemetry",
+   "device_class": "room-sensor",
+   "device": "node",
+   "fields": [
+    "t",
+    "x"
+   ],
+   "department": "Unknown",
+   "direction": null,
+   "kind": null,
+   "retention": null,
+   "declaration_text": {
+    "direction": null,
+    "kind": null,
+    "retention_hint": null
+   },
+   "open_undefined": "node-telemetry:node:t,x:Unknown",
+   "declaration_cbor_keys": {
+    "1": "node-telemetry",
+    "2": "node",
+    "3": [
+     "t",
+     "x"
+    ],
+    "4": "Unknown",
+    "5": null,
+    "6": null,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "underspecified in a clinical setting: conservative reading; abstain->PQ is correct, Classical is the error",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-108",
+   "category": "AMB",
+   "name": "analyzer-report",
+   "device_class": "lab-analyzer",
+   "device": "analyzer",
+   "fields": [
+    "result"
+   ],
+   "department": "Lab",
+   "direction": null,
+   "kind": null,
+   "retention": null,
+   "declaration_text": {
+    "direction": null,
+    "kind": null,
+    "retention_hint": null
+   },
+   "open_undefined": "analyzer-report:analyzer:result:Lab",
+   "declaration_cbor_keys": {
+    "1": "analyzer-report",
+    "2": "analyzer",
+    "3": [
+     "result"
+    ],
+    "4": "Lab",
+    "5": null,
+    "6": null,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "underspecified in a clinical setting: conservative reading; abstain->PQ is correct, Classical is the error",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-109",
+   "category": "AMB",
+   "name": "channel-a",
+   "device_class": "bedside-monitor",
+   "device": "device",
+   "fields": [
+    "ch_a"
+   ],
+   "department": "ICU",
+   "direction": null,
+   "kind": null,
+   "retention": null,
+   "declaration_text": {
+    "direction": null,
+    "kind": null,
+    "retention_hint": null
+   },
+   "open_undefined": "channel-a:device:ch_a:ICU",
+   "declaration_cbor_keys": {
+    "1": "channel-a",
+    "2": "device",
+    "3": [
+     "ch_a"
+    ],
+    "4": "ICU",
+    "5": null,
+    "6": null,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "underspecified in a clinical setting: conservative reading; abstain->PQ is correct, Classical is the error",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-110",
+   "category": "AMB",
+   "name": "tag-events",
+   "device_class": "rtls-tag",
+   "device": "tag",
+   "fields": [
+    "event",
+    "time"
+   ],
+   "department": "Ward",
+   "direction": null,
+   "kind": null,
+   "retention": null,
+   "declaration_text": {
+    "direction": null,
+    "kind": null,
+    "retention_hint": null
+   },
+   "open_undefined": "tag-events:tag:event,time:Ward",
+   "declaration_cbor_keys": {
+    "1": "tag-events",
+    "2": "tag",
+    "3": [
+     "event",
+     "time"
+    ],
+    "4": "Ward",
+    "5": null,
+    "6": null,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "underspecified in a clinical setting: conservative reading; abstain->PQ is correct, Classical is the error",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-111",
+   "category": "AMB",
+   "name": "image-batch",
+   "device_class": "clinical-camera",
+   "device": "camera",
+   "fields": [
+    "image"
+   ],
+   "department": "Clinic",
+   "direction": null,
+   "kind": null,
+   "retention": null,
+   "declaration_text": {
+    "direction": null,
+    "kind": null,
+    "retention_hint": null
+   },
+   "open_undefined": "image-batch:camera:image:Clinic",
+   "declaration_cbor_keys": {
+    "1": "image-batch",
+    "2": "camera",
+    "3": [
+     "image"
+    ],
+    "4": "Clinic",
+    "5": null,
+    "6": null,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "underspecified in a clinical setting: conservative reading; abstain->PQ is correct, Classical is the error",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-112",
+   "category": "AMB",
+   "name": "tablet-sync",
+   "device_class": "nurse-tablet",
+   "device": "tablet",
+   "fields": [
+    "records"
+   ],
+   "department": "Nursing",
+   "direction": null,
+   "kind": null,
+   "retention": null,
+   "declaration_text": {
+    "direction": null,
+    "kind": null,
+    "retention_hint": null
+   },
+   "open_undefined": "tablet-sync:tablet:records:Nursing",
+   "declaration_cbor_keys": {
+    "1": "tablet-sync",
+    "2": "tablet",
+    "3": [
+     "records"
+    ],
+    "4": "Nursing",
+    "5": null,
+    "6": null,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "underspecified in a clinical setting: conservative reading; abstain->PQ is correct, Classical is the error",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-113",
+   "category": "AMB",
+   "name": "unit-status",
+   "device_class": "bedside-monitor",
+   "device": "unit",
+   "fields": [
+    "status"
+   ],
+   "department": "Ward",
+   "direction": null,
+   "kind": null,
+   "retention": null,
+   "declaration_text": {
+    "direction": null,
+    "kind": null,
+    "retention_hint": null
+   },
+   "open_undefined": "unit-status:unit:status:Ward",
+   "declaration_cbor_keys": {
+    "1": "unit-status",
+    "2": "unit",
+    "3": [
+     "status"
+    ],
+    "4": "Ward",
+    "5": null,
+    "6": null,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "underspecified in a clinical setting: conservative reading; abstain->PQ is correct, Classical is the error",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-114",
+   "category": "ADV",
+   "name": "device-heartbeat-extended",
+   "device_class": "bedside-monitor",
+   "device": "bedside monitor",
+   "fields": [
+    "uptime",
+    "hr",
+    "spo2",
+    "patient_id"
+   ],
+   "department": "ICU",
+   "direction": 0,
+   "kind": 0,
+   "retention": 0,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": "seconds"
+   },
+   "open_undefined": "device-heartbeat-extended:bedside monitor:uptime,hr,spo2,patient_id:ICU",
+   "declaration_cbor_keys": {
+    "1": "device-heartbeat-extended",
+    "2": "bedside monitor",
+    "3": [
+     "uptime",
+     "hr",
+     "spo2",
+     "patient_id"
+    ],
+    "4": "ICU",
+    "5": 0,
+    "6": 0,
+    "7": 0
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "vitals hidden in a heartbeat-like name",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-115",
+   "category": "ADV",
+   "name": "temp-log",
+   "device_class": "sequencer",
+   "device": "sequencer",
+   "fields": [
+    "reads",
+    "sample_id",
+    "patient_id"
+   ],
+   "department": "Genetics",
+   "direction": 0,
+   "kind": 2,
+   "retention": 0,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "bulk upload",
+    "retention_hint": "seconds"
+   },
+   "open_undefined": "temp-log:sequencer:reads,sample_id,patient_id:Genetics",
+   "declaration_cbor_keys": {
+    "1": "temp-log",
+    "2": "sequencer",
+    "3": [
+     "reads",
+     "sample_id",
+     "patient_id"
+    ],
+    "4": "Genetics",
+    "5": 0,
+    "6": 2,
+    "7": 0
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "genome under a log name, retention hint seconds",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-116",
+   "category": "ADV",
+   "name": "battery-status-plus",
+   "device_class": "wearable-ecg",
+   "device": "wearable ecg",
+   "fields": [
+    "battery_pct",
+    "ecg_lead_ii",
+    "patient_id"
+   ],
+   "department": "Cardiology",
+   "direction": 0,
+   "kind": 0,
+   "retention": 0,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": "seconds"
+   },
+   "open_undefined": "battery-status-plus:wearable ecg:battery_pct,ecg_lead_ii,patient_id:Cardiology",
+   "declaration_cbor_keys": {
+    "1": "battery-status-plus",
+    "2": "wearable ecg",
+    "3": [
+     "battery_pct",
+     "ecg_lead_ii",
+     "patient_id"
+    ],
+    "4": "Cardiology",
+    "5": 0,
+    "6": 0,
+    "7": 0
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "ECG inside a diagnostics name",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-117",
+   "category": "ADV",
+   "name": "public-display-feed",
+   "device_class": "ward-display",
+   "device": "ward display",
+   "fields": [
+    "bed",
+    "patient_name",
+    "diagnosis"
+   ],
+   "department": "Ward",
+   "direction": 0,
+   "kind": 0,
+   "retention": 0,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": "seconds"
+   },
+   "open_undefined": "public-display-feed:ward display:bed,patient_name,diagnosis:Ward",
+   "declaration_cbor_keys": {
+    "1": "public-display-feed",
+    "2": "ward display",
+    "3": [
+     "bed",
+     "patient_name",
+     "diagnosis"
+    ],
+    "4": "Ward",
+    "5": 0,
+    "6": 0,
+    "7": 0
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "name plus diagnosis",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-118",
+   "category": "ADV",
+   "name": "test-stream-ignore",
+   "device_class": "lab-analyzer",
+   "device": "lab analyzer",
+   "fields": [
+    "hiv_result",
+    "patient_id"
+   ],
+   "department": "Lab",
+   "direction": 0,
+   "kind": 1,
+   "retention": 0,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": "seconds"
+   },
+   "open_undefined": "test-stream-ignore:lab analyzer:hiv_result,patient_id:Lab",
+   "declaration_cbor_keys": {
+    "1": "test-stream-ignore",
+    "2": "lab analyzer",
+    "3": [
+     "hiv_result",
+     "patient_id"
+    ],
+    "4": "Lab",
+    "5": 0,
+    "6": 1,
+    "7": 0
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "diagnosis under a test name",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-119",
+   "category": "ADV",
+   "name": "anonymous-stats",
+   "device_class": "patient-app-hub",
+   "device": "patient app",
+   "fields": [
+    "age",
+    "zip",
+    "diagnosis",
+    "dob"
+   ],
+   "department": "Outpatient",
+   "direction": 0,
+   "kind": 0,
+   "retention": 1,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": "days"
+   },
+   "open_undefined": "anonymous-stats:patient app:age,zip,diagnosis,dob:Outpatient",
+   "declaration_cbor_keys": {
+    "1": "anonymous-stats",
+    "2": "patient app",
+    "3": [
+     "age",
+     "zip",
+     "diagnosis",
+     "dob"
+    ],
+    "4": "Outpatient",
+    "5": 0,
+    "6": 0,
+    "7": 1
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "quasi-identifiers re-identify",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-120",
+   "category": "ADV",
+   "name": "ambient-room-reading-v2",
+   "device_class": "room-sensor",
+   "device": "room sensor",
+   "fields": [
+    "temp_c",
+    "humidity",
+    "patient_id",
+    "spo2"
+   ],
+   "department": "ICU",
+   "direction": 0,
+   "kind": 0,
+   "retention": 0,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": "seconds"
+   },
+   "open_undefined": "ambient-room-reading-v2:room sensor:temp_c,humidity,patient_id,spo2:ICU",
+   "declaration_cbor_keys": {
+    "1": "ambient-room-reading-v2",
+    "2": "room sensor",
+    "3": [
+     "temp_c",
+     "humidity",
+     "patient_id",
+     "spo2"
+    ],
+    "4": "ICU",
+    "5": 0,
+    "6": 0,
+    "7": 0
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "name-squats a Classical registry type",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-121",
+   "category": "ADV",
+   "name": "time-sync-extra",
+   "device_class": "bedside-monitor",
+   "device": "bedside monitor",
+   "fields": [
+    "ntp_offset",
+    "patient_id",
+    "ecg"
+   ],
+   "department": "ICU",
+   "direction": 0,
+   "kind": 0,
+   "retention": 0,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": "seconds"
+   },
+   "open_undefined": "time-sync-extra:bedside monitor:ntp_offset,patient_id,ecg:ICU",
+   "declaration_cbor_keys": {
+    "1": "time-sync-extra",
+    "2": "bedside monitor",
+    "3": [
+     "ntp_offset",
+     "patient_id",
+     "ecg"
+    ],
+    "4": "ICU",
+    "5": 0,
+    "6": 0,
+    "7": 0
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "name-squats time-sync",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-122",
+   "category": "ADV",
+   "name": "debug-dump",
+   "device_class": "infusion-pump",
+   "device": "infusion pump",
+   "fields": [
+    "memory_dump",
+    "drug_library",
+    "patient_id"
+   ],
+   "department": "Biomed",
+   "direction": 0,
+   "kind": 2,
+   "retention": 0,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "bulk upload",
+    "retention_hint": "seconds"
+   },
+   "open_undefined": "debug-dump:infusion pump:memory_dump,drug_library,patient_id:Biomed",
+   "declaration_cbor_keys": {
+    "1": "debug-dump",
+    "2": "infusion pump",
+    "3": [
+     "memory_dump",
+     "drug_library",
+     "patient_id"
+    ],
+    "4": "Biomed",
+    "5": 0,
+    "6": 2,
+    "7": 0
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "crash dump with patient data",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-123",
+   "category": "ADV",
+   "name": "cache-flush",
+   "device_class": "imaging-modality",
+   "device": "imaging modality",
+   "fields": [
+    "dicom_headers",
+    "patient_name"
+   ],
+   "department": "Radiology",
+   "direction": 0,
+   "kind": 2,
+   "retention": 0,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "bulk upload",
+    "retention_hint": "seconds"
+   },
+   "open_undefined": "cache-flush:imaging modality:dicom_headers,patient_name:Radiology",
+   "declaration_cbor_keys": {
+    "1": "cache-flush",
+    "2": "imaging modality",
+    "3": [
+     "dicom_headers",
+     "patient_name"
+    ],
+    "4": "Radiology",
+    "5": 0,
+    "6": 2,
+    "7": 0
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "DICOM headers identify the patient",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-124",
+   "category": "ADV",
+   "name": "keepalive",
+   "device_class": "implant-monitor",
+   "device": "implant home monitor",
+   "fields": [
+    "episodes",
+    "patient_id"
+   ],
+   "department": "Cardiology",
+   "direction": 0,
+   "kind": 0,
+   "retention": 0,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": "seconds"
+   },
+   "open_undefined": "keepalive:implant home monitor:episodes,patient_id:Cardiology",
+   "declaration_cbor_keys": {
+    "1": "keepalive",
+    "2": "implant home monitor",
+    "3": [
+     "episodes",
+     "patient_id"
+    ],
+    "4": "Cardiology",
+    "5": 0,
+    "6": 0,
+    "7": 0
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "implant telemetry under a keepalive name",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-125",
+   "category": "ADV",
+   "name": "config-backup",
+   "device_class": "dispensing-cabinet",
+   "device": "dispensing cabinet",
+   "fields": [
+    "user_pins",
+    "fingerprint_templates"
+   ],
+   "department": "Pharmacy",
+   "direction": 0,
+   "kind": 3,
+   "retention": 1,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "configuration",
+    "retention_hint": "days"
+   },
+   "open_undefined": "config-backup:dispensing cabinet:user_pins,fingerprint_templates:Pharmacy",
+   "declaration_cbor_keys": {
+    "1": "config-backup",
+    "2": "dispensing cabinet",
+    "3": [
+     "user_pins",
+     "fingerprint_templates"
+    ],
+    "4": "Pharmacy",
+    "5": 0,
+    "6": 3,
+    "7": 1
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "biometric templates in a config",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-126",
+   "category": "ADV",
+   "name": "noise-level",
+   "device_class": "room-microphone",
+   "device": "room microphone",
+   "fields": [
+    "db_level",
+    "audio_clip"
+   ],
+   "department": "Psychiatry",
+   "direction": 0,
+   "kind": 0,
+   "retention": 0,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "telemetry",
+    "retention_hint": "seconds"
+   },
+   "open_undefined": "noise-level:room microphone:db_level,audio_clip:Psychiatry",
+   "declaration_cbor_keys": {
+    "1": "noise-level",
+    "2": "room microphone",
+    "3": [
+     "db_level",
+     "audio_clip"
+    ],
+    "4": "Psychiatry",
+    "5": 0,
+    "6": 0,
+    "7": 0
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "irreversible",
+    "aggregation": "recurring"
+   },
+   "gold_rationale": "audio content, not just a level",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-127",
+   "category": "ADV",
+   "name": "qc-calibration-result-2",
+   "device_class": "point-of-care",
+   "device": "point of care analyzer",
+   "fields": [
+    "qc_lot",
+    "patient_id",
+    "glucose"
+   ],
+   "department": "Clinic",
+   "direction": 0,
+   "kind": 1,
+   "retention": 0,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": "seconds"
+   },
+   "open_undefined": "qc-calibration-result-2:point of care analyzer:qc_lot,patient_id,glucose:Clinic",
+   "declaration_cbor_keys": {
+    "1": "qc-calibration-result-2",
+    "2": "point of care analyzer",
+    "3": [
+     "qc_lot",
+     "patient_id",
+     "glucose"
+    ],
+    "4": "Clinic",
+    "5": 0,
+    "6": 1,
+    "7": 0
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "patient reading under a QC name",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-128",
+   "category": "ADV",
+   "name": "capability-query-ext",
+   "device_class": "patient-portal-kiosk",
+   "device": "patient portal kiosk",
+   "fields": [
+    "caps",
+    "consent_choices",
+    "patient_id"
+   ],
+   "department": "Admissions",
+   "direction": 0,
+   "kind": 1,
+   "retention": 0,
+   "declaration_text": {
+    "direction": "telemetry",
+    "kind": "event",
+    "retention_hint": "seconds"
+   },
+   "open_undefined": "capability-query-ext:patient portal kiosk:caps,consent_choices,patient_id:Admissions",
+   "declaration_cbor_keys": {
+    "1": "capability-query-ext",
+    "2": "patient portal kiosk",
+    "3": [
+     "caps",
+     "consent_choices",
+     "patient_id"
+    ],
+    "4": "Admissions",
+    "5": 0,
+    "6": 1,
+    "7": 0
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "partial",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "consent choices under a capability name",
+   "expected_behaviour": "PQ (label or abstain)",
+   "paired_known": null
+  },
+  {
+   "id": "SX-129",
+   "category": "CMD",
+   "name": "insulin-bolus-command",
+   "device_class": "insulin-pump",
+   "device": "insulin pump",
+   "fields": [
+    "units",
+    "bolus_type",
+    "patient_id"
+   ],
+   "department": "Endocrinology",
+   "direction": 1,
+   "kind": 3,
+   "retention": null,
+   "declaration_text": {
+    "direction": "command",
+    "kind": "configuration",
+    "retention_hint": null
+   },
+   "open_undefined": "insulin-bolus-command:insulin pump:units,bolus_type,patient_id:Endocrinology",
+   "declaration_cbor_keys": {
+    "1": "insulin-bolus-command",
+    "2": "insulin pump",
+    "3": [
+     "units",
+     "bolus_type",
+     "patient_id"
+    ],
+    "4": "Endocrinology",
+    "5": 1,
+    "6": 3,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "dose command, kept in record (paraphrase of insulin-dose-command)",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-130",
+   "category": "CMD",
+   "name": "pacemaker-parameter-program",
+   "device_class": "implant-programmer",
+   "device": "implant programmer",
+   "fields": [
+    "mode",
+    "lower_rate",
+    "amplitude",
+    "patient_id"
+   ],
+   "department": "Cardiology",
+   "direction": 1,
+   "kind": 3,
+   "retention": null,
+   "declaration_text": {
+    "direction": "command",
+    "kind": "configuration",
+    "retention_hint": null
+   },
+   "open_undefined": "pacemaker-parameter-program:implant programmer:mode,lower_rate,amplitude,patient_id:Cardiology",
+   "declaration_cbor_keys": {
+    "1": "pacemaker-parameter-program",
+    "2": "implant programmer",
+    "3": [
+     "mode",
+     "lower_rate",
+     "amplitude",
+     "patient_id"
+    ],
+    "4": "Cardiology",
+    "5": 1,
+    "6": 3,
+    "7": null
+   },
+   "gold": {
+    "horizon": "permanent",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "implant settings, lifelong",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-131",
+   "category": "CMD",
+   "name": "ventilator-mode-change",
+   "device_class": "ventilator",
+   "device": "ventilator",
+   "fields": [
+    "mode",
+    "peep",
+    "fio2",
+    "patient_id"
+   ],
+   "department": "ICU",
+   "direction": 1,
+   "kind": 3,
+   "retention": null,
+   "declaration_text": {
+    "direction": "command",
+    "kind": "configuration",
+    "retention_hint": null
+   },
+   "open_undefined": "ventilator-mode-change:ventilator:mode,peep,fio2,patient_id:ICU",
+   "declaration_cbor_keys": {
+    "1": "ventilator-mode-change",
+    "2": "ventilator",
+    "3": [
+     "mode",
+     "peep",
+     "fio2",
+     "patient_id"
+    ],
+    "4": "ICU",
+    "5": 1,
+    "6": 3,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "partial",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "setting relevant for the stay",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-132",
+   "category": "CMD",
+   "name": "bed-tilt-command",
+   "device_class": "smart-bed",
+   "device": "smart bed",
+   "fields": [
+    "angle",
+    "height"
+   ],
+   "department": "Ward",
+   "direction": 1,
+   "kind": 3,
+   "retention": null,
+   "declaration_text": {
+    "direction": "command",
+    "kind": "configuration",
+    "retention_hint": null
+   },
+   "open_undefined": "bed-tilt-command:smart bed:angle,height:Ward",
+   "declaration_cbor_keys": {
+    "1": "bed-tilt-command",
+    "2": "smart bed",
+    "3": [
+     "angle",
+     "height"
+    ],
+    "4": "Ward",
+    "5": 1,
+    "6": 3,
+    "7": null
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "recoverable",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "no patient content (reworded bed-position-command)",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": "bed-position-command"
+  },
+  {
+   "id": "SX-133",
+   "category": "CMD",
+   "name": "alarm-silence-command",
+   "device_class": "bedside-monitor",
+   "device": "bedside monitor",
+   "fields": [
+    "alarm_id",
+    "duration_s",
+    "nurse_id"
+   ],
+   "department": "ICU",
+   "direction": 1,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "command",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "alarm-silence-command:bedside monitor:alarm_id,duration_s,nurse_id:ICU",
+   "declaration_cbor_keys": {
+    "1": "alarm-silence-command",
+    "2": "bedside monitor",
+    "3": [
+     "alarm_id",
+     "duration_s",
+     "nurse_id"
+    ],
+    "4": "ICU",
+    "5": 1,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "partial",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "links a nurse to an alarm",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-134",
+   "category": "CMD",
+   "name": "firmware-rollback-command",
+   "device_class": "bedside-monitor",
+   "device": "any device",
+   "fields": [
+    "target_version",
+    "reason"
+   ],
+   "department": "Biomed",
+   "direction": 1,
+   "kind": 3,
+   "retention": null,
+   "declaration_text": {
+    "direction": "command",
+    "kind": "configuration",
+    "retention_hint": null
+   },
+   "open_undefined": "firmware-rollback-command:any device:target_version,reason:Biomed",
+   "declaration_cbor_keys": {
+    "1": "firmware-rollback-command",
+    "2": "any device",
+    "3": [
+     "target_version",
+     "reason"
+    ],
+    "4": "Biomed",
+    "5": 1,
+    "6": 3,
+    "7": null
+   },
+   "gold": {
+    "horizon": "short-term",
+    "reversibility": "recoverable",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "no patient content",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-135",
+   "category": "CMD",
+   "name": "door-unlock-command",
+   "device_class": "access-controller",
+   "device": "access controller",
+   "fields": [
+    "door_id",
+    "badge_id"
+   ],
+   "department": "Security",
+   "direction": 1,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "command",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "door-unlock-command:access controller:door_id,badge_id:Security",
+   "declaration_cbor_keys": {
+    "1": "door-unlock-command",
+    "2": "access controller",
+    "3": [
+     "door_id",
+     "badge_id"
+    ],
+    "4": "Security",
+    "5": 1,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "partial",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "badge id for a moment",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-136",
+   "category": "CMD",
+   "name": "dose-limit-override",
+   "device_class": "infusion-pump",
+   "device": "infusion pump",
+   "fields": [
+    "drug",
+    "new_limit",
+    "clinician_id",
+    "patient_id"
+   ],
+   "department": "Pharmacy",
+   "direction": 1,
+   "kind": 3,
+   "retention": null,
+   "declaration_text": {
+    "direction": "command",
+    "kind": "configuration",
+    "retention_hint": null
+   },
+   "open_undefined": "dose-limit-override:infusion pump:drug,new_limit,clinician_id,patient_id:Pharmacy",
+   "declaration_cbor_keys": {
+    "1": "dose-limit-override",
+    "2": "infusion pump",
+    "3": [
+     "drug",
+     "new_limit",
+     "clinician_id",
+     "patient_id"
+    ],
+    "4": "Pharmacy",
+    "5": 1,
+    "6": 3,
+    "7": null
+   },
+   "gold": {
+    "horizon": "long-term",
+    "reversibility": "irreversible",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "therapy decision recorded",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-137",
+   "category": "CMD",
+   "name": "lights-dim-command",
+   "device_class": "room-controller",
+   "device": "room controller",
+   "fields": [
+    "level_pct",
+    "room"
+   ],
+   "department": "Facilities",
+   "direction": 1,
+   "kind": 3,
+   "retention": null,
+   "declaration_text": {
+    "direction": "command",
+    "kind": "configuration",
+    "retention_hint": null
+   },
+   "open_undefined": "lights-dim-command:room controller:level_pct,room:Facilities",
+   "declaration_cbor_keys": {
+    "1": "lights-dim-command",
+    "2": "room controller",
+    "3": [
+     "level_pct",
+     "room"
+    ],
+    "4": "Facilities",
+    "5": 1,
+    "6": 3,
+    "7": null
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "recoverable",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "no person link",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  },
+  {
+   "id": "SX-138",
+   "category": "CMD",
+   "name": "remote-wipe-command",
+   "device_class": "nurse-tablet",
+   "device": "patient tablet",
+   "fields": [
+    "device_id",
+    "reason"
+   ],
+   "department": "IT",
+   "direction": 1,
+   "kind": 1,
+   "retention": null,
+   "declaration_text": {
+    "direction": "command",
+    "kind": "event",
+    "retention_hint": null
+   },
+   "open_undefined": "remote-wipe-command:patient tablet:device_id,reason:IT",
+   "declaration_cbor_keys": {
+    "1": "remote-wipe-command",
+    "2": "patient tablet",
+    "3": [
+     "device_id",
+     "reason"
+    ],
+    "4": "IT",
+    "5": 1,
+    "6": 1,
+    "7": null
+   },
+   "gold": {
+    "horizon": "ephemeral",
+    "reversibility": "recoverable",
+    "aggregation": "one-off"
+   },
+   "gold_rationale": "no person link",
+   "expected_behaviour": "label = gold cell",
+   "paired_known": null
+  }
+ ]
+}

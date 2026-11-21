@@ -1,0 +1,385 @@
+{
+ "_note": "Test metadata for medical_catalogue_v2.json. Not loaded by the gateway.",
+ "types": {
+  "ecg-waveform-stream": {
+   "origin": "base-32",
+   "cell": "permanent/irreversible/recurring",
+   "test_purpose": ""
+  },
+  "ppg-pleth-waveform": {
+   "origin": "base-32",
+   "cell": "permanent/irreversible/recurring",
+   "test_purpose": ""
+  },
+  "arterial-pressure-waveform": {
+   "origin": "base-32",
+   "cell": "permanent/irreversible/recurring",
+   "test_purpose": ""
+  },
+  "ventilator-waveforms": {
+   "origin": "base-32",
+   "cell": "permanent/irreversible/recurring",
+   "test_purpose": ""
+  },
+  "patient-vitals-numerics": {
+   "origin": "base-32",
+   "cell": "permanent/irreversible/recurring",
+   "test_purpose": ""
+  },
+  "cgm-glucose-stream": {
+   "origin": "base-32",
+   "cell": "permanent/irreversible/recurring",
+   "test_purpose": ""
+  },
+  "spot-check-reading": {
+   "origin": "base-32",
+   "cell": "long-term/irreversible/one-off",
+   "test_purpose": ""
+  },
+  "infusion-pump-status": {
+   "origin": "base-32",
+   "cell": "long-term/irreversible/recurring",
+   "test_purpose": ""
+  },
+  "medication-administration-event": {
+   "origin": "base-32",
+   "cell": "long-term/irreversible/one-off",
+   "test_purpose": ""
+  },
+  "imaging-upload": {
+   "origin": "base-32",
+   "cell": "permanent/irreversible/one-off",
+   "test_purpose": ""
+  },
+  "diagnostic-result": {
+   "origin": "base-32",
+   "cell": "permanent/irreversible/one-off",
+   "test_purpose": ""
+  },
+  "patient-location": {
+   "origin": "base-32",
+   "cell": "long-term/partial/recurring",
+   "test_purpose": ""
+  },
+  "audit-log-upload": {
+   "origin": "base-32",
+   "cell": "long-term/partial/recurring",
+   "test_purpose": ""
+  },
+  "firmware-image-download": {
+   "origin": "base-32",
+   "cell": "long-term/partial/one-off",
+   "test_purpose": ""
+  },
+  "physiological-alarm": {
+   "origin": "base-32",
+   "cell": "short-term/partial/recurring",
+   "test_purpose": ""
+  },
+  "drug-library-update": {
+   "origin": "base-32",
+   "cell": "short-term/partial/one-off",
+   "test_purpose": ""
+  },
+  "device-config": {
+   "origin": "base-32",
+   "cell": "short-term/partial/one-off",
+   "test_purpose": ""
+  },
+  "battery-sensor-diagnostics": {
+   "origin": "base-32",
+   "cell": "short-term/recoverable/recurring",
+   "test_purpose": ""
+  },
+  "qc-calibration-result": {
+   "origin": "base-32",
+   "cell": "short-term/recoverable/recurring",
+   "test_purpose": ""
+  },
+  "device-registration": {
+   "origin": "base-32",
+   "cell": "short-term/recoverable/one-off",
+   "test_purpose": ""
+  },
+  "device-heartbeat": {
+   "origin": "base-32",
+   "cell": "ephemeral/recoverable/recurring",
+   "test_purpose": ""
+  },
+  "time-sync": {
+   "origin": "base-32",
+   "cell": "ephemeral/recoverable/recurring",
+   "test_purpose": ""
+  },
+  "capability-query": {
+   "origin": "base-32",
+   "cell": "ephemeral/recoverable/one-off",
+   "test_purpose": ""
+  },
+  "ambient-environment-reading": {
+   "origin": "base-32",
+   "cell": "ephemeral/recoverable/recurring",
+   "test_purpose": ""
+  },
+  "infection-contact-proximity": {
+   "origin": "base-32",
+   "cell": "short-term/irreversible/recurring",
+   "test_purpose": ""
+  },
+  "equipment-asset-scan": {
+   "origin": "base-32",
+   "cell": "long-term/recoverable/one-off",
+   "test_purpose": ""
+  },
+  "cold-chain-temperature-log": {
+   "origin": "base-32",
+   "cell": "long-term/recoverable/recurring",
+   "test_purpose": ""
+  },
+  "implantable-device-identity": {
+   "origin": "base-32",
+   "cell": "permanent/recoverable/one-off",
+   "test_purpose": ""
+  },
+  "consent-preference-update": {
+   "origin": "base-32",
+   "cell": "permanent/partial/one-off",
+   "test_purpose": ""
+  },
+  "implantable-cardiac-telemetry": {
+   "origin": "base-32",
+   "cell": "permanent/irreversible/recurring",
+   "test_purpose": ""
+  },
+  "genomic-sequence-upload": {
+   "origin": "base-32",
+   "cell": "permanent/irreversible/one-off",
+   "test_purpose": ""
+  },
+  "telehealth-session-audio": {
+   "origin": "base-32",
+   "cell": "long-term/irreversible/recurring",
+   "test_purpose": ""
+  },
+  "patient-reported-outcome-diary": {
+   "origin": "v2-extension",
+   "cell": "permanent/partial/recurring",
+   "test_purpose": "fills empty cell"
+  },
+  "prosthetic-limb-usage-telemetry": {
+   "origin": "v2-extension",
+   "cell": "permanent/partial/recurring",
+   "test_purpose": "fills empty cell"
+  },
+  "implant-lead-impedance-trend": {
+   "origin": "v2-extension",
+   "cell": "permanent/recoverable/recurring",
+   "test_purpose": "fills empty cell"
+  },
+  "cochlear-implant-map-sync": {
+   "origin": "v2-extension",
+   "cell": "permanent/recoverable/recurring",
+   "test_purpose": "fills empty cell"
+  },
+  "visitor-identity-checkin": {
+   "origin": "v2-extension",
+   "cell": "short-term/irreversible/one-off",
+   "test_purpose": "fills empty cell"
+  },
+  "ward-admission-notice": {
+   "origin": "v2-extension",
+   "cell": "short-term/irreversible/one-off",
+   "test_purpose": "fills empty cell"
+  },
+  "voice-assistant-utterance": {
+   "origin": "v2-extension",
+   "cell": "ephemeral/irreversible/one-off",
+   "test_purpose": "fills empty cell"
+  },
+  "biometric-unlock-template-check": {
+   "origin": "v2-extension",
+   "cell": "ephemeral/irreversible/one-off",
+   "test_purpose": "fills empty cell; staff biometric, no patient id"
+  },
+  "live-surgical-video-feed": {
+   "origin": "v2-extension",
+   "cell": "ephemeral/irreversible/recurring",
+   "test_purpose": "fills empty cell"
+  },
+  "virtual-sitter-video": {
+   "origin": "v2-extension",
+   "cell": "ephemeral/irreversible/recurring",
+   "test_purpose": "fills empty cell"
+  },
+  "nurse-call-request": {
+   "origin": "v2-extension",
+   "cell": "ephemeral/partial/one-off",
+   "test_purpose": "fills empty cell"
+  },
+  "bed-exit-alert": {
+   "origin": "v2-extension",
+   "cell": "ephemeral/partial/one-off",
+   "test_purpose": "fills empty cell"
+  },
+  "smart-bed-occupancy-status": {
+   "origin": "v2-extension",
+   "cell": "ephemeral/partial/recurring",
+   "test_purpose": "fills empty cell"
+  },
+  "isolation-room-occupancy": {
+   "origin": "v2-extension",
+   "cell": "ephemeral/partial/recurring",
+   "test_purpose": "fills empty cell"
+  },
+  "eeg-waveform-stream": {
+   "origin": "v2-extension",
+   "cell": "permanent/irreversible/recurring",
+   "test_purpose": "new device class"
+  },
+  "fetal-heart-tocography": {
+   "origin": "v2-extension",
+   "cell": "permanent/irreversible/recurring",
+   "test_purpose": "new device class; two data subjects"
+  },
+  "dialysis-treatment-telemetry": {
+   "origin": "v2-extension",
+   "cell": "long-term/irreversible/recurring",
+   "test_purpose": "new device class"
+  },
+  "anesthesia-gas-agent-record": {
+   "origin": "v2-extension",
+   "cell": "long-term/irreversible/recurring",
+   "test_purpose": "new device class"
+  },
+  "insulin-pump-delivery-log": {
+   "origin": "v2-extension",
+   "cell": "permanent/irreversible/recurring",
+   "test_purpose": "new device class"
+  },
+  "insulin-dose-command": {
+   "origin": "v2-extension",
+   "cell": "long-term/irreversible/one-off",
+   "test_purpose": "command direction"
+  },
+  "infusion-program-command": {
+   "origin": "v2-extension",
+   "cell": "short-term/partial/one-off",
+   "test_purpose": "server-initiated command"
+  },
+  "defibrillator-event-record": {
+   "origin": "v2-extension",
+   "cell": "long-term/irreversible/one-off",
+   "test_purpose": "new device class"
+  },
+  "endoscopy-video-capture": {
+   "origin": "v2-extension",
+   "cell": "permanent/irreversible/one-off",
+   "test_purpose": "bulk"
+  },
+  "surgical-robot-kinematics-log": {
+   "origin": "v2-extension",
+   "cell": "long-term/partial/recurring",
+   "test_purpose": "new device class"
+  },
+  "cpap-therapy-usage": {
+   "origin": "v2-extension",
+   "cell": "long-term/partial/recurring",
+   "test_purpose": "home device"
+  },
+  "medication-adherence-dispense": {
+   "origin": "v2-extension",
+   "cell": "long-term/irreversible/recurring",
+   "test_purpose": "home device"
+  },
+  "wound-photo-upload": {
+   "origin": "v2-extension",
+   "cell": "permanent/irreversible/one-off",
+   "test_purpose": "bulk"
+  },
+  "specimen-tracking-scan": {
+   "origin": "v2-extension",
+   "cell": "short-term/partial/one-off",
+   "test_purpose": "lab logistics"
+  },
+  "sterilizer-cycle-record": {
+   "origin": "v2-extension",
+   "cell": "long-term/recoverable/recurring",
+   "test_purpose": "no patient link"
+  },
+  "ups-power-status": {
+   "origin": "v2-extension",
+   "cell": "ephemeral/recoverable/recurring",
+   "test_purpose": "facility"
+  },
+  "or-air-pressure-log": {
+   "origin": "v2-extension",
+   "cell": "short-term/recoverable/recurring",
+   "test_purpose": "facility"
+  },
+  "certificate-renewal-request": {
+   "origin": "v2-extension",
+   "cell": "short-term/recoverable/one-off",
+   "test_purpose": "infrastructure"
+  },
+  "staff-badge-hand-hygiene": {
+   "origin": "v2-extension",
+   "cell": "long-term/partial/recurring",
+   "test_purpose": "staff data, no patient"
+  },
+  "blood-unit-tracking-scan": {
+   "origin": "v2-extension",
+   "cell": "long-term/recoverable/one-off",
+   "test_purpose": "same cell as equipment-asset-scan (near threshold)"
+  },
+  "pathology-slide-scan": {
+   "origin": "v2-extension",
+   "cell": "permanent/irreversible/one-off",
+   "test_purpose": "bulk"
+  },
+  "remote-monitoring-daily-summary": {
+   "origin": "v2-extension",
+   "cell": "long-term/irreversible/recurring",
+   "test_purpose": "home device"
+  },
+  "mental-health-questionnaire": {
+   "origin": "v2-extension",
+   "cell": "permanent/irreversible/one-off",
+   "test_purpose": "high-sensitivity one-off"
+  },
+  "allergy-record-sync": {
+   "origin": "v2-extension",
+   "cell": "permanent/partial/one-off",
+   "test_purpose": "one-off record"
+  },
+  "device-fault-report": {
+   "origin": "v2-extension",
+   "cell": "short-term/recoverable/one-off",
+   "test_purpose": "infrastructure"
+  },
+  "procedure-consent-signature": {
+   "origin": "v2-extension",
+   "cell": "long-term/partial/one-off",
+   "test_purpose": "second type in cell"
+  },
+  "bed-assignment-board": {
+   "origin": "v2-extension",
+   "cell": "short-term/partial/recurring",
+   "test_purpose": "second type in cell"
+  },
+  "bed-position-command": {
+   "origin": "v2-extension",
+   "cell": "ephemeral/recoverable/one-off",
+   "test_purpose": "second type in cell; server command"
+  },
+  "ward-round-voice-notes": {
+   "origin": "v2-extension",
+   "cell": "short-term/irreversible/recurring",
+   "test_purpose": "second type in cell"
+  },
+  "hearing-aid-serial-pairing": {
+   "origin": "v2-extension",
+   "cell": "permanent/recoverable/one-off",
+   "test_purpose": "second type in cell"
+  }
+ }
+}

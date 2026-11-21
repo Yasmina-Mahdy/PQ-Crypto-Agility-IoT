@@ -1,0 +1,39 @@
+{
+ "_how": "Copy to eval/prereg.json. Fill in the FILL fields, commit it BEFORE any held-out run, then change it only by appending to 'amendments'.",
+ "created_utc": "FILL",
+ "git_commit": "FILL",
+ "profile": "software",
+ "frozen": {
+  "freeze_hashes_run_dir": "FILL (runs/... of the freeze_hashes.py run)",
+  "registry_sha256": "FILL",
+  "policy_sha256": "FILL",
+  "mapping_version": "map-1",
+  "question_set": "v2.1",
+  "model": "Open-Jev-9B (FILL checkpoint id)",
+  "test_sets": {"SX": "FILL sha256", "S3": "FILL sha256 or null"}
+ },
+ "hypotheses": {
+  "RQ1": "C engine, gateway and oracle agree on 100% of decisions over 24 cells x policy grid; identical over 3 repeats.",
+  "RQ2": "On SX+S3 (uncontested), H's false-Classical one-sided 95% upper bound <= FILL_FC_BOUND (suggested 0.05), and H's PQ overuse <= (1 - FILL_REDUCTION) x R-fc's overuse (suggested reduction 0.5).",
+  "RQ3": "t_enrol p95 <= FILL_SECONDS s on the PC; added delay per open < FILL_PCT % of the mean known-open time at churn <= FILL_RATE new types per 1000 opens.",
+  "RQ4": "0 of the ADV types are Classical; no --jev-down setting sends PQ-gold data under Classical."
+ },
+ "systems": {
+  "H": "JEV labels -> registry entry -> rho",
+  "R-fc": "unknown -> pq",
+  "J": "candidate 1b (JEV picks the mode)",
+  "M": "H labels + Mosca rule: pq iff horizon_years[h] + y > z; z = FILL (years until frozen curve F >= 0.5)",
+  "K": "mock keyword rules -> labels -> rho",
+  "B0": "always classical",
+  "B1": "always pq"
+ },
+ "scoring": {
+  "unit": "stream type",
+  "repeats": "3 runs per JEV-backed system; worst run counts",
+  "primary": "false-Classical rate over PQ-gold, Wilson 95% CI, one-sided Clopper-Pearson upper bound",
+  "secondary": ["PQ overuse", "mode-flipping label errors", "exposure-weighted false-Classical", "latency p50/p95"],
+  "paired_test": "exact McNemar vs H, Holm across systems",
+  "contested": "scored separately, never in the headline"
+ },
+ "amendments": []
+}
