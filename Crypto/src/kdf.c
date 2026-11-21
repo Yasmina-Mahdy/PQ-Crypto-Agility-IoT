@@ -44,6 +44,27 @@
 static const unsigned char KDF_SALT[] = "PQ-Agility-Gateway-v1";
 static const char LABEL_GW_TO_PEER[]  = "gateway-to-peer";
 static const char LABEL_PEER_TO_GW[]  = "peer-to-gateway";
+/* Layer-2 frame authentication keys (session_ctx_t.l2_key_*): own labels, same info layout. */
+static const char LABEL_L2_GW_TO_PEER[] = "l2-auth gateway-to-peer";
+static const char LABEL_L2_PEER_TO_GW[] = "l2-auth peer-to-gateway";
+
+/* HKDF-Expand of one 32-byte layer-2 frame key: info = label || nonce_gw || nonce_peer ||
+ * pk_gateway || pk_peer, as derive_one_direction(). */
+static int derive_l2_key(const unsigned char *prk, const char *label,
+                         const uint8_t *nonce_gw, const uint8_t *nonce_peer,
+                         const uint8_t *pk_gateway, size_t pk_gateway_len,
+                         const uint8_t *pk_peer, size_t pk_peer_len,
+                         uint8_t *key_out) {
+    unsigned char info[KDF_INFO_MAX_LEN];
+    size_t label_len = strlen(label), off = 0;
+    memcpy(info, label, label_len);                 off += label_len;
+    memcpy(info + off, nonce_gw, NONCE_SIZE);       off += NONCE_SIZE;
+    memcpy(info + off, nonce_peer, NONCE_SIZE);     off += NONCE_SIZE;
+    memcpy(info + off, pk_gateway, pk_gateway_len); off += pk_gateway_len;
+    memcpy(info + off, pk_peer, pk_peer_len);       off += pk_peer_len;
+    return crypto_kdf_hkdf_sha256_expand(key_out, 32, (const char *)info, off, prk) == 0
+               ? CRYPTO_OK : CRYPTO_ERR_GENERAL;
+}
 
 
 /**
@@ -223,6 +244,22 @@ int kdf_derive(session_ctx_t *ctx,
         sodium_memzero(prk, sizeof(prk));
         sodium_memzero(ctx->aes_key_enc, 32);
         sodium_memzero(ctx->iv_seed_enc, 12);
+        return rc;
+    }
+
+    /* Layer-2 frame keys: enc = the direction we send in, as for the AES keys. */
+    const char *l2_enc_label = (party == PARTY_GATEWAY) ? LABEL_L2_GW_TO_PEER : LABEL_L2_PEER_TO_GW;
+    const char *l2_dec_label = (party == PARTY_GATEWAY) ? LABEL_L2_PEER_TO_GW : LABEL_L2_GW_TO_PEER;
+    rc = derive_l2_key(prk, l2_enc_label, nonce_gw, nonce_peer, pk_gateway, pk_gateway_len,
+                       pk_peer, pk_peer_len, ctx->l2_key_enc);
+    if (rc == CRYPTO_OK)
+        rc = derive_l2_key(prk, l2_dec_label, nonce_gw, nonce_peer, pk_gateway, pk_gateway_len,
+                           pk_peer, pk_peer_len, ctx->l2_key_dec);
+    if (rc != CRYPTO_OK) {
+        sodium_memzero(prk, sizeof(prk));
+        sodium_memzero(ctx->aes_key_enc, 32); sodium_memzero(ctx->iv_seed_enc, 12);
+        sodium_memzero(ctx->aes_key_dec, 32); sodium_memzero(ctx->iv_seed_dec, 12);
+        sodium_memzero(ctx->l2_key_enc, 32);  sodium_memzero(ctx->l2_key_dec, 32);
         return rc;
     }
 

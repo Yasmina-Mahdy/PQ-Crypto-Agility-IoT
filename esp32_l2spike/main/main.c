@@ -34,6 +34,7 @@
 #include "l2_stream.h"
 #include "session-management/device_session.h"
 #include "session-management/route.h"
+#include "Crypto/include/crypto_api.h"    /* hmac_sha256, for the layer-2 frame tags */
 #include "pq_bench.h"            /* no-ops unless CONFIG_PQ_BENCH */
 
 #define WIFI_SSID "KriaAP"
@@ -61,7 +62,7 @@
 
 static const char *TAG = "l2spike";
 
-typedef struct { uint16_t len; uint8_t src[6]; uint8_t data[L2S_HDR_SIZE + L2S_MSS]; } rxitem_t;
+typedef struct { uint16_t len; uint8_t src[6]; uint8_t data[L2S_MAX_PKT]; } rxitem_t;
 
 static QueueHandle_t s_rxq;
 static esp_netif_t  *s_netif;
@@ -97,7 +98,7 @@ static esp_err_t rx_filter(void *buffer, uint16_t len, void *eb)
 static int l2_raw_send(void *ctx, const uint8_t *pkt, size_t len)
 {
     (void)ctx;
-    uint8_t frame[ETH_HLEN + L2S_HDR_SIZE + L2S_MSS];
+    uint8_t frame[ETH_HLEN + L2S_MAX_PKT];
     if (!s_assoc || len > sizeof(frame) - ETH_HLEN) return -1;
     memcpy(frame, s_gw_set ? s_gw : BCAST, 6);
     memcpy(frame + 6, s_my_mac, 6);
@@ -194,9 +195,26 @@ static int io_read(void *io, uint8_t *buf, size_t len)
 
 static void io_log(void *io, const char *msg) { (void)io; ESP_LOGI(TAG, "%s", msg); }
 
+/* dev_io_t.l2_keys, right after the key exchange: from now on our frames carry a tag and, once the
+ * gateway's first tagged frame arrives (its certificate at the latest), only tagged frames count --
+ * a forged "the gateway restarted" frame can no longer end this session (session-management/l2_stream.h).
+ * The gateway derived its keys before we read its key exchange, so tag at once. */
+static void io_l2_keys(void *io, const uint8_t tx[32], const uint8_t rx[32])
+{
+    (void)io;
+    l2s_set_auth(&s_stream, hmac_sha256, tx, rx, 1);
+}
+
 static void stream_reset(int passive)
 {
-    l2s_init(&s_stream, l2_raw_send, now_ms, NULL, (uint16_t)esp_random());
+    /* The gateway uses a new epoch for every session, so its epochs from earlier sessions (and
+     * runs) never come back: keep dropping their late or replayed frames in the new session. */
+    uint32_t old[L2S_OLD_EPOCHS + 1];
+    int n_old = 0;
+    for (int i = 0; i < s_stream.n_old_epoch; i++) old[n_old++] = s_stream.old_epoch[i];
+    if (s_stream.peer_known) old[n_old++] = s_stream.peer_epoch;   /* last: the most recent, kept for sure */
+    l2s_init(&s_stream, l2_raw_send, now_ms, NULL, esp_random());
+    for (int i = 0; i < n_old; i++) l2s_add_old_epoch(&s_stream, old[i]);
     l2s_set_passive(&s_stream, passive);
     s_reset = 0;
     while (xQueueReceive(s_rxq, &(rxitem_t){0}, 0) == pdTRUE) {}
@@ -233,7 +251,7 @@ static void run_session(int passive, uint32_t listen_ms)
     } else {
         ESP_LOGI(TAG, "starting the handshake with the gateway ...");
     }
-    dev_io_t io = { .write = io_write, .read = io_read, .log = io_log, .io = NULL };
+    dev_io_t io = { .write = io_write, .read = io_read, .log = io_log, .io = NULL, .l2_keys = io_l2_keys };
     dev_session_t *d = dev_new(&io);
     if (!d) { ESP_LOGE(TAG, "out of memory"); return; }
 
@@ -249,6 +267,7 @@ static void run_session(int passive, uint32_t listen_ms)
         dev_free(d);
         return;
     }
+    if (l2s_authenticated(&s_stream)) ESP_LOGI(TAG, "layer-2 frames authenticated before the handshake completed");
 
 #ifdef CONFIG_L2_STREAMS
     {   /* open the configured streams; the gateway answers each with ACCEPT / REFUSE inside dev_recv below */

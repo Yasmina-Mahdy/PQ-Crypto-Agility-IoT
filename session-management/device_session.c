@@ -64,6 +64,8 @@ struct dev_session {
     int             streams;                /* dev_enable_streams: offer and speak the risk-v2 stream layer */
     rv2_wire_peer   peer;                   /* which of our streams the gateway answered */
     uint32_t        last_stream;            /* stream of the last data record dev_recv returned */
+    uint8_t         l2_tx[32], l2_rx[32];   /* layer-2 frame keys of the first key exchange (a rekey keeps them) */
+    int             l2_keys_given;          /* they were taken (and handed to io.l2_keys) */
 };
 
 #define BUF_SIZE (CERT_MSG_HEADER_SIZE + MAX_CERT_DER_SIZE)
@@ -99,6 +101,8 @@ void dev_free(dev_session_t *d)
     memset(d->local_sk, 0, sizeof(d->local_sk));
     memset(d->id_sk, 0, sizeof(d->id_sk));
     memset(d->shared, 0, sizeof(d->shared));
+    memset(d->l2_tx, 0, sizeof(d->l2_tx));
+    memset(d->l2_rx, 0, sizeof(d->l2_rx));
     free(d->buf);
     free(d);
 }
@@ -189,6 +193,18 @@ static int dev_kex_auth(dev_session_t *d)
     memset(d->local_sk, 0, sizeof(d->local_sk));
     memset(d->shared, 0, sizeof(d->shared));
     logf_(d, "step 8: session keys derived");
+
+    /* Layer-2 frame keys: once per session, before anything else goes out (see dev_io_t.l2_keys).
+     * A rekey runs this function again but keeps the first ones. */
+    if (!d->l2_keys_given) {
+        memcpy(d->l2_tx, d->sess.l2_key_enc, sizeof(d->l2_tx));
+        memcpy(d->l2_rx, d->sess.l2_key_dec, sizeof(d->l2_rx));
+        d->l2_keys_given = 1;
+        if (d->io.l2_keys) {
+            d->io.l2_keys(d->io.io, d->l2_tx, d->l2_rx);
+            logf_(d, "step 8: layer-2 frame authentication on");
+        }
+    }
 
     /* 10. our certificate */
     msg_signed_certificate_t *cm_ = (msg_signed_certificate_t *)d->buf;
@@ -491,6 +507,14 @@ void dev_modes(const dev_session_t *d, int *kem, int *sig)
 {
     if (kem) *kem = (int)d->kem_mode;
     if (sig) *sig = (int)d->sig_mode;
+}
+
+int dev_l2_keys(const dev_session_t *d, uint8_t tx[32], uint8_t rx[32])
+{
+    if (!d || !d->established) return -1;
+    memcpy(tx, d->l2_tx, 32);
+    memcpy(rx, d->l2_rx, 32);
+    return 0;
 }
 
 const char *dev_strerror(int code)

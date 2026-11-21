@@ -35,6 +35,16 @@
 #include "session-management/route.h"
 #include "risk_v2/include/rv2_wire.h"
 #include "trust/include/trust_anchor.h"
+#include "Crypto/include/crypto_api.h"        /* hmac_sha256, for the layer-2 frame tags */
+
+static l2_link_t *g_link;                     /* for l2_set_frame_keys() at the key exchange */
+
+/* dev_io_t.l2_keys: authenticate this session's layer-2 frames from the key exchange on (io = &fd). */
+static void frame_keys(void *io, const uint8_t tx[32], const uint8_t rx[32])
+{
+    if (l2_set_frame_keys(g_link, *(int *)io, hmac_sha256, tx, rx, 1) == 0)
+        printf("  [DEV] layer-2 frame authentication on (right after the key exchange)\n");
+}
 
 static int fd_write(void *io, const uint8_t *b, size_t n)
 {
@@ -116,13 +126,15 @@ static int send_msg(dev_session_t *d, uint8_t kind, const char *name, const char
 /* One session: handshake, the messages, then receive until --stay runs out. 0 = ran to the end. */
 static int run_session(int fd)
 {
-    dev_io_t io = { .write = fd_write, .read = fd_read, .log = say, .io = &fd };
+    dev_io_t io = { .write = fd_write, .read = fd_read, .log = say, .io = &fd, .l2_keys = frame_keys };
     dev_session_t *d = dev_new(&io);
     if (!d) return 1;
     if (o.nstreams) dev_enable_streams(d);              /* offer WIRE_CAP_STREAMS in our hello */
 
     int rc = dev_handshake(d);
     if (rc) { printf("  [DEV] handshake FAILED: %s\n", dev_strerror(rc)); dev_free(d); return 1; }
+    if (l2_session_authenticated(g_link, fd))
+        printf("  [DEV] layer-2 frames authenticated before the handshake completed\n");
     int kem, sig;
     dev_modes(d, &kem, &sig);
     printf("  [DEV] session up: KEM=%s SIG=%s\n", mode_name(kem), sig == SIG_PQ ? "PQ" : "classical");
@@ -209,6 +221,7 @@ int main(int argc, char **argv)
 
     l2_link_t *l = l2_open(argv[1]);
     if (!l) return 1;
+    g_link = l;
     printf("  [DEV] %s, name %s\n", o.listen ? "listening for the gateway" : "dialling the gateway", trust_node_cn());
 
     int rc;
