@@ -217,7 +217,7 @@ static int dev_init_locked(void) {
         return CRYPTO_ERR_BACKEND;
     }
     {   /* ID and VERSION once, when the core is mapped (reads are harmless): the class gates the soft reset; the warning is
-         * warn-only and only with PQ_ID_CHECK=warn (default off, unchanged); never refuses. */
+         * warn-only and only when pq_id_check_mode() says warn (default: warn on the combined presets, off elsewhere; PQ_ID_CHECK wins); never refuses. */
         uint32_t id = ((volatile uint32_t *)g)[AES_REG_ID / 4];
         g_dev.version = ((volatile uint32_t *)g)[AES_REG_VERSION / 4];
         g_dev.id_class = pq_aes_id_classify(id);
