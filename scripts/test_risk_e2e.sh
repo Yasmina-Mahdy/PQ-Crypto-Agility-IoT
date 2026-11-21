@@ -91,6 +91,10 @@ has "$T/a.gw.log"  "a stream needs PQ"                                "A gateway
 has "$T/a.gw.log"  "New session keys active"                          "A gateway: rekeyed to PQ"
 has "$T/a.dev.log" "STREAM_ACCEPT id=2"                               "A device: the labelled stream accepted after the escalation"
 has "$T/a.gw.log"  "stream 1 (seq="                                   "A gateway: data flowed on the accepted stream"
+has "$T/a.gw.log"  "Layer-2 frame keys installed (right after the key exchange)" "A gateway: layer-2 frame keys installed right after the key exchange"
+has "$T/a.dev.log" "Layer-2 frame authentication on (right after the key exchange)" "A device: layer-2 frame authentication on right after the key exchange"
+has "$T/a.gw.log"  "Layer-2 frames authenticated before the handshake completed" "A gateway: the device's frames are authenticated before the handshake completes"
+has "$T/a.dev.log" "Layer-2 frames authenticated before the handshake completed" "A device: the gateway's frames are authenticated before the handshake completes (no window after it)"
 ls "$T/jev_a"/registry-*.json >/dev/null 2>&1 && ok "A new registry file written by the enrolment" || bad "A new registry file written by the enrolment"
 kill $MOCK 2>/dev/null; wait $MOCK 2>/dev/null; MOCK=
 

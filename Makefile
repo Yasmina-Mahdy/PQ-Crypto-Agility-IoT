@@ -393,6 +393,8 @@ test-l2:
 	./build/test_l2_stream
 	$(CC) $(CFLAGS) -I. -o build/test_l2_link test_l2_link.c $(L2_SRCS) -lpthread
 	./build/test_l2_link
+	$(CC) $(CFLAGS) -I. -o build/test_l2_stale tests/test_l2_stale.c session-management/l2_stream.c -lpthread
+	./build/test_l2_stale
 
 # The routing label, the idle-timeout rules (with their research basis) and the AP station-list parser.
 test-router-units:

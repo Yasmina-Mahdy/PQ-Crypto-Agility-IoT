@@ -126,6 +126,7 @@ static int         g_rv2_undef[4];      /* 1: g_rv2_types[i] is an --open-undefi
 static int         g_rv2_ntypes = 0;
 static const char *g_route_to;          /* --route-to NAME: every data record carries a route.h "to: NAME" label, so a router gateway can relay it */
 static int         g_rv2_device = 0;    /* --l2: this peer plays the device */
+static l2_link_t  *g_l2_link    = NULL; /* --l2: the link, for l2_set_frame_keys() after the handshake */
 /* --synth: once a stream is accepted, generate synthetic data for its type and send it at the type's own cadence. */
 static int         g_synth = 0;
 static uint64_t    g_synth_seed = 1;
@@ -219,6 +220,7 @@ typedef struct {
 
     char            peer_name[64];      /* the gateway's certificate name, once verified */
     uint64_t        open_ms[8];         /* device role: monotonic ms at which our stream i+1 was opened (for "time to ACCEPT") */
+    int             l2_keyed;           /* --l2: frame keys installed (once per connection, at the first key exchange) */
 } srv_ctx_t;
 static uint64_t srv_mono_ms(void);
 
@@ -979,6 +981,16 @@ static int run_handshake(srv_ctx_t *s) {
     if (step6_send_key_exchange(s)              < 0) return -1;
     if (step7_recv_key_exchange(s)              < 0) return -1;
     if (step8_derive_keys(s)                    < 0) return -1;
+    /* --l2 (the device role): authenticate our layer-2 frames from here on (session-management/
+     * l2_stream.h). The gateway derived its keys before we read its key exchange, so tag at once:
+     * our certificate and Finished go out tagged, and the gateway answers in tagged frames, so both
+     * directions are authenticated before the handshake completes. Once per connection: a
+     * renegotiation reruns run_handshake but keeps these keys. */
+    if (g_l2_link && !s->l2_keyed &&
+        l2_set_frame_keys(g_l2_link, s->conn_fd, hmac_sha256, s->sess.l2_key_enc, s->sess.l2_key_dec, 1) == 0) {
+        s->l2_keyed = 1;
+        printf("  [SRV]  Layer-2 frame authentication on (right after the key exchange)\n");
+    }
     if (server_authenticate(s)                  < 0) return -1;
     if (step14_send_finished(s)                 < 0) return -1;
     if (step15_recv_finished(s)           < 0) return -1;
@@ -1003,12 +1015,16 @@ static int run_session(srv_ctx_t *s, int conn_fd, const char *peer_ip, int *hand
 
     s->conn_fd = conn_fd;
     s->state   = SRV_STATE_SEND_GATEWAY_HELLO;
+    s->l2_keyed = 0;
     strncpy(s->device_ip, peer_ip, sizeof(s->device_ip) - 1);
 
     if (run_handshake(s) < 0) {
         log_err("Handshake failed — closing"); rc = 1; goto done;
     }
     *handshook = 1;
+
+    if (g_l2_link && l2_session_authenticated(g_l2_link, conn_fd))
+        printf("  [SRV]  Layer-2 frames authenticated before the handshake completed ✓\n");
 
     if (data_loop(s) < 0) {
         log_err("Data loop error"); rc = 1;
@@ -1556,6 +1572,7 @@ int main(int argc, char *argv[]) {
     if (l2_spec) {
         l2 = l2_open(l2_spec);
         if (!l2) return 1;
+        g_l2_link = l2;
     } else if (!dial_port) {
         printf("  Listening on port %d ...\n", port);
         listen_fd = conn_listen(port);
