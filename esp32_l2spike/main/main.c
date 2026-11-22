@@ -27,6 +27,7 @@
 #include "esp_netif.h"
 #include "esp_private/wifi.h"
 #include "esp_random.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "nvs_flash.h"
@@ -239,6 +240,14 @@ static void show(const uint8_t *pt, int len)
  * the gateway to contact us (returns at once if it does not). Either way we then send the
  * first handshake message.
  */
+/* One line for tools/l2stats/esp32.py: heap now / lowest ever, and this task's unused stack. */
+static void log_mem(const char *when)
+{
+    ESP_LOGI(TAG, "mem %s: free heap %u B, min free heap %u B, stack high water %u B", when,
+             (unsigned)esp_get_free_heap_size(), (unsigned)esp_get_minimum_free_heap_size(),
+             (unsigned)uxTaskGetStackHighWaterMark(NULL));
+}
+
 static void run_session(int passive, uint32_t listen_ms)
 {
     stream_reset(passive);
@@ -268,6 +277,7 @@ static void run_session(int passive, uint32_t listen_ms)
         return;
     }
     if (l2s_authenticated(&s_stream)) ESP_LOGI(TAG, "layer-2 frames authenticated before the handshake completed");
+    log_mem("after handshake");
 
 #ifdef CONFIG_L2_STREAMS
     {   /* open the configured streams; the gateway answers each with ACCEPT / REFUSE inside dev_recv below */
@@ -320,6 +330,7 @@ static void run_session(int passive, uint32_t listen_ms)
             if (!len || dev_send(d, p, len) != 0) { ESP_LOGW(TAG, "send failed"); break; }
 #endif
             ESP_LOGI(TAG, "sent encrypted record%s%s: %s", to[0] ? " to " : "", to, msg);
+            if (n % 20 == 0) log_mem("in session");
             last = t;
         }
     }
