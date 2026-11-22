@@ -16,8 +16,9 @@ static void send_pkt(l2s_t *s, uint8_t type, uint16_t seq, const uint8_t *data, 
     uint8_t pkt[L2S_MAX_PKT];
     pkt[0] = (uint8_t)(type | (s->auth_tx ? L2S_TAGGED : 0));
     put32(pkt + 1, s->epoch);
-    put16(pkt + 5, seq);
-    put16(pkt + 7, (uint16_t)len);
+    put32(pkt + 5, s->peer_known ? s->peer_epoch : 0);   /* dst: the run of the peer this is for */
+    put16(pkt + 9, seq);
+    put16(pkt + 11, (uint16_t)len);
     if (len) memcpy(pkt + L2S_HDR_SIZE, data, len);
     size_t n = L2S_HDR_SIZE + len;
     if (s->auth_tx) {                            /* [ctr][tag]: see l2_stream.h */
@@ -62,6 +63,8 @@ void l2s_set_auth(l2s_t *s, l2s_mac_fn mac, const uint8_t key_tx[L2S_KEY_SIZE],
 }
 
 int l2s_authenticated(const l2s_t *s) { return s->auth_req; }
+
+int l2s_has_keys(const l2s_t *s) { return s->mac != NULL; }
 
 int l2s_is_old_epoch(const l2s_t *s, uint32_t epoch)
 {
@@ -166,8 +169,9 @@ void l2s_input(l2s_t *s, const uint8_t *pkt, size_t len)
     int      tagged = (pkt[0] & L2S_TAGGED) != 0;
     uint8_t  type   = (uint8_t)(pkt[0] & ~L2S_TAGGED);
     uint32_t epoch  = get32(pkt + 1);
-    uint16_t seq    = get16(pkt + 5);
-    size_t   dlen   = get16(pkt + 7);
+    uint32_t dst    = get32(pkt + 5);
+    uint16_t seq    = get16(pkt + 9);
+    size_t   dlen   = get16(pkt + 11);
     size_t   body   = L2S_HDR_SIZE + dlen;
     /* Ethernet pads short frames, so trailing bytes beyond the packet are fine. */
     if (dlen > L2S_MSS || body + (tagged ? L2S_TRAILER : 0) > len) return;
@@ -176,6 +180,13 @@ void l2s_input(l2s_t *s, const uint8_t *pkt, size_t len)
     /* A frame from one of the peer's earlier runs (late, or replayed): not a restart, and
      * not a sign of life either -- drop it before it touches any state. */
     if (l2s_is_old_epoch(s, epoch)) return;
+
+    /* A frame addressed to another run of OURS (dst = the epoch its sender knew us by): the peer
+     * sent it to our previous run, before we restarted, and it arrived late. Its seq / ACK numbers
+     * belong to that run's stream: taken here, a late DATA would put old bytes into the new
+     * stream and a late ACK would acknowledge a segment the peer never got. dst = 0: the sender
+     * does not know us yet (see below). */
+    if (dst && dst != s->epoch) return;
 
     if (tagged) {
         /* Only a stream holding the keys can check a tag. One without them ignores tagged
@@ -193,11 +204,29 @@ void l2s_input(l2s_t *s, const uint8_t *pkt, size_t len)
     if (!s->peer_known) {
         s->peer_known = 1;
         s->peer_epoch = epoch;
+        /* A segment we sent before knowing the peer carried dst = 0, which the peer does not take
+         * (below): resend it now, with dst filled in, rather than after the retransmit timer. */
+        if (s->tx_inflight || s->tx_fin_inflight) s->tx_sent_ms = s->now_ms(s->ctx) - s->rto_ms;
     } else if (epoch != s->peer_epoch) {         /* untagged, and the session is not authenticated */
+        /* Keys installed (right after the key exchange): from then on a new epoch must come in a
+         * tagged frame, even before the peer's first tagged frame has arrived. An untagged claim
+         * of a restart is ignored; a peer that really restarted is noticed by its silence
+         * (L2S_IDLE_DEAD_MS). Without this, a forged untagged epoch sent in the window between
+         * installing the keys and the peer's first tagged frame ended the handshake. */
+        if (s->mac) return;
         l2s_add_old_epoch(s, s->peer_epoch);
         peer_restarted(s, epoch);
     }
     s->last_rx_ms = s->now_ms(s->ctx);
+
+    /* dst = 0: the sender has not heard from us yet, so it cannot say which run of ours its stream
+     * is for -- this may be a late frame meant for a run of ours that is over. Its stream data
+     * and acknowledgements are not taken; we answer with a HELLO (even when quiet) so it learns
+     * our epoch and resends at once with dst filled in. HELLOs need no dst. */
+    if (!dst && type != L2S_HELLO) {
+        if (type == L2S_DATA || type == L2S_FIN) send_pkt(s, L2S_HELLO, 0, NULL, 0);
+        return;
+    }
 
     switch (type) {
     case L2S_HELLO:

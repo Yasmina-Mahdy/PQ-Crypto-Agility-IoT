@@ -61,12 +61,19 @@ static uint32_t own_epoch(l2_link_t *l)
 /* A frame from `from_path` reaches the link, as if the pump had received it. */
 static void inject(l2_link_t *l, const char *from_path, uint8_t type, uint32_t epoch, uint16_t seq)
 {
-    uint8_t pkt[L2S_HDR_SIZE] = { type, (uint8_t)epoch, (uint8_t)(epoch >> 8), (uint8_t)(epoch >> 16),
-                                  (uint8_t)(epoch >> 24), (uint8_t)seq, (uint8_t)(seq >> 8), 0, 0 };
     l2_addr_t src;
     memset(&src, 0, sizeof(src));
     l2_parse_addr(from_path, &src);
     pthread_mutex_lock(&l->mu);
+    /* dst = the epoch of our newest live session with that address (what an attacker on the link
+     * copies from our frames; a late frame of the device would carry it too), so these frames are
+     * dropped for their epoch alone, not for a wrong dst. */
+    uint32_t dst = 0;
+    for (peer_t *p = l->peers; p; p = p->next)
+        if (p->addr_set && !p->dying && l2_addr_equal(&p->addr, &src)) { dst = p->s.epoch; break; }
+    uint8_t pkt[L2S_HDR_SIZE] = { type, (uint8_t)epoch, (uint8_t)(epoch >> 8), (uint8_t)(epoch >> 16),
+                                  (uint8_t)(epoch >> 24), (uint8_t)dst, (uint8_t)(dst >> 8), (uint8_t)(dst >> 16),
+                                  (uint8_t)(dst >> 24), (uint8_t)seq, (uint8_t)(seq >> 8), 0, 0 };
     dispatch(l, pkt, (int)sizeof(pkt), &src);
     pthread_mutex_unlock(&l->mu);
 }

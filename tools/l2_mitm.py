@@ -9,7 +9,7 @@ The device is started with --l2 unix:D,R_DEV (it talks to the relay); the gatewa
 --l2 unix:G (it accepts any sender and answers the relay at R_GW). The relay forwards every
 frame and, on the targeted one, attacks it. It parses the l2_stream packets
 
-    [type:1][epoch:4 LE][seq:2 LE][len:2 LE][data:len]([ctr:4][tag:16] if type & 0x80)
+    [type:1][epoch:4 LE][dst:4 LE][seq:2 LE][len:2 LE][data:len]([ctr:4][tag:16] if type & 0x80)
 
 reassembles each direction's byte stream per sender epoch, splits it into protocol messages
 ([type:1][length:4 LE][payload], session-management/protocol.h), and labels each DATA segment
@@ -28,7 +28,7 @@ Log lines (stdout, line-buffered; T = wall-clock seconds since the Unix epoch, f
 """
 import argparse, os, random, select, socket, struct, sys, time
 
-TAGGED, HDR, TRAILER = 0x80, 9, 20
+TAGGED, HDR, TRAILER = 0x80, 13, 20
 L2S_HELLO, L2S_DATA, L2S_ACK, L2S_FIN, L2S_BUSY = 1, 2, 3, 4, 5
 L2_NAMES = {1: "HELLO", 2: "DATA", 3: "ACK", 4: "FIN", 5: "BUSY"}
 
@@ -52,15 +52,16 @@ def parse(b):
     if len(b) < HDR:
         return None
     t = b[0]
-    ln = struct.unpack_from("<H", b, 7)[0]
+    ln = struct.unpack_from("<H", b, 11)[0]
     if len(b) < HDR + ln:
         return None
     return {"type": t & 0x7F, "tagged": bool(t & TAGGED), "epoch": struct.unpack_from("<I", b, 1)[0],
-            "seq": struct.unpack_from("<H", b, 5)[0], "len": ln}
+            "dst": struct.unpack_from("<I", b, 5)[0], "seq": struct.unpack_from("<H", b, 9)[0], "len": ln}
 
 
-def mkframe(ftype, epoch, seq, data=b""):
-    return bytes([ftype]) + struct.pack("<IHH", epoch, seq, len(data)) + data
+def mkframe(ftype, epoch, dst, seq, data=b""):
+    """An untagged frame. dst: the receiver's epoch, copied from the real frame (an on-path attacker sees it)."""
+    return bytes([ftype]) + struct.pack("<IIHH", epoch, dst, seq, len(data)) + data
 
 
 class Direction:
@@ -310,14 +311,14 @@ def main():
                 garbage = bytes(random.randrange(256) for _ in range(h["len"]))
                 log("ATTACK forge-data dir=%s %s (untagged, same epoch/seq, %d B garbage, real one follows)"
                     % (dname, label, h["len"]))
-                forward(dname, mkframe(L2S_DATA, h["epoch"], h["seq"], garbage))
+                forward(dname, mkframe(L2S_DATA, h["epoch"], h["dst"], h["seq"], garbage))
                 forward(dname, frame)
                 continue
             if is_target and a.action == "forge-epoch" and not fired:
                 fired = True
                 ep = random.getrandbits(32)
                 log("ATTACK forge-epoch dir=%s %s new-epoch=0x%08x (untagged HELLO)" % (dname, label, ep))
-                forward(dname, mkframe(L2S_HELLO, ep, 0))
+                forward(dname, mkframe(L2S_HELLO, ep, h["dst"], 0))
                 forward(dname, frame)
                 continue
             if is_target and a.action == "drop" and drop_left > 0:
