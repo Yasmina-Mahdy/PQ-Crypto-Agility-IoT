@@ -53,14 +53,14 @@ for n in srva srvb; do
 done
 WC_SRCS=""
 for n in $(grep -E '^[a-z0-9_]+$' wolfcrypt_min/sources.txt); do WC_SRCS="$WC_SRCS $WOLFSSL_ROOT/wolfcrypt/src/$n.c"; done
-DEVFLAGS="-std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -I. -I./session-management -I./Crypto/include \
+DEVFLAGS="-std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -I. -I./session-management -I./risk_v2/include -I./Crypto/include \
     -I./esp32/components/wolfcrypt_min/include -I./wolfcrypt_min -I$WOLFSSL_ROOT"
 build_device() {  # variant node
     local v=$1 node=$2 extra=""
     [ "$v" = pq ] && extra="-DDEVICE_PQ_KEM -DDEVICE_PQ_SIG"
     mkdir -p "$T/obj_$v"
     if [ ! -f "$T/obj_$v/.done" ]; then
-        for f in session-management/device_session.c Crypto/src/crypto_api_wolf.c session-management/l2_link.c \
+        for f in session-management/device_session.c risk_v2/src/wire/rv2_wire_codec.c Crypto/src/crypto_api_wolf.c session-management/l2_link.c \
                  session-management/l2_stream.c trust/src/cert_verify.c $TRUST_CORE_SRCS $TRUST_PORT_SRC \
                  trust/src/trust_backend_wolfssl.c $WC_SRCS; do
             $CC $DEVFLAGS $extra -I"$T/gen" -I"$T/gen/$node" -c "$f" -o "$T/obj_$v/$(echo "$f" | tr '/' '_').o" \

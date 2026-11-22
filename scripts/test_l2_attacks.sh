@@ -103,10 +103,10 @@ want P2 && { echo "-- P2 pre-key: g2d SERVER_HELLO forge-data";                 
 want H1 && { echo "-- H1 handshake: d2g SIGNED_CERTIFICATE modify-once";         mitm_run h1 20 --dir d2g --at SIGNED_CERTIFICATE:1 --action modify-once -- ;            check h1 survive; }
 want H2 && { echo "-- H2 handshake: g2d FINISHED forge-data";                    mitm_run h2 20 --dir g2d --at FINISHED:1 --action forge-data -- ;                       check h2 survive; }
 want H3 && { echo "-- H3 handshake: d2g forge-epoch once the gateway requires tags (at the device's CertVerify)"; mitm_run h3 20 --dir d2g --at CERT_VERIFY:1 --action forge-epoch -- ; check h3 survive; }
-# H3W (a finding, see the report): the same forgery one frame earlier, in the window between the gateway installing its
-# keys and the device's first tagged frame (its certificate). The gateway does not require tags yet, so the forged epoch
-# counts as a restart and ends the handshake: denial of service only (nothing accepted, 0 AEAD errors), then recovery.
-want H3W && { echo "-- H3W handshake: d2g forge-epoch in the window before the device's first tagged frame (FINDING: DoS)"; mitm_run h3w 40 --dir d2g --at SIGNED_CERTIFICATE:1 --action forge-epoch -- ; check h3w dies; }
+# H3W: the same forgery one frame earlier, in the window between the gateway installing its keys and the device's
+# first tagged frame (its certificate). It used to end the handshake (DoS, ~16 s to recover); since keys installed
+# = untagged epoch changes ignored (l2_stream.c, l2_link.c) the session survives as in H3.
+want H3W && { echo "-- H3W handshake: d2g forge-epoch in the window before the device's first tagged frame"; mitm_run h3w 20 --dir d2g --at SIGNED_CERTIFICATE:1 --action forge-epoch -- ; check h3w survive; }
 want D1 && { echo "-- D1 data: d2g 3rd ENCRYPTED_PAYLOAD modify-once";           mitm_run d1 20 --dir d2g --at ENCRYPTED_PAYLOAD:3 --action modify-once -- ;             check d1 survive; }
 want D2 && { echo "-- D2 data: d2g 3rd ENCRYPTED_PAYLOAD forge-data";            mitm_run d2 20 --dir d2g --at ENCRYPTED_PAYLOAD:3 --action forge-data -- ;              check d2 survive; }
 want D3 && { echo "-- D3 data: d2g forge-epoch";                                 mitm_run d3 20 --dir d2g --at ENCRYPTED_PAYLOAD:3 --action forge-epoch -- ;             check d3 survive; }

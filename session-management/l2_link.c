@@ -300,7 +300,7 @@ static void free_peer(l2_link_t *l, peer_t *p)
 static int is_start_packet(const uint8_t *pkt, int n)
 {
     if (n < L2S_HDR_SIZE) return 0;
-    uint16_t seq = (uint16_t)(pkt[5] | (pkt[6] << 8));          /* header: see l2_stream.h */
+    uint16_t seq = (uint16_t)(pkt[9] | (pkt[10] << 8));         /* header: see l2_stream.h */
     return pkt[0] == L2S_HELLO || (pkt[0] == L2S_DATA && seq == 0);
 }
 
@@ -323,14 +323,15 @@ static void dispatch(l2_link_t *l, const uint8_t *pkt, int n, const l2_addr_t *s
     if (old_epoch_of(l, src, epoch)) return;
 
     /* A new epoch from this address: the peer restarted -- or someone on the link claims so, as
-     * nothing about this packet is authenticated. Sessions with the peer that are not
-     * authenticated end here, as before: they have nothing to protect yet. An AUTHENTICATED
-     * session is NOT ended by this claim. It stays until the application replaces it, once the
-     * new session's handshake has completed (it then closes the old fd), or until the peer
-     * falls silent on it (L2S_IDLE_DEAD_MS) -- see l2_link.h. */
+     * nothing about this packet is authenticated. Sessions with the peer that hold no frame
+     * keys yet end here, as before: they have nothing to protect yet. A session that has
+     * installed its keys (right after the key exchange, even before the peer's first tagged
+     * frame) is NOT ended by this claim, like an authenticated one. It stays until the
+     * application replaces it, once the new session's handshake has completed (it then closes
+     * the old fd), or until the peer falls silent on it (L2S_IDLE_DEAD_MS) -- see l2_link.h. */
     peer_t *prev = NULL;
     for (peer_t *q = l->peers; q; q = q->next)
-        if (q->addr_set && !q->dying && l2_addr_equal(&q->addr, src) && !l2s_authenticated(&q->s)) {
+        if (q->addr_set && !q->dying && l2_addr_equal(&q->addr, src) && !l2s_has_keys(&q->s)) {
             q->dying = 1;
             prev = q;
         }
