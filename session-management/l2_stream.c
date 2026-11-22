@@ -44,6 +44,7 @@ void l2s_init(l2s_t *s,
     s->ctx      = ctx;
     s->epoch    = epoch;
     s->rto_ms   = L2S_RTO_MS;
+    s->init_ms  = now_ms(ctx);
 }
 
 void l2s_set_passive(l2s_t *s, int on) { s->passive = on; }
@@ -297,6 +298,12 @@ void l2s_tick(l2s_t *s)
     uint32_t now = s->now_ms(s->ctx);
 
     if (!s->peer_known) {                       /* keep announcing until we hear back */
+        /* A quiet stream (an incoming session nobody accepted yet, l2_link.c) that has never taken a
+         * frame from its peer would otherwise live forever -- e.g. one created by frames addressed (dst)
+         * to another run of ours, which it drops -- and block l2_dial() to that address. It ends after
+         * L2S_IDLE_DEAD_MS, like a known peer that falls silent. (A passive stream -- a device listening
+         * for its gateway -- waits as long as its application wants.) */
+        if (s->quiet && now - s->init_ms >= L2S_IDLE_DEAD_MS) { s->dead = 1; return; }
         if (!s->passive && (!s->hello_sent || now - s->hello_ms >= L2S_RTO_MS)) l2s_hello(s);
     } else {
         if (now - s->last_rx_ms >= L2S_IDLE_DEAD_MS) { s->dead = 1; return; }

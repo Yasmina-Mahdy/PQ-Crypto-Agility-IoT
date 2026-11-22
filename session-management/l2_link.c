@@ -346,6 +346,14 @@ static void dispatch(l2_link_t *l, const uint8_t *pkt, int n, const l2_addr_t *s
     /* A session starts with HELLO, or DATA seq 0. Anything else is a straggler from a
      * session that already ended. */
     if (!is_start_packet(pkt, n)) return;
+    /* A new session's first frame cannot name one of our epochs (dst): we have not sent anything in it
+     * yet. A start packet with dst != 0 that matched none of our sessions above is addressed to a session
+     * of ours that is over (or forged): starting a session for it would leave one that drops every frame
+     * of its peer (wrong dst) and blocks l2_dial() to that address. */
+    {
+        uint32_t dst = (uint32_t)pkt[5] | ((uint32_t)pkt[6] << 8) | ((uint32_t)pkt[7] << 16) | ((uint32_t)pkt[8] << 24);
+        if (dst) return;
+    }
     p = new_peer(l, src);
     if (!p) return;
     inherit_old_epochs(l, p, prev);
@@ -399,10 +407,16 @@ static void *pump_main(void *arg)
         if (l->stop) { pthread_mutex_unlock(&l->mu); break; }
         int n = 0;
         pfd[n++] = (struct pollfd){ .fd = l->raw_fd, .events = POLLIN };
-        for (peer_t *p = l->peers; p && n < 1 + MAX_PEERS; p = p->next)
-            pfd[n++] = (struct pollfd){ .fd = p->app,
-                .events = (short)((!p->app_eof && l2s_tx_space(&p->s) > 0 ? POLLIN : 0) |
-                                  (p->s.rx_len > 0 ? POLLOUT : 0)) };
+        for (peer_t *p = l->peers; p && n < 1 + MAX_PEERS; p = p->next) {
+            short ev = (short)((!p->app_eof && l2s_tx_space(&p->s) > 0 ? POLLIN : 0) |
+                               (p->s.rx_len > 0 ? POLLOUT : 0));
+            /* Nothing to wait for on this socket (typically: the application closed it and the stream
+             * is still finishing, e.g. its FIN unacknowledged): leave it out of the poll (a negative fd
+             * is ignored). Otherwise the hung-up socket makes poll() return at once with POLLHUP, every
+             * time, and the pump spins at 100 % CPU until the stream ends (up to L2S_IDLE_DEAD_MS).
+             * The 20 ms poll timeout still drives this session's timers in service_peer(). */
+            pfd[n++] = (struct pollfd){ .fd = ev ? p->app : -1, .events = ev };
+        }
         pthread_mutex_unlock(&l->mu);
 
         poll(pfd, (nfds_t)n, 20);
