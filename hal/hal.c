@@ -56,6 +56,16 @@
 #include <sodium.h>
 #include "aes_gcm_dma.h"
 #include "fpga_state.h"
+#include "hal_timing.h"
+
+/* PQ_STATS=1 (demo UI): call-to-result time per path that served the call (hal_timing.h). Off: one atomic load. */
+enum { HT_AES_AXIL, HT_AES_DMA, HT_AES_SW, HT_AES_N };
+static ht_slot g_ht_aes[HT_AES_N] = {
+    [HT_AES_AXIL] = { .engine = "aes", .backend = "axil" },
+    [HT_AES_DMA]  = { .engine = "aes", .backend = "dma" },
+    [HT_AES_SW]   = { .engine = "aes", .backend = "software" },
+};
+#define SERVED(x) do { if (served) *served = (x); } while (0)
 
 /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
  * AXI-Lite costs ~2 us per 16-byte block (5.2 us for 16 B, 7.2 us for 17..32 B, 9.2 us for 33..48 B), DMA stays at
@@ -410,10 +420,11 @@ static void reprobe_locked(void) {
     }
 }
 
-int hal_aes_gcm_encrypt(session_ctx_t *ctx,
-                         const uint8_t *pt,  size_t pt_len,
-                         const uint8_t *ad,  size_t ad_len,
-                         uint8_t *ct_out,   size_t *ct_len_out) {
+/* *served (may be NULL): the path that produced the result (HT_AES_*), or -1 for an invalid call. */
+static int aes_gcm_encrypt_body(session_ctx_t *ctx,
+                                const uint8_t *pt,  size_t pt_len,
+                                const uint8_t *ad,  size_t ad_len,
+                                uint8_t *ct_out,   size_t *ct_len_out, int *served) {
     /* F7: validate every pointer before any backend touches it */
     if (!ctx || !ct_out || !ct_len_out || (pt_len && !pt) || (ad_len && !ad))
         return CRYPTO_ERR_INVALID;
@@ -437,22 +448,25 @@ int hal_aes_gcm_encrypt(session_ctx_t *ctx,
         hal_hw_unlock();
         /* UNSUPPORTED: request neither HW path can serve; BACKEND: the HW just failed and left the
          * session untouched (seq_num not advanced, output wiped) - both are served by SW below */
-        if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) return ret;
+        if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) { SERVED(path == 2 ? HT_AES_DMA : HT_AES_AXIL); return ret; }
         STAT(4);
+        if (served) ht_fallback();
     } else if (lk > 0) {
         STAT(4);
         STAT(lk == HAL_LOCK_BUSY_THREAD ? 8 : 9);   /* busy in another thread / other process or no lock file */
+        if (served) ht_fallback();
     } else {
         STAT(6);
     }
+    SERVED(HT_AES_SW);
     /* BACKEND_SW, HW busy (lock held by another call) or unsupported request */
     return hal_aes_gcm_sw_encrypt(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out);
 }
 
-int hal_aes_gcm_decrypt(session_ctx_t *ctx,
-                         const uint8_t *ct,  size_t ct_len,
-                         const uint8_t *ad,  size_t ad_len,
-                         uint8_t *pt_out,   size_t *pt_len_out) {
+static int aes_gcm_decrypt_body(session_ctx_t *ctx,
+                                const uint8_t *ct,  size_t ct_len,
+                                const uint8_t *ad,  size_t ad_len,
+                                uint8_t *pt_out,   size_t *pt_len_out, int *served) {
     /* F7: validate every pointer before any backend touches it.
      * pt_out is required: ct_len < 16 is rejected by the backend anyway. */
     if (!ctx || !ct || !pt_out || !pt_len_out || (ad_len && !ad))
@@ -475,13 +489,42 @@ int hal_aes_gcm_decrypt(session_ctx_t *ctx,
         }
         if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) STAT(path);
         hal_hw_unlock();
-        if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) return ret;
+        if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) { SERVED(path == 3 ? HT_AES_DMA : HT_AES_AXIL); return ret; }
         STAT(5);
+        if (served) ht_fallback();
     } else if (lk > 0) {
         STAT(5);
         STAT(lk == HAL_LOCK_BUSY_THREAD ? 8 : 9);
+        if (served) ht_fallback();
     } else {
         STAT(7);
     }
+    SERVED(HT_AES_SW);
     return hal_aes_gcm_sw_decrypt(ctx, ct, ct_len, ad, ad_len, pt_out, pt_len_out);
+}
+
+int hal_aes_gcm_encrypt(session_ctx_t *ctx,
+                         const uint8_t *pt,  size_t pt_len,
+                         const uint8_t *ad,  size_t ad_len,
+                         uint8_t *ct_out,   size_t *ct_len_out) {
+    if (!ht_enabled()) return aes_gcm_encrypt_body(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out, NULL);
+    ht_register(g_ht_aes, HT_AES_N);
+    int served = -1;
+    uint64_t t0 = ht_now_ns();
+    int ret = aes_gcm_encrypt_body(ctx, pt, pt_len, ad, ad_len, ct_out, ct_len_out, &served);
+    if (served >= 0) ht_record(&g_ht_aes[served], ht_now_ns() - t0, pt_len);
+    return ret;
+}
+
+int hal_aes_gcm_decrypt(session_ctx_t *ctx,
+                         const uint8_t *ct,  size_t ct_len,
+                         const uint8_t *ad,  size_t ad_len,
+                         uint8_t *pt_out,   size_t *pt_len_out) {
+    if (!ht_enabled()) return aes_gcm_decrypt_body(ctx, ct, ct_len, ad, ad_len, pt_out, pt_len_out, NULL);
+    ht_register(g_ht_aes, HT_AES_N);
+    int served = -1;
+    uint64_t t0 = ht_now_ns();
+    int ret = aes_gcm_decrypt_body(ctx, ct, ct_len, ad, ad_len, pt_out, pt_len_out, &served);
+    if (served >= 0) ht_record(&g_ht_aes[served], ht_now_ns() - t0, ct_len);
+    return ret;
 }
