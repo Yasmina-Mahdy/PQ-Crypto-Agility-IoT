@@ -1,0 +1,42 @@
+{
+  "_comment": "Display names and where the bridge reads each log. Certificate names (cert) must match the CNs the gateway logs. Hosts, users and paths are placeholders: fill them in for the lab (RUNBOOK.md section 2).",
+
+  "gateway": { "display": "Gateway", "board": "KR260" },
+
+  "devices": [
+    { "cert": "device-01", "display": "ESP32-01", "role": "Bedside monitor" },
+    { "cert": "device-02", "display": "ESP32-02", "role": "Pulse oximeter" },
+    { "cert": "device-03", "display": "ESP32-03", "role": "Infusion pump" }
+  ],
+
+  "servers": [
+    { "cert": "server-a", "display": "server-a", "role": "Patient records" },
+    { "cert": "server-b", "display": "server-b", "role": "Monitoring" }
+  ],
+
+  "jev": { "display": "JEV labeller", "where": "GPU PC" },
+
+  "types": {
+    "device-heartbeat": "heartbeat",
+    "time-sync": "time sync",
+    "ecg-waveform-stream": "ECG waveform",
+    "oxygen-saturation-trend": "SpO₂ trend",
+    "infusion-pump-status": "infusion pump status"
+  },
+
+  "sources": {
+    "gateway":  { "kind": "ssh",  "host": "KR260_HOST", "user": "ubuntu", "path": "/tmp/gw.log" },
+    "server-a": { "kind": "ssh",  "host": "SERVER_A_HOST", "user": "ubuntu", "path": "/tmp/srv.log", "optional": true },
+    "server-b": { "kind": "ssh",  "host": "SERVER_B_HOST", "user": "ubuntu", "path": "/tmp/srv.log", "optional": true },
+    "jev":      { "kind": "ssh-dir", "host": "KR260_HOST", "user": "ubuntu", "path": "/home/ubuntu/jev-work", "glob": "label-*.log", "optional": true }
+  },
+
+  "reference": {
+    "_comment": "Board measurements shown when the run itself has no [STATS] line. Each value names its source.",
+    "aes_axil_16_us": { "value": 6.6, "source": "docs/hw_runs/20261121_kr260_combined/k12/k12_sweep.log (median of 1000 calls, KR260 combined, cached DMA mode)" },
+    "aes_dma_256_us": { "value": 20.0, "source": "docs/hw_runs/20261121_kr260_combined/k12/k12_sweep.log (median of 1000 calls, KR260 combined, cached DMA mode)" },
+    "aes_breakdown_256": null
+  },
+
+  "policy_note": "Demonstration values until the data owner signs off the policy."
+}
