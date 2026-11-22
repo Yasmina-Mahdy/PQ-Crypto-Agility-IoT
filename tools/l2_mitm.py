@@ -20,13 +20,26 @@ usage: l2_mitm.py --dev-sock D --relay-dev R_DEV --relay-gw R_GW --gw-sock G
                   [--action none|modify-once|modify-all|forge-data|forge-epoch|drop|replay-old-on-restart]
                   [--count N] [--modify-secs S]
 
+Measurement / stress options (tools/l2stats, make stats-l2-*), all off by default:
+    --loss P --dup P --delay-ms D --jitter-ms J [--impair-dir both|d2g|g2d]
+        an impaired link: each forwarded frame is lost with P %, duplicated with P %, and held
+        D + uniform(0..J) ms (jitter reorders frames).
+    --stats-file F
+        JSON counters written on exit (and every 2 s): frames / bytes per type and direction,
+        retransmissions, bytes per protocol message, and one record per session handshake
+        (frames, bytes, duration from the device's first frame to both Finished messages).
+    --flood-rate R --flood-kind untagged|badtag|hello|wrongdst [--flood-dir d2g|g2d]
+    [--flood-after S] [--flood-secs S] [--flood-len N]
+        S seconds after the first data phase, inject R forged frames per second for S seconds,
+        impersonating the sender of that direction; logs the rate actually achieved.
+
 Log lines (stdout, line-buffered; T = wall-clock seconds since the Unix epoch, for the script):
     T=<t> NEW-EPOCH dir=d2g epoch=0x...           a sender's new stream
     T=<t> MSG dir=d2g type=KEY_EXCHANGE n=1 phase=prekey
     T=<t> PHASE <name> (epoch 0x...)
     T=<t> ATTACK <action> dir=.. msg=.. seq=.. ...
 """
-import argparse, os, random, select, socket, struct, sys, time
+import argparse, atexit, heapq, json, os, random, select, signal, socket, struct, sys, time
 
 TAGGED, HDR, TRAILER = 0x80, 13, 20
 L2S_HELLO, L2S_DATA, L2S_ACK, L2S_FIN, L2S_BUSY = 1, 2, 3, 4, 5
@@ -73,6 +86,7 @@ class Direction:
         self.epochs_seen = []
         self.reset()
         self.occ = {}                      # message type -> how many started, over the whole run
+        self.msg_lens = []                 # (type, bytes incl. its 5-byte header) of every completed message
 
     def reset(self):
         self.expected = 0
@@ -108,8 +122,10 @@ class Direction:
                 i += take
                 if len(self.hdr) == 5:
                     self.remaining = struct.unpack_from("<I", self.hdr, 1)[0]
+                    self.cur_len = 5 + self.remaining
                     if self.remaining == 0:
                         done.append((self.cur_type, self.cur_n))
+                        self.msg_lens.append((self.cur_type, self.cur_len))
                 continue
             take = min(self.remaining, len(data) - i)
             if spans and spans[-1][0] == self.cur_type and spans[-1][1] == self.cur_n and spans[-1][3] == i:
@@ -120,6 +136,7 @@ class Direction:
             i += take
             if self.remaining == 0:
                 done.append((self.cur_type, self.cur_n))
+                self.msg_lens.append((self.cur_type, self.cur_len))
         self.labels[seq] = spans
         self.first = True
         self.expected = (self.expected + 1) & 0xFFFF
@@ -142,8 +159,22 @@ def main():
     ap.add_argument("--count", type=int, default=3, help="drop: transmissions to drop")
     ap.add_argument("--modify-secs", type=float, default=10.0)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--loss", type=float, default=0.0, help="impairment: %% of frames lost")
+    ap.add_argument("--dup", type=float, default=0.0, help="impairment: %% of frames duplicated")
+    ap.add_argument("--delay-ms", type=float, default=0.0, help="impairment: fixed one-way delay")
+    ap.add_argument("--jitter-ms", type=float, default=0.0, help="impairment: extra uniform 0..J ms per frame")
+    ap.add_argument("--impair-dir", default="both", choices=["both", "d2g", "g2d"])
+    ap.add_argument("--stats-file", default=None)
+    ap.add_argument("--flood-rate", type=float, default=0.0, help="forged frames per second")
+    ap.add_argument("--flood-kind", default="badtag", choices=["untagged", "badtag", "hello", "wrongdst"])
+    ap.add_argument("--flood-dir", default="d2g", choices=["d2g", "g2d"])
+    ap.add_argument("--flood-after", type=float, default=2.0, help="seconds after the first data phase")
+    ap.add_argument("--flood-secs", type=float, default=10.0)
+    ap.add_argument("--flood-len", type=int, default=64, help="data bytes per forged frame")
     a = ap.parse_args()
     random.seed(a.seed)
+    imp_rng = random.Random(a.seed * 7919 + 1)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 
     tgt_type, tgt_n = None, 1
     if a.at:
@@ -176,8 +207,81 @@ def main():
     first_dev_epoch = None
     replay_moments = set()
 
+    # ── measurement: counters ──
+    def new_dir_stats():
+        return {"frames": 0, "bytes": 0, "tagged": 0, "by_type": {}, "data_first": 0, "data_retx": 0,
+                "data_payload_first": 0, "impair_lost": 0, "impair_dup": 0}
+    stats = {"d2g": new_dir_stats(), "g2d": new_dir_stats(), "sessions": [], "flood": [],
+             "args": {k: v for k, v in vars(a).items()}}
+    seen_data = {"d2g": set(), "g2d": set()}
+    sess = {"epoch": None, "t0": None, "snap": None}
+
+    def snap():
+        return {dn: {k: stats[dn][k] for k in ("frames", "bytes", "tagged", "data_first", "data_retx")}
+                for dn in ("d2g", "g2d")}
+
+    def write_stats():
+        if not a.stats_file:
+            return
+        out = dict(stats)
+        out["messages"] = {dn: [[MSG.get(t, "0x%02x" % t), ln] for t, ln in dirs[dn].msg_lens] for dn in dirs}
+        tmp = a.stats_file + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(out, f)
+        os.replace(tmp, a.stats_file)
+    atexit.register(write_stats)
+    last_write = [time.time()]
+
+    def count(dname, h, frame):
+        ds = stats[dname]
+        ds["frames"] += 1
+        ds["bytes"] += len(frame)
+        ds["tagged"] += 1 if h["tagged"] else 0
+        tn = L2_NAMES.get(h["type"], str(h["type"]))
+        bt = ds["by_type"].setdefault(tn, [0, 0])
+        bt[0] += 1
+        bt[1] += len(frame)
+        if h["type"] == L2S_DATA:
+            key = (h["epoch"], h["seq"])
+            if key in seen_data[dname]:
+                ds["data_retx"] += 1
+            else:
+                seen_data[dname].add(key)
+                ds["data_first"] += 1
+                ds["data_payload_first"] += h["len"]
+
+    # ── impairment: every forwarded frame goes through this scheduler ──
+    pending = []                 # heap of (due, n, sock, frame, dest)
+    pend_n = [0]
+    impairing = a.loss > 0 or a.dup > 0 or a.delay_ms > 0 or a.jitter_ms > 0
+
+    def emit(dname, frame):
+        # An endpoint that is gone (a device process that exited) or full: the frame is lost, as on a
+        # real link -- never a reason for the relay itself to stop.
+        try:
+            if dname == "d2g":
+                B.sendto(frame, a.gw_sock)
+            else:
+                A.sendto(frame, a.dev_sock)
+        except (ConnectionRefusedError, FileNotFoundError, BlockingIOError):
+            stats[dname]["send_errors"] = stats[dname].get("send_errors", 0) + 1
+
+    # ── flood ──
+    flood = {"start": None, "sent": 0, "done": False, "t_first_data": None}
+    last_hdr = {"d2g": None, "g2d": None}   # latest header seen from each direction's sender
+
     def set_phase(p, ep):
         if st["phase"] != p:
+            if p == "data" and st["phase"] == "handshake" and sess["snap"] is not None:
+                now_t = time.time()
+                s0, s1 = sess["snap"], snap()
+                rec = {"epoch": "0x%08x" % ep, "t_first_frame": sess["t0"], "t_complete": now_t,
+                       "duration_s": now_t - sess["t0"]}
+                for dn in ("d2g", "g2d"):
+                    rec[dn] = {k: s1[dn][k] - s0[dn][k] for k in s1[dn]}
+                stats["sessions"].append(rec)
+                if flood["t_first_data"] is None:
+                    flood["t_first_data"] = now_t
             st["phase"] = p
             log("PHASE %s (epoch 0x%08x)" % (p, ep))
 
@@ -188,10 +292,67 @@ def main():
         return bytes(b)
 
     def forward(dname, frame):
-        if dname == "d2g":
-            B.sendto(frame, a.gw_sock)
-        else:
-            A.sendto(frame, a.dev_sock)
+        if not impairing or (a.impair_dir != "both" and a.impair_dir != dname):
+            emit(dname, frame)
+            return
+        if imp_rng.random() * 100 < a.loss:
+            stats[dname]["impair_lost"] += 1
+            return
+        copies = 2 if imp_rng.random() * 100 < a.dup else 1
+        if copies == 2:
+            stats[dname]["impair_dup"] += 1
+        for _ in range(copies):
+            d_ms = a.delay_ms + (imp_rng.random() * a.jitter_ms if a.jitter_ms else 0)
+            if d_ms <= 0:
+                emit(dname, frame)
+            else:
+                pend_n[0] += 1
+                heapq.heappush(pending, (time.time() + d_ms / 1000.0, pend_n[0], dname, frame))
+
+    def flood_frame():
+        h = last_hdr[a.flood_dir]
+        if h is None:
+            return None
+        payload = os.urandom(a.flood_len)
+        nxt = (h["lastseq"] + 1) & 0xFFFF
+        if a.flood_kind == "hello":
+            return mkframe(L2S_HELLO, random.getrandbits(32), h["dst"], 0)
+        if a.flood_kind == "untagged":
+            return mkframe(L2S_DATA, h["epoch"], h["dst"], nxt, payload)
+        if a.flood_kind == "wrongdst":
+            return mkframe(L2S_DATA, h["epoch"], h["dst"] ^ 0x5A5A5A5A, nxt, payload)
+        # badtag: a tagged DATA frame with a fresh counter and a random tag -- the receiver must run HMAC
+        flood["ctr"] = flood.get("ctr", 0x40000000) + 1
+        return (bytes([L2S_DATA | TAGGED]) + struct.pack("<IIHH", h["epoch"], h["dst"], nxt, len(payload)) +
+                payload + struct.pack("<I", flood["ctr"]) + os.urandom(16))
+
+    def flood_step(now):
+        if a.flood_rate <= 0 or flood["done"] or flood["t_first_data"] is None:
+            return
+        if flood["start"] is None:
+            if now < flood["t_first_data"] + a.flood_after:
+                return
+            flood["start"] = now
+            log("FLOOD START kind=%s dir=%s rate=%.0f/s len=%d for %.0f s"
+                % (a.flood_kind, a.flood_dir, a.flood_rate, a.flood_len, a.flood_secs))
+        el = now - flood["start"]
+        if el >= a.flood_secs:
+            flood["done"] = True
+            ach = flood["sent"] / max(el, 1e-6)
+            log("FLOOD STOP sent=%d in %.2f s achieved=%.0f/s (target %.0f/s)" % (flood["sent"], el, ach, a.flood_rate))
+            stats["flood"].append({"kind": a.flood_kind, "target_rate": a.flood_rate, "sent": flood["sent"],
+                                   "seconds": el, "achieved_rate": ach})
+            return
+        owed = int(a.flood_rate * el) - flood["sent"]
+        for _ in range(min(owed, 5000)):
+            fr = flood_frame()
+            if fr is None:
+                return
+            try:
+                emit(a.flood_dir, fr)
+            except (BlockingIOError, OSError):
+                break
+            flood["sent"] += 1
 
     def replay_old(moment):
         if moment in replay_moments or not old_frames:
@@ -203,7 +364,20 @@ def main():
             B.sendto(f, a.gw_sock)
 
     while True:
-        r, _, _ = select.select([A, B], [], [], 1.0)
+        now = time.time()
+        while pending and pending[0][0] <= now:
+            _, _, dn, fr = heapq.heappop(pending)
+            emit(dn, fr)
+        flood_step(now)
+        if a.stats_file and now - last_write[0] > 2.0:
+            last_write[0] = now
+            write_stats()
+        tmo = 1.0
+        if pending:
+            tmo = max(0.0, min(tmo, pending[0][0] - now))
+        if a.flood_rate > 0 and not flood["done"] and flood["t_first_data"] is not None:
+            tmo = min(tmo, 0.0005)
+        r, _, _ = select.select([A, B], [], [], tmo)
         for sock in r:
             try:
                 frame, _src = sock.recvfrom(65536)
@@ -215,6 +389,14 @@ def main():
             if h is None:
                 forward(dname, frame)
                 continue
+            count(dname, h, frame)
+            if h["type"] == L2S_DATA:
+                h["lastseq"] = h["seq"]
+            elif last_hdr[dname] is not None:
+                h["lastseq"] = last_hdr[dname]["lastseq"]
+            else:
+                h["lastseq"] = 0
+            last_hdr[dname] = h
 
             if h["epoch"] != d.epoch and h["epoch"] not in d.epochs_seen:
                 d.epochs_seen.append(h["epoch"])
@@ -222,6 +404,7 @@ def main():
                 d.reset()
                 log("NEW-EPOCH dir=%s epoch=0x%08x" % (dname, h["epoch"]))
                 if dname == "d2g":
+                    sess["epoch"], sess["t0"], sess["snap"] = h["epoch"], time.time(), snap()
                     st["phase"], st["kex"], st["fin"] = "prekey", set(), set()
                     log("PHASE prekey (epoch 0x%08x)" % h["epoch"])
                     if first_dev_epoch is None:
@@ -264,9 +447,12 @@ def main():
                 if spans and d.first and st["phase"] == "data":
                     d.data_segs += 1
 
-            # ── choose the target (first transmission of a matching segment) ──
+            # ── choose the target: the first transmission of a matching segment that the receiver will
+            # actually take. A DATA frame with dst = 0 (its sender has not heard from the receiver yet) is
+            # never accepted -- the receiver answers with a HELLO and the sender resends it with dst set
+            # (l2_stream.h) -- so attacking that copy would test nothing. ──
             if (a.action not in ("none", "replay-old-on-restart") and not fired and target_seq is None
-                    and dname == a.dir and h["type"] == L2S_DATA and spans):
+                    and dname == a.dir and h["type"] == L2S_DATA and spans and h["dst"] != 0):
                 hit = None
                 if tgt_type is not None:
                     for s in spans:

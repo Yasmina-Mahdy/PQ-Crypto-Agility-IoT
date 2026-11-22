@@ -59,6 +59,7 @@ static uint32_t own_epoch(l2_link_t *l)
 }
 
 /* A frame from `from_path` reaches the link, as if the pump had received it. */
+static int g_inject_dst_zero;                     /* 1: inject with dst = 0 (a sender that does not know us) */
 static void inject(l2_link_t *l, const char *from_path, uint8_t type, uint32_t epoch, uint16_t seq)
 {
     l2_addr_t src;
@@ -70,7 +71,7 @@ static void inject(l2_link_t *l, const char *from_path, uint8_t type, uint32_t e
      * dropped for their epoch alone, not for a wrong dst. */
     uint32_t dst = 0;
     for (peer_t *p = l->peers; p; p = p->next)
-        if (p->addr_set && !p->dying && l2_addr_equal(&p->addr, &src)) { dst = p->s.epoch; break; }
+        if (!g_inject_dst_zero && p->addr_set && !p->dying && l2_addr_equal(&p->addr, &src)) { dst = p->s.epoch; break; }
     uint8_t pkt[L2S_HDR_SIZE] = { type, (uint8_t)epoch, (uint8_t)(epoch >> 8), (uint8_t)(epoch >> 16),
                                   (uint8_t)(epoch >> 24), (uint8_t)dst, (uint8_t)(dst >> 8), (uint8_t)(dst >> 16),
                                   (uint8_t)(dst >> 24), (uint8_t)seq, (uint8_t)(seq >> 8), 0, 0 };
@@ -153,8 +154,16 @@ int main(void)
     inject(G, pe, L2S_ACK, e_ep, 1);
     CHECK(carries(e1, h1) && carries(h1, e1) && !ends_within(h1, 300),
           "auth: forged restart claims do not end the authenticated session");
-    int ph = l2_accept(G, 2000);
-    CHECK(ph >= 0, "auth: ...they only open a separate new session, which goes nowhere without a handshake");
+    int ph = l2_accept(G, 500);
+    CHECK(ph < 0, "auth: ...and, naming our live session (dst), they do not even open a new session");
+    if (ph >= 0) close(ph);
+    g_inject_dst_zero = 1;                        /* the only kind of start frame that can open a session */
+    inject(G, pe, L2S_HELLO, e_ep ^ 0x40000002u, 0);
+    g_inject_dst_zero = 0;
+    CHECK(carries(e1, h1) && carries(h1, e1) && !ends_within(h1, 300),
+          "auth: a forged new-session HELLO with dst = 0 does not end the authenticated session either");
+    ph = l2_accept(G, 2000);
+    CHECK(ph >= 0, "auth: ...it only opens a separate new session, which goes nowhere without a handshake");
     if (ph >= 0) close(ph);                       /* what the gateway does when that handshake fails */
     CHECK(carries(e1, h1) && carries(h1, e1), "auth: the authenticated session carries on after that");
 

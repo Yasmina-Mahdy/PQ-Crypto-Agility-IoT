@@ -148,7 +148,7 @@ WOLFSSL_SRC_CACHE := $(HOME)/.cache/pq-crypto-agility-iot/wolfssl-src
 .PHONY: all server server_store gateway device_pc client client_store ca_tool rv2_manifest_tool clean \
         deps deps-liboqs deps-libsodium deps-oqsprovider deps-wolfssl clean-deps \
         run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-pq-interop test-gateway-negotiate test-wolf-mlkem test-wolf-mldsa test-pq-certs test-cert-verify-v2 test-l2-pq-messages test-router-units test-router-e2e test-router-streams sim-fleet test-fleet test-router-load bench-fpga-swap test-kdf-kat-pq test-l2-e2e-pq test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
-        test-risk-e2e test-l2-attacks synth_demo test-synth
+        test-risk-e2e test-l2-attacks stats-l2 stats-l2-bench stats-l2-esp32 synth_demo test-synth
 
 # `client` is not in `all`: it needs wolfSSL (`make deps-wolfssl`), which the
 # Gateway/Server path does not.
@@ -596,3 +596,27 @@ test-l2-attacks: ca_tool rv2_manifest_tool
 	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" \
 	TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" \
 	sh ./scripts/test_l2_attacks.sh
+
+# Statistics and stress tests of the layer-2 stream and the end-to-end system (tools/l2stats/run.py).
+# STATS = overhead latency impair attacks scale | all ; L2STATS_ARGS e.g. --quick, --reps 50, --max-devices 256.
+# Results in build/l2stats/<test>-<date>/ (CSV, JSON, LaTeX). Long: see tools/l2stats/README.md.
+STATS ?= all
+L2STATS_ARGS ?=
+stats-l2: ca_tool rv2_manifest_tool
+	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" WOLFSSL_ROOT="$(abspath $(WOLFSSL_SRC_CACHE))" \
+	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" \
+	CRYPTO_SRCS="$(CRYPTO_SRCS)" RISK_SRCS="$(RISK_SRCS)" \
+	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" \
+	TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" \
+	python3 tools/l2stats/run.py $(STATS) $(L2STATS_ARGS)
+
+# The stream alone: loss / delay / jitter sweeps on a simulated wire, CPU throughput, cost of rejecting forged frames.
+stats-l2-bench: $(SODIUM_MARKER)
+	@mkdir -p build
+	$(CC) -O2 -Wall -Wextra -std=gnu11 -I. -I$(SODIUM_INC) -o build/bench_l2_stream tests/bench_l2_stream.c \
+	    session-management/l2_stream.c $(SODIUM_LIB)/libsodium.a -lpthread
+	./build/bench_l2_stream build/l2stats/bench-$$(date +%Y%m%d-%H%M%S) $(L2STATS_ARGS)
+
+# The real ESP32 over Wi-Fi (gateway already running on the board): needs pyserial (the ESP-IDF python has it).
+stats-l2-esp32:
+	python3 tools/l2stats/run.py esp32 $(L2STATS_ARGS)

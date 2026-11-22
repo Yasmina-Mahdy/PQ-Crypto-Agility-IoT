@@ -168,6 +168,7 @@ typedef struct l2s {
     int        quiet;           /* l2s_set_quiet(): no keepalive HELLOs (ACKs and data still go out) */
     uint32_t   last_tx_ms;      /* any packet sent (keepalive timing) */
     uint32_t   last_rx_ms;      /* any packet received from the peer (idle-dead timing) */
+    uint32_t   init_ms;         /* l2s_init() time: a passive / quiet stream whose peer never answers expires */
 
     int        dead;            /* retries exhausted */
     int        peer_reset;      /* peer restarted since the last l2s_take_reset() */
