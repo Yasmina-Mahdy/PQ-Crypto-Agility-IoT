@@ -84,21 +84,23 @@ static int wire_send(void *ctx, const uint8_t *pkt, size_t len)
 static uint32_t now_ms(void *ctx) { return *((wire_t *)ctx)->clock; }
 
 /* A hand-built packet (header layout from l2_stream.h), as an attacker or a late frame would carry it. */
-static void mkpkt(uint8_t *p, uint8_t type, uint32_t epoch, uint16_t seq, const void *d, uint16_t n)
+/* dst: the receiver's epoch (an on-path attacker copies it from any frame the receiver sent), 0 = unknown. */
+static void mkpkt(uint8_t *p, uint8_t type, uint32_t epoch, uint32_t dst, uint16_t seq, const void *d, uint16_t n)
 {
     p[0] = type;
     for (int i = 0; i < 4; i++) p[1 + i] = (uint8_t)(epoch >> (8 * i));
-    p[5] = (uint8_t)seq; p[6] = (uint8_t)(seq >> 8);
-    p[7] = (uint8_t)n;   p[8] = (uint8_t)(n >> 8);
+    for (int i = 0; i < 4; i++) p[5 + i] = (uint8_t)(dst >> (8 * i));
+    p[9]  = (uint8_t)seq; p[10] = (uint8_t)(seq >> 8);
+    p[11] = (uint8_t)n;   p[12] = (uint8_t)(n >> 8);
     if (n) memcpy(p + L2S_HDR_SIZE, d, n);
 }
 
 /* The same, tagged under `key` with counter `ctr` (a forger with the wrong key, or a test with the right one). */
-static size_t mktagged(uint8_t *p, uint8_t type, uint32_t epoch, uint16_t seq, const void *d, uint16_t n,
+static size_t mktagged(uint8_t *p, uint8_t type, uint32_t epoch, uint32_t dst, uint16_t seq, const void *d, uint16_t n,
                        const uint8_t key[32], uint32_t ctr)
 {
     uint8_t mac[32];
-    mkpkt(p, (uint8_t)(type | L2S_TAGGED), epoch, seq, d, n);
+    mkpkt(p, (uint8_t)(type | L2S_TAGGED), epoch, dst, seq, d, n);
     size_t body = L2S_HDR_SIZE + n;
     for (int i = 0; i < 4; i++) p[body + i] = (uint8_t)(ctr >> (8 * i));
     test_hmac_sha256(key, 32, p, body + L2S_CTR_SIZE, mac);
@@ -188,17 +190,17 @@ static void auth_tests(uint32_t *clock)
     size_t rl = G.rx_len;
     uint16_t rexp = G.rx_expected, tseq = G.tx_seq;
     int sent = gd.tail;
-    mkpkt(pk, L2S_DATA, D.epoch, G.rx_expected, "EVIL", 4);  l2s_input(&G, pk, L2S_HDR_SIZE + 4);
-    mkpkt(pk, L2S_HELLO, 0xDEAD0001u, 0, NULL, 0);           l2s_input(&G, pk, L2S_HDR_SIZE);
-    mkpkt(pk, L2S_DATA, 0xDEAD0002u, 0, "EVIL", 4);          l2s_input(&G, pk, L2S_HDR_SIZE + 4);
-    mkpkt(pk, L2S_ACK, D.epoch, (uint16_t)(G.tx_seq + 1), NULL, 0); l2s_input(&G, pk, L2S_HDR_SIZE);
+    mkpkt(pk, L2S_DATA, D.epoch, G.epoch, G.rx_expected, "EVIL", 4);  l2s_input(&G, pk, L2S_HDR_SIZE + 4);
+    mkpkt(pk, L2S_HELLO, 0xDEAD0001u, G.epoch, 0, NULL, 0);           l2s_input(&G, pk, L2S_HDR_SIZE);
+    mkpkt(pk, L2S_DATA, 0xDEAD0002u, G.epoch, 0, "EVIL", 4);          l2s_input(&G, pk, L2S_HDR_SIZE + 4);
+    mkpkt(pk, L2S_ACK, D.epoch, G.epoch, (uint16_t)(G.tx_seq + 1), NULL, 0); l2s_input(&G, pk, L2S_HDR_SIZE);
     CHECK(G.peer_epoch == pe && !l2s_take_reset(&G) && G.rx_len == rl && G.rx_expected == rexp &&
           G.tx_seq == tseq && gd.tail == sent,
           "auth: untagged forgeries (data, a new epoch = 'I restarted', an ACK) change nothing");
 
-    size_t n = mktagged(pk, L2S_DATA, D.epoch, G.rx_expected, "EVIL", 4, wrong, 0x7FFFFFF0u);
+    size_t n = mktagged(pk, L2S_DATA, D.epoch, G.epoch, G.rx_expected, "EVIL", 4, wrong, 0x7FFFFFF0u);
     l2s_input(&G, pk, n);
-    n = mktagged(pk, L2S_HELLO, 0xDEAD0003u, 0, NULL, 0, wrong, 0x7FFFFFF1u);
+    n = mktagged(pk, L2S_HELLO, 0xDEAD0003u, G.epoch, 0, NULL, 0, wrong, 0x7FFFFFF1u);
     l2s_input(&G, pk, n);
     CHECK(G.peer_epoch == pe && !l2s_take_reset(&G) && G.rx_len == rl && G.rx_expected == rexp && gd.tail == sent,
           "auth: frames tagged with the wrong key change nothing");
@@ -222,7 +224,7 @@ static void auth_tests(uint32_t *clock)
     CHECK(!N.peer_known && N.rx_len == 0, "auth: a stream without keys ignores tagged frames (another session's)");
 
     /* Control: the check really is the tag. The same forged frame under the RIGHT key is accepted. */
-    n = mktagged(pk, L2S_DATA, D.epoch, G.rx_expected, "GOOD", 4, k_dg, G.rx_ctr + 1);
+    n = mktagged(pk, L2S_DATA, D.epoch, G.epoch, G.rx_expected, "GOOD", 4, k_dg, G.rx_ctr + 1);
     l2s_input(&G, pk, n);
     CHECK(G.rx_len == rl + 4, "auth: control -- the same frame tagged with the right key is accepted");
 
@@ -392,45 +394,45 @@ static void busy_tests(uint32_t *clock)
         memset(seg, 0x5A, sizeof seg);
         uint16_t q = 0;
         while (L2S_RX_CAP - B.rx_len >= L2S_MSS) {            /* fill B's receive buffer */
-            mkpkt(pk, L2S_DATA, ea, q++, seg, L2S_MSS);
+            mkpkt(pk, L2S_DATA, ea, B.epoch, q++, seg, L2S_MSS);
             l2s_input(&B, pk, L2S_HDR_SIZE + L2S_MSS);
         }
         size_t rl = B.rx_len;
         uint16_t rexp = B.rx_expected;
         long busy0 = b2a.sent_busy;
-        mkpkt(pk, L2S_DATA, ea, q, seg, L2S_MSS);
+        mkpkt(pk, L2S_DATA, ea, B.epoch, q, seg, L2S_MSS);
         l2s_input(&B, pk, L2S_HDR_SIZE + L2S_MSS);
         const uint8_t *f = b2a.last_any.p;
         CHECK(b2a.sent_busy == busy0 + 1 && (f[0] & ~L2S_TAGGED) == L2S_BUSY &&
-              (uint16_t)(f[5] | (f[6] << 8)) == rexp && b2a.last_any.n == L2S_HDR_SIZE && (uint16_t)(f[7] | (f[8] << 8)) == 0,
+              (uint16_t)(f[9] | (f[10] << 8)) == rexp && b2a.last_any.n == L2S_HDR_SIZE && (uint16_t)(f[11] | (f[12] << 8)) == 0,
               "busy: a full receiver answers an in-sequence DATA with one L2S_BUSY, seq = rx_expected, no data");
         CHECK(B.rx_expected == rexp && B.rx_len == rl, "busy: ...and does not take the segment (rx_expected, rx_len unchanged)");
-        mkpkt(pk, L2S_DATA, ea, (uint16_t)(q - 1), seg, L2S_MSS);   /* a duplicate of a segment it already has */
+        mkpkt(pk, L2S_DATA, ea, B.epoch, (uint16_t)(q - 1), seg, L2S_MSS);   /* a duplicate of a segment it already has */
         l2s_input(&B, pk, L2S_HDR_SIZE + L2S_MSS);
         CHECK((b2a.last_any.p[0] & ~L2S_TAGGED) == L2S_ACK && b2a.sent_busy == busy0 + 1,
               "busy: a duplicate of an earlier segment is still ACKed, not answered with BUSY");
         uint8_t tmp[L2S_MSS];
         l2s_read(&B, tmp, sizeof tmp);
-        mkpkt(pk, L2S_DATA, ea, q, seg, L2S_MSS);             /* the retransmission, after the reader read */
+        mkpkt(pk, L2S_DATA, ea, B.epoch, q, seg, L2S_MSS);             /* the retransmission, after the reader read */
         l2s_input(&B, pk, L2S_HDR_SIZE + L2S_MSS);
         CHECK((b2a.last_any.p[0] & ~L2S_TAGGED) == L2S_ACK && B.rx_expected == (uint16_t)(rexp + 1),
               "busy: once the reader read, the retransmitted segment is taken and ACKed");
 
         /* the sender's side: only a BUSY for the in-flight seq counts */
         l2s_init(&A, wire_send, now_ms, &a2b, ea);
-        mkpkt(pk, L2S_HELLO, 0xB0B00032u, 0, NULL, 0);
+        mkpkt(pk, L2S_HELLO, 0xB0B00032u, A.epoch, 0, NULL, 0);
         l2s_input(&A, pk, L2S_HDR_SIZE);
         l2s_write(&A, seg, 100);
         l2s_tick(&A);                                         /* segment 0 in flight */
-        mkpkt(pk, L2S_BUSY, 0xB0B00032u, 7, NULL, 0);
+        mkpkt(pk, L2S_BUSY, 0xB0B00032u, A.epoch, 7, NULL, 0);
         l2s_input(&A, pk, L2S_HDR_SIZE);
         CHECK(A.busy_count == 0 && A.rto_ms == L2S_RTO_MS && A.busy_since_ms == 0,
               "busy: a BUSY for another seq (stale) is ignored by the sender");
-        mkpkt(pk, L2S_BUSY, 0xB0B00032u, 0, NULL, 0);
+        mkpkt(pk, L2S_BUSY, 0xB0B00032u, A.epoch, 0, NULL, 0);
         l2s_input(&A, pk, L2S_HDR_SIZE);
         CHECK(A.busy_count == 1 && A.rto_ms == 2 * L2S_RTO_MS && A.busy_since_ms != 0,
               "busy: a BUSY for the in-flight seq doubles the retransmit wait");
-        mkpkt(pk, L2S_ACK, 0xB0B00032u, 1, NULL, 0);
+        mkpkt(pk, L2S_ACK, 0xB0B00032u, A.epoch, 1, NULL, 0);
         l2s_input(&A, pk, L2S_HDR_SIZE);
         CHECK(A.rto_ms == L2S_RTO_MS && A.busy_since_ms == 0 && A.tx_len == 0,
               "busy: the ACK resets the wait to L2S_RTO_MS");
@@ -562,25 +564,22 @@ static void stale_reorder_tests(uint32_t *clock)
                    "resets %d, dead A %d B %d, old frames held %d\n", seed, ok, x[0], x[1], x[2], resets, A.dead, B.dead, held_old);
     }
     printf("      [1.1] %d seeds: %d with old-run frames still held at the restart (%ld frames in total); exactly one reset "
-           "in %d; wrong bytes A->B in %d; all intact in %d; stalled and declared dead in %d; hung in %d\n",
-           seeds, late_seen, late_total, one_reset, a2b_wrong, intact, stalled, hung);
+           "in %d; wrong bytes A->B in %d, B->A in %d; all intact in %d; stalled and declared dead in %d; hung in %d\n",
+           seeds, late_seen, late_total, one_reset, a2b_wrong, b2a_wrong, intact, stalled, hung);
     snprintf(msg, sizeof msg, "stale (reordering, %d seeds): B reports exactly one reset for A's restart, never again for A's late old-run frames", seeds);
     CHECK(one_reset == seeds, msg);
     snprintf(msg, sizeof msg, "stale (reordering, %d seeds): A's old-run frames never put a wrong byte into B's new stream", seeds);
     CHECK(a2b_wrong == 0, msg);
-    snprintf(msg, sizeof msg, "stale (reordering, %d seeds): no seed hangs: the new run completes (%d) or stalls and is declared dead (%d)",
-             seeds, intact, stalled);
-    CHECK(hung == 0, msg);
+    /* The other direction (finding 2, fixed by the dst field): B did not restart, so its late
+     * frames to A's PREVIOUS run carry B's unchanged epoch; their dst (A's old epoch) gives them
+     * away and the restarted A drops them. Before the dst field: wrong bytes in 6 and a stall in 1
+     * of these 200 seeds. */
+    snprintf(msg, sizeof msg, "stale (reordering, %d seeds): B's late frames to A's old run never put a wrong byte into the restarted A's stream (dst)", seeds);
+    CHECK(b2a_wrong == 0, msg);
+    snprintf(msg, sizeof msg, "stale (reordering, %d seeds): every new run completes intact both ways, nobody stalls or dies (%d intact, %d stalled, %d hung)",
+             seeds, intact, stalled, hung);
+    CHECK(intact == seeds && stalled == 0 && hung == 0, msg);
     CHECK(late_seen > seeds / 2, "stale (reordering): the restart really happened with old-run frames still on the wire (most seeds)");
-    /* KNOWN LIMITATION, measured here and not asserted: the other direction. B did not restart, so
-     * its late frames to A's PREVIOUS run carry B's unchanged epoch, and the restarted A (no keys yet,
-     * peer unknown) cannot tell them from B's new ones: a late DATA can be taken as new stream bytes,
-     * a late ACK can acknowledge a new segment B never got (stall -> dead after the retries). The packet
-     * format does not say which run of the receiver a frame is for. Without keys this is no worse than
-     * a forgery (forged_data_tests: the handshake transcript / AES-GCM above catch it); with frame
-     * authentication the restarted side ignores the old session's tagged frames (variant below). */
-    printf("      [1.1] KNOWN LIMITATION (survivor -> restarted side, no keys): B's late old-run frames put wrong bytes "
-           "into the restarted A's stream in %d of %d seeds, and stalled it in %d\n", b2a_wrong, seeds, stalled);
 
     /* Authenticated: both keyed before the restart; the restarted A has no keys yet. B keeps its
      * session (an authenticated session ignores epoch changes), never resets, and ends it by silence. */
@@ -619,6 +618,105 @@ static void stale_reorder_tests(uint32_t *clock)
     CHECK(auth_ok == nauth, msg);
 }
 
+/* ── finding 1: keys installed => an untagged epoch change is no restart ─────
+ * ── finding 2: dst = the receiver's epoch; frames for another run are dropped ── */
+
+static void dst_and_keyed_tests(uint32_t *clock)
+{
+    g_clock = clock;
+    static uint8_t pk[L2S_MAX_PKT];
+    static const uint8_t k_gd[32] = { 0x12 }, k_dg[32] = { 0x21 };
+
+    /* Finding 1: the gateway between its key exchange and the device's first tagged frame. */
+    {
+        static wire_t gd, dg; static l2s_t G, D;
+        memset(&gd, 0, sizeof gd); memset(&dg, 0, sizeof dg);
+        gd.clock = dg.clock = clock;
+        l2s_init(&G, wire_send, now_ms, &gd, 0xE0000001u);
+        l2s_init(&D, wire_send, now_ms, &dg, 0xE0000002u);
+        static uint8_t dst[64];
+        CHECK(transfer(&D, &dg, &G, &gd, (const uint8_t *)"hello + key exchange", 20, dst),
+              "keyed window: setup -- the untagged hellos / key exchange go through");
+        l2s_set_auth(&G, test_hmac_sha256, k_gd, k_dg, 0);      /* G installed its keys, D has not tagged yet */
+        CHECK(l2s_has_keys(&G) && !l2s_authenticated(&G), "keyed window: G holds the keys but does not require tags yet");
+        uint32_t pe = G.peer_epoch;
+        mkpkt(pk, L2S_HELLO, 0xDEADBEEFu, G.epoch, 0, NULL, 0);  l2s_input(&G, pk, L2S_HDR_SIZE);
+        mkpkt(pk, L2S_DATA, 0xDEADBEF0u, G.epoch, 0, "X", 1);    l2s_input(&G, pk, L2S_HDR_SIZE + 1);
+        CHECK(!l2s_take_reset(&G) && G.peer_epoch == pe && !G.dead,
+              "keyed window: a forged untagged 'I restarted' (new epoch) no longer resets G (was: handshake ended, H3W)");
+        CHECK(transfer(&D, &dg, &G, &gd, (const uint8_t *)"still the same session", 22, dst),
+              "keyed window: ...and the untagged data of the real peer still flows in that window");
+        l2s_set_auth(&D, test_hmac_sha256, k_dg, k_gd, 1);
+        CHECK(transfer(&D, &dg, &G, &gd, (const uint8_t *)"certificate", 11, dst) && l2s_authenticated(&G),
+              "keyed window: the device's first tagged frame then authenticates the session as before");
+
+        /* Control: without keys the same claim is still a restart (that is how a real reboot is seen). */
+        static wire_t nw; static l2s_t N;
+        memset(&nw, 0, sizeof nw); nw.clock = clock;
+        l2s_init(&N, wire_send, now_ms, &nw, 0xE0000003u);
+        mkpkt(pk, L2S_HELLO, 0xE0000004u, 0, 0, NULL, 0); l2s_input(&N, pk, L2S_HDR_SIZE);
+        mkpkt(pk, L2S_HELLO, 0xE0000005u, 0, 0, NULL, 0); l2s_input(&N, pk, L2S_HDR_SIZE);
+        CHECK(l2s_take_reset(&N) && N.peer_epoch == 0xE0000005u,
+              "keyed window: control -- a stream without keys still takes a new epoch as a restart");
+
+        /* The trade-off: a peer that really restarts in that window is noticed by its silence. */
+        uint32_t t0 = *clock;
+        for (int i = 0; i < 1000 && !G.dead; i++) { *clock += 10; l2s_tick(&G); gd.head = gd.tail; }
+        CHECK(G.dead && *clock - t0 <= L2S_IDLE_DEAD_MS + 100,
+              "keyed window: trade-off -- a peer that went silent is still declared dead within L2S_IDLE_DEAD_MS");
+    }
+
+    /* Finding 2: dst. A has restarted (epoch A2); B still runs and knew A as A1. */
+    {
+        static wire_t a2b, b2a; static l2s_t A, B;
+        memset(&a2b, 0, sizeof a2b); memset(&b2a, 0, sizeof b2a);
+        a2b.clock = b2a.clock = clock;
+        const uint32_t a1 = 0xF0000001u, a2 = 0xF0000002u;
+        l2s_init(&B, wire_send, now_ms, &b2a, 0xF0000010u);
+        l2s_init(&A, wire_send, now_ms, &a2b, a2);
+        uint8_t seg[8] = "NEWDATA";
+        l2s_write(&A, seg, 7);
+        l2s_tick(&A);                                          /* A2's segment 0 in flight, peer unknown */
+        uint8_t first = a2b.last_any.p[5] | a2b.last_any.p[6] | a2b.last_any.p[7] | a2b.last_any.p[8];
+        CHECK(first == 0, "dst: before hearing the peer, a stream sends dst = 0");
+
+        /* B's late frames to A1: a DATA (seq 0) and an ACK that would acknowledge A2's segment 0 */
+        mkpkt(pk, L2S_DATA, B.epoch, a1, 0, "OLDDATA", 7); l2s_input(&A, pk, L2S_HDR_SIZE + 7);
+        mkpkt(pk, L2S_ACK, B.epoch, a1, 1, NULL, 0);        l2s_input(&A, pk, L2S_HDR_SIZE);
+        CHECK(A.rx_len == 0 && A.rx_expected == 0 && A.tx_seq == 0 && A.tx_inflight == 7 && !A.peer_known,
+              "dst: B's late DATA and ACK addressed to A's previous run are dropped (no old bytes, no false ACK; was: 6 + 1 of 200 seeds)");
+
+        /* the same frames addressed to the current run are taken */
+        mkpkt(pk, L2S_ACK, B.epoch, a2, 1, NULL, 0);        l2s_input(&A, pk, L2S_HDR_SIZE);
+        CHECK(A.tx_seq == 1 && A.tx_len == 0, "dst: control -- an ACK addressed to A's current run is taken");
+
+        /* dst = 0 on DATA: not taken, answered with a HELLO; the sender then resends at once */
+        long h0 = a2b.sent_any;
+        mkpkt(pk, L2S_DATA, B.epoch, 0, 0, "MAYBEOLD", 8);  l2s_input(&A, pk, L2S_HDR_SIZE + 8);
+        CHECK(A.rx_len == 0 && a2b.sent_any == h0 + 1 && (a2b.last_any.p[0] & ~L2S_TAGGED) == L2S_HELLO,
+              "dst: a DATA with dst = 0 (sender does not know us yet) is not taken; we answer with a HELLO");
+
+        static wire_t c2d, d2c; static l2s_t C, E;
+        memset(&c2d, 0, sizeof c2d); memset(&d2c, 0, sizeof d2c);
+        c2d.clock = d2c.clock = clock;
+        l2s_init(&C, wire_send, now_ms, &c2d, 0xF0000020u);
+        l2s_init(&E, wire_send, now_ms, &d2c, 0xF0000021u);
+        l2s_set_passive(&E, 1);                                /* a listening peer: says nothing first */
+        uint32_t t0 = *clock;
+        size_t got = 0;
+        static uint8_t out[16];
+        l2s_write(&C, (const uint8_t *)"first", 5);
+        for (int i = 0; i < 100 && got < 5; i++) {
+            *clock += 10; l2s_tick(&C); l2s_tick(&E); pump(&C, &c2d, &E, &d2c);
+            got += l2s_read(&E, out + got, 5 - got);
+        }
+        char msg[200];
+        snprintf(msg, sizeof msg, "dst: first data to a listening peer arrives without waiting for the retransmit timer (%u ms, timer %d ms)",
+                 *clock - t0, L2S_RTO_MS);
+        CHECK(got == 5 && memcmp(out, "first", 5) == 0 && *clock - t0 < L2S_RTO_MS, msg);
+    }
+}
+
 /* ── 2.2: forged DATA, unit level ─────────────────────────────────────────── */
 
 static void forged_data_tests(uint32_t *clock)
@@ -636,7 +734,7 @@ static void forged_data_tests(uint32_t *clock)
         l2s_init(&B, wire_send, now_ms, &b2a, 0xD0000002u);
         run(&A, &a2b, &B, &b2a, 10);
         size_t rl = B.rx_len;
-        mkpkt(pk, L2S_DATA, A.epoch, B.rx_expected, "FORGED", 6);
+        mkpkt(pk, L2S_DATA, A.epoch, B.epoch, B.rx_expected, "FORGED", 6);
         l2s_input(&B, pk, L2S_HDR_SIZE + 6);
         CHECK(B.rx_len == rl + 6 && memcmp(B.rx + rl, "FORGED", 6) == 0,
               "forged DATA (no frame keys): an in-sequence forgery is accepted into the stream -- "
@@ -662,12 +760,12 @@ static void forged_data_tests(uint32_t *clock)
         uint16_t rexp = B.rx_expected;
         long sent = b2a.sent_any;
 
-        mkpkt(pk, L2S_DATA, A.epoch, B.rx_expected, "FORGED", 6);
+        mkpkt(pk, L2S_DATA, A.epoch, B.epoch, B.rx_expected, "FORGED", 6);
         l2s_input(&B, pk, L2S_HDR_SIZE + 6);
         CHECK(B.rx_len == rl && B.rx_expected == rexp && b2a.sent_any == sent,
               "forged DATA (authenticated): untagged in-sequence DATA dropped (rx unchanged, no ACK)");
 
-        size_t n = mktagged(pk, L2S_DATA, A.epoch, B.rx_expected, "FORGED", 6, wrong, B.rx_ctr + 1);
+        size_t n = mktagged(pk, L2S_DATA, A.epoch, B.epoch, B.rx_expected, "FORGED", 6, wrong, B.rx_ctr + 1);
         l2s_input(&B, pk, n);
         CHECK(B.rx_len == rl && B.rx_expected == rexp && b2a.sent_any == sent,
               "forged DATA (authenticated): DATA tagged with a wrong key dropped (rx unchanged, no ACK)");
@@ -679,12 +777,12 @@ static void forged_data_tests(uint32_t *clock)
 
         /* the replayed frame re-stamped with the next seq (the attacker cannot re-tag it) */
         memcpy(pk, a2b.last.p, a2b.last.n);
-        pk[5] = (uint8_t)B.rx_expected; pk[6] = (uint8_t)(B.rx_expected >> 8);
+        pk[9] = (uint8_t)B.rx_expected; pk[10] = (uint8_t)(B.rx_expected >> 8);
         l2s_input(&B, pk, a2b.last.n);
         CHECK(B.rx_len == rl && B.rx_expected == rexp && b2a.sent_any == sent,
               "forged DATA (authenticated): a genuine frame with its seq rewritten to the expected one dropped (tag covers the header)");
 
-        n = mktagged(pk, L2S_DATA, A.epoch, B.rx_expected, "REAL!", 5, k_ab, B.rx_ctr + 1);
+        n = mktagged(pk, L2S_DATA, A.epoch, B.epoch, B.rx_expected, "REAL!", 5, k_ab, B.rx_ctr + 1);
         l2s_input(&B, pk, n);
         CHECK(B.rx_len == rl + 5 && b2a.sent_any == sent + 1,
               "forged DATA (authenticated): control -- the same frame under the right key is taken and ACKed");
@@ -749,9 +847,9 @@ int main(void)
     }
     size_t unread = B.rx_len;
     uint8_t pk[L2S_HDR_SIZE + 4];
-    mkpkt(pk, L2S_HELLO, 0x1111, 0, NULL, 0);  l2s_input(&B, pk, L2S_HDR_SIZE);
-    mkpkt(pk, L2S_DATA, 0x1111, 0, "EVIL", 4); l2s_input(&B, pk, L2S_HDR_SIZE + 4);
-    mkpkt(pk, L2S_ACK, 0x1111, 1, NULL, 0);    l2s_input(&B, pk, L2S_HDR_SIZE);
+    mkpkt(pk, L2S_HELLO, 0x1111, B.epoch, 0, NULL, 0);  l2s_input(&B, pk, L2S_HDR_SIZE);
+    mkpkt(pk, L2S_DATA, 0x1111, B.epoch, 0, "EVIL", 4); l2s_input(&B, pk, L2S_HDR_SIZE + 4);
+    mkpkt(pk, L2S_ACK, 0x1111, B.epoch, 1, NULL, 0);    l2s_input(&B, pk, L2S_HDR_SIZE);
     CHECK(!l2s_take_reset(&B) && B.peer_epoch == 0x5A5A1111u && B.rx_len == unread,
           "frames from the peer's earlier run are dropped (no reset, unread data kept)");
     l2s_write(&A, ok2, sizeof(ok2));
@@ -763,14 +861,14 @@ int main(void)
     CHECK(n == sizeof(more) + sizeof(ok2) && memcmp(both, more, sizeof(more)) == 0 &&
           memcmp(both + sizeof(more), ok2, sizeof(ok2)) == 0 && !A.dead && !B.dead,
           "the new session carries on after the stale frames");
-    mkpkt(pk, L2S_HELLO, 0x77777777u, 0, NULL, 0); l2s_input(&B, pk, L2S_HDR_SIZE);
+    mkpkt(pk, L2S_HELLO, 0x77777777u, B.epoch, 0, NULL, 0); l2s_input(&B, pk, L2S_HDR_SIZE);
     CHECK(l2s_take_reset(&B) && B.peer_epoch == 0x77777777u, "a never-seen epoch is still a restart");
 
     /* Old epochs carried over to a fresh l2s_t (a new session with the same peer). */
     static l2s_t F; static wire_t f2n; f2n.clock = &clock;
     l2s_init(&F, wire_send, now_ms, &f2n, 0x8888);
     l2s_add_old_epoch(&F, 0xAAAA0000u);
-    mkpkt(pk, L2S_HELLO, 0xAAAA0000u, 0, NULL, 0); l2s_input(&F, pk, L2S_HDR_SIZE);
+    mkpkt(pk, L2S_HELLO, 0xAAAA0000u, F.epoch, 0, NULL, 0); l2s_input(&F, pk, L2S_HDR_SIZE);
     CHECK(!F.peer_known, "a new stream ignores an epoch it was told is old");
     for (uint32_t e = 1; e <= L2S_OLD_EPOCHS + 2; e++) l2s_add_old_epoch(&F, 0xB0000000u + e);
     CHECK(l2s_is_old_epoch(&F, 0xB0000000u + L2S_OLD_EPOCHS + 2) && !l2s_is_old_epoch(&F, 0xB0000001u),
@@ -815,6 +913,7 @@ int main(void)
     wrap_tests(&clock);
     stale_reorder_tests(&clock);
     forged_data_tests(&clock);
+    dst_and_keyed_tests(&clock);
 
     printf(fails ? "\nFAILED (%d)\n" : "\nALL PASSED\n", fails);
     return fails != 0;

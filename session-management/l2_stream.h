@@ -22,8 +22,8 @@
  * Packet format (this is the PAYLOAD of an Ethernet frame whose EtherType is
  * L2S_ETHERTYPE; the Ethernet header itself is added by the link backend):
  *
- *   [ type : 1 ][ epoch : 4 LE ][ seq : 2 LE ][ len : 2 LE ][ data : len ]
- *                                                             [ ctr : 4 LE ][ tag : 16 ]   (tagged frames only)
+ *   [ type : 1 ][ epoch : 4 LE ][ dst : 4 LE ][ seq : 2 LE ][ len : 2 LE ][ data : len ]
+ *                                                                           [ ctr : 4 LE ][ tag : 16 ]   (tagged frames only)
  *
  *   type   L2S_HELLO  start / (re)announce a stream, no data
  *          L2S_DATA   len bytes of stream data, numbered by seq
@@ -44,6 +44,13 @@
  *          A packet carrying one of the peer's EARLIER epochs (a frame from a run that
  *          is over, arriving late or replayed) is dropped: it must not be taken for
  *          yet another restart, which would tear down the session that replaced it.
+ *   dst    the RECEIVER's epoch as the sender knows it (0 = it has not heard from the
+ *          receiver yet). The other direction of the same problem: when WE restart, the
+ *          peer's late frames to our previous run carry the peer's unchanged epoch, so
+ *          `epoch` cannot reveal them -- dst does, and they are dropped (their seq / ACK
+ *          numbers belong to the old run's stream). A DATA / FIN / ACK / BUSY with dst = 0 is
+ *          not taken either: the receiver answers it with a HELLO, the sender learns the
+ *          receiver's epoch and resends at once. HELLOs need no dst.
  *
  * Frame authentication. Without it, anyone on the link could forge any of the above: a
  * frame with a made-up epoch ended the session (denial of service; the data itself is
@@ -56,7 +63,10 @@
  *
  * A stream that requires tags drops every frame without a valid tag, every frame whose
  * counter is not above the last one accepted (replays), and every epoch change: an
- * authenticated session cannot be ended by an unauthenticated frame. The peer really
+ * authenticated session cannot be ended by an unauthenticated frame. A stream that has the
+ * keys but has not yet seen a tagged frame (the gateway, between its key exchange and the
+ * device's first tagged frame) still takes untagged frames, but no longer an untagged epoch
+ * change: the window in which a forged "I restarted" could end the handshake is closed. The peer really
  * restarting is then noticed by its silence (L2S_IDLE_DEAD_MS), or, on the gateway, by the
  * application once the peer's NEW session completes its handshake (it then closes the old
  * one; see l2_link.h).
@@ -87,7 +97,7 @@
 #include <stddef.h>
 
 #define L2S_ETHERTYPE   0x88B5u    /* IEEE "local experimental" EtherType 1 */
-#define L2S_HDR_SIZE    9
+#define L2S_HDR_SIZE    13         /* type, epoch, dst, seq, len */
 #define L2S_MSS         1200       /* data bytes per frame: fits a 1500-byte MTU with margin */
 #define L2S_TAGGED      0x80u      /* type flag: a [ctr][tag] trailer follows the data */
 #define L2S_CTR_SIZE    4
@@ -190,6 +200,10 @@ void   l2s_set_auth(l2s_t *s, l2s_mac_fn mac, const uint8_t key_tx[L2S_KEY_SIZE]
 /* 1 once the peer has proven it holds the keys: from then on, frames without a valid tag
  * (including any epoch change, i.e. a claimed restart) cannot affect this stream. */
 int    l2s_authenticated(const l2s_t *s);
+
+/* 1 once l2s_set_auth() installed the keys (even before the peer's first tagged frame): from
+ * then on an untagged epoch change is not taken for a restart (l2_link.c relies on this too). */
+int    l2s_has_keys(const l2s_t *s);
 
 /* Send a HELLO so the peer learns we exist (also re-sent by l2s_tick until
  * the first packet from the peer arrives). */
