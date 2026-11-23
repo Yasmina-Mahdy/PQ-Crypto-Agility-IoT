@@ -236,7 +236,7 @@ static int hw_gcm(const uint8_t key[32], const uint8_t iv[12], int decrypt,
     if (ret != CRYPTO_OK) return ret;
 
     /* INIT latches KEY, NONCE and the direction - write them first */
-    const int shadow = pq_single_owner();
+    const int shadow = pq_owner_aes();
     static const uint8_t j0_ctr[4] = { 0, 0, 0, 1 };
     write_words_s(&dev, AES_REG_KEY0, key, 8, shadow);
     write_words_s(&dev, AES_REG_NONCE0, iv, 3, shadow);

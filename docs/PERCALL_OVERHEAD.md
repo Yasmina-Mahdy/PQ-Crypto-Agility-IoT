@@ -101,3 +101,18 @@ number the software can undercut by much more.
 (00 old, 01-03 new with sysfs / user / user + alias, 04-07 the same single owner), 16/64/256/1024 B, both engines, median/mean/p99 per call,
 counts per call, every result checked against software (mismatch column must be 0). Also run `wakelat` part C for `r`, and
 `PQ_SINGLE_OWNER=1 hal_hw_test 200 1` plus `hw_crypto_api_crosscheck` for the INIT->STREAM skip (c).
+
+## Lifetime lock: single-owner is the default on kr260_combined (branch perf/lifetime-lock)
+`PQ_SINGLE_OWNER=1` used to just skip the per-call flock, which is unsafe when a second process uses the FPGA. Now (`hal/pq_percall.h`, board field
+`single_owner_default`, ON for `kr260_combined` only; `keccak_mempoll_default` also ON there; arm-ahead stays OFF):
+* The first time an engine is used, the process takes that engine's lock file (`/run/aes_gcm_hw.lock`, `/run/keccak_hw.lock`; `AES_GCM_LOCKFILE`,
+  `KECCAK_LOCKFILE`) with `flock(LOCK_EX|LOCK_NB)` and keeps the descriptor (`O_CLOEXEC`) until it exits. While it holds it: no per-call flock,
+  register shadow, no INIT->STREAM BUSY poll. Threads and sessions of the process are serialised by the in-process mutexes / hw_queue (they never depended on the flock).
+* **A second process** cannot get the lock: that engine runs in software in it, correct but slower, and it never touches the registers. One log line;
+  it retries at most once per second, so it picks the FPGA up after the holder exits (Keccak: via the existing re-probe, `KECCAK_RETRY_SEC`, default 5 s).
+* **A forked child** never uses the engines (software); it closes its copy of the descriptor so it cannot keep the lock alive after the parent exits.
+* **An old-mode process** (`PQ_SINGLE_OWNER=0`, per-call flock) always used `LOCK_NB`: against a lifetime holder it finds the lock taken and uses software, never blocks.
+* Counters: one line at exit (`hal: lifetime_lock aes_owner=yes|no aes_sw_calls_lock_held_elsewhere=N keccak_owner=... `), the Keccak driver prints
+  `mp_fallbacks` at close, `percall_bench` prints both.
+* Turn it off: `PQ_SINGLE_OWNER=0` (and `PQ_KECCAK_MEMPOLL=0` for the memory poll); `PQ_PERCALL=old` switches every optimisation off. Other presets are unchanged.
+* Caveat: a tool that must run next to a running gateway (benchmark, `hw_concurrent_test`) is in software unless the gateway exits or is started with `PQ_SINGLE_OWNER=0`.
