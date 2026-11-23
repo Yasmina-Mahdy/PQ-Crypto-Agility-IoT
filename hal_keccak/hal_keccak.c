@@ -23,6 +23,7 @@
 #include "keccak_hw.h"
 #include "keccak_sw.h"
 #include "../hal/fpga_state.h"
+#include "../hal/board_config.h"
 
 #define MAX_FAILS_BEFORE_DISABLE 3
 #define E_VERIFY (-100)              /* FPGA result differed from software (KECCAK_VERIFY=1) */
@@ -112,7 +113,10 @@ keccak_backend_t hal_keccak_init(keccak_backend_t req) {
     g_strict = (e = getenv("KECCAK_STRICT")) && *e && *e != '0';
     g_verify = (e = getenv("KECCAK_VERIFY")) && *e && *e != '0';
     g_retry_s = (e = getenv("KECCAK_RETRY_SEC")) && *e ? (unsigned)strtoul(e, NULL, 0) : 5;
-    g_min_hw = (e = getenv("KECCAK_MIN_HW_BYTES")) ? strtoul(e, NULL, 0) : 0;
+    {   /* messages below this go to software: KECCAK_MIN_HW_BYTES if set (0 included), else the board config's keccak_min_hw_bytes */
+        const pq_board_t *b = pq_board_get();
+        g_min_hw = (e = getenv("KECCAK_MIN_HW_BYTES")) && *e ? strtoul(e, NULL, 0) : (b ? (size_t)b->keccak_min_hw_bytes : 0);
+    }
     g_sq_lanes = 63;
     if ((e = getenv("KECCAK_SQUEEZE_LANES")) && *e) {
         unsigned long v = strtoul(e, NULL, 0);
