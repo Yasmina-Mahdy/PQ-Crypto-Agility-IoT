@@ -7,15 +7,15 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 sys.path.insert(0, os.path.join(REPO, "tools"))
 import calibrate_thresholds as ct
 
-COLS = ["board", "section", "op", "backend", "backend_detail", "algorithm", "direction", "size_bytes", "aad_bytes", "sessions", "alignment",
+COLS = ["board", "section", "op", "tier", "backend", "backend_detail", "algorithm", "direction", "size_bytes", "aad_bytes", "sessions", "alignment",
         "window_s", "unit", "median", "min", "max", "n"]
 SIZES = [16, 64, 256, 1024, 4096, 16384, 65536]
 
 
-def row(board, op, backend, size, us, alg=None, direction=None, section=None, sessions=1):
+def row(board, op, backend, size, us, alg=None, direction=None, section=None, sessions=1, tier=""):
     """One summary row for a call that takes `us` microseconds at `size` bytes (throughput = size / us MB/s)."""
     a = {"aes": ("AES-256-GCM", "enc", "aes_grid"), "keccak": ("SHA3-256", "hash", "keccak")}[op]
-    return dict(board=board, section=section or a[2], op=op, backend=backend, backend_detail="", algorithm=alg or a[0], direction=direction or a[1],
+    return dict(board=board, section=section or a[2], op=op, tier=tier, backend=backend, backend_detail="", algorithm=alg or a[0], direction=direction or a[1],
                 size_bytes=size, aad_bytes=0, sessions=sessions, alignment="aligned64" if op == "aes" else "n/a", window_s="0.3", unit="MB/s",
                 median="%.6g" % (size / us), min="%.6g" % (size / us), max="%.6g" % (size / us), n=5)
 
@@ -92,6 +92,26 @@ class Calibrate(unittest.TestCase):
         write_csv(self.csv, rows)
         rc, out, err = run([self.csv, "--config", self.cfg, "--engine", "aes", "--primary-aes", "x_primary"])
         self.assertEqual(rc, 0); self.assertIn("x_primary", out)
+
+    def test_tier_column_picks_the_baseline_row_before_any_name(self):
+        # a CSV with the benchmark's tier column: the tier == "baseline" row wins even though its name is in no list, even though a
+        # name-list backend (openssl_scalar) is present, and with no --primary-aes given
+        rows = synth(sw_name="weird_baseline", sw=(2.0, 0.04))
+        for r in rows:
+            r["tier"] = "baseline" if r["backend"] == "weird_baseline" else "hardware"
+        rows += [dict(r, backend="openssl_scalar", tier="accelerated") for r in synth(sw=(50.0, 0.4)) if r["backend"] == "sw_unaccel"]
+        rows += [dict(r, backend="libsodium", tier="accelerated") for r in synth(sw=(0.5, 0.005)) if r["backend"] == "sw_unaccel"]
+        write_csv(self.csv, rows)
+        rc, out, err = run([self.csv, "--config", self.cfg, "--engine", "aes"])
+        self.assertEqual(rc, 0, err); self.assertRegex(out, r"AES\s+weird_baseline")
+        # an explicit --primary-aes still wins over the tier column
+        rc, out, err = run([self.csv, "--config", self.cfg, "--engine", "aes", "--primary-aes", "openssl_scalar"])
+        self.assertEqual(rc, 0, err); self.assertRegex(out, r"AES\s+openssl_scalar")
+        # a tier column with no baseline row falls back to the name list
+        rows = [dict(r, tier="accelerated") for r in synth(sw_name="sw_unaccel")]
+        write_csv(self.csv, rows)
+        rc, out, err = run([self.csv, "--config", self.cfg, "--engine", "aes"])
+        self.assertEqual(rc, 0, err); self.assertRegex(out, r"AES\s+sw_unaccel")
 
     def test_preference_order_and_keccak(self):
         rows = synth(sw_name="openssl_scalar", sw=(9.0, 0.09)) + [r for r in synth(sw_name="sw_unaccel", sw=(2.0, 0.04)) if r["backend"] == "sw_unaccel"]
