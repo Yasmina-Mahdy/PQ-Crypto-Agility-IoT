@@ -4,6 +4,8 @@
 # Environment:
 #   EXTERN_DIR  directory holding BUILT extern/libsodium and extern/liboqs to use
 #               instead of the repo's own extern/ (default: repo extern/)
+#   PQ_OPENSSL_PREFIX / PQ_LIBOQS_PREFIX  the unaccelerated OpenSSL / liboqs of tools/build_openssl.sh / build_liboqs.sh
+#               (default unset: system OpenSSL and the repo's extern/liboqs, as before)
 #   KEEP=1      keep the scratch dir
 #   WOLFSSL_SRC_CACHE  wolfSSL source tree for the wolfCrypt half of the kdf known-answer tests
 #               (default: the Makefile's $HOME/.cache/pq-crypto-agility-iot/wolfssl-src)
@@ -21,7 +23,7 @@ SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/pqc-checks.XXXXXX")"
 REQUIRED_TESTS="test_kem test_kdf test_utils test_aead test_hal_equiv test_hal_fallback
 multi_session_stress test_seq_exhaustion test_kdf_binding test_hw_oversize
 test_aead_null test_session_wipe test_e2e_loopback test_multi_thread test_failure_cases
-test_fpga_state test_board_config test_keccak_board test_keccak_suspend test_hal_reprobe test_dma_irq test_aes_dma_irq test_dma_buf test_keccak_irq test_sw_aes_noinit test_hal_probe_log test_load_overlay test_fpga_swap test_keccak_sreset test_aes_sreset test_fpga_setup test_reg_bounds test_reg_bounds_keccak test_reg_bounds_hw test_dma_cached_mode test_state_preset_guard test_pollwin test_keccak_dma_cached"
+test_fpga_state test_board_config test_keccak_board test_keccak_suspend test_hal_reprobe test_dma_irq test_aes_dma_irq test_dma_buf test_keccak_irq test_sw_aes_noinit test_hal_probe_log test_load_overlay test_fpga_swap test_keccak_sreset test_aes_sreset test_fpga_setup test_reg_bounds test_reg_bounds_keccak test_reg_bounds_hw test_dma_cached_mode test_state_preset_guard test_pollwin test_keccak_dma_cached test_sw_baseline"
 
 EXTERN_SRC="${EXTERN_DIR:-$REPO/extern}"
 if [ -z "${EXTERN_DIR:-}" ] && [ ! -f "$REPO/extern/libsodium/configure.ac" ]; then
@@ -43,7 +45,8 @@ done
 sed -i '/add_subdirectory(ca)/d' "$SCRATCH/CMakeLists.txt"
 
 echo "[checks] configure + build"
-cmake -S "$SCRATCH" -B "$SCRATCH/build" -DBUILD_TESTING=ON >"$SCRATCH/cmake.log" 2>&1 || { cat "$SCRATCH/cmake.log"; exit 1; }
+# PQ_OPENSSL_PREFIX / PQ_LIBOQS_PREFIX (tools/build_openssl.sh, tools/build_liboqs.sh): build and test against the unaccelerated prefixes
+cmake -S "$SCRATCH" -B "$SCRATCH/build" -DBUILD_TESTING=ON ${PQ_OPENSSL_PREFIX:+-DPQ_OPENSSL_PREFIX="$PQ_OPENSSL_PREFIX"} ${PQ_LIBOQS_PREFIX:+-DPQ_LIBOQS_PREFIX="$PQ_LIBOQS_PREFIX"} >"$SCRATCH/cmake.log" 2>&1 || { cat "$SCRATCH/cmake.log"; exit 1; }
 cmake --build "$SCRATCH/build" -j"$(nproc)" >"$SCRATCH/build.log" 2>&1 || { tail -40 "$SCRATCH/build.log"; exit 1; }
 
 echo "[checks] ctest"
