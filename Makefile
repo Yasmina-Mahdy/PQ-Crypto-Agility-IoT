@@ -79,7 +79,7 @@ HAL_OPENSSL := $(shell echo '\#include <openssl/evp.h>' | $(CC) $(OSSL_INC) -E -
 endif
 ifeq ($(HAL_OPENSSL),1)
 CFLAGS   += -DHAL_SW_AES_OPENSSL
-HAL_SRCS += hal/aes_gcm_sw_openssl.c hal/sw_baseline.c
+HAL_SRCS += hal/aes_gcm_sw_openssl.c   # includes hal/sw_baseline.c (the baseline enforcement)
 endif
 
 CRYPTO_SRCS = \

@@ -37,7 +37,7 @@ if(HAL_WITH_OPENSSL)
 endif()
 if(HAL_WITH_OPENSSL AND OPENSSL_FOUND)
     message(STATUS "hal: OpenSSL AES-GCM software fallback enabled")
-    target_sources(hal PRIVATE aes_gcm_sw_openssl.c sw_baseline.c)
+    target_sources(hal PRIVATE aes_gcm_sw_openssl.c)   # includes sw_baseline.c
     target_compile_definitions(hal PUBLIC HAL_SW_AES_OPENSSL)
     if(PQ_OPENSSL_PREFIX)
         target_compile_definitions(hal PRIVATE PQ_BASELINE_STRICT=1)
