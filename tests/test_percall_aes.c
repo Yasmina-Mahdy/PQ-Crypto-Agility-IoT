@@ -61,8 +61,9 @@ static uint8_t *uc_alias(uint8_t *buf) { return buf == view ? fk_buf : NULL; }  
 
 static void setup(const char *percall, const char *owner, const char *cutoff, const char *board) {
     if (percall) setenv("PQ_PERCALL", percall, 1); else unsetenv("PQ_PERCALL");
-    if (owner) setenv("PQ_SINGLE_OWNER", owner, 1); else unsetenv("PQ_SINGLE_OWNER");
+    if (owner) setenv("PQ_SINGLE_OWNER", owner, 1); else setenv("PQ_SINGLE_OWNER", "0", 1);
     if (cutoff) setenv("PQ_SMALL_UNCACHED_BYTES", cutoff, 1); else unsetenv("PQ_SMALL_UNCACHED_BYTES");
+    setenv("AES_GCM_LOCKFILE", "/tmp/test_percall_aes.lifetime.lock", 1); pq_owner_reset_for_test();
     setenv("PQ_WAIT_US", "0", 1); setenv("PQ_BOARD", board, 1); setenv("AES_GCM_DMA_CACHED", "1", 1);
     setenv("PQ_CACHE_SYNC", "sysfs", 1); unsetenv("PQ_DMA_OPT");
     pq_board_reset(); pq_percall_reset_for_test(); pq_wait_reset_for_test(); pq_cache_reset_for_test(); pq_cache_ops_test = NULL;

@@ -132,6 +132,16 @@ target_include_directories(test_keccak_fastpath PRIVATE ${CMAKE_SOURCE_DIR}/hal 
 target_link_libraries(test_keccak_fastpath PRIVATE OpenSSL::Crypto Threads::Threads)
 add_test(NAME test_keccak_fastpath COMMAND test_keccak_fastpath)
 
+# Single-owner lifetime lock (hal/pq_percall.h): defaults per preset, two processes, fork, threads on both engines, old per-call mode against a holder.
+# hal.c + the real AES DMA backend (aes_gcm_dma.c #included, fake accelerator) and hal_keccak.c over the Keccak host simulation.
+add_executable(test_lifetime_lock test_lifetime_lock.c
+    ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c
+    ${CMAKE_SOURCE_DIR}/hal_keccak/hal_keccak.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_hw.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_sw.c)
+target_compile_definitions(test_lifetime_lock PRIVATE KECCAK_SIM)
+target_include_directories(test_lifetime_lock PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak ${SODIUM_INC})
+target_link_libraries(test_lifetime_lock PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
+add_test(NAME test_lifetime_lock COMMAND test_lifetime_lock)
+
 # Interrupt-driven DMA completion (hal/dma_irq.h), OFF by default in the HAL. Fake UIO device (socketpair modelling the
 # kernel's uio_pdrv_genirq re-arm rule) and fake DMA/engine registers; no board. test_dma_irq: the wait logic alone;
 # test_aes_dma_irq: aes_gcm_dma.c in simulation + hal.c failure/re-probe; test_keccak_irq: the real Keccak driver on a
