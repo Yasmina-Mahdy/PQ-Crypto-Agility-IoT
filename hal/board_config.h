@@ -122,7 +122,7 @@
 #define PQ_HWQ_KR260_COMBINED_AES_SW_FIXED_NS   1682UL
 #define PQ_HWQ_KR260_COMBINED_AES_SW_NS_PER_KIB 34594UL
 #define PQ_HWQ_KR260_COMBINED_AES_MAX_WAIT_US   2000UL
-#define PQ_HWQ_KR260_COMBINED_KECCAK_MIN_BYTES     608UL
+#define PQ_HWQ_KR260_COMBINED_KECCAK_MIN_BYTES     256UL
 #define PQ_HWQ_KR260_COMBINED_KECCAK_HW_FIXED_NS   7572UL
 #define PQ_HWQ_KR260_COMBINED_KECCAK_HW_NS_PER_KIB 1093UL
 #define PQ_HWQ_KR260_COMBINED_KECCAK_SW_FIXED_NS   1275UL
@@ -146,7 +146,7 @@
 /* Size below which hal_keccak serves a message in software on the kr260_combined preset. Set to the measured Keccak crossover
  * (608 B, tools/calibrate_thresholds.py on docs/hw_runs/2026-11-23_kr260_combined_keccak_small; the same number as
  * PQ_HWQ_KR260_COMBINED_KECCAK_MIN_BYTES, so the two cut-offs agree). KECCAK_MIN_HW_BYTES=N overrides it at run time. */
-#define PQ_KECCAK_MIN_HW_BYTES_KR260_COMBINED 608UL
+#define PQ_KECCAK_MIN_HW_BYTES_KR260_COMBINED 256UL
 
 typedef struct {
     const char   *name;            /* "kr260", "pynqz2" */
