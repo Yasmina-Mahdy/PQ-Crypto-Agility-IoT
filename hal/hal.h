@@ -8,6 +8,7 @@
  * so from hal/ the path is:
  */
 #include "../session-management/session_ctx.h"
+#include "hw_queue_types.h"
 
 /* Return codes — must match crypto_api.h */
 #ifndef CRYPTO_OK
@@ -155,3 +156,18 @@ typedef struct {
 enum { HAL_STAT_COUNT_ = 10 };
 void hal_get_stats(hal_stats_t *out);
 void hal_reset_stats(void);
+
+/* ================================================================
+ * Bounded-wait hardware queue (hal/hw_queue.h; thresholds and timings in hal/board_config.h PQ_HWQ_*_AES_*, written by
+ * tools/calibrate_thresholds.py). A BACKEND_HW call: below the size threshold -> SW; engine free -> hardware; engine busy -> waits
+ * only if (expected queue wait + hardware time) < SW time for its size, with a hard cap on the wait, else SW. PQ_HW_QUEUE=0 or an
+ * uncalibrated board preset = the old rule (busy -> SW at once). Counters since the last reset: hardware calls, waited calls,
+ * fallbacks (busy and not worth waiting / cap ran out), calls below the threshold, total and maximum wait; average wait =
+ * wait_ns_total / waited_calls. A call served by SW because the queue said so is also counted in sw_fallback_* (and, when it
+ * was busy, hw_busy_fallbacks); a call below the threshold only in sw_fallback_*.
+ * ================================================================ */
+void hal_hwq_get_stats(pq_hwq_stats_t *out);
+void hal_hwq_reset_stats(void);
+/* Tests: use these settings (NULL = old behaviour) regardless of board and environment / forget that decision. */
+void hal_hwq_set_cfg_for_test(const pq_hwq_cfg_t *cfg);
+void hal_hwq_unresolve_for_test(void);
