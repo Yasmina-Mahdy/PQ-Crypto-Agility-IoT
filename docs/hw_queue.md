@@ -28,7 +28,39 @@ refuses to run when no PRIMARY software row is present (it never silently uses l
 
 ## Old behaviour
 `PQ_HW_QUEUE=0` (or `off`, `legacy`) in the environment, read once per process. `tools/pqbench` sets it itself, so benchmark rows
-are always the raw hardware.
+are always the raw hardware (the calibration data stays raw). The default benchmark is unchanged.
+
+## Measuring the queue on the board: `--queue`
+Explicit opt-in, `pq_benchmark.py --queue` (and `pqbench run ... --queue`). It runs the session sweep (sections `aes_grid` and `keccak`,
+sessions 1,2,4,8,16,32 unless `--sessions`) with the queue ON and the thresholds of the board config. It does not set `PQ_HW_QUEUE=0` (and
+removes an inherited one), and the backends `hw_queue` (AES) / `keccak_hw_queue` call the HAL entry points directly, with no benchmark
+mutex in front, so the HAL queue sees the contention and decides who waits. Other sections are refused with `--queue`.
+
+    # on the KR260, bitstream loaded (scripts/fpga_swap.sh), thresholds already in hal/board_config.h (calibrate_thresholds.py --apply)
+    sudo python3 tools/pq_benchmark.py --board kr260 --queue --bitstream path/to/the_loaded.bit --out docs/hw_runs/<date>_kr260_queue
+    sudo python3 tools/pq_benchmark.py --board kr260_combined --queue --sessions 1,4,16,32       # AES + Keccak in one bitstream
+    python3 tools/pq_benchmark.py --board pc --queue --quick                                   # PC dry run, see below
+    python3 tools/pq_benchmark.py --validate docs/hw_runs/<date>_kr260_queue
+
+A board whose engine has no calibrated settings (`HW_*` zero) is skipped with that reason: the queue would stay off and the rows would
+not be queue rows. Run `tools/calibrate_thresholds.py` on the raw run first. With a single-design bitstream the other engine is skipped
+as usual (state file).
+
+Rows (`raw.csv`, `summary.csv`; the default schema is unchanged, a `--queue` run appends these columns): `tier=hardware`, `mode=queue`,
+backend `hw_queue` / `keccak_hw_queue`, `value` = throughput (MB/s), `cpu_fraction` as usual, plus
+
+| column | meaning |
+|---|---|
+| `hw_share` | `hw_calls` / (`hw_calls` + `fallbacks` + `below_threshold_calls`) |
+| `hw_calls`, `waited_calls`, `fallbacks`, `below_threshold_calls` | the counters above (`small_sw` = below `MIN_BYTES`) |
+| `avg_wait_us`, `max_wait_us` | `wait_ns_total / waited_calls`, longest wait (summary: max over the repeats, the rest median) |
+| `ops_per_s` | timed calls per second |
+| `thr_min_bytes`, `thr_hw_fixed_ns`, `thr_hw_ns_per_kib`, `thr_sw_fixed_ns`, `thr_sw_ns_per_kib`, `thr_max_wait_us` | the board-config values in force |
+
+Counters are read around the whole thread run of a repeat (the warm-up calls are included, so `hw_calls` can slightly exceed `ops`).
+`validate` rejects a `--queue` file with any row that is not `mode=queue, tier=hardware`. Never give a `--queue` folder to
+`calibrate_thresholds.py`: those rows contain the queue's own policy. On the PC there is a stand-in engine for AES only (held 300 us per
+call, then software, made-up thresholds, `dry_run=yes`); Keccak is skipped there. `tools/run_all_checks.sh` runs this dry run.
 
 ## Keccak asynchronous path (`hal_keccak_submit` / `wait` / `cancel`)
 A submitted job holds the engine between submit and wait, so submit uses the same gate as the synchronous path: engine busy -> wait under
