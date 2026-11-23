@@ -6,8 +6,8 @@
  * at process start with OPENSSL_armcap=0x1; this module sets it before any OpenSSL call, VERIFIES it through
  * OpenSSL's capability word (OPENSSL_armcap_P) and refuses to start when any AES/PMULL/SHA bit is set.
  *
- * It runs by itself, as a constructor (priority 101) that is linked in with the OpenSSL AES-GCM backend
- * (aes_gcm_sw_openssl.c), so gateway, server, the HAL tests and pqbench get it without touching their main().
+ * It runs by itself, as a constructor (priority 101) that is compiled into the OpenSSL AES-GCM backend
+ * (aes_gcm_sw_openssl.c #includes sw_baseline.c), so gateway, server, the HAL tests and pqbench get it without touching their main().
  * If the environment is not yet right it sets it and re-executes the same program once: a shared libcrypto reads
  * OPENSSL_armcap while it is loaded, which is before any constructor of the program.
  *
