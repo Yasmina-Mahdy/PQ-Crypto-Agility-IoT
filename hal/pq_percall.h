@@ -43,19 +43,143 @@ static inline int pq_percall_new(void) {
     return s == 2;
 }
 
-/* ---- single owner ---- */
-PQ_PC_WEAK _Atomic int pq_so_state;                 /* 0 = not read, 1 = off, 2 = on */
-static inline int pq_single_owner(void) {
+/* ---- single owner + lifetime lock ----
+ * "Single owner" = this process is the only user of the accelerators. It is made SAFE by a lifetime lock: the first time an engine is
+ * used, the process takes that engine's lock file with flock(LOCK_EX | LOCK_NB) and keeps the descriptor (O_CLOEXEC) until it exits.
+ *   - The lock is held  -> the per-call flock is skipped (the in-process mutexes / hw_queue still serialise threads), the register shadow,
+ *     the INIT->STREAM BUSY-poll skip and arm-ahead may be used.
+ *   - The lock is held by someone else (or the file is unusable) -> the engine runs in SOFTWARE in this process, correct but slower; it
+ *     never touches the registers. One log line; the next attempt is at most once per second, so a process started while another holds
+ *     the lock picks the FPGA up after the holder exits.
+ *   - A forked child never uses the engines (the register state belongs to the parent): software only; it closes its copy of the descriptor,
+ *     so a long-lived child cannot keep the lock after the parent exited.
+ * Configured: PQ_SINGLE_OWNER=1 / 0; unset or empty = the board preset's single_owner_default (on for kr260_combined only). PQ_PERCALL=old
+ * switches it off with the other optimisations. With it off, hal.c / keccak_hw.c keep the per-call LOCK_NB flock (never blocking), so such a
+ * process coexists with a lifetime holder: it simply finds the lock taken and uses software. */
+#include <pthread.h>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#include <errno.h>
+#include <time.h>
+#include "board_config.h"
+#ifndef HAL_LOCKFILE_DEFAULT
+#define HAL_LOCKFILE_DEFAULT "/run/aes_gcm_hw.lock"
+#endif
+
+PQ_PC_WEAK _Atomic int pq_so_state;                 /* 0 = not read, 1 = off, 2 = on (configured) */
+static inline int pq_single_owner_cfg(void) {
     if (!pq_percall_new()) return 0;
     int s = atomic_load_explicit(&pq_so_state, memory_order_acquire);
     if (!s) {
         const char *e = getenv("PQ_SINGLE_OWNER");
-        s = (e && e[0] == '1' && !e[1]) ? 2 : 1;
+        if (e && e[0] == '1' && !e[1]) s = 2;
+        else if (e && e[0] == '0' && !e[1]) s = 1;
+        else { const pq_board_t *b = pq_board_get(); s = (b && b->single_owner_default) ? 2 : 1; }
         atomic_store_explicit(&pq_so_state, s, memory_order_release);
     }
     return s == 2;
 }
 static inline void pq_single_owner_set(int on) { atomic_store_explicit(&pq_so_state, on ? 2 : 1, memory_order_release); }
+
+typedef struct {
+    pthread_mutex_t m;
+    _Atomic int     state;          /* 0 untried, 1 owner, 2 denied (retry at next_ns), 3 forked child (never) */
+    int             fd;             /* under m */
+    pid_t           pid;            /* the process that took the lock */
+    uint64_t        next_ns;        /* under m: no new attempt before this (CLOCK_MONOTONIC) */
+    _Atomic unsigned long denied;   /* calls sent to software because the lock is held elsewhere / unusable / we are a forked child */
+    _Atomic int     logged;
+} pq_owner_t;
+#define PQ_OWNER_INIT { PTHREAD_MUTEX_INITIALIZER, 0, -1, 0, 0, 0, 0 }
+PQ_PC_WEAK pq_owner_t pq_ost_aes = PQ_OWNER_INIT, pq_ost_keccak = PQ_OWNER_INIT;
+PQ_PC_WEAK pthread_once_t pq_owner_once = PTHREAD_ONCE_INIT;
+
+static inline uint64_t pq_owner_now_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec; }
+static inline void pq_owner_atfork_child(void) {
+    pq_owner_t *o[2] = { &pq_ost_aes, &pq_ost_keccak };
+    for (int i = 0; i < 2; i++) {
+        pthread_mutex_t fresh = PTHREAD_MUTEX_INITIALIZER; o[i]->m = fresh;      /* only the forking thread survives */
+        if (o[i]->fd >= 0) { close(o[i]->fd); o[i]->fd = -1; }                    /* closing our copy does NOT release the parent's lock */
+        atomic_store(&o[i]->state, 3);
+    }
+}
+static inline int pq_owner_format(char *buf, size_t n);
+/* one line at exit (stderr) once a lifetime lock was attempted: who owned which engine and how many calls went to software because of it */
+static inline void pq_owner_atexit(void) {
+    if (!atomic_load(&pq_ost_aes.state) && !atomic_load(&pq_ost_keccak.state)) return;
+    char b[300]; pq_owner_format(b, sizeof b); fprintf(stderr, "hal: %s\n", b);
+}
+static inline void pq_owner_atfork_register(void) { pthread_atfork(NULL, NULL, pq_owner_atfork_child); atexit(pq_owner_atexit); }
+
+/* 1 = this process owns the engine whose lock file is `path` (taken now or earlier) and is the process that took it; 0 = it must use software. */
+static inline int pq_owner_try(pq_owner_t *o, const char *name, const char *path) {
+    int st = atomic_load_explicit(&o->state, memory_order_acquire);
+    if (st == 1) return 1;
+    if (st == 3) { atomic_fetch_add_explicit(&o->denied, 1, memory_order_relaxed); return 0; }
+    pthread_mutex_lock(&o->m);
+    st = atomic_load_explicit(&o->state, memory_order_relaxed);
+    if (st == 3) { pthread_mutex_unlock(&o->m); atomic_fetch_add_explicit(&o->denied, 1, memory_order_relaxed); return 0; }
+    if (st != 1) {
+        uint64_t now = pq_owner_now_ns();
+        if (st == 2 && now < o->next_ns) { pthread_mutex_unlock(&o->m); atomic_fetch_add_explicit(&o->denied, 1, memory_order_relaxed); return 0; }
+        pthread_once(&pq_owner_once, pq_owner_atfork_register);
+        int fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0600), r = -1, err = errno;
+        if (fd >= 0) { do r = flock(fd, LOCK_EX | LOCK_NB); while (r < 0 && errno == EINTR); err = errno; }
+        if (fd >= 0 && r == 0) {
+            o->fd = fd; o->pid = getpid(); atomic_store_explicit(&o->state, 1, memory_order_release);
+            if (!atomic_exchange(&o->logged, 1)) { /* silent on success: the exit line says it */ }
+        } else {
+            if (fd >= 0) close(fd);
+            o->next_ns = now + 1000000000ull; atomic_store_explicit(&o->state, 2, memory_order_release);
+            if (!atomic_exchange(&o->logged, 1))
+                fprintf(stderr, "hal: %s engine: lifetime lock %s %s (%s): this process uses SOFTWARE for it (retrying once per second)\n", name, path,
+                        fd < 0 ? "cannot be opened" : "is held by another process", strerror(err));
+        }
+        st = atomic_load_explicit(&o->state, memory_order_relaxed);
+    }
+    pthread_mutex_unlock(&o->m);
+    if (st != 1) { atomic_fetch_add_explicit(&o->denied, 1, memory_order_relaxed); return 0; }
+    return 1;
+}
+static inline const char *pq_owner_path_env(const char *env, const char *dflt) { const char *p = getenv(env); return (p && *p) ? p : dflt; }
+/* The two engines: configured AND the lifetime lock is held by this process. These are what hal.c, the AES backends and keccak_hw.c ask. */
+static inline int pq_owner_aes(void) {
+    if (!pq_single_owner_cfg()) return 0;
+    return pq_owner_try(&pq_ost_aes, "AES", pq_owner_path_env("AES_GCM_LOCKFILE", HAL_LOCKFILE_DEFAULT));
+}
+/* Keccak: the lock file name differs between the real and the simulated driver (KECCAK_LOCKFILE_DEFAULT in keccak_hw.c), so it is passed in. */
+static inline int pq_owner_keccak_try(const char *dflt_path) {
+    if (!pq_single_owner_cfg()) return 0;
+    return pq_owner_try(&pq_ost_keccak, "Keccak", pq_owner_path_env("KECCAK_LOCKFILE", dflt_path));
+}
+/* "Is the process configured as single owner": the old name, used where only the configuration matters (arm-ahead needs both, see keccak_hw.c). */
+static inline int pq_single_owner(void) { return pq_single_owner_cfg(); }
+
+/* Summary for logs and benchmarks. owner: 1 yes, 0 no (not tried / denied), -1 = not configured. */
+typedef struct { int aes_owner, keccak_owner; unsigned long aes_denied, keccak_denied; } pq_owner_stats_t;
+static inline void pq_owner_get_stats(pq_owner_stats_t *s) {
+    int cfg = pq_single_owner_cfg();
+    s->aes_owner    = !cfg ? -1 : atomic_load(&pq_ost_aes.state) == 1;
+    s->keccak_owner = !cfg ? -1 : atomic_load(&pq_ost_keccak.state) == 1;
+    s->aes_denied = atomic_load(&pq_ost_aes.denied); s->keccak_denied = atomic_load(&pq_ost_keccak.denied);
+}
+static inline int pq_owner_format(char *buf, size_t n) {
+    pq_owner_stats_t s; pq_owner_get_stats(&s);
+    if (s.aes_owner < 0) return snprintf(buf, n, "lifetime_lock=off");
+    return snprintf(buf, n, "lifetime_lock aes_owner=%s aes_sw_calls_lock_held_elsewhere=%lu keccak_owner=%s keccak_sw_calls_lock_held_elsewhere=%lu",
+                    s.aes_owner ? "yes" : "no", s.aes_denied, s.keccak_owner ? "yes" : "no", s.keccak_denied);
+}
+/* Tests: drop the locks and forget everything (also the configuration). */
+static inline void pq_owner_reset_for_test(void) {
+    pq_owner_t *o[2] = { &pq_ost_aes, &pq_ost_keccak };
+    for (int i = 0; i < 2; i++) {
+        pthread_mutex_lock(&o[i]->m);
+        if (o[i]->fd >= 0) { close(o[i]->fd); o[i]->fd = -1; }
+        atomic_store(&o[i]->state, 0); o[i]->next_ns = 0; atomic_store(&o[i]->denied, 0); atomic_store(&o[i]->logged, 0);
+        pthread_mutex_unlock(&o[i]->m);
+    }
+}
 /* tests: forget everything that was read from the environment */
 static inline void pq_percall_reset_for_test(void) { atomic_store(&pq_pc_state, 0); atomic_store(&pq_so_state, 0); }
 

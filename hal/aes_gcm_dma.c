@@ -654,7 +654,7 @@ static int dma_gcm_run(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12]
      * constant NONCE words, the lengths when the size repeats, the DMA run bits and addresses); the shadow is dropped on every failure,
      * soft reset, re-probe and unmap. Nothing else can change these registers, which is the whole condition. Commands (CTRL) and the two
      * LENGTH registers (they start a transfer) are always written. */
-    const int sh = pq_single_owner();
+    const int sh = pq_owner_aes();
     dma_wr_s(d, DMA_S2MM_DMACR, DMACR_RS | (irq ? DMA_DMACR_IOC_IRQEN : 0), sh);
     dma_wr_s(d, DMA_S2MM_DA, (uint32_t)out_pa, sh);
     if (d->dma_bits == 64) dma_wr_s(d, DMA_S2MM_DA_MSB, (uint32_t)(out_pa >> 32), sh);   /* no MSB register at 32 bits */
