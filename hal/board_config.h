@@ -183,6 +183,9 @@ typedef struct {
     unsigned long reg_read_ns;     /* measured AXI-Lite read, information only; 0 = not measured */
     double        model_aes_cycles, model_aes_setup_us, model_keccak_cycles;   /* fitted poll_model.h constants; 0 = model default */
     const char   *poll_mode;       /* default PQ_POLL_MODE of the preset (the env var wins); NULL = fixed, as always */
+    int           single_owner_default;    /* 1 = this process is the engines' only user BY DEFAULT: it takes each engine's lock file once, for its whole life
+                                            * (hal/pq_percall.h, "lifetime lock"); another process then runs that engine in software. PQ_SINGLE_OWNER=0|1 wins. */
+    int           keccak_mempoll_default;  /* 1 = Keccak result marker polled in memory by default (PQ_KECCAK_MEMPOLL=0|1 wins) */
 } pq_board_t;
 
 /* KR260 = the default; every value is what the HAL used before this file existed.
@@ -209,7 +212,8 @@ static const pq_board_t PQ_BOARD_KR260_COMBINED = { "kr260_combined", 0xA0000000
                                           PQ_HWQ_CFG(KR260_COMBINED, AES), PQ_HWQ_CFG(KR260_COMBINED, KECCAK),
                                           PQ_WAKE_US_KR260_COMBINED, PQ_REG_READ_NS_KR260_COMBINED,
                                           PQ_MODEL_AES_CYCLES_KR260_COMBINED, PQ_MODEL_AES_SETUP_US_KR260_COMBINED, PQ_MODEL_KECCAK_CYCLES_KR260_COMBINED,
-                                          PQ_POLL_MODE_KR260_COMBINED };
+                                          PQ_POLL_MODE_KR260_COMBINED,
+                                          1 /* lifetime lock + single-owner fast path ON by default (docs/KR260_TUNING_20261123.md) */, 1 /* Keccak memory poll ON */ };
 /* PYNQ-Z2 COMBINED (the old AES-only bitstream, core 0x40000000 / DMA 0x40400000, is retired): AES core 0x43C00000,
  * Keccak core 0x43C10000, AES DMA 0x40400000, Keccak DMA 0x40410000; 32-bit DMAs (no *_MSB registers), udmabuf0 (AES,
  * 1 MiB), udmabuf1 (Keccak), fclk0 100 MHz. UIO as on the KR260 combined preset. */

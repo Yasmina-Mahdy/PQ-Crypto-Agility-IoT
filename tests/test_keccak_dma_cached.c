@@ -182,6 +182,8 @@ static void world(const char *board, const char *cached_env, int smode, int sync
     setenv("PQ_BOARD", board, 1); pq_board_reset();
     { const pq_board_t *b = pq_board_find(board); DMA_PHYS = b->keccak_dma_base; IP_PHYS = b->keccak_ip_base; }
     setenv("PQ_ID_CHECK", "off", 1);
+    setenv("PQ_KECCAK_MEMPOLL", "0", 1); setenv("PQ_SINGLE_OWNER", "0", 1);   /* kr260_combined defaults both to ON: these tests pin each switch themselves */
+    pq_owner_reset_for_test();
     setenv("PQ_SMALL_UNCACHED_BYTES", "0", 1);        /* this test is about the cached path itself (the cut-off has its own test) */
     setenv("PQ_CACHE_SYNC", "sysfs", 1);              /* the u-dma-buf attribute method, which this test's fake cache models */
     setenv("PQ_WAIT_US", "0", 1); pq_wait_reset_for_test(); pq_cache_reset_for_test(); pq_percall_reset_for_test();
@@ -487,7 +489,7 @@ int main(void) {
                 setenv("PQ_CACHE_SYNC", variant ? "user" : "sysfs", 1); pq_cache_reset_for_test();
                 pq_cache_ops_test = variant ? &ops : NULL;               /* x86: the fake cache stands in for DC CVAC / CIVAC */
                 if (variant == 0) setenv("PQ_PERCALL", "old", 1); else unsetenv("PQ_PERCALL");
-                if (variant >= 2) setenv("PQ_SINGLE_OWNER", "1", 1); else unsetenv("PQ_SINGLE_OWNER");
+                if (variant >= 2) setenv("PQ_SINGLE_OWNER", "1", 1); else setenv("PQ_SINGLE_OWNER", "0", 1);
                 if (variant == 1 || variant == 2) setenv("PQ_SMALL_UNCACHED_BYTES", "2048", 1);   /* the board default */
                 pq_percall_reset_for_test();
                 keccak_hw_open();

@@ -170,7 +170,7 @@ static void world(const char *board, const char *cached_env, int smode, int sync
     memset(dram, 0x5A, BUF_SIZE); memset(cpu_view, 0xA5, BUF_SIZE);                   /* different garbage: a missing sync shows */
     W_DMA = W_IP = NULL; nev = 0; n_jobs = n_bad_jobs = 0; n_buf_open = 0; buf_open_sync = -1;
     drop_syncs = fail_sync = 0; g_cmode_said[0] = 0; eng_short = eng_stuck = 0; n_dma_err = 0; g_mp_sentinel = 0xA55AC33C5AA5C33Cull;
-    unsetenv("PQ_KECCAK_MEMPOLL"); unsetenv("PQ_KECCAK_ARM_AHEAD"); unsetenv("PQ_KECCAK_MEMPOLL_AUDIT");
+    setenv("PQ_KECCAK_MEMPOLL", "0", 1); setenv("PQ_SINGLE_OWNER", "0", 1); /* kr260_combined defaults to ON now: these tests pin each switch themselves */ unsetenv("PQ_KECCAK_ARM_AHEAD"); unsetenv("PQ_KECCAK_MEMPOLL_AUDIT");
     mk_udmabuf("udmabuf0", smode, sync_files); mk_udmabuf("udmabuf1", smode, sync_files);
     unsetenv("KECCAK_DMA_BASE"); unsetenv("KECCAK_IP_BASE"); unsetenv("KECCAK_UDMABUF"); unsetenv("KECCAK_SAFE"); unsetenv("KECCAK_IRQ");
     unsetenv("KECCAK_PHYS_BASE"); unsetenv("KECCAK_PHYS_SIZE"); unsetenv("KECCAK_MIN_HW_BYTES"); unsetenv("KECCAK_VERIFY");
@@ -179,6 +179,8 @@ static void world(const char *board, const char *cached_env, int smode, int sync
     setenv("PQ_BOARD", board, 1); pq_board_reset();
     { const pq_board_t *b = pq_board_find(board); DMA_PHYS = b->keccak_dma_base; IP_PHYS = b->keccak_ip_base; }
     setenv("PQ_ID_CHECK", "off", 1);
+    setenv("PQ_KECCAK_MEMPOLL", "0", 1); setenv("PQ_SINGLE_OWNER", "0", 1);   /* kr260_combined defaults both to ON: these tests pin each switch themselves */
+    pq_owner_reset_for_test();
     setenv("PQ_SMALL_UNCACHED_BYTES", "0", 1);        /* this test is about the cached path itself (the cut-off has its own test) */
     setenv("PQ_CACHE_SYNC", "sysfs", 1);              /* the u-dma-buf attribute method, which this test's fake cache models */
     setenv("PQ_WAIT_US", "0", 1); pq_wait_reset_for_test(); pq_cache_reset_for_test(); pq_percall_reset_for_test();
@@ -250,7 +252,7 @@ static void setup_world(int var, const char *mempoll, const char *arm) {
     if (var == 1) setenv("PQ_SMALL_UNCACHED_BYTES", "2048", 1);
     setenv("KECCAK_MIN_HW_BYTES", "0", 1); setenv("PQ_HW_QUEUE", "0", 1);   /* the calibrated board config sends < 608 B to software by design */
     if (mempoll) setenv("PQ_KECCAK_MEMPOLL", mempoll, 1);
-    if (arm) { setenv("PQ_KECCAK_ARM_AHEAD", arm, 1); setenv("PQ_SINGLE_OWNER", "1", 1); } else unsetenv("PQ_SINGLE_OWNER");
+    if (arm) { setenv("PQ_KECCAK_ARM_AHEAD", arm, 1); setenv("PQ_SINGLE_OWNER", "1", 1); } else setenv("PQ_SINGLE_OWNER", "0", 1);
     if (var == 2) setenv("PQ_BOARD", "pynqz2", 1);
     pq_cache_reset_for_test(); pq_percall_reset_for_test();
 }
@@ -363,7 +365,7 @@ int main(void) {
             CHECK(l, ok && b.arm_hits == 0 && b.arm_resets == 11 && n_dma_err == 0);
             keccak_hw_close();
         }
-        setup_world(0, NULL, NULL); setenv("PQ_KECCAK_ARM_AHEAD", "1", 1); unsetenv("PQ_SINGLE_OWNER"); pq_percall_reset_for_test();
+        setup_world(0, NULL, NULL); setenv("PQ_KECCAK_ARM_AHEAD", "1", 1); setenv("PQ_SINGLE_OWNER", "0", 1); pq_percall_reset_for_test();
         keccak_hw_open(); keccak_hw_run(KECCAK_MODE_SHA3_256, base, 100, out, 4); keccak_hw_counts_reset(); keccak_hw_run(KECCAK_MODE_SHA3_256, base, 100, out, 4); keccak_hw_counts_get(&c);
         CHECK("without PQ_SINGLE_OWNER arm ahead does nothing (another process could use the engine between two calls)", c.arm_hits == 0 && c.reg_wr == 3);
         keccak_hw_close();
