@@ -1,9 +1,12 @@
 /*
  * hal/aes_gcm_sw.c
- * SW backend: libsodium AES-256-GCM, or - only when libsodium's AES is unavailable on this CPU
- * (crypto_aead_aes256gcm_is_available() == 0, e.g. PYNQ-Z2) and the build has OpenSSL
- * (-DHAL_SW_AES_OPENSSL) - OpenSSL EVP AES-256-GCM (aes_gcm_sw_openssl.c).
- * Where libsodium's AES works nothing changes: it is always used. The choice is made per call.
+ * SW backend. With OpenSSL compiled in (-DHAL_SW_AES_OPENSSL) AES-256-GCM is ALWAYS OpenSSL EVP
+ * (aes_gcm_sw_openssl.c): the software baseline of the thesis uses no dedicated CPU AES/PMULL instructions, and
+ * OpenSSL is run with them masked (sw_baseline.c: OPENSSL_armcap=0x1, verified at process start). libsodium's
+ * AES-GCM (AES-NI / ARM crypto extensions where the CPU has them) is then NOT used by the HAL; it stays only as the
+ * reference in the tests and as the ACCELERATED row of the benchmark. Without OpenSSL in the build the HAL uses
+ * libsodium's AES-GCM as before (and has nothing on a CPU without AES instructions).
+ * The choice is made per call.
  *
  * IV construction — must match crypto_api.c's aead_encrypt exactly:
  *   iv[0..3]  = iv_seed[0..3]             (fixed field, unchanged)
@@ -13,7 +16,7 @@
  *   encrypt uses: aes_key_enc, iv_seed_enc, seq_num_enc
  *   decrypt uses: aes_key_dec, iv_seed_dec, seq_num_dec
  *
- * libsodium output format for encrypt: ciphertext || 16-byte tag
+ * Output format for encrypt (both backends): ciphertext || 16-byte tag
  *   ct_len_out = pt_len + 16
  */
 
@@ -30,10 +33,10 @@ static void build_iv(const uint8_t *iv_seed, uint64_t seq_num, uint8_t iv[12]) {
         iv[4 + i] ^= ((seq_num >> (i * 8)) & 0xFF);
 }
 
-/* Test hook: force the OpenSSL path although libsodium's AES works. Off by default; no environment
+/* Test hook: use libsodium's AES-GCM (the reference) instead of OpenSSL. Off by default; no environment
  * variable on purpose (a stray variable must never silently change the production backend). */
-static volatile int g_force_openssl;
-void hal_sw_aes_force_openssl_for_test(int on) { g_force_openssl = on; }
+static volatile int g_force_libsodium;
+void hal_sw_aes_force_libsodium_for_test(int on) { g_force_libsodium = on; }
 
 int hal_sw_aes_openssl_compiled(void) {
 #ifdef HAL_SW_AES_OPENSSL
@@ -53,7 +56,7 @@ static int aes_available(void) {
 }
 
 #ifdef HAL_SW_AES_OPENSSL
-static int use_openssl(void) { return g_force_openssl || !aes_available(); }
+static int use_openssl(void) { return !(g_force_libsodium && aes_available()); }
 #else
 static int use_openssl(void) { (void)aes_available(); return 0; }
 #endif
