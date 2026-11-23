@@ -55,6 +55,7 @@
 #include <sys/file.h>
 #include "keccak_hw.h"
 #include "keccak_regs.h"
+#include "../hal/pq_percall.h"
 
 #define OUT_AREA 1024u      /* bytes reserved for results at the end of the buffer */
 #ifndef KECCAK_UDMABUF_SYSFS
@@ -63,6 +64,9 @@
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static char g_err[256];
+static keccak_counts_t g_cnt;          /* per-call cost counters (docs/PERCALL_OVERHEAD.md); written under g_lock */
+void keccak_hw_counts_get(keccak_counts_t *o) { pthread_mutex_lock(&g_lock); *o = g_cnt; pthread_mutex_unlock(&g_lock); }
+void keccak_hw_counts_reset(void) { pthread_mutex_lock(&g_lock); memset(&g_cnt, 0, sizeof g_cnt); pthread_mutex_unlock(&g_lock); }
 
 const char *keccak_hw_last_error(void) { return g_err; }
 
@@ -81,12 +85,13 @@ const char *keccak_hw_last_error(void) { return g_err; }
 enum { LK_UNOPENED, LK_OPEN, LK_FAILED };
 static int g_lk_state = LK_UNOPENED;
 static int g_lk_fd = -1;
-static int g_lk_held;           /* this process holds the flock (a job is in flight); protected by g_lock */
+static int g_lk_held;           /* this process holds the accelerator (a job is in flight); protected by g_lock */
+static int g_lk_flocked;        /* ... and with a real flock (not in single-owner mode) */
 static pthread_once_t g_atfork_once = PTHREAD_ONCE_INIT;
 
 static void lk_reset(void) {
     if (g_lk_fd >= 0) close(g_lk_fd);
-    g_lk_fd = -1; g_lk_state = LK_UNOPENED; g_lk_held = 0;
+    g_lk_fd = -1; g_lk_state = LK_UNOPENED; g_lk_held = 0; g_lk_flocked = 0;
 }
 static void atfork_child(void) {
     /* only the forking thread survives: g_lock may have been copied in a locked state */
@@ -99,6 +104,7 @@ static void atfork_register(void) { pthread_atfork(NULL, NULL, atfork_child); }
 /* Caller holds g_lock and has already checked that no job of this process is in flight (a second flock() on the
  * same descriptor would succeed). KECCAK_OK = flock held, KECCAK_E_BUSY = held elsewhere or lock file unusable. */
 static int lk_acquire(void) {
+    if (pq_single_owner()) { g_lk_held = 1; g_lk_flocked = 0; return KECCAK_OK; }    /* the in-process mutex is the only lock needed */
     if (g_lk_state == LK_UNOPENED) {
         pthread_once(&g_atfork_once, atfork_register);
         const char *path = getenv("KECCAK_LOCKFILE");
@@ -113,12 +119,13 @@ static int lk_acquire(void) {
     if (g_lk_state != LK_OPEN) return KECCAK_E_BUSY;
     int r;
     do r = flock(g_lk_fd, LOCK_EX | LOCK_NB); while (r < 0 && errno == EINTR);
+    g_cnt.flock++;
     if (r != 0) return KECCAK_E_BUSY;
-    g_lk_held = 1;
+    g_lk_held = 1; g_lk_flocked = 1;
     return KECCAK_OK;
 }
 static void lk_release(void) {
-    if (g_lk_held) { flock(g_lk_fd, LOCK_UN); g_lk_held = 0; }
+    if (g_lk_held) { if (g_lk_flocked) { flock(g_lk_fd, LOCK_UN); g_cnt.flock++; } g_lk_held = 0; g_lk_flocked = 0; }
 }
 
 #ifdef KECCAK_SIM
@@ -240,6 +247,7 @@ void keccak_hw_irq_reset_for_test(int fd, unsigned poll_us, unsigned floor_ms, u
 #include <time.h>
 #include <sys/mman.h>
 #include "../hal/board_config.h"
+#include "../hal/poll_model.h"
 
 static volatile uint32_t *g_dma, *g_ip;
 static int       g_msb = 1;     /* DMA is built with 64-bit addresses: write the *_MSB registers (board config; 32-bit has none) */
@@ -254,6 +262,13 @@ static uint32_t  g_kver;        /* VERSION register, read once at open */
 static unsigned  g_timeout_ms = 500;
 static int g_safe;              /* KECCAK_SAFE=1: old path (byte copies, every register write) */
 static int g_cached;            /* the DMA buffer is mapped cacheable (cache maintenance + memcpy), decided at open */
+static int g_sync_user;         /* cached mode: clean / invalidate with DC CVAC / CIVAC on the virtual addresses (hal/pq_percall.h), no sysfs */
+static uint8_t *g_buf_uc;       /* cached mode: the uncached (write-combine) alias of the same buffer, NULL = none */
+static size_t g_cutoff;         /* messages shorter than this use g_buf_uc and need no cache maintenance (0 = never) */
+static int g_job_uc;            /* the job in flight uses g_buf_uc */
+static pq_model_t g_model;      /* modelled job time, for the first look at the completion status */
+static uint64_t g_job_t0;       /* start time of the job in flight (ns), 0 = not recorded */
+static unsigned g_job_wait_us;  /* ... and how long to leave the status registers alone */
 static int g_fd_sync_cpu = -1, g_fd_sync_dev = -1;   /* u-dma-buf sync_for_cpu / sync_for_device (cached mode only) */
 static int g_prof;              /* KECCAK_PROFILE=1: per-phase timers, printed at close */
 static uint64_t g_pns[4], g_pcalls;
@@ -280,16 +295,19 @@ static inline pq_regguard_t *kguard(volatile uint32_t *base) { return base == g_
 unsigned long keccak_hw_reg_bad_count(void) { return pq_regguard_count(&g_kg_ip) + pq_regguard_count(&g_kg_dma); }
 static inline uint32_t rd(volatile uint32_t *base, unsigned off) {
     if (!pq_regguard_ok(kguard(base), off)) return PQ_REG_BAD_READ;
+    g_cnt.reg_rd++;
     return base[off >> 2];
 }
 static inline void wr(volatile uint32_t *base, unsigned off, uint32_t v) {
     if (!pq_regguard_ok(kguard(base), off)) return;
+    g_cnt.reg_wr++;
     base[off >> 2] = v;
     __sync_synchronize();
 }
 /* the same store without the barrier, for the start-up fast path that issues several writes and fences once afterwards */
 static inline void wr_nb(volatile uint32_t *base, unsigned off, uint32_t v) {
     if (!pq_regguard_ok(kguard(base), off)) return;
+    g_cnt.reg_wr++;
     base[off >> 2] = v;
 }
 
@@ -457,6 +475,18 @@ static int sync_range(int fd, size_t off, size_t len, unsigned dir) {
     int n = snprintf(t, sizeof t, "0x%08X%08X", (uint32_t)off, (uint32_t)(((end - off) & 0xFFFFFFF0u) | (dir << 2) | 1u));
     return pwrite(fd, t, (size_t)n, 0) == n ? 0 : -1;
 }
+/* Clean the CPU cache over [off, off+len) of the cached mapping before the DMA reads it / drop it before the CPU reads the result:
+ * user-space instructions (pq_percall.h) or the u-dma-buf attributes. 0 = ok. */
+static int cache_clean(size_t off, size_t len) {
+    if (g_sync_user) { pq_cache_clean(g_buf + off, len); g_cnt.sync_user++; return 0; }
+    g_cnt.sync_sys++;
+    return sync_range(g_fd_sync_dev, off, len, 0);
+}
+static int cache_flush(size_t off, size_t len) {
+    if (g_sync_user) { pq_cache_flush(g_buf + off, len); g_cnt.sync_user++; return 0; }
+    g_cnt.sync_sys++;
+    return sync_range(g_fd_sync_cpu, off, len, 2);
+}
 static void sync_fds_close(void) {
     if (g_fd_sync_cpu >= 0) close(g_fd_sync_cpu);
     if (g_fd_sync_dev >= 0) close(g_fd_sync_dev);
@@ -550,8 +580,9 @@ static void close_locked(void) {
         if (g_dma) munmap((void *)g_dma, KECCAK_MAP_SIZE);
         if (g_ip)  munmap((void *)g_ip,  KECCAK_MAP_SIZE);
         if (g_buf) munmap(g_buf, g_bufsize);
-        g_dma = g_ip = NULL; g_buf = NULL; g_open = 0; g_busy = 0;
-        sync_fds_close(); g_cached = 0;
+        if (g_buf_uc) munmap(g_buf_uc, g_bufsize);
+        g_dma = g_ip = NULL; g_buf = NULL; g_buf_uc = NULL; g_open = 0; g_busy = 0;
+        sync_fds_close(); g_cached = 0; g_sync_user = 0; g_cutoff = 0;
     }
     lk_release();
 }
@@ -619,11 +650,12 @@ int keccak_hw_open(void) {
         read_sysfs_ul(ud, "size", &size) == 0) {
         char dev[96];
         snprintf(dev, sizeof dev, "/dev/%s", ud);
-        if (cached) {                       /* needs sync_mode 0..2 (cacheable without O_SYNC) and the two sync_for_* attributes */
+        unsigned long smode = 99;
+        int user_sync = cached && pq_cache_user();       /* user-space DC CVAC / CIVAC instead of the sync_for_* attributes */
+        if (cached) {                       /* needs sync_mode 0..2 (cacheable without O_SYNC) and, for the sysfs method, the two sync_for_* attributes */
             const char *nope = NULL;
-            unsigned long smode;
             if (read_sysfs_ul(ud, "sync_mode", &smode) != 0 || smode > 2) nope = "sync_mode is not 0, 1 or 2";
-            else {
+            else if (!user_sync) {
                 char sp[128];
                 snprintf(sp, sizeof sp, KECCAK_UDMABUF_SYSFS "/%s/sync_for_cpu", ud);
                 g_fd_sync_cpu = open(sp, O_WRONLY | O_CLOEXEC);
@@ -649,6 +681,15 @@ int keccak_hw_open(void) {
         }
         g_buf = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, bfd, 0);
         if (g_buf == MAP_FAILED) g_buf = NULL;
+        g_sync_user = cached && user_sync;
+        g_cutoff = cached ? pq_small_uncached_bytes(board->small_uncached_below_bytes) : 0;
+        if (g_buf && g_cutoff && (smode == 1 || smode == 2)) {   /* the uncached alias of the same memory, for small messages (no sync needed there) */
+            int ufd = open(dev, O_RDWR | O_CLOEXEC | O_SYNC);
+            void *u = ufd < 0 ? MAP_FAILED : mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, ufd, 0);
+            if (ufd >= 0) close(ufd);
+            g_buf_uc = (u == MAP_FAILED) ? NULL : (uint8_t *)u;
+            if (!g_buf_uc) g_cutoff = 0;
+        } else g_cutoff = 0;
     } else {
         if (cached) {                       /* the /dev/mem region is always mapped uncached (O_SYNC) and has no sync attributes */
             if (cforced) {
@@ -676,6 +717,7 @@ int keccak_hw_open(void) {
         goto out;
     }
     g_phys = phys; g_bufsize = size;
+    g_model = pq_model_keccak(board);
     g_cached = cached;
     if (cached || cforced) cached_report(cached, cwhy);
 
@@ -695,8 +737,8 @@ out:
     if (rc != KECCAK_OK) {
         if (g_dma) munmap((void *)g_dma, KECCAK_MAP_SIZE);
         if (g_ip)  munmap((void *)g_ip,  KECCAK_MAP_SIZE);
-        g_dma = g_ip = NULL; g_buf = NULL;
-        sync_fds_close(); g_cached = 0;
+        g_dma = g_ip = NULL; g_buf = NULL; g_buf_uc = NULL;
+        sync_fds_close(); g_cached = 0; g_sync_user = 0; g_cutoff = 0;
     }
     if (bfd >= 0) close(bfd);       /* mappings stay valid */
     if (memfd >= 0) close(memfd);
@@ -902,16 +944,18 @@ static int start_core(int mode, const uint8_t *in, size_t inlen,
     size_t out_off = g_bufsize - OUT_AREA;
     size_t out_bytes = (size_t)out_lanes * 8;
 
-    if (g_cached) {                                     /* memcpy; clean the message out of the CPU cache before the DMA reads it */
+    g_job_uc = g_cached && g_buf_uc && inlen < g_cutoff;   /* a small message: the uncached alias, no cache maintenance at all */
+    if (g_cached && !g_job_uc) {                        /* memcpy; clean the message out of the CPU cache before the DMA reads it */
         memcpy(g_buf, in, inlen);
         __sync_synchronize();
-        if (sync_range(g_fd_sync_dev, 0, inlen, 0) != 0) {
+        if (cache_clean(0, inlen) != 0) {
             snprintf(g_err, sizeof g_err, "cache clean (u-dma-buf sync_for_device) failed: %s", strerror(errno));
             return KECCAK_E_DMA;                        /* nothing was started */
         }
     } else {
-        buf_write_w(g_buf, in, inlen);
-        buf_zero_w(g_buf + out_off, out_bytes);
+        uint8_t *b = g_job_uc ? g_buf_uc : g_buf;
+        buf_write_w(b, in, inlen);
+        buf_zero_w(b + out_off, out_bytes);
         __sync_synchronize();
     }
     uint64_t p1 = g_job_prof ? now_ns() : 0;
@@ -945,6 +989,11 @@ static int start_core(int mode, const uint8_t *in, size_t inlen,
 
     g_job_lanes = out_lanes;
     g_job_irq = use_irq; g_job_bytes = inlen + out_bytes;
+    g_job_wait_us = 0;                                   /* polling: leave the status register alone for part of the modelled job time */
+    if (!use_irq && g_model.valid) {
+        unsigned w = pq_wait_first_us(pq_model_expected_us(&g_model, (double)inlen, (double)out_bytes));
+        if (w) { g_job_wait_us = w; g_job_t0 = now_ns(); }
+    }
     g_job_p0 = p0; g_job_p1 = p1; g_job_p2 = g_job_prof ? now_ns() : 0;
     g_busy = 1;
     return KECCAK_OK;
@@ -967,11 +1016,17 @@ static int finish_core(uint8_t *out) {
     size_t out_off = g_bufsize - OUT_AREA;
     size_t out_bytes = (size_t)g_job_lanes * 8;
 
+    if (g_job_wait_us) {                                 /* the core cannot be done yet: a status read now would only cost its latency */
+        uint64_t until = g_job_t0 + (uint64_t)g_job_wait_us * 1000u;
+        while (now_ns() < until) ;
+    }
     if ((rc = wait_done("S2MM wait")) != KECCAK_OK) { g_dirty = 1; return rc; }
     uint64_t p3 = g_job_prof ? now_ns() : 0;
 
     uint32_t got = rd(g_dma, DMA_S2MM_LENGTH);
-    wr_nb(g_dma, DMA_MM2S_DMASR, DMASR_IRQ_CLEAR);
+    /* The MM2S status is never read here (the S2MM completion implies the message was streamed in), so its IOC bit need not be
+     * cleared: one register write less (PQ_PERCALL=old keeps it). */
+    if (!pq_percall_new()) wr_nb(g_dma, DMA_MM2S_DMASR, DMASR_IRQ_CLEAR);
     wr_nb(g_dma, DMA_S2MM_DMASR, DMASR_IRQ_CLEAR);
     uint32_t st = rd(g_ip, KECCAK_REG_STATUS);
     __sync_synchronize();
@@ -984,8 +1039,10 @@ static int finish_core(uint8_t *out) {
         dump_regs("core output FIFO overflow");
         g_dirty = 1; return KECCAK_E_OVERFLOW;
     }
-    if (g_cached) {                                     /* invalidate the result lines, then memcpy */
-        if (sync_range(g_fd_sync_cpu, out_off, out_bytes, 2) != 0) {
+    if (g_job_uc) {
+        buf_read_w(out, g_buf_uc + out_off, out_bytes);
+    } else if (g_cached) {                              /* invalidate the result lines, then memcpy */
+        if (cache_flush(out_off, out_bytes) != 0) {
             snprintf(g_err, sizeof g_err, "cache invalidate (u-dma-buf sync_for_cpu) failed: %s", strerror(errno));
             return KECCAK_E_DMA;                        /* the result cannot be trusted: hal_keccak serves this call in software */
         }

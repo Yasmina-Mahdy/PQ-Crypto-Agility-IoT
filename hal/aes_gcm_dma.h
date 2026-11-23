@@ -40,6 +40,16 @@ int hal_aes_gcm_dma_init(void);
  * threshold after the first successful DMA probe. */
 int hal_aes_gcm_dma_cached(void);
 
+/* Per-call cost counters of the DMA backend, always on: register writes / reads (status polls included) and cache maintenance as system
+ * calls (u-dma-buf sync_for_*) / as user-space instructions. For the access-count test and the board script (docs/PERCALL_OVERHEAD.md). */
+typedef struct { unsigned long reg_wr, reg_rd, sync_sys, sync_user; } hal_aes_counts_t;
+void hal_aes_gcm_dma_counts_get(hal_aes_counts_t *out);
+void hal_aes_gcm_dma_counts_reset(void);
+
+/* Forget what the DMA backend believes the AXI DMA registers hold (the register shadow of single-owner mode, hal/pq_percall.h). Called by
+ * hal.c on a failure and on a re-probe; harmless at any time. Only with the HAL hardware lock held. */
+void hal_aes_gcm_dma_shadow_invalidate(void);
+
 /* Unmap the register windows and the buffer and close the descriptors; the next call sets them up
  * again. Only with the HAL hardware lock held (hal.c: bitstream switching). */
 void hal_aes_gcm_dma_unmap(void);
