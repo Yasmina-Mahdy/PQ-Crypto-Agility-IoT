@@ -21,7 +21,10 @@
  * Other env switches:
  *   KECCAK_STRICT=1        any FPGA error prints the register dump and abort()s
  *                          (use this while bringing the board up - no silent fallback)
- *   KECCAK_MIN_HW_BYTES=N  messages shorter than N bytes go to software (default 0)
+ *   KECCAK_MIN_HW_BYTES=N  messages shorter than N bytes go to software. Default: the board config's keccak_min_hw_bytes
+ *                          (hal/board_config.h: 1024 PLACEHOLDER on kr260_combined, 0 elsewhere); N=0 means every message.
+ *   KECCAK_DMA_CACHED=1|0  Keccak DMA buffer cached (cache maintenance, memcpy) or uncached; default: cached on kr260_combined
+ *                          only (see hal_keccak/keccak_hw.c, hal/board_config.h)
  *   KECCAK_RETRY_SEC=N     while the FPGA is unusable, try to bring it back every N seconds
  *                          (default 5, 0 = never). It is only used again after a known-answer self-test.
  *   KECCAK_VERIFY=1        cross-check every FPGA result with software (slow; bring-up / paranoia).
