@@ -15,6 +15,12 @@ Both C files were copied unchanged from the board (`~/test_standalone.c`,
 (0xA0000000) of the earlier bitstream. Check them against `hal/aes_gcm_regs.h`
 before trusting a result from a new bitstream.
 
+## Unaccelerated software baseline
+
+See `docs/SW_BASELINE.md`. `build_openssl.sh` / `build_liboqs.sh` build the pinned OpenSSL (static, normal build) and liboqs (NEON on,
+ARM AES/SHA2/SHA3 off) into `$PQ_DEPS/<arch>/{openssl,liboqs}`; `check_no_cpu_crypto.sh` lists the objects/functions of a library or
+binary that contain dedicated crypto instructions.
+
 ## W10 benchmark
 
 `pq_benchmark.py` (orchestrator, **usage note for the board runs at the top of the file**) + `pqbench/pqbench.c` (measurement engine,

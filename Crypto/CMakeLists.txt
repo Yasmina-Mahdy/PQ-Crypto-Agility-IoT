@@ -12,12 +12,20 @@ target_include_directories(crypto_api
            ${CMAKE_SOURCE_DIR}
 )
 
-# liboqs (PQ crypto — ML-KEM, ML-DSA)
+# liboqs (PQ crypto — ML-KEM, ML-DSA). -DPQ_LIBOQS_PREFIX=$PQ_DEPS/<arch>/liboqs selects the unaccelerated build of
+# tools/build_liboqs.sh (NEON on, ARM AES/SHA2/SHA3 instructions off); without it the repo's extern/liboqs as before.
+if(PQ_LIBOQS_PREFIX)
+    set(PQ_OQS_INC ${PQ_LIBOQS_PREFIX}/include)
+    set(PQ_OQS_LIB ${PQ_LIBOQS_PREFIX}/lib/liboqs.a)
+else()
+    set(PQ_OQS_INC ${CMAKE_SOURCE_DIR}/extern/liboqs/build/include)
+    set(PQ_OQS_LIB ${CMAKE_SOURCE_DIR}/extern/liboqs/build/lib/liboqs.a)
+endif()
 target_include_directories(crypto_api
-    PRIVATE ${CMAKE_SOURCE_DIR}/extern/liboqs/build/include
+    PRIVATE ${PQ_OQS_INC}
 )
 target_link_libraries(crypto_api
-    PRIVATE ${CMAKE_SOURCE_DIR}/extern/liboqs/build/lib/liboqs.a
+    PRIVATE ${PQ_OQS_LIB}
 )
 
 # libsodium (classical crypto — X25519, Ed25519, AES-GCM)
@@ -31,7 +39,11 @@ target_link_libraries(crypto_api
 # AES-256-GCM goes through the hardware abstraction layer (SW libsodium / HW FPGA backends)
 target_link_libraries(crypto_api PUBLIC hal)
 
-# OpenSSL — transitive dep of liboqs
+# OpenSSL — software AES-256-GCM (through the HAL) and, in a stock liboqs build, a transitive dep of liboqs
+if(PQ_OPENSSL_PREFIX)
+    set(OPENSSL_ROOT_DIR ${PQ_OPENSSL_PREFIX})
+    set(OPENSSL_USE_STATIC_LIBS ON)
+endif()
 find_package(OpenSSL REQUIRED)
 target_link_libraries(crypto_api PUBLIC OpenSSL::Crypto)
 

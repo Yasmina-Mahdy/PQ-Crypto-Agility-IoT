@@ -31,6 +31,74 @@
 #include <sodium.h>
 #include <oqs/oqs.h>
 #include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+
+/* ─────────────────────────────────────────
+ * liboqs build info (unaccelerated software baseline)
+ * The macros come from the oqsconfig.h this file is compiled against, i.e. the headers of the liboqs that gets linked
+ * (tools/build_liboqs.sh: NEON on, ARM AES/SHA2/SHA3 instructions off). Logged once at process start unless
+ * PQ_BASELINE_QUIET=1; also returned for the benchmark metadata.
+ * ───────────────────────────────────────── */
+#define OQS_FLAG(m) #m "=" OQS_FLAG_VAL_##m
+#ifdef OQS_DIST_BUILD
+#define OQS_FLAG_VAL_OQS_DIST_BUILD "ON"
+#else
+#define OQS_FLAG_VAL_OQS_DIST_BUILD "off"
+#endif
+#ifdef OQS_USE_OPENSSL
+#define OQS_FLAG_VAL_OQS_USE_OPENSSL "ON"
+#else
+#define OQS_FLAG_VAL_OQS_USE_OPENSSL "off"
+#endif
+#ifdef OQS_USE_ARM_NEON_INSTRUCTIONS
+#define OQS_FLAG_VAL_OQS_USE_ARM_NEON_INSTRUCTIONS "ON"
+#else
+#define OQS_FLAG_VAL_OQS_USE_ARM_NEON_INSTRUCTIONS "off"
+#endif
+#ifdef OQS_USE_ARM_AES_INSTRUCTIONS
+#define OQS_FLAG_VAL_OQS_USE_ARM_AES_INSTRUCTIONS "ON"
+#else
+#define OQS_FLAG_VAL_OQS_USE_ARM_AES_INSTRUCTIONS "off"
+#endif
+#ifdef OQS_USE_ARM_SHA2_INSTRUCTIONS
+#define OQS_FLAG_VAL_OQS_USE_ARM_SHA2_INSTRUCTIONS "ON"
+#else
+#define OQS_FLAG_VAL_OQS_USE_ARM_SHA2_INSTRUCTIONS "off"
+#endif
+#ifdef OQS_USE_ARM_SHA3_INSTRUCTIONS
+#define OQS_FLAG_VAL_OQS_USE_ARM_SHA3_INSTRUCTIONS "ON"
+#else
+#define OQS_FLAG_VAL_OQS_USE_ARM_SHA3_INSTRUCTIONS "off"
+#endif
+#ifdef OQS_USE_AES_INSTRUCTIONS
+#define OQS_FLAG_VAL_OQS_USE_AES_INSTRUCTIONS "ON"
+#else
+#define OQS_FLAG_VAL_OQS_USE_AES_INSTRUCTIONS "off"
+#endif
+#ifdef OQS_USE_SHA2_INSTRUCTIONS
+#define OQS_FLAG_VAL_OQS_USE_SHA2_INSTRUCTIONS "ON"
+#else
+#define OQS_FLAG_VAL_OQS_USE_SHA2_INSTRUCTIONS "off"
+#endif
+
+const char *pq_oqs_build_info(void) {
+    static char buf[400];
+    if (!buf[0])
+        snprintf(buf, sizeof buf, "liboqs %s %s %s %s %s %s %s %s %s", OQS_version(),
+                 OQS_FLAG(OQS_DIST_BUILD), OQS_FLAG(OQS_USE_OPENSSL), OQS_FLAG(OQS_USE_ARM_NEON_INSTRUCTIONS),
+                 OQS_FLAG(OQS_USE_ARM_AES_INSTRUCTIONS), OQS_FLAG(OQS_USE_ARM_SHA2_INSTRUCTIONS),
+                 OQS_FLAG(OQS_USE_ARM_SHA3_INSTRUCTIONS), OQS_FLAG(OQS_USE_AES_INSTRUCTIONS),
+                 OQS_FLAG(OQS_USE_SHA2_INSTRUCTIONS));
+    return buf;
+}
+
+__attribute__((constructor(102)))
+static void oqs_info_ctor(void) {
+    const char *q = getenv("PQ_BASELINE_QUIET");
+    if (!(q && q[0] == '1')) fprintf(stderr, "[pq-baseline] %s\n", pq_oqs_build_info());
+}
 
 
 /* ─────────────────────────────────────────
