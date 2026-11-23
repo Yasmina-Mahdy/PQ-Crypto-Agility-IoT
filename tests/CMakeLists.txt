@@ -126,6 +126,15 @@ target_include_directories(test_pollwin PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM
 target_link_libraries(test_pollwin PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
 add_test(NAME test_pollwin COMMAND test_pollwin)
 
+# Per-call overhead (docs/PERCALL_OVERHEAD.md): counted register accesses per call (old vs new vs single owner), the register shadow, user-space
+# cache maintenance with a fake cache and the small-call uncached alias, hal.c's lock. aes_gcm_dma.c and hal.c are #included (statics visible).
+add_executable(test_percall_aes test_percall_aes.c
+    ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c)
+target_compile_definitions(test_percall_aes PRIVATE AES_GCM_HW_SIM)
+target_include_directories(test_percall_aes PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
+target_link_libraries(test_percall_aes PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
+add_test(NAME test_percall_aes COMMAND test_percall_aes)
+
 # Tools of the poll-window work: the model table / strategy simulation (no hardware) and the wake-latency measurement
 # (part A, the scheduler half, runs anywhere; B and C need a board). Smoke-tested here so they keep compiling.
 add_executable(pollmodel ${CMAKE_SOURCE_DIR}/tools/pollmodel.c)
