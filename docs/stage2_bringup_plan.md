@@ -274,6 +274,26 @@ default), every result matched OpenSSL, and the remaining cost was the HAL's 32-
 - leaves the uncached mode exactly as it was (`hal/dma_buf.h`, 32-bit accesses only, audit F2).
 The PYNQ-Z2 keeps the uncached default until its own cached-mode correctness run has passed (32-bit ARM, its own u-dma-buf build).
 
+### 8b. The same for the Keccak driver (branch feat/keccak-dma-cached; simulated tests only, NOT run on a board)
+`hal_keccak/keccak_hw.c` now has the cached buffer mode too, `KECCAK_DMA_CACHED=1|0` (unset/empty: cached on `kr260_combined`, uncached on `pynqz2`
+and `kr260`; anything else ignored with a note; no u-dma-buf buffer or `sync_mode` above 2 -> fall back to uncached with a note, forced `=1` fails
+to open; `KECCAK_SAFE=1` and the `KECCAK_PHYS_BASE` /dev/mem region are always uncached). In cached mode the message is copied in with `memcpy`,
+cleaned out of the CPU cache (`sync_for_device`, widened to 64 B lines) before the DMA is started, the result lines are invalidated
+(`sync_for_cpu`) after the S2MM completion and copied out with `memcpy`. Differences from AES: the Keccak input area has no padding (the DMA gets
+the exact byte count), so there is nothing to zero there; the old pre-zeroing of the result area (8..1016 B) is dropped in cached mode (the S2MM
+length check still proves the result arrived, and the invalidate removes stale lines); there is no plaintext wipe, as in the uncached mode. A
+failing sync write is `KECCAK_E_DMA`: hal_keccak serves that call in software and counts an FPGA failure.
+The size threshold below which hal_keccak uses software is a board-config field (`keccak_min_hw_bytes` in `hal/board_config.h`, constant
+`PQ_KECCAK_MIN_HW_BYTES_KR260_COMBINED` = 1024, a PLACEHOLDER to be calibrated; 0 = no threshold on `kr260` and `pynqz2`). `KECCAK_MIN_HW_BYTES=N`
+overrides it ("0" included).
+What to expect (estimate from the AES numbers, not a measurement): the fixed cost of a hardware call does NOT go down, it goes UP by the two
+sysfs writes (AES: three writes = about +13 us, so about 4-5 us each; expect about +9 us for Keccak on top of today's ~7.4 us). The ~0.18 us core
+and the ~7.4 us of register access, flock and DMA set-up are untouched. The saving is per byte only: the 16-byte uncached copy-in at roughly
+2.5-5 ns/B (AES: 36 ns per 32-bit access over 4 accesses per 16 B, scaled) becomes a cached `memcpy` at well under 0.5 ns/B plus a cache clean, so a
+message of about 4 KB should save roughly 10-20 us, 64 KB about 150-300 us, and a message below ~2-4 KB should end up not faster than today. Do not
+read the 1024 placeholder as a measured break-even. Board test: `hw_concurrent_test` / the Keccak sweep with `KECCAK_DMA_CACHED=0` and `=1`
+over 16 B .. 64 KB (and `KECCAK_MIN_HW_BYTES=0`), every result against software, then set `PQ_KECCAK_MIN_HW_BYTES_KR260_COMBINED`.
+
 ## 9. Cross-process lock - BOARD RERUN (branch feat/hal-lock; not yet run)
 Why: Part 5c showed two processes corrupting each other's accelerator use (see `docs/hal_audit.md`, "Multi-process use"). `hal.c` now holds an
 `flock` on `/run/aes_gcm_hw.lock` for the whole hardware call and serves contended calls from SW. Preconditions: stage-2 bitstream loaded,
