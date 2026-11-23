@@ -1,0 +1,14 @@
+menu "PQ-IoT classical crypto backend"
+
+    config DEVICE_CLASSICAL_SODIUM
+        bool "X25519 and Ed25519 from libsodium (fast) instead of wolfCrypt (small)"
+        default n
+        help
+            On the ESP32 (Xtensa) wolfSSL forces its small curve25519/Ed25519 code, which takes 0.6-1.4 s
+            per operation, because Xtensa compilers have been seen to turn its fast C code into
+            non-constant-time code. This option takes libsodium's ref10 X25519 and Ed25519 instead (the
+            implementation the gateway uses), compiled from extern/libsodium; ML-KEM, ML-DSA, AES-GCM,
+            SHA-256 and HKDF stay on wolfCrypt. Same keys and wire format. Caveat: the generated code has not
+            been checked for timing leaks on Xtensa either.
+
+endmenu

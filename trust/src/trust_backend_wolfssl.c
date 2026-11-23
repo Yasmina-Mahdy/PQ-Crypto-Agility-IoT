@@ -16,6 +16,11 @@
 #include <wolfssl/wolfcrypt/wc_mldsa.h>
 #include <wolfssl/wolfcrypt/error-crypt.h>
 #include <wolfssl/wolfcrypt/hash.h>   /* wc_Sha256Hash */
+/* DEVICE_CLASSICAL_SODIUM: Ed25519 from libsodium's ref10 code instead of wolfCrypt's (which wolfSSL forces
+ * to its small, slow variant on Xtensa); see crypto_api_wolf.c. ML-DSA-65 stays on wolfCrypt. */
+#ifdef DEVICE_CLASSICAL_SODIUM
+#include <sodium/crypto_sign_ed25519.h>
+#endif
 
 #include "trust/include/trust_anchor.h"
 #include "trust/include/trust_port.h"
@@ -39,12 +44,18 @@ int trust_backend_verify(sig_mode_t mode,
                                                   NULL, 0, msg, (word32)msg_len, &res);
         wc_MlDsaKey_Free(&key);
     } else {
+#ifdef DEVICE_CLASSICAL_SODIUM
+        if (sig_len != crypto_sign_ed25519_BYTES) return -1;
+        ret = 0;
+        res = crypto_sign_ed25519_verify_detached(sig, msg, (unsigned long long)msg_len, pk) == 0;
+#else
         ed25519_key key;
         if (wc_ed25519_init(&key) != 0) return -1;
         ret = wc_ed25519_import_public(pk, (word32)pk_len, &key);
         if (ret == 0) ret = wc_ed25519_verify_msg(sig, (word32)sig_len,
                                                   msg, (word32)msg_len, &res, &key);
         wc_ed25519_free(&key);
+#endif
     }
     return (ret == 0 && res == 1) ? 0 : -1;
 }
@@ -73,6 +84,9 @@ int trust_backend_keygen(sig_mode_t mode, uint8_t *pk_out, uint8_t *sk_out)
         if (ret == 0 && (pk_len != trust_sig_pk_len(mode) || sk_len != trust_sig_sk_len(mode))) ret = -1;
         wc_MlDsaKey_Free(&key);
     } else {
+#ifdef DEVICE_CLASSICAL_SODIUM
+        ret = crypto_sign_ed25519_seed_keypair(pk_out, sk_out, seed);   /* sk = seed || pk */
+#else
         ed25519_key key;
         if (wc_ed25519_init(&key) != 0) { wc_ForceZero(seed, sizeof(seed)); return -1; }
         ret = wc_ed25519_import_private_only(seed, 32, &key);
@@ -82,6 +96,7 @@ int trust_backend_keygen(sig_mode_t mode, uint8_t *pk_out, uint8_t *sk_out)
             memcpy(sk_out + 32, pk_out, 32);
         }
         wc_ed25519_free(&key);
+#endif
     }
     wc_ForceZero(seed, sizeof(seed));
     return ret == 0 ? 0 : -1;
@@ -107,12 +122,18 @@ int trust_backend_sign(sig_mode_t mode, const uint8_t *sk,
         wc_MlDsaKey_Free(&key);
         wc_ForceZero(rnd, sizeof(rnd));
     } else {
+#ifdef DEVICE_CLASSICAL_SODIUM
+        unsigned long long sl = 0;          /* sk = seed || pk, libsodium's own layout */
+        ret = crypto_sign_ed25519_detached(sig_out, &sl, msg, (unsigned long long)msg_len, sk);
+        sig_len = (word32)sl;
+#else
         ed25519_key key;
         if (wc_ed25519_init(&key) != 0) return -1;
         sig_len = 64;
         ret = wc_ed25519_import_private_key(sk, 32, sk + 32, 32, &key);
         if (ret == 0) ret = wc_ed25519_sign_msg(msg, (word32)msg_len, sig_out, &sig_len, &key);
         wc_ed25519_free(&key);
+#endif
     }
     if (ret != 0) return -1;
     *sig_len_out = sig_len;
