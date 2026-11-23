@@ -760,6 +760,9 @@ int main(int argc, char **argv) {
         else { fprintf(stderr, "pqbench: unknown option %s\n", a); return 2; }
     }
     if (strcmp(G.board, "pc") && !pq_board_find(G.board)) { fprintf(stderr, "pqbench: --board must be pc|kr260|kr260_combined|pynqz2\n"); return 2; }
+    /* The benchmark measures the hardware itself: a calibrated board preset must not send small calls to software (hal/hw_queue.h)
+     * or change who waits, or the next calibration would be fed its own policy. Old behaviour, whatever the environment says. */
+    setenv("PQ_HW_QUEUE", "0", 1);
     if (sodium_init() < 0) { fprintf(stderr, "pqbench: sodium_init failed\n"); return 3; }
     snprintf(g_sw_name, sizeof g_sw_name, "%s", hal_sw_aes_backend_name());
     if (!strcmp(cmd, "list")) { do_list(); return 0; }

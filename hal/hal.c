@@ -30,8 +30,13 @@
  * resets the backoff. Only BACKEND_HW sessions ever reach this code, so a software-only build is unaffected.
  * AES_GCM_REPROBE=0 restores the old "SW for the rest of the process" behaviour.
  *
+ * Bounded-wait queue (hal/hw_queue.h, settings in hal/board_config.h PQ_HWQ_*_AES_*, calibrated by tools/calibrate_thresholds.py): a
+ * BACKEND_HW call below the size threshold is served by SW; one that finds the accelerator busy waits for it only when
+ * (expected queue wait + hardware time) < the SW time for its size, never longer than the hard cap; otherwise SW. PQ_HW_QUEUE=0, or a
+ * preset that is not calibrated, keeps the old rule below. Counters: hal_hwq_get_stats().
+ *
  * Because both paths share one register file, ONE mutex (pthread_mutex_trylock)
- * covers both: a call that finds the accelerator busy is served by the SW backend
+ * covers both: a call that finds the accelerator busy and is not queued (see above) is served by the SW backend
  * instead of waiting. The register file and the DMA buffer are also shared between PROCESSES, so the mutex is
  * followed by a non-blocking flock() on /run/aes_gcm_hw.lock (env AES_GCM_LOCKFILE overrides): both are held for
  * the whole hardware call and released in reverse order. A lock held by another process, or a lock file that
@@ -56,6 +61,8 @@
 #include <sodium.h>
 #include "aes_gcm_dma.h"
 #include "fpga_state.h"
+#include "board_config.h"
+#include "hw_queue.h"
 
 /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
  * AXI-Lite costs ~2 us per 16-byte block (5.2 us for 16 B, 7.2 us for 17..32 B, 9.2 us for 33..48 B), DMA stays at
@@ -109,6 +116,14 @@ static void state_check_locked(void) {
 static int    g_cfg_loaded;
 static size_t g_dma_min = HAL_DMA_MIN_BYTES_DEFAULT;
 static int    g_dma_min_env;     /* 1 = AES_GCM_DMA_MIN_BYTES gave the threshold (the cached-mode default does not apply) */
+
+/* Bounded-wait queue in front of the accelerator (see hal_hwq_* in hal.h). */
+static pq_hwq_t g_aes_q = PQ_HWQ_INIT;
+static const pq_hwq_cfg_t *aes_q_board_cfg(void) { const pq_board_t *b = pq_board_get(); return b ? &b->aes_q : NULL; }
+void hal_hwq_get_stats(pq_hwq_stats_t *out) { hwq_get_stats(&g_aes_q, out); }
+void hal_hwq_reset_stats(void) { hwq_reset_stats(&g_aes_q); }
+void hal_hwq_set_cfg_for_test(const pq_hwq_cfg_t *cfg) { hwq_set_cfg(&g_aes_q, cfg); }
+void hal_hwq_unresolve_for_test(void) { hwq_unresolve(&g_aes_q); }
 
 /* Per-process counters of which path served each call (hal_get_stats). A call is counted for the path
  * that handled it, including a CRYPTO_ERR_AUTH result; calls a path gave up on (UNSUPPORTED, BACKEND)
@@ -417,7 +432,12 @@ int hal_aes_gcm_encrypt(session_ctx_t *ctx,
     /* F7: validate every pointer before any backend touches it */
     if (!ctx || !ct_out || !ct_len_out || (pt_len && !pt) || (ad_len && !ad))
         return CRYPTO_ERR_INVALID;
-    int lk = (ctx->backend == BACKEND_HW) ? hal_hw_lock_try() : -1;
+    int lk = -1, gate = HWQ_SW_SMALL;
+    size_t qsize = pt_len + ad_len;
+    if (ctx->backend == BACKEND_HW) {
+        gate = hwq_enter(&g_aes_q, aes_q_board_cfg(), qsize);
+        lk = gate == HWQ_GO ? hal_hw_lock_try() : -2;    /* -2: the queue sent the call to SW (small, or busy and not worth waiting) */
+    }
     if (lk == 0) {
         int ret = CRYPTO_ERR_UNSUPPORTED, path = -1;
         state_check_locked();
@@ -435,13 +455,18 @@ int hal_aes_gcm_encrypt(session_ctx_t *ctx,
         }
         if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) STAT(path);
         hal_hw_unlock();
+        hwq_leave(&g_aes_q, aes_q_board_cfg(), qsize, ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND);
         /* UNSUPPORTED: request neither HW path can serve; BACKEND: the HW just failed and left the
          * session untouched (seq_num not advanced, output wiped) - both are served by SW below */
         if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) return ret;
         STAT(4);
     } else if (lk > 0) {
+        if (gate == HWQ_GO) hwq_leave(&g_aes_q, aes_q_board_cfg(), qsize, 0);
         STAT(4);
         STAT(lk == HAL_LOCK_BUSY_THREAD ? 8 : 9);   /* busy in another thread / other process or no lock file */
+    } else if (lk == -2) {
+        STAT(4);
+        if (gate == HWQ_SW_BUSY) STAT(8);           /* busy in another thread, not worth waiting for (or the wait cap ran out) */
     } else {
         STAT(6);
     }
@@ -457,7 +482,12 @@ int hal_aes_gcm_decrypt(session_ctx_t *ctx,
      * pt_out is required: ct_len < 16 is rejected by the backend anyway. */
     if (!ctx || !ct || !pt_out || !pt_len_out || (ad_len && !ad))
         return CRYPTO_ERR_INVALID;
-    int lk = (ctx->backend == BACKEND_HW) ? hal_hw_lock_try() : -1;
+    int lk = -1, gate = HWQ_SW_SMALL;
+    size_t qsize = (ct_len >= 16 ? ct_len - 16 : 0) + ad_len;
+    if (ctx->backend == BACKEND_HW) {
+        gate = hwq_enter(&g_aes_q, aes_q_board_cfg(), qsize);
+        lk = gate == HWQ_GO ? hal_hw_lock_try() : -2;
+    }
     if (lk == 0) {
         int ret = CRYPTO_ERR_UNSUPPORTED, path = -1;
         state_check_locked();
@@ -475,11 +505,16 @@ int hal_aes_gcm_decrypt(session_ctx_t *ctx,
         }
         if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) STAT(path);
         hal_hw_unlock();
+        hwq_leave(&g_aes_q, aes_q_board_cfg(), qsize, ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND);
         if (ret != CRYPTO_ERR_UNSUPPORTED && ret != CRYPTO_ERR_BACKEND) return ret;
         STAT(5);
     } else if (lk > 0) {
+        if (gate == HWQ_GO) hwq_leave(&g_aes_q, aes_q_board_cfg(), qsize, 0);
         STAT(5);
         STAT(lk == HAL_LOCK_BUSY_THREAD ? 8 : 9);
+    } else if (lk == -2) {
+        STAT(5);
+        if (gate == HWQ_SW_BUSY) STAT(8);
     } else {
         STAT(7);
     }
