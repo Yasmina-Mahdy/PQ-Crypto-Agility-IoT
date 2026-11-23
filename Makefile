@@ -175,7 +175,7 @@ WOLFSSL_SRC_CACHE := $(HOME)/.cache/pq-crypto-agility-iot/wolfssl-src
 # ── Targets ───────────────────────────────────────────────────────────────────
 .PHONY: all server server_store gateway device_pc client client_store ca_tool rv2_manifest_tool clean \
         deps deps-liboqs deps-libsodium deps-oqsprovider deps-wolfssl clean-deps \
-        run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-pq-interop test-gateway-negotiate test-wolf-mlkem test-wolf-mldsa test-pq-certs test-cert-verify-v2 test-l2-pq-messages test-router-units test-router-e2e test-router-streams sim-fleet test-fleet test-router-load bench-fpga-swap test-kdf-kat-pq test-l2-e2e-pq test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
+        run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-pq-interop test-gateway-negotiate test-wolf-mlkem test-wolf-mldsa test-pq-certs test-cert-verify-v2 test-l2-pq-messages test-router-units test-router-e2e test-router-streams sim-fleet test-fleet demo-full demo-live test-router-load bench-fpga-swap test-kdf-kat-pq test-l2-e2e-pq test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
         test-risk-e2e test-l2-attacks stats-l2 stats-l2-bench stats-l2-esp32 synth_demo test-synth
 
 # `client` is not in `all`: it needs wolfSSL (`make deps-wolfssl`), which the
@@ -443,6 +443,15 @@ FLEET_ARGS ?= 8 2 --duration 60
 FLEET_ENV = CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" 	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" 	CRYPTO_SRCS="$(CRYPTO_SRCS)" RISK_SRCS="$(RISK_SRCS)" 	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" 	TRUST_PORT_SRC="$(TRUST_PORT_POSIX)"
 sim-fleet: ca_tool rv2_manifest_tool
 	$(FLEET_ENV) ./scripts/sim_fleet.sh $(FLEET_ARGS)
+
+# The full PoC demo as one continuous run (demo-ui/docs/RUNBOOK.md): `make demo-full DEMO_ARGS="--record full-demo-pc"`.
+DEMO_ARGS ?=
+demo-full: ca_tool rv2_manifest_tool
+	$(FLEET_ENV) ./scripts/demo_full.sh $(DEMO_ARGS)
+
+# The live demo rig: gateway + servers + JEV, devices started by the UI's buttons (demo-ui/docs/RUNBOOK.md).
+demo-live: ca_tool rv2_manifest_tool
+	$(FLEET_ENV) ./scripts/demo_live.sh $(DEMO_ARGS)
 
 test-fleet: ca_tool rv2_manifest_tool
 	$(FLEET_ENV) ./scripts/sim_fleet.sh 8 2 --duration 60 --assert
