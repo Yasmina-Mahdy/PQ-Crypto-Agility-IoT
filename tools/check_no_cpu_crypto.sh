@@ -22,7 +22,7 @@ for f in "$@"; do
   "$OBJDUMP" -d --no-show-raw-insn "$f" 2>/dev/null | awk -v mn="$MN" -v allow="$ALLOW" '
     /^[^ ]+\.o: +file format/ { member=$1; sub(/:$/,"",member); next }
     /^[0-9a-f]+ <.*>:$/ { fn=$2; gsub(/[<>:]/,"",fn); next }
-    { n=split($0, a, "\t"); if (n < 2) next; split(a[n], w, " "); op=w[1]; sub(/^[a-z]+\./,"",op)
+    { n=split($0, a, "\t"); if (n < 2) next; split(a[2], w, " "); op=w[1]; sub(/^[a-z]+\./,"",op)
       if (op ~ mn || w[1] ~ mn) { k=member "\t" fn; cnt[k]++; if (!(k SUBSEP w[1] in seen)) { seen[k SUBSEP w[1]]=1; ops[k]=ops[k] " " w[1] } } }
     END { bad=0; for (k in cnt) { split(k, p, "\t"); tag=(p[1] ~ allow || p[2] ~ allow) ? "allowed  " : "VIOLATION"; if (tag=="VIOLATION") bad=1
             printf "  %s %-48s %-44s %5d  %s\n", tag, p[1], p[2], cnt[k], ops[k] }
