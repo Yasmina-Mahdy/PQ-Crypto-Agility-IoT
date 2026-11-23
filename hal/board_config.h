@@ -27,6 +27,11 @@
  *                            board's; needed for a bitstream whose addresses differ from the preset (a
  *                            combined AES+Keccak design). A bad value is refused, never ignored.
  *   KECCAK_UDMABUF=<name>    Keccak DMA buffer (u-dma-buf name) instead of the board's
+ *   KECCAK_DMA_CACHED=1|0    Keccak DMA buffer cacheable (cache clean before the DMA reads, invalidate before the CPU reads the
+ *                            result, memcpy copies) or uncached write-combine. Unset or empty: the board's default
+ *                            (keccak_dma_cached_default: on for kr260_combined, off for kr260 and pynqz2). 1 needs the u-dma-buf
+ *                            buffer (not KECCAK_PHYS_BASE) and sync_mode 0..2 and fails to open otherwise; KECCAK_SAFE=1 forces uncached.
+ *   KECCAK_MIN_HW_BYTES=N    messages shorter than N bytes go to software; instead of the board's keccak_min_hw_bytes
  *
  * Presets: "kr260" = the single-design KR260 bitstreams (AES-only or Keccak-only, addresses the HAL always used; default).
  * "kr260_combined" and "pynqz2" = the combined AES+Keccak bitstreams (all four addresses each). A preset whose Keccak
@@ -118,6 +123,11 @@
 #define PQ_HWQ_CFG(P, E) { PQ_HWQ_##P##_##E##_MIN_BYTES, PQ_HWQ_##P##_##E##_HW_FIXED_NS, PQ_HWQ_##P##_##E##_HW_NS_PER_KIB, \
                            PQ_HWQ_##P##_##E##_SW_FIXED_NS, PQ_HWQ_##P##_##E##_SW_NS_PER_KIB, PQ_HWQ_##P##_##E##_MAX_WAIT_US }
 
+/* Size below which hal_keccak serves a message in software on the kr260_combined preset (the cached buffer's fixed cost is
+ * the two cache-maintenance writes per call, so small messages are faster in software). PLACEHOLDER: to be calibrated from board
+ * measurements (docs/hw_runs); change this number and nothing else. KECCAK_MIN_HW_BYTES=N overrides it at run time. */
+#define PQ_KECCAK_MIN_HW_BYTES_KR260_COMBINED 1024UL
+
 typedef struct {
     const char   *name;            /* "kr260", "pynqz2" */
     unsigned long aes_base;        /* AES-GCM core, AXI-Lite */
@@ -141,6 +151,10 @@ typedef struct {
     int           id_check_warn_default;   /* 1 = PQ_ID_CHECK defaults to warn on this preset (both engines), 0 = off; an explicit
                                             * PQ_ID_CHECK=off|warn always wins. Warn-only either way: it never refuses to open. */
     int           combined;        /* 1 = the preset is for a combined AES+Keccak bitstream (both engines in the PL at once, nothing to swap) */
+    int           keccak_dma_cached_default; /* 1 = the Keccak DMA buffer is mapped cacheable (cache clean / invalidate through the u-dma-buf sync
+                                              * attributes, memcpy copies) unless KECCAK_DMA_CACHED says otherwise; 0 = uncached write-combine, as always */
+    unsigned long keccak_min_hw_bytes;       /* messages shorter than this go to software (hal_keccak); 0 = every message may use the FPGA.
+                                              * KECCAK_MIN_HW_BYTES overrides it, "0" included. */
     pq_hwq_cfg_t  aes_q;           /* hardware queue settings per engine (PQ_HWQ_* above); all zero = not calibrated */
     pq_hwq_cfg_t  keccak_q;
 } pq_board_t;
@@ -154,6 +168,7 @@ static const pq_board_t PQ_BOARD_KR260  = { "kr260",  0xA0000000UL, 0xA0010000UL
                                           /* UIO names the .dtbo must give its interrupt nodes (linux,uio-name); S2MM interrupt */
                                           "aes_dma", "keccak_dma", 0, 0,
                                           NULL, NULL, PQ_CLK_KR260_AES_HZ, PQ_CLK_KR260_KECCAK_HZ, 0 /* single design: ID check off by default, as always */, 0,
+0 /* Keccak buffer uncached, as always */, 0 /* no size threshold, as always */,
                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
 /* KR260 COMBINED (AES + Keccak in one bitstream; B's address editor): AES core 0xA0000000, AES DMA 0xA0010000,
  * Keccak DMA 0xA0020000, Keccak core 0xA0030000, 64-bit DMAs. The Keccak buffer moves to udmabuf1 (as noted above).
@@ -163,6 +178,8 @@ static const pq_board_t PQ_BOARD_KR260_COMBINED = { "kr260_combined", 0xA0000000
                                           0xA0020000UL, 0xA0030000UL,
                                           "aes_dma", "keccak_dma", 0, 0,
                                           "aes_core", "keccak_core", PQ_CLK_KR260_COMBINED_AES_HZ, PQ_CLK_KR260_COMBINED_KECCAK_HZ, 1 /* combined: ID check warns by default */, 1,
+1 /* Keccak buffer cached by default (validated on this preset) */,
+                                          PQ_KECCAK_MIN_HW_BYTES_KR260_COMBINED,
                                           PQ_HWQ_CFG(KR260_COMBINED, AES), PQ_HWQ_CFG(KR260_COMBINED, KECCAK) };
 /* PYNQ-Z2 COMBINED (the old AES-only bitstream, core 0x40000000 / DMA 0x40400000, is retired): AES core 0x43C00000,
  * Keccak core 0x43C10000, AES DMA 0x40400000, Keccak DMA 0x40410000; 32-bit DMAs (no *_MSB registers), udmabuf0 (AES,
@@ -171,6 +188,7 @@ static const pq_board_t PQ_BOARD_PYNQZ2 = { "pynqz2", 0x43C00000UL, 0x40400000UL
                                           0x40410000UL, 0x43C10000UL,
                                           "aes_dma", "keccak_dma", 0, 0,
                                           "aes_core", "keccak_core", PQ_CLK_PYNQZ2_AES_HZ, PQ_CLK_PYNQZ2_KECCAK_HZ, 1 /* combined: ID check warns by default */, 1,
+0 /* Keccak buffer uncached unless KECCAK_DMA_CACHED=1 */, 0 /* no size threshold yet */,
                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
 
 /* The selection lives in one weak symbol, so every translation unit that includes this header

@@ -18,6 +18,28 @@ if(HAL_HAVE_OPENSSL_FALLBACK)
     add_test(NAME test_sw_aes_chooser COMMAND test_sw_aes_chooser)
 endif()
 
+# Unaccelerated software baseline (hal/sw_baseline.c): bit table, this process, start-up refusal, TC14.
+# The refusal is shown on x86 PCs by compiling the ARM branch with a fake OpenSSL capability word (child processes).
+if(HAL_HAVE_OPENSSL_FALLBACK)
+    add_executable(test_sw_baseline test_sw_baseline.c)
+    target_link_libraries(test_sw_baseline PRIVATE hal ${SODIUM_A})
+    target_include_directories(test_sw_baseline PRIVATE ${SODIUM_INC})
+    set(BL_ARGS "")
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|i[3-6]86")
+        foreach(w clean:0x1 dirty:0x25 dirty2:0x1d)
+            string(REPLACE ":" ";" wl ${w})
+            list(GET wl 0 wn)
+            list(GET wl 1 wv)
+            add_executable(sw_baseline_arm_${wn} sw_baseline_arm_helper.c ${CMAKE_SOURCE_DIR}/hal/sw_baseline.c)
+            target_compile_definitions(sw_baseline_arm_${wn} PRIVATE PQ_BASELINE_FORCE_ARM=1 TEST_ARMCAP=${wv})
+            target_include_directories(sw_baseline_arm_${wn} PRIVATE ${CMAKE_SOURCE_DIR}/hal)
+            target_link_libraries(sw_baseline_arm_${wn} PRIVATE OpenSSL::Crypto)
+            list(APPEND BL_ARGS $<TARGET_FILE:sw_baseline_arm_${wn}>)
+        endforeach()
+    endif()
+    add_test(NAME test_sw_baseline COMMAND test_sw_baseline ${BL_ARGS})
+endif()
+
 # The chooser initialises libsodium itself (the program below never calls sodium_init)
 add_executable(test_sw_aes_noinit test_sw_aes_noinit.c)
 target_link_libraries(test_sw_aes_noinit PRIVATE hal ${SODIUM_A})
@@ -93,6 +115,15 @@ target_include_directories(test_keccak_sreset PRIVATE ${CMAKE_SOURCE_DIR}/hal ${
 target_link_libraries(test_keccak_sreset PRIVATE Threads::Threads)
 add_test(NAME test_keccak_sreset COMMAND test_keccak_sreset)
 
+# Keccak cached DMA buffer mode (cache clean/invalidate, memcpy, board default, fallbacks) and the board-config size threshold: the REAL
+# keccak_hw.c / hal_keccak.c #included against a fake engine, a fake cache (CPU view vs DRAM) and a fake /sys/class/u-dma-buf tree; hashes
+# for every size 0..5000 and all six modes against OpenSSL.
+add_executable(test_keccak_dma_cached test_keccak_dma_cached.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_sw.c)
+target_compile_options(test_keccak_dma_cached PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
+target_include_directories(test_keccak_dma_cached PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak)
+target_link_libraries(test_keccak_dma_cached PRIVATE OpenSSL::Crypto Threads::Threads)
+add_test(NAME test_keccak_dma_cached COMMAND test_keccak_dma_cached)
+
 # Interrupt-driven DMA completion (hal/dma_irq.h), OFF by default in the HAL. Fake UIO device (socketpair modelling the
 # kernel's uio_pdrv_genirq re-arm rule) and fake DMA/engine registers; no board. test_dma_irq: the wait logic alone;
 # test_aes_dma_irq: aes_gcm_dma.c in simulation + hal.c failure/re-probe; test_keccak_irq: the real Keccak driver on a
@@ -108,6 +139,25 @@ target_compile_definitions(test_aes_dma_irq PRIVATE AES_GCM_HW_SIM)
 target_include_directories(test_aes_dma_irq PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
 target_link_libraries(test_aes_dma_irq PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
 add_test(NAME test_aes_dma_irq COMMAND test_aes_dma_irq)
+
+# Poll-window strategies (hal/pollwin.h), the job-time model (hal/poll_model.h), the per-call profile and PQ_DMA_OPT of aes_gcm_dma.c
+add_executable(test_pollwin test_pollwin.c
+    ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c)
+target_compile_definitions(test_pollwin PRIVATE AES_GCM_HW_SIM)
+target_include_directories(test_pollwin PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
+target_link_libraries(test_pollwin PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
+add_test(NAME test_pollwin COMMAND test_pollwin)
+
+# Tools of the poll-window work: the model table / strategy simulation (no hardware) and the wake-latency measurement
+# (part A, the scheduler half, runs anywhere; B and C need a board). Smoke-tested here so they keep compiling.
+add_executable(pollmodel ${CMAKE_SOURCE_DIR}/tools/pollmodel.c)
+target_include_directories(pollmodel PRIVATE ${CMAKE_SOURCE_DIR}/hal)
+add_test(NAME test_pollmodel_tool COMMAND pollmodel sim --engine aes)
+add_executable(wakelat ${CMAKE_SOURCE_DIR}/tools/wakelat.c
+    ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c)
+target_include_directories(wakelat PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
+target_link_libraries(wakelat PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
+add_test(NAME test_wakelat_sched COMMAND wakelat --sched-only --n 100)
 
 # State file "combined" on a non-combined board preset (kr260 / unset / unknown): the shared gate (hal/fpga_state.h) keeps
 # BOTH real HALs (hal.c + aes_gcm_*.c, hal_keccak.c + keccak_hw.c) off the hardware, counted with fake open()/mmap();

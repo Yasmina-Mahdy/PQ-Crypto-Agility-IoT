@@ -71,11 +71,12 @@ board run (a 32-session AXI-Lite cell at 64 KiB needs 32 x 16 ms = 0.5 s per rep
 
 How one measurement works: see tools/pqbench/pqbench.c (header comment) and the README.md written into every run folder.
 """
-import argparse, csv, datetime, glob, hashlib, json, os, platform, re, shutil, statistics, subprocess, sys, time
+import argparse, resource, csv, datetime, glob, hashlib, json, os, platform, re, shutil, statistics, subprocess, sys, time
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 BUILD_DIR = os.path.join(REPO, "build", "pqbench")
 BIN = os.path.join(BUILD_DIR, "pqbench")
+BIN_ACCEL = os.path.join(BUILD_DIR, "pqbench_accel")      # same harness linked with the DEFAULT liboqs: the secondary liboqs_sw_accel rows
 TOOL_VERSION = "1"
 SECTIONS = ["aes_grid", "openssl_speed", "aes_sweeps", "keccak", "pq"]
 FULL_SIZES = [16, 64, 256, 1024, 4096, 16384, 65536]
@@ -95,21 +96,30 @@ def parse_sessions(text):
             raise ValueError("%d is outside 1..%d" % (v, MAX_SESSIONS))
         out.add(v)
     return sorted(out)
-AES_BACKENDS = ["libsodium", "wolfcrypt", "openssl", "openssl_scalar", "axi_lite", "dma_poll", "dma_irq"]
+AES_BACKENDS = ["libsodium", "wolfcrypt", "openssl", "openssl_accel", "openssl_scalar", "axi_lite", "dma_poll", "dma_irq"]
+# ---- software baseline (docs/SW_BASELINE.md): the results LEAD with the UNACCELERATED software rows (no dedicated CPU AES/PMULL/SHA
+# instructions, NEON on); accelerated software rows are secondary. `tier` says which a row is.
+AES_ENV = {"openssl_accel": {"PQ_ACCEL": "1"}, "openssl_scalar": {"OPENSSL_armcap": "0", "PQ_ACCEL": "1"}}   # everything else runs in baseline mode
+BASELINE_SPEED_ENV = {"OPENSSL_armcap": "0x1"}      # `openssl speed` anchor of the baseline row (ARM); on x86 the PC mask of hal/sw_baseline.c
+X86_BASELINE_ENV = {"OPENSSL_ia32cap": "~0x200000200000000:~0x60020000000:~0x100000000"}
+TIERS = {"openssl": "baseline", "keccak_sw": "baseline", "openssl_speed": "baseline", "liboqs_sw": "baseline",
+         "libsodium": "accelerated", "openssl_accel": "accelerated", "openssl_speed_accel": "accelerated", "liboqs_sw_accel": "accelerated",
+         "axi_lite": "hardware", "dma_poll": "hardware", "dma_irq": "hardware", "keccak_hw": "hardware", "keccak_hw_async": "hardware",
+         "liboqs_keccak_hw": "hardware"}                  # anything else (wolfcrypt, openssl_scalar, keccak_openssl, ...) = "other"
 SWEEP_VARIANTS = "enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u"      # dir:aad_bytes:alignment (a = 64-byte aligned, u = +1 byte)
-RAW_COLS = ["board", "section", "op", "backend", "backend_detail", "algorithm", "direction", "size_bytes", "aad_bytes", "sessions",
+RAW_COLS = ["board", "section", "op", "tier", "backend", "backend_detail", "algorithm", "direction", "size_bytes", "aad_bytes", "sessions",
             "alignment", "window_s", "repeat", "repeats", "value", "unit", "lat_p50_us", "lat_p99_us", "cpu_fraction", "ops",
             "wall_s", "check", "sw_backend", "note", "dry_run"]
 C_COLS = ["op", "backend", "backend_detail", "algorithm", "direction", "size_bytes", "aad_bytes", "sessions", "alignment", "window_s",
           "repeat", "value", "unit", "lat_p50_us", "lat_p99_us", "cpu_fraction", "ops", "wall_s", "check", "sw_backend", "note"]
-SUMMARY_COLS = ["board", "section", "op", "backend", "backend_detail", "algorithm", "direction", "size_bytes", "aad_bytes", "sessions",
+SUMMARY_COLS = ["board", "section", "op", "tier", "backend", "backend_detail", "algorithm", "direction", "size_bytes", "aad_bytes", "sessions",
                 "alignment", "window_s", "unit", "median", "min", "max", "n", "lat_p50_us", "lat_p99_us", "cpu_fraction",
                 "baseline_source", "baseline_value", "speedup_vs_baseline", "sw_backend", "dry_run"]
 SKIP_COLS = ["section", "op", "backend", "algorithm", "size_bytes", "sessions", "reason"]
 BASE_COLS = ["variant", "size_bytes", "sessions", "harness_openssl_MBps", "openssl_speed_MBps", "gap_pct", "tolerance_pct",
              "baseline_used", "baseline_MBps"]
 META_KEYS = ["tool_version", "dry_run", "board", "date", "git_commit", "git_dirty", "bitstream_sha256", "uname_r", "cpu_model",
-             "library_versions", "compiler", "repeats", "window_s", "env", "commands", "fclk0", "hal_sw_aes_backend",
+             "library_versions", "compiler", "baseline", "repeats", "window_s", "env", "commands", "fclk0", "hal_sw_aes_backend",
              "hw_lock_note", "backends", "baseline_tolerance_pct", "sections", "elapsed_s", "measurement_notes"]
 
 
@@ -150,11 +160,23 @@ def find_deps():
             pick("OQS_DIR", [REPO + "/extern/liboqs", pq + "/liboqs"], oqs))
 
 
+def baseline_deps():
+    """The unaccelerated OpenSSL / liboqs prefixes of tools/build_openssl.sh and tools/build_liboqs.sh:
+    $PQ_DEPS/<arch>/{openssl,liboqs} (PQ_DEPS default ~/pq-deps; PQ_ARCH overrides the arch dir; OPENSSL_BASELINE_DIR / OQS_BASELINE_DIR override)."""
+    arch = os.environ.get("PQ_ARCH") or {"arm64": "aarch64", "armv7l": "armv7"}.get(platform.machine(), platform.machine())
+    root = os.path.join(os.environ.get("PQ_DEPS", os.path.expanduser("~/pq-deps")), arch)
+    ossl = os.environ.get("OPENSSL_BASELINE_DIR", root + "/openssl")
+    oqs = os.environ.get("OQS_BASELINE_DIR", root + "/liboqs")
+    return (ossl if os.path.exists(ossl + "/lib/libcrypto.a") and os.path.exists(ossl + "/include/openssl/evp.h") else None,
+            oqs if os.path.exists(oqs + "/lib/liboqs.a") and os.path.exists(oqs + "/include/oqs/oqs.h") else None)
+
+
 def build(force=False):
     srcs = [REPO + "/tools/pqbench/pqbench.c"] + sorted(glob.glob(REPO + "/hal/*.[ch]") + glob.glob(REPO + "/hal_keccak/*.[ch]"))
     if (not force and os.path.exists(BIN) and not os.environ.get("PQBENCH_REBUILD")
             and os.path.getmtime(BIN) >= max(os.path.getmtime(s) for s in srcs)):
         return
+    b_ossl, b_oqs = baseline_deps()
     sod, wolfd, oqsd = find_deps()
     if not sod:
         sys.exit("pq_benchmark: libsodium not found (build extern/libsodium, or set SODIUM_DIR / PQ_DEPS)")
@@ -164,6 +186,11 @@ def build(force=False):
               ("hal.c", "aes_gcm_sw.c", "aes_gcm_sw_openssl.c", "aes_gcm_hw.c", "aes_gcm_dma.c")] + \
               [REPO + "/hal_keccak/" + f for f in ("hal_keccak.c", "keccak_hw.c", "keccak_sw.c")]
     libs = []
+    cmd_accel, libs_accel, oqsd_accel = None, None, oqsd         # the secondary binary: default liboqs, system OpenSSL
+    if b_ossl:                                                   # baseline OpenSSL: static (its capability word can then be verified)
+        cmd += ["-I" + b_ossl + "/include", "-DPQ_BASELINE_STRICT=1"]
+    if b_oqs:                                                    # baseline liboqs (NEON on, ARM AES/SHA2/SHA3 off); default one -> BIN_ACCEL
+        oqsd = (b_oqs + "/include", b_oqs + "/lib/liboqs.a")
     if wolfd:
         cmd += ["-DHAVE_WOLFSSL", "-I" + wolfd[0]]; libs.append(wolfd[1])
     if oqsd:
@@ -171,13 +198,29 @@ def build(force=False):
         if os.path.exists(oqsd[0] + "/oqs/sha3_ops.h"):
             cmd += ["-DHAVE_OQS_SHA3_CB"]; c_files.append(REPO + "/hal_keccak/oqs_sha3_hw.c")
         libs.append(oqsd[1])
-    cmd += c_files + libs + [sod[1], "-lcrypto", "-lpthread", "-lm", "-o", BIN]
+    cmd_accel = list(cmd) if (b_oqs and oqsd_accel) else None
+    if cmd_accel:                                                # same flags, the default liboqs headers/library, default OpenSSL
+        cmd_accel = [c for c in cmd_accel if not c.startswith("-I" + b_oqs) and c != "-DPQ_BASELINE_STRICT=1" and not (b_ossl and c == "-I" + b_ossl + "/include")]
+        cmd_accel += ["-I" + oqsd_accel[0]]
+        libs_accel = [l for l in libs if l != oqsd[1]] + [oqsd_accel[1]]
+    cmd += c_files + libs + [sod[1]] + ([b_ossl + "/lib/libcrypto.a", "-ldl"] if b_ossl else ["-lcrypto"]) + ["-lpthread", "-lm", "-o", BIN]
     say("[build] " + " ".join(os.path.relpath(c, REPO) if c.startswith(REPO) else c for c in cmd[:3]) + " ... -> build/pqbench/pqbench"
         + ("" if wolfd else "  (wolfSSL not found: wolfCrypt rows will be skipped)") + ("" if oqsd else "  (liboqs not found: KEM/DSA rows skipped)"))
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         sys.stderr.write(r.stderr)
         sys.exit("pq_benchmark: building tools/pqbench/pqbench.c failed (is OpenSSL dev installed? libssl-dev)")
+    if not b_ossl or not b_oqs:
+        say("[build] WARNING: unaccelerated deps missing (%s): run tools/build_openssl.sh / tools/build_liboqs.sh. The AES rows are still masked "
+            "(hal/sw_baseline.c) but are NOT verified; liboqs rows are labelled accelerated." % ", ".join(n for n, v in (("openssl", b_ossl), ("liboqs", b_oqs)) if not v))
+    if cmd_accel:
+        ca = cmd_accel + c_files + libs_accel + [sod[1], "-lcrypto", "-lpthread", "-lm", "-o", BIN_ACCEL]
+        r = subprocess.run(ca, capture_output=True, text=True)
+        if r.returncode != 0:
+            sys.stderr.write(r.stderr)
+            say("[build] WARNING: the secondary (default liboqs) binary did not build: liboqs_sw_accel rows will be skipped")
+    elif os.path.exists(BIN_ACCEL):
+        os.remove(BIN_ACCEL)
 
 
 # ---------------------------------------------------------------------------------------------------------- children
@@ -190,7 +233,9 @@ class Ctx:
 
 def child_env(ctx, extra=None):
     env = dict(os.environ)
-    env.pop("OPENSSL_armcap", None)                       # normal rows must really be normal
+    env.pop("OPENSSL_armcap", None)                       # normal rows must really be normal ...
+    env.pop("OPENSSL_ia32cap", None)
+    env.pop("PQ_ACCEL", None)                             # ... = the unaccelerated baseline (hal/sw_baseline.c masks and verifies it); only AES_ENV rows lift it
     if ctx.board == "pc":
         env.pop("PQ_BOARD", None)
     else:
@@ -203,10 +248,10 @@ def child_env(ctx, extra=None):
     return env
 
 
-def run_child(ctx, args, extra_env=None, timeout=7200):
-    cmd = [BIN] + args
-    ctx.commands.append(("OPENSSL_armcap=0 " if extra_env and "OPENSSL_armcap" in extra_env else "") + " ".join(
-        ["PQ_BOARD=" + ctx.board if ctx.board != "pc" else ""] + [os.path.relpath(BIN, REPO)] + args).strip())
+def run_child(ctx, args, extra_env=None, timeout=7200, binary=None):
+    cmd = [binary or BIN] + args
+    ctx.commands.append("".join("%s=%s " % kv for kv in (extra_env or {}).items()) + " ".join(
+        ["PQ_BOARD=" + ctx.board if ctx.board != "pc" else ""] + [os.path.relpath(binary or BIN, REPO)] + args).strip())
     ctx.log.write("\n$ " + ctx.commands[-1] + "\n"); ctx.log.flush()
     try:
         p = subprocess.run(cmd, env=child_env(ctx, extra_env), stdout=subprocess.PIPE, stderr=ctx.log, text=True, timeout=timeout)
@@ -276,9 +321,9 @@ def add_skip(ctx, section, op, backend, algorithm, size, sessions, reason):
         ctx.skips.append(dict(zip(SKIP_COLS, key)))
 
 
-def run_backend(ctx, section, op, backend, args, extra_env=None, label=None):
+def run_backend(ctx, section, op, backend, args, extra_env=None, label=None, binary=None):
     t0 = time.time()
-    rows, skips, rc, _ = run_child(ctx, args, extra_env)
+    rows, skips, rc, _ = run_child(ctx, args, extra_env, binary=binary)
     add_rows(ctx, section, rows)
     for s in skips:
         add_skip(ctx, section, s["op"], s["backend"], s["algorithm"], s["size_bytes"] if s["size_bytes"] != "-1" else "all",
@@ -304,7 +349,14 @@ def section_aes(ctx, section, sizes, sessions, variants):
             continue
         args = ["run", "--board", ctx.board, "--op", "aes", "--backend", b, "--sizes", ",".join(map(str, sizes)), "--sessions",
                 ",".join(map(str, sessions)), "--variants", variants, "--seconds", str(ctx.seconds), "--repeats", str(ctx.repeats)]
-        run_backend(ctx, section, "aes", b, args, {"OPENSSL_armcap": "0"} if b == "openssl_scalar" else None)
+        if b == "dma_irq" and getattr(ctx.args, "poll_mode", None):
+            for mode in ctx.args.poll_mode:                  # --poll-mode: one pass per poll-window strategy, rows named dma_irq:<mode>
+                n0 = len(ctx.raw)
+                run_backend(ctx, section, "aes", b, args, {"PQ_POLL_MODE": mode}, label="dma_irq:" + mode)
+                for r in ctx.raw[n0:]:
+                    r["backend"] = "dma_irq:" + mode
+            continue
+        run_backend(ctx, section, "aes", b, args, AES_ENV.get(b))
 
 
 def parse_speed(out):
@@ -320,7 +372,7 @@ def section_speed(ctx, sizes):
     say("== openssl_speed: `openssl speed -seconds 1 -bytes N -evp aes-256-gcm`, 1 process and -multi 2")
     ok, why, ver = speed_support()
     ctx.speed_version = ver
-    variants = [("openssl_speed", False)] + ([("openssl_speed_scalar", True)] if arm_cpu() else [])
+    variants = [("openssl_speed", False), ("openssl_speed_accel", "accel")] + ([("openssl_speed_scalar", True)] if arm_cpu() else [])
     if not arm_cpu():
         add_skip(ctx, "openssl_speed", "aes", "openssl_speed_scalar", "AES-256-GCM", "all", "all", "not an ARM CPU (%s): OPENSSL_armcap only applies to ARM" % platform.machine())
     if not ok:
@@ -335,22 +387,29 @@ def section_speed(ctx, sizes):
                 for rep in range(1, ctx.repeats + 1):
                     cmd = ["openssl", "speed", "-mr", "-seconds", "1", "-bytes", str(size), "-evp", "aes-256-gcm"] + (["-multi", "2"] if sess == 2 else [])
                     env = dict(os.environ)
-                    env.pop("OPENSSL_armcap", None)
-                    if scalar:
+                    env.pop("OPENSSL_armcap", None); env.pop("OPENSSL_ia32cap", None)
+                    if scalar == "accel":
+                        pass                                        # default CPU detection: secondary, ACCELERATED row
+                    elif scalar:
                         env["OPENSSL_armcap"] = "0"
-                    ctx.commands.append(("OPENSSL_armcap=0 " if scalar else "") + " ".join(cmd) + (" (x%d repeats)" % ctx.repeats if rep == 1 else ""))
+                    else:                                           # the baseline anchor: same mask as the harness row (NEON only / x86 PC mask)
+                        env.update(BASELINE_SPEED_ENV if arm_cpu() else X86_BASELINE_ENV)
+                    ctx.commands.append(("OPENSSL_armcap=0 " if scalar is True else "") + ("OPENSSL_armcap=0x1 " if scalar is False and arm_cpu() else "") + ("OPENSSL_ia32cap=%s " % X86_BASELINE_ENV["OPENSSL_ia32cap"] if scalar is False and not arm_cpu() else "") + " ".join(cmd) + (" (x%d repeats)" % ctx.repeats if rep == 1 else ""))
                     if rep > 1:
                         ctx.commands.pop()
+                    ru0, w0 = resource.getrusage(resource.RUSAGE_CHILDREN), time.monotonic()
                     p = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=300)
+                    ru1, w1 = resource.getrusage(resource.RUSAGE_CHILDREN), time.monotonic()
+                    cpu_frac = ((ru1.ru_utime - ru0.ru_utime) + (ru1.ru_stime - ru0.ru_stime)) / max(w1 - w0, 1e-9)   # children's CPU / wall (-multi 2: up to 2)
                     v = parse_speed(p.stdout)
                     if p.returncode != 0 or v is None:
                         add_skip(ctx, "openssl_speed", "aes", name, "AES-256-GCM", size, sess, "openssl speed failed or output not parsed (rc=%s)" % p.returncode)
                         break
                     ctx.raw.append(dict(board=ctx.board, section="openssl_speed", op="aes", backend=name,
-                                        backend_detail=ver + (" OPENSSL_armcap=0" if scalar else "") + (" -multi 2" if sess == 2 else ""),
+                                        backend_detail=ver + (" OPENSSL_armcap=0" if scalar is True else " (default CPU detection: ACCELERATED, secondary)" if scalar == "accel" else " (baseline mask)") + (" -multi 2" if sess == 2 else ""),
                                         algorithm="AES-256-GCM", direction="enc", size_bytes=size, aad_bytes=0, sessions=sess,
                                         alignment="n/a", window_s=1.0, repeat=rep, repeats=ctx.repeats, value="%.6g" % (v / 1e6), unit="MB/s",
-                                        lat_p50_us="n/a", lat_p99_us="n/a", cpu_fraction="n/a", ops="n/a", wall_s=1.0,
+                                        lat_p50_us="n/a", lat_p99_us="n/a", cpu_fraction="%.3f" % cpu_frac, ops="n/a", wall_s=1.0,
                                         check="n/a (external tool)", sw_backend=ctx.info.get("hal_sw_aes_backend", "?"), note="openssl speed -mr",
                                         dry_run="yes" if ctx.dry else "no"))
                     ctx.raw[-1] = {k: str(v) for k, v in ctx.raw[-1].items()}
@@ -381,9 +440,45 @@ def section_pq(ctx):
                 continue
             run_backend(ctx, "pq", op, b, ["run", "--board", ctx.board, "--op", op, "--backend", b, "--seconds", str(ctx.seconds),
                         "--repeats", str(ctx.repeats)], label=op + " " + b)
+        alg = "ML-KEM-768" if op == "kem" else "ML-DSA-65"
+        if os.path.exists(BIN_ACCEL):                       # secondary: the default (accelerated) liboqs, OpenSSL default CPU detection
+            run_backend(ctx, "pq", op, "liboqs_sw_accel", ["run", "--board", ctx.board, "--op", op, "--backend", "liboqs_sw_accel",
+                        "--seconds", str(ctx.seconds), "--repeats", str(ctx.repeats)], {"PQ_ACCEL": "1"}, label=op + " liboqs_sw_accel", binary=BIN_ACCEL)
+        else:
+            add_skip(ctx, "pq", op, "liboqs_sw_accel", alg, "all", "all", "no second binary: the default liboqs was not found or the baseline liboqs is missing (then liboqs_sw is already the default build)")
 
 
 # ---------------------------------------------------------------------------------------------------------- aggregation
+def baseline_meta(ctx):
+    """Capabilities / build info of the baseline process and of the secondary (accelerated) liboqs binary, for metadata.json."""
+    b_ossl, b_oqs = baseline_deps()
+    m = {"rule": "software baseline = NO dedicated CPU AES/PMULL/SHA-1/SHA-256 instructions (NEON on): OpenSSL runs with OPENSSL_armcap=0x1 "
+                 "(x86 PC: OPENSSL_ia32cap mask), set and verified at process start by hal/sw_baseline.c; liboqs from tools/build_liboqs.sh. "
+                 "tier=accelerated rows are secondary.",
+         "process": ctx.info.get("baseline", "?"), "openssl_prefix": b_ossl or "not found (system OpenSSL; mask set, capability word NOT verified)",
+         "liboqs_prefix": b_oqs or "not found (default liboqs: liboqs_sw is labelled accelerated)",
+         "liboqs_build": ctx.info.get("liboqs_build", "?"), "liboqs_is_baseline_build": ctx.info.get("liboqs_baseline", "?"),
+         "libsodium": "ACCELERATED row only (uses CPU AES where present); not part of the baseline AES path",
+         "software_keccak": "hal_keccak/keccak_sw.c, plain C (no intrinsics, no inline asm)"}
+    if os.path.exists(BIN_ACCEL):
+        try:
+            p = subprocess.run([BIN_ACCEL, "list", "--board", ctx.board], env=dict(child_env(ctx), PQ_ACCEL="1"), capture_output=True, text=True, timeout=600)
+            for line in p.stdout.splitlines():
+                f = line.split(",", 2)
+                if f[0] == "INFO" and f[1] in ("baseline", "liboqs_build"):
+                    m["secondary_" + f[1]] = f[2]
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return m
+
+
+def tier_of(ctx, backend):
+    """baseline | accelerated | hardware | other. liboqs_sw is the baseline only when the linked liboqs really is the unaccelerated build."""
+    if backend == "liboqs_sw" and ctx.info.get("liboqs_baseline") != "yes":
+        return "accelerated"
+    return TIERS.get(backend, "other")
+
+
 def fnum(x):
     return float(x)
 
@@ -400,7 +495,7 @@ def aggregate(ctx):
             xs = [fnum(r[col]) for r in rs if r[col] not in ("n/a", "")]
             return "%.6g" % statistics.median(xs) if xs else "n/a"
         r0 = rs[0]
-        summ[k] = dict(board=ctx.board, section=k[0], op=k[1], backend=k[2], backend_detail=r0["backend_detail"], algorithm=k[3], direction=k[4],
+        summ[k] = dict(board=ctx.board, section=k[0], op=k[1], tier=r0["tier"], backend=k[2], backend_detail=r0["backend_detail"], algorithm=k[3], direction=k[4],
                        size_bytes=k[5], aad_bytes=k[6], sessions=k[7], alignment=k[8], window_s=r0["window_s"], unit=r0["unit"],
                        median="%.6g" % statistics.median(v), min="%.6g" % min(v), max="%.6g" % max(v), n=len(v), lat_p50_us=med("lat_p50_us"),
                        lat_p99_us=med("lat_p99_us"), cpu_fraction=med("cpu_fraction"), baseline_source="n/a", baseline_value="n/a",
@@ -526,12 +621,18 @@ def make_readme(ctx, outdir, summ, meta):
           "  output checked against OpenSSL once per cell, outside the timed loop. Sessions = threads with their own key running at the same",
           "  time; total MB/s = all bytes / wall time. Hardware calls are serialised (see `hw_lock_note` in the metadata).",
           "- Baseline rule: where `openssl speed` and the in-harness OpenSSL row agree within %s%%, the baseline is `openssl speed`; otherwise the" % ctx.args.baseline_tolerance,
-          "  in-harness OpenSSL row. Software AES backend of the HAL on this board: **%s**." % meta["hal_sw_aes_backend"], ""]
+          "  in-harness OpenSSL row. Software AES backend of the HAL on this board: **%s**." % meta["hal_sw_aes_backend"],
+          "- **Software baseline (docs/SW_BASELINE.md): the results lead with the UNACCELERATED software rows** (`tier=baseline`: OpenSSL AES-GCM, our",
+          "  software Keccak, liboqs built without CPU crypto instructions; NEON on, no dedicated AES/PMULL/SHA instructions). `tier=accelerated` rows",
+          "  (libsodium AES, default OpenSSL = `openssl_accel`, default liboqs = `liboqs_sw_accel`) are SECONDARY. `tier=hardware` = the FPGA paths.",
+          "  Speedups are against the baseline rows. Baseline in this run: `%s`" % (meta["baseline"].get("process", "?")),
+          "  (OpenSSL baseline prefix: %s; liboqs baseline prefix: %s; liboqs build: %s)." % (meta["baseline"].get("openssl_prefix"), meta["baseline"].get("liboqs_prefix"), meta["baseline"].get("liboqs_build")), ""]
     base = [r for r in summ.values() if r["section"] == "aes_grid" and r["sessions"] == "1" and r["size_bytes"] in ("1024", "4096", "65536")]
     if base:
-        L += ["## AES-256-GCM encrypt, 1 session (MB/s, median)", "", "| backend | size | MB/s | min..max | speedup vs baseline |", "|---|---|---|---|---|"]
-        for r in sorted(base, key=lambda r: (int(r["size_bytes"]), r["backend"])):
-            L.append("| %s | %s | %s | %s..%s | %s |" % (r["backend"], r["size_bytes"], r["median"], r["min"], r["max"], r["speedup_vs_baseline"]))
+        L += ["## AES-256-GCM encrypt, 1 session (MB/s, median); baseline rows first", "", "| tier | backend | size | MB/s | min..max | speedup vs baseline |", "|---|---|---|---|---|---|"]
+        order = {"baseline": 0, "hardware": 1, "accelerated": 2}
+        for r in sorted(base, key=lambda r: (int(r["size_bytes"]), order.get(r["tier"], 3), r["backend"])):
+            L.append("| %s | %s | %s | %s | %s..%s | %s |" % (r["tier"], r["backend"], r["size_bytes"], r["median"], r["min"], r["max"], r["speedup_vs_baseline"]))
         L.append("")
     L += ["## Skipped (%d entries, see skipped.csv)" % len(ctx.skips), ""]
     seen = set()
@@ -603,6 +704,7 @@ def main():
     ap.add_argument("--baseline-tolerance", type=float, default=5.0, help="percent: harness OpenSSL vs `openssl speed` (default 5)")
     ap.add_argument("--keccak-dma-base", help="Keccak AXI DMA base address (hex); sets KECCAK_DMA_BASE")
     ap.add_argument("--keccak-ip-base", help="Keccak core base address (hex); sets KECCAK_IP_BASE")
+    ap.add_argument("--poll-mode", help="dma_irq rows once per poll-window strategy (hal/pollwin.h): comma list of fixed,wakecost,predict,sleeppoll,adaptive,poll,irq or 'all'; rows are named dma_irq:<mode>")
     ap.add_argument("--sizes", help="override the message sizes (comma list, bytes) of the AES grid, speed anchor and Keccak")
     ap.add_argument("--sessions", help="session counts of the AES grid, comma list of positive integers up to %d, sorted and de-duplicated; default (full run) %s, --quick 1,4" % (MAX_SESSIONS, ",".join(map(str, FULL_SESSIONS))))
     ap.add_argument("--out", help="output folder (default docs/hw_runs/<date>_<board>, pc: <date>_pc_dryrun)")
@@ -610,6 +712,12 @@ def main():
     ap.add_argument("--smoke", action="store_true", help="tiny pc run into a temp folder + validation (used by run_all_checks.sh)")
     ap.add_argument("--no-build", action="store_true")
     args = ap.parse_args()
+    if args.poll_mode:                                        # validated here, so a typo stops the run before any hardware is touched
+        known = ["fixed", "wakecost", "predict", "sleeppoll", "adaptive", "poll", "irq"]
+        args.poll_mode = known if args.poll_mode == "all" else [m.strip() for m in args.poll_mode.split(",") if m.strip()]
+        bad = [m for m in args.poll_mode if m not in known]
+        if bad or not args.poll_mode:
+            ap.error("--poll-mode: unknown strategy %s (known: %s, or all)" % (",".join(bad) or "(empty)", ",".join(known)))
 
     if args.validate:
         e = validate(args.validate)
@@ -703,6 +811,8 @@ def main():
         section_pq(ctx)
     ctx.log.close()
 
+    for r in ctx.raw:
+        r["tier"] = tier_of(ctx, r["backend"])
     summ = aggregate(ctx)
     base_rows = baselines(ctx, summ)
     write_csv(os.path.join(outdir, "raw.csv"), RAW_COLS, ctx.raw)
@@ -712,7 +822,8 @@ def main():
     envkeys = ["PQ_BOARD", "OPENSSL_armcap", "KECCAK_DMA_BASE", "KECCAK_IP_BASE", "KECCAK_UDMABUF", "AES_GCM_UDMABUF", "AES_GCM_DMA_CACHED",
                "AES_GCM_DMA_MIN_BYTES", "PQ_FPGA_STATE_FILE", "PQ_ID_CHECK", "KECCAK_BACKEND", "KECCAK_MIN_HW_BYTES", "KECCAK_SQUEEZE_LANES"]
     envrec = {k: child_env(ctx).get(k, "unset") for k in envkeys}
-    envrec["OPENSSL_armcap"] = "unset for all rows except openssl_scalar / openssl_speed_scalar (set to 0 there)"
+    envrec["OPENSSL_armcap"] = "0x1 (NEON only, set by hal/sw_baseline.c) for every baseline row; PQ_ACCEL=1 + default for openssl_accel / liboqs_sw_accel / openssl_speed_accel; PQ_ACCEL=1 + 0 for openssl_scalar / openssl_speed_scalar"
+    envrec["PQ_ACCEL"] = "unset for baseline rows; 1 for the secondary accelerated OpenSSL/liboqs rows"
     envrec["note"] = "PQ_BOARD is set by the tool for every child process of --board kr260|kr260_combined|pynqz2 and removed for pc"
     meta = dict(
         tool_version=TOOL_VERSION,
@@ -722,6 +833,7 @@ def main():
         git_dirty=(sh(["git", "status", "--porcelain", "--untracked-files=no"], "unknown") != "") if sh(["git", "rev-parse", "HEAD"]) != "unknown" else "unknown (not a git checkout)",
         bitstream_sha256=sha, uname_r=platform.release(), cpu_model=cpu_model(),
         library_versions={k: ctx.info.get(k) for k in ("libsodium", "openssl_runtime", "openssl_headers", "wolfssl", "liboqs")} | {"openssl_speed_tool": ctx.speed_version or spd_ver or "not found"},
+        baseline=baseline_meta(ctx),
         compiler="gcc (pqbench built with): " + str(ctx.info.get("compiler")) + " | " + (sh(["gcc", "--version"]).splitlines() or ["?"])[0],
         repeats=ctx.repeats, window_s=ctx.seconds, env=envrec, commands=ctx.commands, fclk0=fclk, fclk1=fclk1,
         hal_sw_aes_backend=ctx.info.get("hal_sw_aes_backend"),
@@ -731,7 +843,7 @@ def main():
         backends={"%s/%s" % k: {"available": v["available"], "reason": v["reason"] or "n/a", "detail": v["detail"]} for k, v in ctx.back.items()},
         baseline_tolerance_pct=args.baseline_tolerance, sections=only, elapsed_s=round(time.time() - t0, 1),
         measurement_notes=["latency = time between two consecutive clock reads (one read per call), p50/p99 over all calls of all sessions",
-                           "cpu_fraction = process CPU time / wall time over the timed window (can exceed 1 with several sessions)",
+                           "cpu_fraction = process CPU time / wall time over the timed window (can exceed 1 with several sessions); for the openssl_speed rows: CPU time of the `openssl speed` child process(es) / wall time of that run",
                            "decrypt rows decrypt one fixed valid packet (a fixed IV does not change the cost); encrypt rows use a fresh IV per call",
                            "libsodium row uses beforenm/afternm (key schedule once), the HAL software path does not",
                            "n/a = not applicable (e.g. no latency from `openssl speed`)"])
