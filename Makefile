@@ -6,14 +6,37 @@ OQS_LIB     := extern/liboqs/build/lib
 WOLFSSL_INC := extern/wolfssl/install/include
 WOLFSSL_LIB := extern/wolfssl/install/lib
 
+# ── Unaccelerated software baseline prefixes (tools/build_openssl.sh, tools/build_liboqs.sh) ───────────
+# Unset (default): the repo's extern/liboqs and the system OpenSSL, exactly as before. Set e.g.
+#   make PQ_OPENSSL_PREFIX=$$PQ_DEPS/aarch64/openssl PQ_LIBOQS_PREFIX=$$PQ_DEPS/aarch64/liboqs ...
+# OpenSSL is then linked STATIC (so the process can verify its capability word, -DPQ_BASELINE_STRICT) and liboqs comes from
+# the prefix (NEON on, ARM AES/SHA2/SHA3 instructions off). The software AES-256-GCM is OpenSSL with OPENSSL_armcap=0x1.
+PQ_OPENSSL_PREFIX ?=
+PQ_LIBOQS_PREFIX  ?=
+OSSL_STATIC :=
+OSSL_DYN    := -lcrypto
+OSSL_INC    :=
+ifneq ($(PQ_LIBOQS_PREFIX),)
+OQS_INC := $(PQ_LIBOQS_PREFIX)/include
+OQS_LIB := $(PQ_LIBOQS_PREFIX)/lib
+endif
+ifneq ($(PQ_OPENSSL_PREFIX),)
+OSSL_INC    := -I$(PQ_OPENSSL_PREFIX)/include
+OSSL_STATIC := -L$(PQ_OPENSSL_PREFIX)/lib -lcrypto
+OSSL_DYN    := -ldl
+endif
+
 CC      = gcc
-CFLAGS  = -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64
+CFLAGS  = -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 $(OSSL_INC)
+ifneq ($(PQ_OPENSSL_PREFIX),)
+CFLAGS += -DPQ_BASELINE_STRICT=1
+endif
 # -lcrypto here is NOT for ca.h/X.509 (server.c has no ca.h dependency at all
 # — see below) — it's because this project's liboqs build has
 # OQS_USE_SHA2_OPENSSL=ON, so liboqs itself links libcrypto for SHA2
 # acceleration. That's an orthogonal, pre-existing characteristic of the
 # liboqs build, independent of the CA/X.509 layer.
-LDFLAGS = -Wl,-Bstatic -lsodium -loqs -Wl,-Bdynamic -lcrypto -lpthread -lm
+LDFLAGS = -Wl,-Bstatic -lsodium -loqs $(OSSL_STATIC) -Wl,-Bdynamic $(OSSL_DYN) -lpthread -lm
 
 INCLUDES = \
     -I. \
@@ -52,11 +75,11 @@ HAL_SRCS = \
 # -lcrypto is already in LDFLAGS. Without it the HAL behaves exactly as before.
 HAL_OPENSSL ?= auto
 ifeq ($(HAL_OPENSSL),auto)
-HAL_OPENSSL := $(shell echo '\#include <openssl/evp.h>' | $(CC) -E -x c - >/dev/null 2>&1 && echo 1 || echo 0)
+HAL_OPENSSL := $(shell echo '\#include <openssl/evp.h>' | $(CC) $(OSSL_INC) -E -x c - >/dev/null 2>&1 && echo 1 || echo 0)
 endif
 ifeq ($(HAL_OPENSSL),1)
 CFLAGS   += -DHAL_SW_AES_OPENSSL
-HAL_SRCS += hal/aes_gcm_sw_openssl.c
+HAL_SRCS += hal/aes_gcm_sw_openssl.c hal/sw_baseline.c
 endif
 
 CRYPTO_SRCS = \
@@ -118,6 +141,10 @@ LIBOQS_BUILD    := $(LIBOQS_DIR)/build
 LIBOQS_INSTALL  := $(LIBOQS_DIR)/install
 # ninja install's package-config output — used as this target's up-to-date marker
 LIBOQS_MARKER   := $(LIBOQS_INSTALL)/lib/cmake/liboqs/liboqsConfig.cmake
+# a prefix from tools/build_liboqs.sh is a prerequisite that must already exist (no rule builds it here)
+ifneq ($(PQ_LIBOQS_PREFIX),)
+LIBOQS_MARKER   := $(PQ_LIBOQS_PREFIX)/lib/liboqs.a
+endif
 
 SODIUM_DIR      := extern/libsodium
 SODIUM_MARKER   := $(SODIUM_LIB)/libsodium.a
