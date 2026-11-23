@@ -38,6 +38,7 @@
 #include <oqs/oqs.h>
 #endif
 #include "hal.h"
+#include "hw_queue.h"
 #include "sw_baseline.h"
 #include "aes_gcm_dma.h"
 #include "board_config.h"
@@ -55,7 +56,7 @@ extern int hal_aes_gcm_dma_irq_encrypt(session_ctx_t *, const uint8_t *, size_t,
 extern int hal_aes_gcm_dma_irq_decrypt(session_ctx_t *, const uint8_t *, size_t, const uint8_t *, size_t, uint8_t *, size_t *) __attribute__((weak));
 
 /* ------------------------------------------------------------------ globals / helpers */
-static struct { const char *board; double seconds; int repeats; } G = { "pc", 0.3, 5 };
+static struct { const char *board; double seconds; int repeats; int queue; } G = { "pc", 0.3, 5, 0 };
 static pthread_mutex_t g_hw_mu = PTHREAD_MUTEX_INITIALIZER;   /* in front of the HAL's non-blocking lock, see hw_enter() */
 
 static uint64_t now_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec; }
@@ -83,6 +84,22 @@ static int hw_gate(char *why, size_t n) {
     if (pq_board_select(G.board) != 0) { snprintf(why, n, "unknown board %s", G.board); return 0; }
     return 1;
 }
+
+/* ------------------------------------------------------------------ --queue (bounded-wait hardware queue ON)
+ * Normal runs force PQ_HW_QUEUE=0 so the rows are the raw hardware. `--queue` is the explicit opt-in: the HAL's own queue
+ * (hal/hw_queue.h) decides with the BOARD CONFIG's calibrated thresholds, and the backends hw_queue (AES) / keccak_hw_queue call the
+ * HAL entry points directly, WITHOUT the harness mutex that would hide the contention from the queue. Every ROW then carries the
+ * queue counters of its timed window and the thresholds in use. Board pc: AES only, with a stand-in engine (a fixed hold time, then
+ * software) and made-up thresholds, so the dry run exercises the queue code and the CSV. Not a result. */
+static const pq_hwq_cfg_t *g_qc;            /* thresholds of the cell's engine, set by the backend's avail() */
+static pq_hwq_cfg_t g_qcfg_aes, g_qcfg_kec;
+static pq_hwq_stats_t g_qst;                /* counters of the last timed window */
+static int g_q_standin;
+
+/* stand-in engine of the pc dry run */
+static void standin_hold(void) { struct timespec ts = { 0, 300000 }; nanosleep(&ts, NULL); }
+static int standin_enc(session_ctx_t *c, const uint8_t *pt, size_t n, const uint8_t *ad, size_t al, uint8_t *o, size_t *ol) { standin_hold(); return hal_aes_gcm_sw_encrypt(c, pt, n, ad, al, o, ol); }
+static int standin_dec(session_ctx_t *c, const uint8_t *ct, size_t n, const uint8_t *ad, size_t al, uint8_t *o, size_t *ol) { standin_hold(); return hal_aes_gcm_sw_decrypt(c, ct, n, ad, al, o, ol); }
 
 /* ------------------------------------------------------------------ AES backends */
 typedef struct {
@@ -296,6 +313,36 @@ static int dmai_op(Sess *s, int dec, const uint8_t iv[12], const uint8_t *aad, s
     return hw_op_with(hal_aes_gcm_dma_irq_encrypt, hal_aes_gcm_dma_irq_decrypt, s, dec, iv, aad, aadn, in, n, out);
 }
 
+/* hw_queue: the HAL's public entry points on a BACKEND_HW session, no harness mutex, so the HAL queue sees the contention */
+static int hwq_avail(char *why, size_t n, char *d, size_t dn) {
+    snprintf(d, dn, "HAL hal_aes_gcm_encrypt/decrypt BACKEND_HW with the bounded-wait queue ON (board-config thresholds), board %s", G.board);
+    if (!G.queue) { snprintf(why, n, "only runs with --queue (the default benchmark keeps the queue off)"); return 0; }
+    if (!strcmp(G.board, "pc")) {
+        static const pq_hwq_cfg_t standin = { 64, 300000, 0, 2000000, 0, 3000 };
+        g_qcfg_aes = standin; g_q_standin = 1;
+        hal_set_hw_backend_for_test(standin_enc, standin_dec);
+        hal_hwq_set_cfg_for_test(&g_qcfg_aes);
+        g_qc = &g_qcfg_aes;
+        snprintf(d, dn, "STAND-IN (pc dry run): engine held 300 us per call then software, made-up thresholds; HAL queue ON. NOT hardware");
+        return 1;
+    }
+    aes_hw_probe_once();
+    if (!g_aes_axi) { snprintf(why, n, "%s", g_aes_why); return 0; }
+    const pq_board_t *bd = pq_board_get();
+    if (!bd || !hwq_calibrated(&bd->aes_q)) {
+        snprintf(why, n, "board %s has no calibrated AES queue settings (PQ_HWQ_*_AES_HW_* are zero in hal/board_config.h): the queue would stay off and these would not be queue rows; run tools/calibrate_thresholds.py --apply first", G.board);
+        return 0;
+    }
+    g_qcfg_aes = bd->aes_q; g_qc = &g_qcfg_aes;
+    return 1;
+}
+static int hwq_op(Sess *s, int dec, const uint8_t iv[12], const uint8_t *aad, size_t aadn, const uint8_t *in, size_t n, uint8_t *out) {
+    (void)iv; size_t ol = 0; int r;
+    if (!dec) { s->ctx.seq_num_enc = s->ctr; r = hal_aes_gcm_encrypt(&s->ctx, in, n, aad, aadn, out, &ol); }
+    else      { s->ctx.seq_num_dec = s->ctr; r = hal_aes_gcm_decrypt(&s->ctx, in, n + 16, aad, aadn, out, &ol); }
+    return r == CRYPTO_OK ? 0 : r;
+}
+
 static const AesBackend AES_BACKENDS[] = {
     { "libsodium",       0, sod_avail,  sod_open,  sod_close,  sod_op },
     { "wolfcrypt",       0, wc_avail,   wc_open,   wc_close,   wc_op },
@@ -305,6 +352,7 @@ static const AesBackend AES_BACKENDS[] = {
     { "axi_lite",        1, axi_avail,  hw_open,   hw_close,   axi_op },
     { "dma_poll",        1, dmap_avail, hw_open,   hw_close,   dmap_op },
     { "dma_irq",         1, dmai_avail, hw_open,   dmai_close, dmai_op },
+    { "hw_queue",        1, hwq_avail,  hw_open,   hw_close,   hwq_op },
 };
 #define N_AES (sizeof AES_BACKENDS / sizeof *AES_BACKENDS)
 
@@ -351,9 +399,23 @@ static int kec_hwa_avail(char *why, size_t n, char *d, size_t dn) {
     if (r) snprintf(d + strlen(d), dn - strlen(d), " (async submit+wait)");
     return r;
 }
+static int kec_hwq_avail(char *why, size_t n, char *d, size_t dn) {
+    snprintf(d, dn, "Keccak HAL hal_keccak_hash on FPGA with the bounded-wait queue ON (board-config thresholds), board %s", G.board);
+    if (!G.queue) { snprintf(why, n, "only runs with --queue (the default benchmark keeps the queue off)"); return 0; }
+    if (!strcmp(G.board, "pc")) { snprintf(why, n, "board=pc: the Keccak HAL has no stand-in engine (the Keccak queue itself runs against one in ctest: test_hw_queue_keccak); AES has a stand-in"); return 0; }
+    char dd[400]; if (!kec_hw_avail(why, n, dd, sizeof dd)) return 0;
+    const pq_board_t *bd = pq_board_get();
+    if (!bd || !hwq_calibrated(&bd->keccak_q)) {
+        snprintf(why, n, "board %s has no calibrated Keccak queue settings (PQ_HWQ_*_KECCAK_HW_* are zero in hal/board_config.h): the queue would stay off; run tools/calibrate_thresholds.py --apply first", G.board);
+        return 0;
+    }
+    g_qcfg_kec = bd->keccak_q; g_qc = &g_qcfg_kec;
+    return 1;
+}
 static const KecBackend KEC_BACKENDS[] = {
     { "keccak_sw", 0, kec_sw_avail }, { "keccak_openssl", 0, kec_ossl_avail },
     { "keccak_hw", 1, kec_hw_avail }, { "keccak_hw_async", 1, kec_hwa_avail },
+    { "keccak_hw_queue", 0, kec_hwq_avail },       /* hw = 0: the "every call ran on the FPGA" check does not apply, fallbacks are the point */
 };
 #define N_KEC (sizeof KEC_BACKENDS / sizeof *KEC_BACKENDS)
 
@@ -447,8 +509,19 @@ static char g_sw_name[32] = "?";
 static void emit_row(const char *op, const char *backend, const char *detail, const char *alg, const char *dir, size_t size, size_t aad,
                      int sessions, const char *align, int rep, double value, const char *unit, const RunRes *r, const char *check, const char *note) {
     char d[400]; snprintf(d, sizeof d, "%s", detail); clean(d);
-    printf("ROW,%s,%s,%s,%s,%s,%zu,%zu,%d,%s,%.3f,%d,%.6g,%s,%.3f,%.3f,%.3f,%llu,%.4f,%s,%s,%s\n", op, backend, d, alg, dir, size, aad, sessions, align,
+    printf("ROW,%s,%s,%s,%s,%s,%zu,%zu,%d,%s,%.3f,%d,%.6g,%s,%.3f,%.3f,%.3f,%llu,%.4f,%s,%s,%s", op, backend, d, alg, dir, size, aad, sessions, align,
            G.seconds, rep, value, unit, r->p50_us, r->p99_us, r->cpu_frac, (unsigned long long)r->ops, r->wall, check, g_sw_name, note);
+    if (G.queue && g_qc) {      /* queue columns, same order as Q_COLS in tools/pq_benchmark.py */
+        const pq_hwq_stats_t *q = &g_qst;
+        uint64_t total = q->hw_calls + q->fallbacks + q->small_sw;
+        printf(",queue,%.4f,%llu,%llu,%llu,%llu,%.2f,%.2f,%.1f,%lu,%lu,%lu,%lu,%lu,%lu",
+               total ? (double)q->hw_calls / (double)total : 0.0, (unsigned long long)q->hw_calls, (unsigned long long)q->waited_calls,
+               (unsigned long long)q->fallbacks, (unsigned long long)q->small_sw,
+               q->waited_calls ? (double)q->wait_ns_total / 1000.0 / (double)q->waited_calls : 0.0, (double)q->wait_ns_max / 1000.0,
+               r->wall > 0 ? (double)r->ops / r->wall : 0.0, g_qc->min_bytes, g_qc->hw_fixed_ns, g_qc->hw_ns_per_kib,
+               g_qc->sw_fixed_ns, g_qc->sw_ns_per_kib, g_qc->max_wait_us);
+    }
+    printf("\n");
     fflush(stdout);
 }
 static void emit_skip(const char *op, const char *backend, const char *alg, long size, int sessions, const char *why) {
@@ -525,7 +598,9 @@ static void aes_cell(const AesBackend *b, const char *detail, int dec, size_t n,
         emit_skip("aes", label, "AES-256-GCM", (long)n, sessions, why);
     } else {
         for (int rep = 1; rep <= G.repeats; rep++) {
+            if (G.queue) hal_hwq_reset_stats();
             RunRes r = run_threads(th, sessions);
+            if (G.queue) hal_hwq_get_stats(&g_qst);
             if (r.err) { emit_skip("aes", label, "AES-256-GCM", (long)n, sessions, "a call failed during the timed run (hardware error?); cell discarded"); break; }
             emit_row("aes", label, detail, "AES-256-GCM", dir, n, aadn, sessions, align, rep, (double)r.bytes / r.wall / 1e6, "MB/s", &r, "pass", "");
         }
@@ -554,6 +629,7 @@ static int kec_do(int kb, KecThr *k, const uint8_t *in, uint8_t *out) {
         if (k->mode == KECCAK_MODE_SHA3_256) { unsigned l; return EVP_DigestFinal_ex(k->mc, out, &l) == 1 ? 0 : -1; }
         return EVP_DigestFinalXOF(k->mc, out, k->outlen) == 1 ? 0 : -1;
     }
+    case 4: return hal_keccak_hash(k->mode, in, k->n, out, k->outlen);     /* keccak_hw_queue: no harness mutex, the HAL queue serialises */
     case 2: { pthread_mutex_lock(&g_hw_mu); int r = hal_keccak_hash(k->mode, in, k->n, out, k->outlen); pthread_mutex_unlock(&g_hw_mu); return r; }
     default: {
         pthread_mutex_lock(&g_hw_mu);      /* the Keccak HAL has its own lock file; only the in-process queue is needed */
@@ -584,7 +660,9 @@ static void kec_cell(int kb, const char *name, const char *detail, int mode, siz
     }
     if (bad) emit_skip("keccak", name, alg, (long)n, sessions, why);
     else for (int rep = 1; rep <= G.repeats; rep++) {
+        if (G.queue) hal_keccak_hwq_reset_stats();
         RunRes r = run_threads(th, sessions);
+        if (G.queue) hal_keccak_hwq_get_stats(&g_qst);
         char note[160] = "";
         if (r.err) { emit_skip("keccak", name, alg, (long)n, sessions, "a call failed during the timed run; cell discarded"); break; }
         if (KEC_BACKENDS[kb].hw) {
@@ -757,17 +835,22 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--algos")) { algos = v; i++; }
         else if (!strcmp(a, "--seconds")) { G.seconds = atof(v); i++; }
         else if (!strcmp(a, "--repeats")) { G.repeats = atoi(v); i++; }
+        else if (!strcmp(a, "--queue")) { G.queue = 1; }
         else { fprintf(stderr, "pqbench: unknown option %s\n", a); return 2; }
     }
     if (strcmp(G.board, "pc") && !pq_board_find(G.board)) { fprintf(stderr, "pqbench: --board must be pc|kr260|kr260_combined|pynqz2\n"); return 2; }
     /* The benchmark measures the hardware itself: a calibrated board preset must not send small calls to software (hal/hw_queue.h)
      * or change who waits, or the next calibration would be fed its own policy. Old behaviour, whatever the environment says. */
-    setenv("PQ_HW_QUEUE", "0", 1);
+    if (G.queue) unsetenv("PQ_HW_QUEUE");        /* --queue: explicit opt-in, the board config's thresholds apply (also against an inherited PQ_HW_QUEUE=0) */
+    else setenv("PQ_HW_QUEUE", "0", 1);
     if (sodium_init() < 0) { fprintf(stderr, "pqbench: sodium_init failed\n"); return 3; }
     snprintf(g_sw_name, sizeof g_sw_name, "%s", hal_sw_aes_backend_name());
     if (!strcmp(cmd, "list")) { do_list(); return 0; }
     if (strcmp(cmd, "run")) { fprintf(stderr, "pqbench: unknown command %s\n", cmd); return 2; }
-    fprintf(stderr, "[pqbench] board=%s op=%s backend=%s HAL software AES backend: %s\n", G.board, op, backend, g_sw_name);
+    if (G.queue && ((strcmp(op, "aes") || strcmp(backend, "hw_queue")) && (strcmp(op, "keccak") || strcmp(backend, "keccak_hw_queue")))) {
+        fprintf(stderr, "pqbench: --queue only runs --op aes --backend hw_queue or --op keccak --backend keccak_hw_queue\n"); return 2;
+    }
+    fprintf(stderr, "[pqbench] queue=%s board=%s op=%s backend=%s HAL software AES backend: %s\n", G.queue ? "ON" : "off", G.board, op, backend, g_sw_name);
 
     size_t sizes[16], sess[16]; int ns = csv_sizes(sizes_s, sizes, 16), nss = csv_sizes(sess_s, sess, 16);
     char why[500] = "", det[400] = "";
@@ -795,7 +878,7 @@ int main(int argc, char **argv) {
             for (int s = 0; s < ns; s++) for (int k = 0; k < nss; k++) kec_cell(kb, backend, det, mode, sizes[s], (int)sess[k]);
         }
         free(as);
-        if (KEC_BACKENDS[kb].hw) hal_keccak_shutdown();
+        if (KEC_BACKENDS[kb].hw || KEC_BACKENDS[kb].avail == kec_hwq_avail) hal_keccak_shutdown();
     } else if (!strcmp(op, "kem") || !strcmp(op, "sig")) {
 #ifdef HAVE_OQS
         if (!pq_avail(backend, why, sizeof why, det, sizeof det)) { emit_skip(op, backend, !strcmp(op, "kem") ? "ML-KEM-768" : "ML-DSA-65", 0, 1, why); return 0; }
