@@ -3257,6 +3257,9 @@ static void rt_stats(void)
 
 static uint32_t rt_secs(const char *v) { return (uint32_t)(atof(v) * 1000.0); }
 
+static volatile sig_atomic_t g_rt_quit;
+static void rt_on_term(int sig) { g_rt_quit = sig; }
+
 static int router_main(int argc, char *argv[])
 {
     const char *l2_spec = NULL, *servers = NULL;
@@ -3374,8 +3377,22 @@ static int router_main(int argc, char *argv[])
     rt_spawn(rt_accept_thread, NULL);
     RLOG("listening for devices on %s", l2_spec);
 
+    {   /* SIGTERM / SIGINT: print the crypto-path statistics, then exit (the HAL's exit line follows) */
+        struct sigaction sa;
+        memset(&sa, 0, sizeof sa);
+        sa.sa_handler = rt_on_term;
+        sigemptyset(&sa.sa_mask);
+        sigaction(SIGTERM, &sa, NULL);
+        sigaction(SIGINT, &sa, NULL);
+    }
     int console_open = console;
     for (;;) {
+        if (g_rt_quit) {
+            RLOG("stopping (signal %d): final statistics", (int)g_rt_quit);
+            rt_stats();
+            fflush(stdout);
+            exit(0);
+        }
         struct pollfd p = { .fd = STDIN_FILENO, .events = POLLIN };
         int pr = poll(&p, console_open ? 1 : 0, 200);
         if (pr > 0 && (p.revents & (POLLIN | POLLHUP))) {
