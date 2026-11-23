@@ -1,0 +1,343 @@
+hal_keccak: FPGA unavailable (-1): open /dev/mem: Permission denied (run as root?) - using software, will retry
+╔══════════════════════════════════════╗
+║    SERVER  —  layer 2 (dials)        ║
+╚══════════════════════════════════════╝
+  Loaded Server identity (Classical + PQ); baked-in CA trust anchor ✓
+  Dialing the gateway over layer 2 (unix:build/test-router-streams/d3.sock,build/test-router-streams/gw.sock) ...
+
+══════════════════════════════════════
+  SERVER   Step 1   : Send GatewayHello  [Server → Gateway]
+══════════════════════════════════════
+  [SRV]  Server nonce generated
+  [SRV]  GatewayHello (supported algorithms) sent
+    version        : 1
+    supported KEM  :  Classical (X25519)  PQ (Kyber-768)
+    supported SIG  :  Classical (ECDSA)  PQ (Dilithium)
+
+══════════════════════════════════════
+  SERVER   Step 3   : Receive ServerHello  [Gateway → Server]
+══════════════════════════════════════
+  [SRV]  ServerHello received
+    proposed KEM  : Classical (X25519)
+    proposed SIG  : Classical (ECDSA)
+  [SRV]  Gateway nonce received
+
+══════════════════════════════════════
+  SERVER   Step 4   : Send ConfirmMode  [Server → Gateway]
+══════════════════════════════════════
+  [SRV]  Mode selection confirmed
+    locked KEM : Classical
+    locked SIG : Classical
+
+══════════════════════════════════════
+  SERVER   Step 6   : Send KeyExchange  [Server → Gateway]
+══════════════════════════════════════
+
+══════════════════════════════════════
+  SERVER   Step 7   : Receive KeyExchange  [Gateway → Server]
+══════════════════════════════════════
+
+══════════════════════════════════════
+  SERVER   Step 8   : Derive session keys via HKDF  [Internal]
+══════════════════════════════════════
+  [SRV]  Session keys ready
+  [SRV]  Layer-2 frame authentication on (right after the key exchange)
+
+  ┌── CERTIFICATE EXCHANGE (mutual authentication) ──────────────────────
+  │  signature mode : Ed25519
+  │  trust anchor   : baked-in CA public key, 32 B, SHA-256 7a980593819e509813a1017ebe00d0d48a98e73cc33e45f90f2e0558526fa57f
+  │  own identity   : CN=device-03, public key SHA-256 d851e38024dd75f99c0d28009922160d3c9d30633ac94cac585b658aa97700b0
+  │  message order  : Server cert → Gateway cert → verify → Server CertVerify → Gateway CertVerify
+  └───────────────────────────────────────────────────────────────────────
+
+══════════════════════════════════════
+  SERVER   Step 10  : Send own certificate  [Server → Gateway]  (baked-in, CA-issued)
+══════════════════════════════════════
+    presenting the baked-in Ed25519 certificate (the one matching the negotiated mode);
+    it was issued by the CA at enrollment — the CA is not contacted now
+    certificate   : 234 bytes DER, SHA-256 efbce5d4a6947b6c343ddb8b4df7cb60ed8568b51e42057bd94a23e5140b5720
+    serial        : 00c2fd84c5615bd9a2c56ff9a83a6bc119
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=device-03
+    validity      : 2026-11-22 15:41:07 UTC  ->  2027-11-22 15:41:07 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 d851e38024dd75f99c0d28009922160d3c9d30633ac94cac585b658aa97700b0
+    → sent MSG_SIGNED_CERTIFICATE (0x06): 238 B payload + 5 B frame header = 243 B on the wire
+    transcript SHA-256 (after Server certificate): 64b8fee170c719209cbc7db234cc67f773712709646d485ed56ec225a5b2f316
+
+══════════════════════════════════════
+  SERVER   Step 12  : Receive Gateway certificate  [Gateway → Server]
+══════════════════════════════════════
+    ← received MSG_SIGNED_CERTIFICATE (0x06): 244 B payload (cert_len field = 240) + 5 B frame header
+    what the Gateway claims to be (nothing below is trusted yet):
+    certificate   : 240 bytes DER, SHA-256 dc08fc96f304627dd3380713cb221e20cc2a5d1060537d73adaaeca5ef230df8
+    serial        : 00af02a8e7aab647742972eee707a9add6
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=Gateway-Node-01
+    validity      : 2026-11-22 15:41:07 UTC  ->  2027-11-22 15:41:07 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 825a89cbe4834f4d5a827be2f39e49239e7fbe283e3b8e7ee9308611867c7da6
+    transcript SHA-256 (after Gateway certificate): b2317f0c1c3da0133b997f62494a56bac5a6bea0f8af8b0d298f4c9f2c0dd82a
+
+══════════════════════════════════════
+  SERVER   Step 13  : Verify Gateway certificate against baked-in CA public key  [Internal]
+══════════════════════════════════════
+    ┌─ certificate check — Ed25519, against the baked-in CA public key
+    │  trust anchor  : CA public key, 32 bytes, SHA-256 7a980593819e509813a1017ebe00d0d48a98e73cc33e45f90f2e0558526fa57f
+    │  1. structure  : ✓ well-formed — 240 bytes = TBSCertificate 163 B + signatureValue 64 B
+    │  2. issuer     : ✓ CN=IoT-Local-CA — the CA this node trusts
+    │  3. subject    : ✓ CN=Gateway-Node-01 — the peer we expect
+    │  4. subject key: ✓ 32 bytes raw (Ed25519 expects 32) — SHA-256 825a89cbe4834f4d5a827be2f39e49239e7fbe283e3b8e7ee9308611867c7da6
+    │  5. CA signature: ✓ Ed25519 (OID 1.3.101.112), 64-byte signature over the 163-byte TBS verifies under the CA key
+    │  6. validity   : ✓ 2026-11-22 15:41:07 UTC -> 2027-11-22 15:41:07 UTC, now inside (364 days left)
+    └─ ACCEPTED — subject key extracted for later use
+  [SRV]  Gateway certificate verified against baked-in CA public key ✓
+    Gateway's public key (32 bytes, SHA-256 825a89cbe4834f4d5a827be2f39e49239e7fbe283e3b8e7ee9308611867c7da6) is now the key its CertVerify must match
+
+══════════════════════════════════════
+  SERVER   Step 13  : Send CertVerify (proof of key possession)  [Server → Gateway]
+══════════════════════════════════════
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "server" | 0x00 | "Ed25519" | 0x00 | transcript hash  (68 bytes)
+    │  role label     : "server" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 b2317f0c1c3da0133b997f62494a56bac5a6bea0f8af8b0d298f4c9f2c0dd82a
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 55014b68cd99e508f0fd24717dc6a653...
+    → sent MSG_CERT_VERIFY (0x09): 66 B payload + 5 B frame header = 71 B on the wire
+    transcript SHA-256 (after Server CertVerify): dbbbe071ddb6f10d3bf5227d8c1812cb97c7ba792d038662032a67cbc32c1d86
+
+══════════════════════════════════════
+  SERVER   Step 13  : Receive CertVerify (proof of key possession)  [Gateway → Server]
+══════════════════════════════════════
+    ← received MSG_CERT_VERIFY (0x09): 66 B payload + 5 B frame header
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "gateway" | 0x00 | "Ed25519" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "gateway" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 dbbbe071ddb6f10d3bf5227d8c1812cb97c7ba792d038662032a67cbc32c1d86
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs, and the Server's CertVerify
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 825a89cbe4834f4d5a827be2f39e49239e7fbe283e3b8e7ee9308611867c7da6
+  [SRV]  Gateway proved possession of its certificate's key ✓
+    transcript SHA-256 (after Gateway CertVerify — feeds the Finished HMACs): 415c74b11de6cfaf426a5efeca132aa1d4a5afe736ac3e62001d21dbeb645f5b
+  [SRV]  Mutual authentication complete ✓ — both sides proved identity from the same CA
+
+══════════════════════════════════════
+  SERVER   Step 14  : Send Finished (HMAC proof)  [Server → Gateway]
+══════════════════════════════════════
+  [SRV]  Server HMAC proof sent
+
+══════════════════════════════════════
+  SERVER   Step 15  : Receive Finished (HMAC proof)  [Gateway → Server]
+══════════════════════════════════════
+  [SRV]  Gateway HMAC proof verified ✓
+
+  ╔══════════════════════════════════════╗
+  ║    HANDSHAKE COMPLETE ✓                ║
+  ╚══════════════════════════════════════╝
+  [SRV]  Layer-2 frames authenticated before the handshake completed ✓
+
+══════════════════════════════════════
+  SESSION ACTIVE  (data loop — Ctrl-C to stop)
+══════════════════════════════════════
+  [SRV] → STREAM_OPEN id=1 type=device-heartbeat
+  [SRV] → STREAM_OPEN id=2 type=undefined (proposed 'oxygen-saturation-trend', 3 field(s), declaration attached)
+  [SYNTH] synthetic data on (seed 1, speed x2.0)
+  [SRV] ←  STREAM_ACCEPT id=1 (2 ms after OPEN)
+  [SYNTH] stream 1 (device-heartbeat): generating modelled data, one record every 2500 ms
+  [SRV]  ← Rekey request received during data phase
+
+  ┌─  REKEY FLOW (risk escalation) ──────────────────────┐
+  [SRV]  Escalating modes due to risk trigger...
+  [SRV]  Rekey acknowledged by server
+
+══════════════════════════════════════
+  SERVER   Step 6   : Send KeyExchange  [Server → Gateway]
+══════════════════════════════════════
+
+══════════════════════════════════════
+  SERVER   Step 7   : Receive KeyExchange  [Gateway → Server]
+══════════════════════════════════════
+
+══════════════════════════════════════
+  SERVER   Step 8   : Derive session keys via HKDF  [Internal]
+══════════════════════════════════════
+  [SRV]  Session keys ready
+
+  ┌── CERTIFICATE EXCHANGE (mutual authentication) ──────────────────────
+  │  signature mode : Ed25519
+  │  trust anchor   : baked-in CA public key, 32 B, SHA-256 7a980593819e509813a1017ebe00d0d48a98e73cc33e45f90f2e0558526fa57f
+  │  own identity   : CN=device-03, public key SHA-256 d851e38024dd75f99c0d28009922160d3c9d30633ac94cac585b658aa97700b0
+  │  message order  : Server cert → Gateway cert → verify → Server CertVerify → Gateway CertVerify
+  └───────────────────────────────────────────────────────────────────────
+
+══════════════════════════════════════
+  SERVER   Step 10  : Send own certificate  [Server → Gateway]  (baked-in, CA-issued)
+══════════════════════════════════════
+    presenting the baked-in Ed25519 certificate (the one matching the negotiated mode);
+    it was issued by the CA at enrollment — the CA is not contacted now
+    certificate   : 234 bytes DER, SHA-256 efbce5d4a6947b6c343ddb8b4df7cb60ed8568b51e42057bd94a23e5140b5720
+    serial        : 00c2fd84c5615bd9a2c56ff9a83a6bc119
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=device-03
+    validity      : 2026-11-22 15:41:07 UTC  ->  2027-11-22 15:41:07 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 d851e38024dd75f99c0d28009922160d3c9d30633ac94cac585b658aa97700b0
+    → sent MSG_SIGNED_CERTIFICATE (0x06): 238 B payload + 5 B frame header = 243 B on the wire
+    transcript SHA-256 (after Server certificate): 084e9fd3200abe61efa4a24515916a16f09bdeac4a45844db35f443b673ecdd1
+
+══════════════════════════════════════
+  SERVER   Step 12  : Receive Gateway certificate  [Gateway → Server]
+══════════════════════════════════════
+    ← received MSG_SIGNED_CERTIFICATE (0x06): 244 B payload (cert_len field = 240) + 5 B frame header
+    what the Gateway claims to be (nothing below is trusted yet):
+    certificate   : 240 bytes DER, SHA-256 dc08fc96f304627dd3380713cb221e20cc2a5d1060537d73adaaeca5ef230df8
+    serial        : 00af02a8e7aab647742972eee707a9add6
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=Gateway-Node-01
+    validity      : 2026-11-22 15:41:07 UTC  ->  2027-11-22 15:41:07 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 825a89cbe4834f4d5a827be2f39e49239e7fbe283e3b8e7ee9308611867c7da6
+    transcript SHA-256 (after Gateway certificate): 320c69fb42d42b0f4dda319c2c2c6550a22419e5c148a06d1121281f9dff0ced
+
+══════════════════════════════════════
+  SERVER   Step 13  : Verify Gateway certificate against baked-in CA public key  [Internal]
+══════════════════════════════════════
+    ┌─ certificate check — Ed25519, against the baked-in CA public key
+    │  trust anchor  : CA public key, 32 bytes, SHA-256 7a980593819e509813a1017ebe00d0d48a98e73cc33e45f90f2e0558526fa57f
+    │  1. structure  : ✓ well-formed — 240 bytes = TBSCertificate 163 B + signatureValue 64 B
+    │  2. issuer     : ✓ CN=IoT-Local-CA — the CA this node trusts
+    │  3. subject    : ✓ CN=Gateway-Node-01 — the peer we expect
+    │  4. subject key: ✓ 32 bytes raw (Ed25519 expects 32) — SHA-256 825a89cbe4834f4d5a827be2f39e49239e7fbe283e3b8e7ee9308611867c7da6
+    │  5. CA signature: ✓ Ed25519 (OID 1.3.101.112), 64-byte signature over the 163-byte TBS verifies under the CA key
+    │  6. validity   : ✓ 2026-11-22 15:41:07 UTC -> 2027-11-22 15:41:07 UTC, now inside (364 days left)
+    └─ ACCEPTED — subject key extracted for later use
+  [SRV]  Gateway certificate verified against baked-in CA public key ✓
+    Gateway's public key (32 bytes, SHA-256 825a89cbe4834f4d5a827be2f39e49239e7fbe283e3b8e7ee9308611867c7da6) is now the key its CertVerify must match
+
+══════════════════════════════════════
+  SERVER   Step 13  : Send CertVerify (proof of key possession)  [Server → Gateway]
+══════════════════════════════════════
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "server" | 0x00 | "Ed25519" | 0x00 | transcript hash  (68 bytes)
+    │  role label     : "server" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 320c69fb42d42b0f4dda319c2c2c6550a22419e5c148a06d1121281f9dff0ced
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 6115823a19e529a3d8ee6b33361f6810...
+    → sent MSG_CERT_VERIFY (0x09): 66 B payload + 5 B frame header = 71 B on the wire
+    transcript SHA-256 (after Server CertVerify): 4554f4ae911a77d1cb38b51fba3e100ad1d8aede9311276f8a63c218e2e8402c
+
+══════════════════════════════════════
+  SERVER   Step 13  : Receive CertVerify (proof of key possession)  [Gateway → Server]
+══════════════════════════════════════
+    ← received MSG_CERT_VERIFY (0x09): 66 B payload + 5 B frame header
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "gateway" | 0x00 | "Ed25519" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "gateway" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 4554f4ae911a77d1cb38b51fba3e100ad1d8aede9311276f8a63c218e2e8402c
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs, and the Server's CertVerify
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 825a89cbe4834f4d5a827be2f39e49239e7fbe283e3b8e7ee9308611867c7da6
+  [SRV]  Gateway proved possession of its certificate's key ✓
+    transcript SHA-256 (after Gateway CertVerify — feeds the Finished HMACs): 2ee9df14ef86392324e183ae4dcce52115a64f389452075cce4443ebcdb0be61
+  [SRV]  Mutual authentication complete ✓ — both sides proved identity from the same CA
+  [SRV]  New session keys active ✓
+  └──────────────────────────────────────────────────────┘
+  [SRV] ←  STREAM_ACCEPT id=2 (207 ms after OPEN)
+  [SYNTH] stream 2 (oxygen-saturation-trend): generating modelled data, one record every 500 ms
+  [SYNTH] → stream 2 seq=0: {"type":"oxygen-saturation-trend","seq":1,"t_ms":500,"pid":"P-176389","spo2":98,"heart_rate":78}
+  [SRV] ←  stream 1 (seq=1) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":1,"t_ms":500,"pid":"P-176389","spo2":98,"heart_rate":78}"
+  [SYNTH] → stream 2 seq=1: {"type":"oxygen-saturation-trend","seq":2,"t_ms":1001,"pid":"P-176389","spo2":98,"heart_rate":78}
+  [SRV] ←  stream 1 (seq=2) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":2,"t_ms":1001,"pid":"P-176389","spo2":98,"heart_rate":78}"
+  [SRV] ←  stream 1 (seq=3) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":3,"t_ms":1500,"pid":"P-176389","spo2":98,"heart_rate":78}"
+  [SRV] ←  stream 1 (seq=4) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":4,"t_ms":2000,"pid":"P-176389","spo2":98,"heart_rate":78}"
+  [SYNTH] → stream 1 seq=4: {"type":"heartbeat","seq":1,"t_ms":2500,"pid":"P-176389","uptime_s":2,"rssi":-63,"fw":"1.4.2","status":"ok"}
+  [SRV] ←  stream 1 (seq=5) from server-a (their hop PQ): "echo: {"type":"heartbeat","seq":1,"t_ms":2500,"pid":"P-176389","uptime_s":2,"rssi":-63,"fw":"1.4.2","status":"ok"}"
+  [SRV] ←  stream 1 (seq=6) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":5,"t_ms":2500,"pid":"P-176389","spo2":98,"heart_rate":78}"
+  [SRV] ←  stream 1 (seq=7) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":6,"t_ms":3001,"pid":"P-176389","spo2":98,"heart_rate":78}"
+  [SRV] ←  stream 1 (seq=8) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":7,"t_ms":3500,"pid":"P-176389","spo2":98,"heart_rate":78}"
+  [SRV] ←  stream 1 (seq=9) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":8,"t_ms":4001,"pid":"P-176389","spo2":97,"heart_rate":79}"
+  [SRV] ←  stream 1 (seq=10) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":9,"t_ms":4500,"pid":"P-176389","spo2":97,"heart_rate":81}"
+  [SYNTH] → stream 1 seq=10: {"type":"heartbeat","seq":2,"t_ms":5000,"pid":"P-176389","uptime_s":5,"rssi":-52,"fw":"1.4.2","status":"ok"}
+  [SYNTH] device-heartbeat                   sent 2 records, 252 bytes
+  [SYNTH] oxygen-saturation-trend            sent 9 records, 1034 bytes
+  [SRV] ←  stream 1 (seq=11) from server-a (their hop PQ): "echo: {"type":"heartbeat","seq":2,"t_ms":5000,"pid":"P-176389","uptime_s":5,"rssi":-52,"fw":"1.4.2","status":"ok"}"
+  [SRV] ←  stream 1 (seq=12) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":10,"t_ms":5000,"pid":"P-176389","spo2":97,"heart_rate":80}"
+  [SRV] ←  stream 1 (seq=13) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":11,"t_ms":5500,"pid":"P-176389","spo2":98,"heart_rate":78}"
+  [SRV] ←  stream 1 (seq=14) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":12,"t_ms":6001,"pid":"P-176389","spo2":98,"heart_rate":78}"
+  [SRV] ←  stream 1 (seq=15) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":13,"t_ms":6500,"pid":"P-176389","spo2":98,"heart_rate":78}"
+  [SRV] ←  stream 1 (seq=16) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":14,"t_ms":7000,"pid":"P-176389","spo2":98,"heart_rate":78}"
+  [SRV] ←  stream 1 (seq=17) from server-a (their hop PQ): "echo: {"type":"heartbeat","seq":3,"t_ms":7500,"pid":"P-176389","uptime_s":7,"rssi":-64,"fw":"1.4.2","status":"ok"}"
+  [SRV] ←  stream 1 (seq=18) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":15,"t_ms":7500,"pid":"P-176389","spo2":98,"heart_rate":77}"
+  [SRV] ←  stream 1 (seq=19) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":16,"t_ms":8000,"pid":"P-176389","spo2":98,"heart_rate":76}"
+  [SRV] ←  stream 1 (seq=20) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":17,"t_ms":8501,"pid":"P-176389","spo2":98,"heart_rate":77}"
+  [SRV] ←  stream 1 (seq=21) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":18,"t_ms":9000,"pid":"P-176389","spo2":98,"heart_rate":77}"
+  [SRV] ←  stream 1 (seq=22) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":19,"t_ms":9500,"pid":"P-176389","spo2":98,"heart_rate":75}"
+  [SYNTH] device-heartbeat                   sent 4 records, 506 bytes
+  [SYNTH] oxygen-saturation-trend            sent 19 records, 2194 bytes
+  [SRV] ←  stream 1 (seq=23) from server-a (their hop PQ): "echo: {"type":"heartbeat","seq":4,"t_ms":10000,"pid":"P-176389","uptime_s":10,"rssi":-57,"fw":"1.4.2","status":"ok"}"
+  [SRV] ←  stream 1 (seq=24) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":20,"t_ms":10000,"pid":"P-176389","spo2":98,"heart_rate":75}"
+  [SRV] ←  stream 1 (seq=25) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":21,"t_ms":10500,"pid":"P-176389","spo2":98,"heart_rate":75}"
+  [SRV] ←  stream 1 (seq=26) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":22,"t_ms":11001,"pid":"P-176389","spo2":98,"heart_rate":76}"
+  [SRV] ←  stream 1 (seq=27) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":23,"t_ms":11500,"pid":"P-176389","spo2":98,"heart_rate":77}"
+  [SRV] ←  stream 1 (seq=28) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":24,"t_ms":12001,"pid":"P-176389","spo2":98,"heart_rate":77}"
+  [SRV] ←  stream 1 (seq=29) from server-a (their hop PQ): "echo: {"type":"heartbeat","seq":5,"t_ms":12500,"pid":"P-176389","uptime_s":12,"rssi":-50,"fw":"1.4.2","status":"ok"}"
+  [SRV] ←  stream 1 (seq=30) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":25,"t_ms":12500,"pid":"P-176389","spo2":98,"heart_rate":77}"
+  [SRV] ←  stream 1 (seq=31) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":26,"t_ms":13001,"pid":"P-176389","spo2":98,"heart_rate":75}"
+  [SRV] ←  stream 1 (seq=32) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":27,"t_ms":13500,"pid":"P-176389","spo2":97,"heart_rate":74}"
+  [SRV] ←  stream 1 (seq=33) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":28,"t_ms":14000,"pid":"P-176389","spo2":97,"heart_rate":73}"
+  [SRV] ←  stream 1 (seq=34) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":29,"t_ms":14500,"pid":"P-176389","spo2":98,"heart_rate":74}"
+  [SYNTH] device-heartbeat                   sent 6 records, 762 bytes
+  [SYNTH] oxygen-saturation-trend            sent 29 records, 3364 bytes
+  [SRV] ←  stream 1 (seq=35) from server-a (their hop PQ): "echo: {"type":"heartbeat","seq":6,"t_ms":15000,"pid":"P-176389","uptime_s":15,"rssi":-64,"fw":"1.4.2","status":"ok"}"
+  [SRV] ←  stream 1 (seq=36) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":30,"t_ms":15000,"pid":"P-176389","spo2":97,"heart_rate":75}"
+  [SRV] ←  stream 1 (seq=37) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":31,"t_ms":15501,"pid":"P-176389","spo2":98,"heart_rate":74}"
+  [SRV] ←  stream 1 (seq=38) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":32,"t_ms":16000,"pid":"P-176389","spo2":98,"heart_rate":74}"
+  [SRV] ←  stream 1 (seq=39) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":33,"t_ms":16501,"pid":"P-176389","spo2":98,"heart_rate":74}"
+  [SRV] ←  stream 1 (seq=40) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":34,"t_ms":17000,"pid":"P-176389","spo2":98,"heart_rate":75}"
+  [SRV] ←  stream 1 (seq=41) from server-a (their hop PQ): "echo: {"type":"heartbeat","seq":7,"t_ms":17500,"pid":"P-176389","uptime_s":17,"rssi":-60,"fw":"1.4.2","status":"ok"}"
+  [SRV] ←  stream 1 (seq=42) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":35,"t_ms":17501,"pid":"P-176389","spo2":98,"heart_rate":75}"
+  [SRV] ←  stream 1 (seq=43) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":36,"t_ms":18001,"pid":"P-176389","spo2":98,"heart_rate":76}"
+  [SRV] ←  stream 1 (seq=44) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":37,"t_ms":18501,"pid":"P-176389","spo2":98,"heart_rate":76}"
+  [SRV] ←  stream 1 (seq=45) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":38,"t_ms":19000,"pid":"P-176389","spo2":97,"heart_rate":75}"
+  [SRV] ←  stream 1 (seq=46) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":39,"t_ms":19501,"pid":"P-176389","spo2":98,"heart_rate":75}"
+  [SYNTH] device-heartbeat                   sent 8 records, 1018 bytes
+  [SYNTH] oxygen-saturation-trend            sent 39 records, 4534 bytes
+  [SRV] ←  stream 1 (seq=47) from server-a (their hop PQ): "echo: {"type":"heartbeat","seq":8,"t_ms":20000,"pid":"P-176389","uptime_s":20,"rssi":-56,"fw":"1.4.2","status":"ok"}"
+  [SRV] ←  stream 1 (seq=48) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":40,"t_ms":20000,"pid":"P-176389","spo2":97,"heart_rate":74}"
+  [SRV] ←  stream 1 (seq=49) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":41,"t_ms":20500,"pid":"P-176389","spo2":98,"heart_rate":75}"
+  [SRV] ←  stream 1 (seq=50) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":42,"t_ms":21000,"pid":"P-176389","spo2":97,"heart_rate":74}"
+  [SRV] ←  stream 1 (seq=51) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":43,"t_ms":21500,"pid":"P-176389","spo2":97,"heart_rate":74}"
+  [SRV] ←  stream 1 (seq=52) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":44,"t_ms":22001,"pid":"P-176389","spo2":97,"heart_rate":73}"
+  [SRV] ←  stream 1 (seq=53) from server-a (their hop PQ): "echo: {"type":"heartbeat","seq":9,"t_ms":22500,"pid":"P-176389","uptime_s":22,"rssi":-62,"fw":"1.4.2","status":"ok"}"
+  [SRV] ←  stream 1 (seq=54) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":45,"t_ms":22500,"pid":"P-176389","spo2":97,"heart_rate":74}"
+  [SRV] ←  stream 1 (seq=55) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":46,"t_ms":23000,"pid":"P-176389","spo2":97,"heart_rate":74}"
+  [SRV] ←  stream 1 (seq=56) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":47,"t_ms":23500,"pid":"P-176389","spo2":97,"heart_rate":75}"
+  [SRV] ←  stream 1 (seq=57) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":48,"t_ms":24000,"pid":"P-176389","spo2":97,"heart_rate":75}"
+  [SRV] ←  stream 1 (seq=58) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":49,"t_ms":24500,"pid":"P-176389","spo2":97,"heart_rate":76}"
+  [SYNTH] device-heartbeat                   sent 10 records, 1275 bytes
+  [SYNTH] oxygen-saturation-trend            sent 49 records, 5704 bytes
+  [SRV] ←  stream 1 (seq=59) from server-a (their hop PQ): "echo: {"type":"heartbeat","seq":10,"t_ms":25000,"pid":"P-176389","uptime_s":25,"rssi":-59,"fw":"1.4.2","status":"ok"}"
+  [SRV] ←  stream 1 (seq=60) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":50,"t_ms":25000,"pid":"P-176389","spo2":97,"heart_rate":75}"
+  [SRV] ←  stream 1 (seq=61) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":51,"t_ms":25501,"pid":"P-176389","spo2":97,"heart_rate":74}"
+  [SRV] ←  stream 1 (seq=62) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":52,"t_ms":26000,"pid":"P-176389","spo2":97,"heart_rate":74}"
+  [SRV] ←  stream 1 (seq=63) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":53,"t_ms":26500,"pid":"P-176389","spo2":97,"heart_rate":73}"
+  [SRV] ←  stream 1 (seq=64) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":54,"t_ms":27000,"pid":"P-176389","spo2":97,"heart_rate":74}"
+  [SRV] ←  stream 1 (seq=65) from server-a (their hop PQ): "echo: {"type":"heartbeat","seq":11,"t_ms":27500,"pid":"P-176389","uptime_s":27,"rssi":-54,"fw":"1.4.2","status":"ok"}"
+  [SRV] ←  stream 1 (seq=66) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":55,"t_ms":27500,"pid":"P-176389","spo2":97,"heart_rate":73}"
+  [SRV] ←  stream 1 (seq=67) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":56,"t_ms":28001,"pid":"P-176389","spo2":97,"heart_rate":74}"
+  [SRV] ←  stream 1 (seq=68) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":57,"t_ms":28500,"pid":"P-176389","spo2":97,"heart_rate":75}"
+  [SRV] ←  stream 1 (seq=69) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":58,"t_ms":29001,"pid":"P-176389","spo2":97,"heart_rate":75}"
+  [SRV] ←  stream 1 (seq=70) from server-a (their hop PQ): "echo: {"type":"oxygen-saturation-trend","seq":59,"t_ms":29501,"pid":"P-176389","spo2":97,"heart_rate":75}"
+  [SYNTH] device-heartbeat                   sent 12 records, 1533 bytes
+  [SYNTH] oxygen-saturation-trend            sent 59 records, 6874 bytes
+  [SRV] ←  stream 1 (seq=71) from server-a (their hop PQ): "echo: {"type":"heartbeat","seq":12,"t_ms":30001,"pid":"P-176389","uptime_s":30,"rssi":-59,"fw":"1.4.2","status":"ok"}"
+  [SYNTH] device-heartbeat                   sent 14 records, 1791 bytes
+  [SYNTH] oxygen-saturation-trend            sent 70 records, 8161 bytes
+[NET] Connection closed by peer
+  [SRV ERROR]  Data loop error
+
+  [SRV] Session ended.

@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PoC Demo — mockup (standalone)</title>
+<!--
+  Standalone build of the approved mockup. Open in any browser.
+  ?step=N (1-11) opens a given step. Arrow keys / space step through.
+  The markup inside <template id="tpl"> and the Component script are the design reference:
+  {{ path }} = value from renderVals(), <sc-if value> = conditional, <sc-for list as> = loop, onClick="{{ fn }}" = handler.
+  The small runtime at the bottom only exists to render this file; the real app replaces renderVals() with state from events.
+-->
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&amp;family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#3D3D3D}a:hover{color:#1F1F1F}
+.d{font-family:'Archivo',sans-serif;font-stretch:118%;font-weight:800;letter-spacing:-0.01em}
+.m{font-family:'JetBrains Mono',monospace}
+@keyframes flow{0%{transform:translateX(0);opacity:0}12%{opacity:1}88%{opacity:1}100%{transform:translateX(var(--d));opacity:0}}
+@keyframes flowBack{0%{transform:translateX(var(--d));opacity:0}12%{opacity:1}88%{opacity:1}100%{transform:translateX(0);opacity:0}}
+@keyframes bounce{0%{transform:translateX(0)}50%{transform:translateX(var(--d))}100%{transform:translateX(0)}}
+@keyframes load{0%{width:8%}100%{width:92%}}
+@keyframes glow{0%,100%{box-shadow:0 0 0 0 rgba(255,255,255,.35)}50%{box-shadow:0 0 0 8px rgba(255,255,255,0)}}
+.pkt{animation:flow 2.4s linear infinite}
+.pktb{animation:flowBack 2.4s linear infinite;animation-delay:1.2s}
+.bnc{animation:bounce 1.6s ease-in-out infinite}
+.load{animation:load 1.4s ease-out infinite alternate}
+.glow{animation:glow 1.8s ease-in-out infinite}
+</style>
+
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#D3DAE1}
+#stage{position:absolute;width:1600px;height:900px;transform-origin:0 0}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<template id="tpl">
+
+
+<div style="width:1600px;height:900px;position:relative;overflow:hidden;font-family:Inter,sans-serif;color:#3D3D3D;background:radial-gradient(ellipse 900px 620px at 88% 12%, rgba(118,163,214,0.55), transparent 70%), radial-gradient(ellipse 720px 480px at 4% 0%, rgba(160,190,222,0.5), transparent 70%), radial-gradient(ellipse 640px 420px at 92% 98%, rgba(228,216,188,0.5), transparent 70%), #D3DAE1">
+
+<header style="position:absolute;left:40px;top:0;width:1520px;height:64px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #3D3D3D">
+<span class="d" style="font-size:24px">PoC Demo</span>
+<div style="display:flex;align-items:center;gap:12px">
+<div style="display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.85);font-size:13px"><span style="width:8px;height:8px;border-radius:50%;background:#3E6FA8"></span><b>REPLAY</b><span class="m" style="color:#535A63">full-demo.jsonl</span></div>
+<div role="group" aria-label="Detail level" style="display:flex;padding:3px;border-radius:999px;background:rgba(255,255,255,.5)">
+<button type="button" onClick="{{ setStory }}" style="border:0;padding:8px 14px;border-radius:999px;font:600 13px Inter,sans-serif;color:#3D3D3D;cursor:pointer;{{ storyBtn }}">Story</button>
+<button type="button" onClick="{{ setEng }}" style="border:0;padding:8px 14px;border-radius:999px;font:600 13px Inter,sans-serif;color:#3D3D3D;cursor:pointer;{{ engBtn }}">Engineer</button>
+</div>
+</div>
+</header>
+
+<nav aria-label="Chapters" style="position:absolute;left:40px;top:80px;width:1520px;display:flex;gap:8px;align-items:center">
+<sc-for list="{{ chapters }}" as="c" hint-placeholder-count="5">
+<button type="button" onClick="{{ c.go }}" style="border:0;padding:10px 18px;border-radius:999px;font:600 14px Inter,sans-serif;cursor:pointer;{{ c.style }}">{{ c.label }}</button>
+</sc-for>
+<span style="margin-left:auto;font-size:13px;color:#535A63">Step {{ stepNo }} of 11</span>
+</nav>
+
+<section aria-label="Network" style="position:absolute;left:40px;top:136px;width:1000px;height:568px;background:rgba(255,255,255,.32);border:1px solid rgba(61,61,61,.12);border-radius:20px">
+
+<div style="position:absolute;left:20px;top:24px;font-size:11px;font-weight:700;letter-spacing:.12em;color:#535A63">DEVICES · ESP32 · STREAMS</div>
+<div style="position:absolute;left:320px;top:14px;font-size:11px;font-weight:700;letter-spacing:.12em;color:#535A63">GATEWAY · KR260</div>
+<div style="position:absolute;left:760px;top:24px;font-size:11px;font-weight:700;letter-spacing:.12em;color:#535A63">SERVERS · AWS</div>
+
+<span aria-hidden="true" style="position:absolute;left:256px;width:64px;height:0;{{ d1.line }}"></span>
+<span aria-hidden="true" style="position:absolute;left:256px;width:64px;height:0;{{ d2.line }}"></span>
+<span aria-hidden="true" style="position:absolute;left:256px;width:64px;height:0;{{ d3.line }}"></span>
+<span aria-hidden="true" style="position:absolute;left:680px;width:80px;height:0;{{ sA.line }}"></span>
+<span aria-hidden="true" style="position:absolute;left:680px;width:80px;height:0;{{ sAq.line }}"></span>
+<span aria-hidden="true" style="position:absolute;left:680px;width:80px;height:0;{{ sB.line }}"></span>
+<span aria-hidden="true" style="position:absolute;left:680px;top:458px;width:80px;height:0;{{ jevLine }}"></span>
+
+<sc-if value="{{ d1.pk }}" hint-placeholder-val="{{ true }}"><span class="{{ d1.pkCls }}" style="position:absolute;left:256px;border-radius:50%;--d:50px;{{ d1.pkStyle }}"></span></sc-if>
+<sc-if value="{{ d1.two }}" hint-placeholder-val="{{ false }}"><span class="pktb" style="position:absolute;left:256px;border-radius:50%;--d:50px;{{ d1.pkStyle }}"></span></sc-if>
+<sc-if value="{{ d2.pk }}" hint-placeholder-val="{{ false }}"><span class="{{ d2.pkCls }}" style="position:absolute;left:256px;border-radius:50%;--d:50px;{{ d2.pkStyle }}"></span></sc-if>
+<sc-if value="{{ d2.two }}" hint-placeholder-val="{{ false }}"><span class="pktb" style="position:absolute;left:256px;border-radius:50%;--d:50px;{{ d2.pkStyle }}"></span></sc-if>
+<sc-if value="{{ d3.pk }}" hint-placeholder-val="{{ false }}"><span class="{{ d3.pkCls }}" style="position:absolute;left:256px;border-radius:50%;--d:50px;{{ d3.pkStyle }}"></span></sc-if>
+<sc-if value="{{ d3.x }}" hint-placeholder-val="{{ false }}"><span style="position:absolute;left:274px;top:430px;width:28px;height:28px;border-radius:50%;background:#A33A2E;color:#FFFFFF;display:flex;align-items:center;justify-content:center"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"><path d="M2 2l8 8M10 2l-8 8"></path></svg></span></sc-if>
+<sc-if value="{{ sA.pk }}" hint-placeholder-val="{{ false }}"><span class="pkt" style="position:absolute;left:680px;top:111px;width:10px;height:10px;border-radius:50%;background:#3E6FA8;--d:68px"></span></sc-if>
+<sc-if value="{{ sAq.pk }}" hint-placeholder-val="{{ false }}"><span class="pkt" style="position:absolute;left:680px;top:137px;width:14px;height:14px;border-radius:50%;background:#D9822B;border:2px solid #FFFFFF;box-sizing:border-box;--d:64px;animation-delay:.5s"></span></sc-if>
+<sc-if value="{{ sB.pk }}" hint-placeholder-val="{{ false }}"><span class="pkt" style="position:absolute;left:680px;top:279px;width:10px;height:10px;border-radius:50%;background:#3E6FA8;--d:68px;animation-delay:1s"></span></sc-if>
+<sc-if value="{{ jevBusy }}" hint-placeholder-val="{{ false }}"><span class="bnc" style="position:absolute;left:680px;top:452px;width:12px;height:12px;border-radius:50%;background:#3D3D3D;border:2px solid #FFFFFF;box-sizing:border-box;--d:66px"></span></sc-if>
+
+<sc-if value="{{ d1.hasCount }}" hint-placeholder-val="{{ false }}"><span style="position:absolute;left:260px;top:90px;width:56px;text-align:center;font-size:10px;font-weight:700;color:#3D3D3D">{{ d1.count }}</span></sc-if>
+<div style="position:absolute;left:20px;top:56px;width:236px;height:120px;box-sizing:border-box;padding:10px 12px;border-radius:16px;display:flex;flex-direction:column;gap:6px;{{ d1.card }}">
+<span style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span style="display:flex;align-items:center;gap:8px"><svg width="20" height="20" viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="#3D3D3D" stroke-width="1.8"><rect x="7" y="7" width="14" height="14" rx="2"></rect><path d="M11 3v4M17 3v4M11 21v4M17 21v4M3 11h4M3 17h4M21 11h4M21 17h4"></path></svg><span style="font-size:12px;line-height:15px"><b style="font-size:14px">ESP32-01</b><br><span style="color:#535A63">Bedside monitor</span></span></span><span style="font-size:10px;font-weight:700;letter-spacing:.06em;padding:3px 7px;border-radius:999px;white-space:nowrap;{{ d1.pillStyle }}">{{ d1.pill }}</span></span>
+<sc-if value="{{ d1.noStreams }}" hint-placeholder-val="{{ false }}"><span style="font-size:11px;color:#535A63">no data streams yet</span></sc-if>
+<sc-for list="{{ d1.streams }}" as="st" hint-placeholder-count="2"><span style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 8px;border-radius:8px;font-size:11px;line-height:16px;{{ st.style }}"><span>{{ st.name }}</span><b>{{ st.status }}</b></span></sc-for>
+</div>
+<sc-if value="{{ d2.hasCount }}" hint-placeholder-val="{{ false }}"><span style="position:absolute;left:260px;top:254px;width:56px;text-align:center;font-size:10px;font-weight:700;color:#3D3D3D">{{ d2.count }}</span></sc-if>
+<div style="position:absolute;left:20px;top:220px;width:236px;height:120px;box-sizing:border-box;padding:10px 12px;border-radius:16px;display:flex;flex-direction:column;gap:6px;{{ d2.card }}">
+<span style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span style="display:flex;align-items:center;gap:8px"><svg width="20" height="20" viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="#3D3D3D" stroke-width="1.8"><rect x="7" y="7" width="14" height="14" rx="2"></rect><path d="M11 3v4M17 3v4M11 21v4M17 21v4M3 11h4M3 17h4M21 11h4M21 17h4"></path></svg><span style="font-size:12px;line-height:15px"><b style="font-size:14px">ESP32-02</b><br><span style="color:#535A63">Pulse oximeter</span></span></span><span style="font-size:10px;font-weight:700;letter-spacing:.06em;padding:3px 7px;border-radius:999px;white-space:nowrap;{{ d2.pillStyle }}">{{ d2.pill }}</span></span>
+<sc-if value="{{ d2.noStreams }}" hint-placeholder-val="{{ false }}"><span style="font-size:11px;color:#535A63">no data streams yet</span></sc-if>
+<sc-for list="{{ d2.streams }}" as="st" hint-placeholder-count="2"><span style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 8px;border-radius:8px;font-size:11px;line-height:16px;{{ st.style }}"><span>{{ st.name }}</span><b>{{ st.status }}</b></span></sc-for>
+</div>
+<sc-if value="{{ d3.hasCount }}" hint-placeholder-val="{{ false }}"><span style="position:absolute;left:260px;top:418px;width:56px;text-align:center;font-size:10px;font-weight:700;color:#3D3D3D">{{ d3.count }}</span></sc-if>
+<div style="position:absolute;left:20px;top:384px;width:236px;height:120px;box-sizing:border-box;padding:10px 12px;border-radius:16px;display:flex;flex-direction:column;gap:6px;{{ d3.card }}">
+<span style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span style="display:flex;align-items:center;gap:8px"><svg width="20" height="20" viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="#3D3D3D" stroke-width="1.8"><rect x="7" y="7" width="14" height="14" rx="2"></rect><path d="M11 3v4M17 3v4M11 21v4M17 21v4M3 11h4M3 17h4M21 11h4M21 17h4"></path></svg><span style="font-size:12px;line-height:15px"><b style="font-size:14px">ESP32-03</b><br><span style="color:#535A63">Infusion pump</span></span></span><span style="font-size:10px;font-weight:700;letter-spacing:.06em;padding:3px 7px;border-radius:999px;white-space:nowrap;{{ d3.pillStyle }}">{{ d3.pill }}</span></span>
+<sc-if value="{{ d3.noStreams }}" hint-placeholder-val="{{ false }}"><span style="font-size:11px;color:#535A63">no data streams yet</span></sc-if>
+<sc-for list="{{ d3.streams }}" as="st" hint-placeholder-count="2"><span style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 8px;border-radius:8px;font-size:11px;line-height:16px;{{ st.style }}"><span>{{ st.name }}</span><b>{{ st.status }}</b></span></sc-for>
+</div>
+
+<div style="position:absolute;left:320px;top:40px;width:360px;height:456px;border-radius:20px;background:#3D3D3D"></div>
+<div class="d" style="position:absolute;left:340px;top:56px;font-size:18px;color:#FFFFFF">Gateway</div>
+<div style="position:absolute;left:340px;top:92px;width:320px;height:58px;box-sizing:border-box;padding:10px 14px;border-radius:12px;display:flex;flex-direction:column;justify-content:center;{{ mSess.box }}"><b style="font-size:14px">Sessions · handshake</b><span style="font-size:12px;{{ mSess.sub }}">{{ mSess.txt }}</span></div>
+<div style="position:absolute;left:340px;top:160px;width:320px;height:58px;box-sizing:border-box;padding:10px 14px;border-radius:12px;display:flex;flex-direction:column;justify-content:center;{{ mRisk.box }}"><b style="font-size:14px">Risk engine · registry + ρ</b><span style="font-size:12px;{{ mRisk.sub }}">{{ mRisk.txt }}</span></div>
+<div style="position:absolute;left:340px;top:228px;width:320px;height:58px;box-sizing:border-box;padding:10px 14px;border-radius:12px;display:flex;flex-direction:column;justify-content:center;{{ mHal.box }}"><b style="font-size:14px">Crypto API · hardware or software</b><span style="font-size:12px;{{ mHal.sub }}">{{ mHal.txt }}</span></div>
+<div style="position:absolute;left:340px;top:298px;width:320px;height:118px;box-sizing:border-box;border-radius:12px;border:1px dashed rgba(255,255,255,.35)"></div>
+<div style="position:absolute;left:352px;top:304px;font-size:11px;font-weight:700;letter-spacing:.12em;color:#C9CED4">FPGA</div>
+<div style="position:absolute;left:352px;top:324px;width:142px;height:80px;box-sizing:border-box;padding:10px 12px;border-radius:10px;display:flex;flex-direction:column;justify-content:center;{{ mAes.box }}"><b style="font-size:14px">AES-GCM</b><span style="font-size:12px;{{ mAes.sub }}">{{ mAes.txt }}</span></div>
+<div style="position:absolute;left:506px;top:324px;width:142px;height:80px;box-sizing:border-box;padding:10px 12px;border-radius:10px;display:flex;flex-direction:column;justify-content:center;{{ mKec.box }}"><b style="font-size:14px">Keccak</b><span style="font-size:12px;{{ mKec.sub }}">{{ mKec.txt }}</span></div>
+<div style="position:absolute;left:340px;top:428px;width:320px;height:44px;box-sizing:border-box;padding:0 14px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;font-size:13px;{{ mSw.box }}"><b>Software fallback</b><span style="font-size:12px;{{ mSw.sub }}">{{ mSw.txt }}</span></div>
+
+<div style="position:absolute;left:760px;top:80px;width:220px;height:96px;box-sizing:border-box;padding:14px;border-radius:16px;display:flex;flex-direction:column;gap:4px;{{ srvA }}"><span style="display:flex;align-items:center;gap:8px"><svg width="22" height="22" viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke="#3D3D3D" stroke-width="1.8"><path d="M7 19h12a5 5 0 0 0 .5-10A7 7 0 0 0 6 10a4.5 4.5 0 0 0 1 9z"></path></svg><b style="font-size:15px">server-a</b></span><span style="font-size:12px;color:#535A63">Patient records</span><span style="font-size:12px;color:#535A63">{{ srvAtxt }}</span></div>
+<div style="position:absolute;left:760px;top:236px;width:220px;height:96px;box-sizing:border-box;padding:14px;border-radius:16px;display:flex;flex-direction:column;gap:4px;{{ srvB }}"><span style="display:flex;align-items:center;gap:8px"><svg width="22" height="22" viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke="#3D3D3D" stroke-width="1.8"><path d="M7 19h12a5 5 0 0 0 .5-10A7 7 0 0 0 6 10a4.5 4.5 0 0 0 1 9z"></path></svg><b style="font-size:15px">server-b</b></span><span style="font-size:12px;color:#535A63">Monitoring</span><span style="font-size:12px;color:#535A63">{{ srvBtxt }}</span></div>
+<div style="position:absolute;left:760px;top:418px;width:220px;height:80px;box-sizing:border-box;padding:12px 14px;border-radius:16px;display:flex;flex-direction:column;justify-content:center;gap:2px;{{ jevCard }}"><b style="font-size:14px">JEV labeller</b><span style="font-size:12px;color:#535A63">{{ jevTxt }}</span></div>
+
+<sc-if value="{{ hasToast }}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;left:20px;top:516px;width:640px;height:40px;box-sizing:border-box;padding:0 16px;border-radius:12px;background:#FFFFFF;display:flex;align-items:center;gap:10px;font-size:14px;{{ toastStyle }}"><span style="width:10px;height:10px;border-radius:50%;flex:none;{{ toastDot }}"></span><span>{{ toast }}</span></div>
+</sc-if>
+<div style="position:absolute;left:690px;top:516px;display:flex;flex-direction:column;gap:4px;font-size:11px;color:#3D3D3D">
+<span style="display:flex;align-items:center;gap:8px"><span style="width:22px;height:3px;background:#3E6FA8"></span>Classical</span>
+<span style="display:flex;align-items:center;gap:8px"><span style="width:22px;height:6px;background:#D9822B"></span>Post-quantum</span>
+</div>
+<div style="position:absolute;left:810px;top:516px;display:flex;flex-direction:column;gap:4px;font-size:11px;color:#3D3D3D">
+<span style="display:flex;align-items:center;gap:8px"><span style="width:22px;border-top:3px dashed #7A8591"></span>Negotiating</span>
+<span style="display:flex;align-items:center;gap:8px"><span style="width:22px;border-top:3px dashed #A33A2E"></span>Refused</span>
+</div>
+</section>
+
+<aside aria-label="Spotlight" style="position:absolute;left:1064px;top:136px;width:496px;height:568px;box-sizing:border-box;padding:24px;background:rgba(255,255,255,.8);border:1px solid rgba(61,61,61,.12);border-radius:20px;display:flex;flex-direction:column;gap:16px">
+<div>
+<div style="font-size:11px;font-weight:700;letter-spacing:.12em;color:#535A63">{{ sp.kicker }}</div>
+<div class="d" style="font-size:24px;line-height:30px;margin-top:4px">{{ sp.title }}</div>
+</div>
+
+<sc-if value="{{ isHs }}" hint-placeholder-val="{{ true }}">
+<ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px">
+<sc-for list="{{ sp.items }}" as="it" hint-placeholder-count="6">
+<li style="display:flex;gap:12px;align-items:flex-start;padding:8px 10px;border-radius:12px;{{ it.row }}"><span style="flex:none;width:24px;height:24px;border-radius:50%;box-sizing:border-box;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;{{ it.dot }}">{{ it.n }}</span><span style="font-size:13px;line-height:18px;{{ it.text }}"><b>{{ it.label }}</b><br>{{ it.detail }}</span></li>
+</sc-for>
+</ol>
+<div style="padding:12px 14px;border-radius:12px;font-size:13px;{{ sp.footStyle }}">{{ sp.footer }}</div>
+</sc-if>
+
+<sc-if value="{{ isRisk }}" hint-placeholder-val="{{ false }}">
+<sc-if value="{{ sp.hasBanner }}" hint-placeholder-val="{{ false }}"><div style="padding:10px 14px;border-radius:12px;background:rgba(61,61,61,.07);font-size:13px">{{ sp.banner }}</div></sc-if>
+<div style="display:flex;flex-direction:column;gap:2px">
+<sc-for list="{{ sp.rows }}" as="r" hint-placeholder-count="4">
+<div style="display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid rgba(61,61,61,.1);font-size:14px"><span style="color:#535A63">{{ r.k }}</span><b style="text-align:right">{{ r.v }}</b></div>
+</sc-for>
+</div>
+<div style="padding:18px;border-radius:16px;background:#3D3D3D;color:#FFFFFF;display:flex;justify-content:space-between;align-items:center">
+<span><span class="d" style="font-size:36px;{{ sp.rhoColor }}">ρ = {{ sp.rho }}</span><br><span class="m" style="font-size:12px;color:#C9CED4">{{ sp.calc }}</span></span>
+<span style="padding:10px 14px;border-radius:12px;font-size:13px;font-weight:800;letter-spacing:.06em;{{ sp.verdictStyle }}">{{ sp.verdict }}</span>
+</div>
+<div style="font-size:12px;color:#535A63">PQ if ρ ≥ 1. Demonstration values until the data owner signs off the policy.</div>
+</sc-if>
+
+<sc-if value="{{ isCrypto }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600">
+<span style="padding:8px 10px;border-radius:10px;background:rgba(61,61,61,.07)">Session</span><span aria-hidden="true">→</span>
+<span style="padding:8px 10px;border-radius:10px;background:rgba(61,61,61,.07)">Crypto API</span><span aria-hidden="true">→</span>
+<span style="padding:8px 10px;border-radius:10px;background:#3D3D3D;color:#FFFFFF">FPGA · DMA</span><span aria-hidden="true">→</span>
+<span style="padding:8px 10px;border-radius:10px;background:rgba(61,61,61,.07)">Back</span>
+</div>
+<div style="display:flex;align-items:baseline;gap:14px"><span class="d" style="font-size:56px;line-height:60px">20 µs</span><span style="font-size:13px;line-height:18px;color:#535A63">from the call to the result<br>256 B record · board median</span></div>
+<div>
+<div style="font-size:12px;font-weight:600;margin-bottom:6px">Where the time goes</div>
+<div style="display:flex;height:20px;border-radius:6px;overflow:hidden"><span style="width:5%;background:#8FB3DC"></span><span style="width:11%;background:#3E6FA8"></span><span style="width:82%;background:#3D3D3D"></span><span style="width:2%;background:#9AA3AD"></span></div>
+<div style="display:flex;gap:14px;font-size:11px;color:#535A63;margin-top:6px"><span>copy in 5%</span><span>hardware 11%</span><span>copy out 81%</span><span>clear 2%</span></div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:10px;font-size:13px">
+<div style="padding:12px;border-radius:12px;background:#FFFFFF"><b>Tiny record, 16 B</b><br><span style="color:#535A63">registers (AXI-Lite) · 6.6 µs</span></div>
+<div style="padding:12px;border-radius:12px;background:#FFFFFF"><b>Larger record, 256 B</b><br><span style="color:#535A63">streamed (DMA) · 20.0 µs</span></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isUp }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;align-items:center;gap:12px">
+<div style="flex:1;padding:14px;border-radius:14px;background:#E3ECF6;color:#2F5C91"><div style="font-size:11px;font-weight:700;letter-spacing:.1em">BEFORE</div><b style="font-size:16px">Classical</b><div class="m" style="font-size:12px">X25519</div></div>
+<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#3D3D3D" stroke-width="2" stroke-linecap="round"><path d="M4 12h16M14 6l6 6-6 6"></path></svg>
+<div style="flex:1;padding:14px;border-radius:14px;background:#F8E7D2;color:#94500B"><div style="font-size:11px;font-weight:700;letter-spacing:.1em">AFTER</div><b style="font-size:16px">Post-quantum</b><div class="m" style="font-size:12px">ML-KEM-768</div></div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:10px">
+<div style="padding:14px;border-radius:12px;background:#FFFFFF"><div class="d" style="font-size:32px">0</div><div style="font-size:12px;color:#535A63">readings lost</div></div>
+<div style="padding:14px;border-radius:12px;background:#FFFFFF"><div class="d" style="font-size:32px">0</div><div style="font-size:12px;color:#535A63">reconnects</div></div>
+<div style="padding:14px;border-radius:12px;background:#FFFFFF"><div class="d" style="font-size:32px">— ms</div><div style="font-size:12px;color:#535A63">rekey, from [TIMING]</div></div>
+</div>
+<div style="padding:12px 14px;border-radius:12px;background:rgba(61,61,61,.07);font-size:13px;line-height:19px">The gateway also opened a post-quantum link to server-a. Post-quantum data never travels over a Classical link.</div>
+</sc-if>
+
+<sc-if value="{{ isJev }}" hint-placeholder-val="{{ false }}">
+<div style="padding:14px;border-radius:12px;background:#FFFFFF">
+<div style="font-size:11px;font-weight:700;letter-spacing:.1em;color:#535A63;margin-bottom:6px">WHAT THE DEVICE DECLARED</div>
+<div class="m" style="font-size:12px;line-height:20px">name: oxygen-saturation-trend<br>device: pulse oximeter<br>fields: spo2, heart_rate, patient_id<br>ward: ICU</div>
+</div>
+<div>
+<div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px"><b>JEV is reading it…</b><span style="color:#535A63">about 1.4 s</span></div>
+<div style="height:10px;border-radius:5px;background:rgba(61,61,61,.1);overflow:hidden"><span class="load" style="display:block;height:10px;border-radius:5px;background:#3D3D3D"></span></div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:6px;font-size:12px;font-weight:600">
+<span style="padding:6px 10px;border-radius:999px;background:rgba(61,61,61,.08)">kind: telemetry</span>
+<span style="padding:6px 10px;border-radius:999px;background:rgba(61,61,61,.08)">identifies a patient: yes</span>
+<span style="padding:6px 10px;border-radius:999px;background:rgba(61,61,61,.08)">keeps for years: yes</span>
+</div>
+<div style="padding:12px 14px;border-radius:12px;background:rgba(61,61,61,.07);font-size:13px;line-height:19px">The stream waits, no data flows yet. JEV only describes the data. It never picks the mode.</div>
+</sc-if>
+
+<sc-if value="{{ isRef }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:2px">
+<div style="display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid rgba(61,61,61,.1);font-size:14px"><span style="color:#535A63">Allowed to send</span><b class="m" style="font-size:12px">infusion-pump-status</b></div>
+<div style="display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid rgba(61,61,61,.1);font-size:14px"><span style="color:#535A63">That data needs</span><b style="color:#94500B">post-quantum (ρ ≥ 1)</b></div>
+<div style="display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid rgba(61,61,61,.1);font-size:14px"><span style="color:#535A63">Device can do</span><b style="color:#2F5C91">Classical only</b></div>
+</div>
+<div style="padding:18px;border-radius:16px;background:#F5DDD9;color:#8A2E24;display:flex;gap:14px;align-items:center">
+<span style="flex:none;width:40px;height:40px;border-radius:50%;background:#A33A2E;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"><path d="M2 2l8 8M10 2l-8 8"></path></svg></span>
+<span style="font-size:14px;line-height:20px"><b>Refused before any data flows.</b><br>The gateway never falls back to a weaker mode.</span>
+</div>
+<div style="font-size:13px;line-height:19px;color:#535A63">Fix: flash a firmware build that offers ML-KEM, then the device joins in post-quantum.</div>
+</sc-if>
+
+<sc-if value="{{ isPerf }}" hint-placeholder-val="{{ false }}">
+<div>
+<div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px"><b>Throughput per stream, all at once*</b><span style="color:#535A63">KB/s</span></div>
+<div style="display:flex;flex-direction:column;gap:6px;font-size:12px">
+<div style="display:grid;grid-template-columns:150px minmax(0, 1fr) 44px;gap:10px;align-items:center"><span><b>01</b> · ECG waveform</span><span style="height:12px;width:84%;background:#D9822B;border-radius:4px"></span><span class="m" style="text-align:right">412</span></div>
+<div style="display:grid;grid-template-columns:150px minmax(0, 1fr) 44px;gap:10px;align-items:center"><span><b>01</b> · heartbeat</span><span style="height:12px;width:2%;background:#E2B07A;border-radius:4px"></span><span class="m" style="text-align:right">1</span></div>
+<div style="display:grid;grid-template-columns:150px minmax(0, 1fr) 44px;gap:10px;align-items:center"><span><b>02</b> · SpO₂ trend</span><span style="height:12px;width:14%;background:#D9822B;border-radius:4px"></span><span class="m" style="text-align:right">68</span></div>
+<div style="display:grid;grid-template-columns:150px minmax(0, 1fr) 44px;gap:10px;align-items:center"><span><b>02</b> · heartbeat</span><span style="height:12px;width:2%;background:#E2B07A;border-radius:4px"></span><span class="m" style="text-align:right">1</span></div>
+<div style="display:grid;grid-template-columns:150px minmax(0, 1fr) 44px;gap:10px;align-items:center"><b>Gateway total</b><span style="height:12px;width:100%;background:#3D3D3D;border-radius:4px"></span><b class="m" style="text-align:right">482</b></div>
+</div>
+</div>
+<div>
+<div style="font-size:13px;font-weight:700;margin-bottom:8px">Crypto call time, call to result</div>
+<div style="display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:10px">
+<div style="padding:12px;border-radius:12px;background:#FFFFFF"><div class="d" style="font-size:24px">6.6 µs</div><div style="font-size:11px;color:#535A63">AES, 16 B, registers</div></div>
+<div style="padding:12px;border-radius:12px;background:#FFFFFF"><div class="d" style="font-size:24px">20 µs</div><div style="font-size:11px;color:#535A63">AES, 256 B, DMA</div></div>
+<div style="padding:12px;border-radius:12px;background:#FFFFFF"><div class="d" style="font-size:24px;color:#94500B">— µs</div><div style="font-size:11px;color:#535A63">Keccak call*</div></div>
+</div>
+</div>
+<div>
+<div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px"><b>Who served the calls*</b><span style="color:#535A63">FPGA 88% · software 12%</span></div>
+<div style="display:flex;height:14px;border-radius:5px;overflow:hidden"><span style="width:88%;background:#3D3D3D"></span><span style="width:12%;background:#C9CED4"></span></div>
+</div>
+<div style="font-size:11px;color:#535A63">* filled from the recorded run · other values measured on the KR260</div>
+</sc-if>
+
+<sc-if value="{{ eng }}" hint-placeholder-val="{{ false }}">
+<div class="m" style="margin-top:auto;padding:12px 14px;border-radius:12px;background:#3D3D3D;color:#F3D9BC;font-size:12px;line-height:18px">{{ log }}</div>
+</sc-if>
+</aside>
+
+<section aria-label="Narration and playback" style="position:absolute;left:40px;top:724px;width:1520px;height:152px;box-sizing:border-box;padding:20px 28px;background:#3D3D3D;color:#FFFFFF;border-radius:20px;display:flex;gap:28px;align-items:center">
+<div style="display:flex;gap:8px;align-items:center;flex:none">
+<button type="button" onClick="{{ prev }}" aria-label="Previous step" style="width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"><path d="M11 3L5 8l6 5"></path></svg></button>
+<button type="button" onClick="{{ togglePlay }}" aria-label="{{ playLabel }}" style="width:56px;height:56px;border-radius:50%;border:0;background:#FFFFFF;display:flex;align-items:center;justify-content:center;cursor:pointer">
+<sc-if value="{{ playing }}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="#3D3D3D"><rect x="4" y="3" width="3.5" height="12" rx="1"></rect><rect x="10.5" y="3" width="3.5" height="12" rx="1"></rect></svg></sc-if>
+<sc-if value="{{ paused }}" hint-placeholder-val="{{ true }}"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="#3D3D3D"><path d="M5 3v12l10-6z"></path></svg></sc-if>
+</button>
+<button type="button" onClick="{{ next }}" aria-label="Next step" style="width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:transparent;display:flex;align-items:center;justify-content:center;cursor:pointer"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"><path d="M5 3l6 5-6 5"></path></svg></button>
+</div>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:14px">
+<p style="margin:0;font-size:20px;line-height:28px;font-weight:500">{{ caption }}</p>
+<div aria-hidden="true" style="display:grid;grid-template-columns:repeat(11, minmax(0, 1fr));gap:6px">
+<sc-for list="{{ dots }}" as="t" hint-placeholder-count="11"><span style="height:4px;border-radius:2px;{{ t.style }}"></span></sc-for>
+</div>
+</div>
+<div style="flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+<span class="m" style="font-size:14px;color:#C9CED4">{{ time }} <span style="color:#9AA3AD">/ 03:40</span></span>
+<span style="font-size:12px;color:#C9CED4">{{ stats }}</span>
+</div>
+</section>
+
+</div>
+
+</template>
+<script>
+
+class DCLogic {
+  constructor(props) { this.props = props || {}; this.state = {}; }
+  setState(p) { Object.assign(this.state, p); render(); }
+  forceUpdate() { render(); }
+}
+
+
+class Component extends DCLogic {
+componentWillUnmount() { if (this.timer) clearInterval(this.timer); }
+go(n) { this.setState({ s: Math.max(0, Math.min(10, n)) }); }
+cur() { return this.state.s ?? (this.props.step ?? 0); }
+renderVals() {
+const B = '#3E6FA8', A = '#D9822B';
+const s = this.cur();
+const eng = !!this.state.eng;
+const playing = !!this.state.playing;
+
+const D = [
+['hs','deciding','hs','cl','cl','rekey','pq','pq','pq','pq','pq'],
+['off','off','off','off','off','off','off','cl','pq','pq','pq'],
+['off','off','off','off','off','off','off','off','off','ref','ref']
+];
+const focus = [0,0,0,0,0,0,0,1,1,2,-1][s];
+const y = [116, 280, 444];
+
+const CH = {
+cl: ['Classical OK', 'background:#E3ECF6;color:#2F5C91'],
+pq: ['PQ', 'background:#F8E7D2;color:#94500B'],
+ride: ['on PQ session', 'background:#FBF1E5;color:#94500B'],
+held: ['held', 'background:#FFFFFF;color:#94500B;outline:1px dashed #D9822B;outline-offset:-1px'],
+deciding: ['deciding…', 'background:rgba(61,61,61,.06);color:#3D3D3D;outline:1px dashed #7A8591;outline-offset:-1px'],
+jev: ['JEV labelling…', 'background:rgba(61,61,61,.06);color:#3D3D3D;outline:1px dashed #7A8591;outline-offset:-1px'],
+ref: ['needs PQ', 'background:#F5DDD9;color:#8A2E24']
+};
+const chip = (name, st, statusOverride) => ({ name, status: statusOverride || CH[st][0], style: CH[st][1] });
+const streamsFor = (i) => {
+if (i === 0) {
+if (s === 0) return [];
+if (s === 1) return [chip('heartbeat', 'deciding')];
+if (s <= 3) return [chip('heartbeat', 'cl')];
+if (s === 4) return [chip('heartbeat', 'cl'), chip('ECG waveform', 'held', 'held · ρ 18.4')];
+if (s === 5) return [chip('heartbeat', 'cl'), chip('ECG waveform', 'held', 'held · upgrading')];
+return [chip('heartbeat', 'ride'), chip('ECG waveform', 'pq')];
+}
+if (i === 1) {
+if (s < 7) return [];
+if (s === 7) return [chip('heartbeat', 'cl'), chip('SpO₂ trend · new', 'jev')];
+return [chip('heartbeat', 'ride'), chip('SpO₂ trend · new', 'pq')];
+}
+if (s < 9) return [];
+return [chip('infusion pump status', 'ref')];
+};
+
+const dev = (i) => {
+const st = D[i][s];
+const f = focus === i;
+let card = 'background:rgba(255,255,255,.85);border:1px solid rgba(61,61,61,.15)';
+if (st === 'off') card = 'background:rgba(255,255,255,.3);border:1px dashed #9AA3AD;opacity:.45';
+if (f) card = 'background:#FFFFFF;border:2px solid #3D3D3D;box-shadow:0 0 0 5px rgba(61,61,61,.12)';
+const P = {
+off: ['OFFLINE', 'background:rgba(61,61,61,.08);color:#535A63'],
+hs: ['HANDSHAKE', 'background:#3D3D3D;color:#FFFFFF'],
+deciding: ['DECIDING', 'background:#3D3D3D;color:#FFFFFF'],
+cl: ['CLASSICAL', 'background:#E3ECF6;color:#2F5C91'],
+rekey: ['UPGRADING', 'background:#D9822B;color:#2B1703'],
+pq: ['PQ', 'background:#F8E7D2;color:#94500B'],
+ref: ['REFUSED', 'background:#F5DDD9;color:#8A2E24']
+}[st];
+const L = { off: [3, 'dashed', 'transparent'], hs: [3, 'dashed', '#7A8591'], deciding: [3, 'dashed', '#7A8591'], cl: [3, 'solid', B], rekey: [5, 'dashed', A], pq: [6, 'solid', A], ref: [3, 'dashed', '#A33A2E'] }[st];
+const line = 'top:' + (y[i] - L[0] / 2) + 'px;border-top:' + L[0] + 'px ' + L[1] + ' ' + L[2];
+const flowing = st === 'cl' || st === 'pq';
+const talking = st === 'hs' || st === 'deciding' || st === 'rekey';
+const big = st === 'pq' || st === 'rekey';
+const sz = big ? 14 : 10;
+const col = big ? A : (st === 'cl' ? B : '#3D3D3D');
+const pkStyle = 'top:' + (y[i] - sz / 2) + 'px;width:' + sz + 'px;height:' + sz + 'px;background:' + col + ';border:2px solid #FFFFFF;box-sizing:border-box';
+const streams = streamsFor(i);
+const live = streams.filter((x) => x.status !== 'needs PQ').length;
+return { card, pill: P[0], pillStyle: P[1], line, pk: flowing || talking, pkCls: flowing ? 'pkt' : 'bnc', two: flowing, pkStyle, x: st === 'ref', streams, noStreams: streams.length === 0 && st !== 'off', hasCount: live > 0 && st !== 'ref', count: live + (live === 1 ? ' stream' : ' streams') };
+};
+
+const on = 'background:#FFFFFF;color:#3D3D3D;border:1px solid #FFFFFF;box-shadow:0 0 0 4px rgba(255,255,255,.2)';
+const off = 'background:rgba(255,255,255,.07);color:#FFFFFF;border:1px solid rgba(255,255,255,.14)';
+const mod = (act, txt) => ({ box: act ? on : off, sub: act ? 'color:#535A63' : 'color:#C9CED4', txt });
+const M = [
+{ sess: 1, txt: 'ESP32-01 says hello' },
+{ risk: 1, txt: 'heartbeat: ρ 0.08 → Classical' },
+{ sess: 1, txt: 'keys + certificates' },
+{ hal: 1, aes: 1, txt: 'record 256 B → FPGA (DMA)' },
+{ risk: 1, txt: 'ECG stream: ρ 18.4 → PQ' },
+{ sess: 1, kec: 1, txt: 'live rekey to ML-KEM-768' },
+{ hal: 1, aes: 1, txt: 'records under new keys' },
+{ risk: 1, txt: 'unknown type → asking JEV' },
+{ risk: 1, kec: 1, txt: 'new type: ρ 16.2 → PQ' },
+{ sess: 1, risk: 1, txt: 'needs PQ, device can’t' },
+{ hal: 1, aes: 1, kec: 1, sw: 1, txt: '2 sessions sharing the FPGA' }
+][s];
+const sessTxt = M.sess ? M.txt : ['1 session','1 session · deciding','1 session','1 session · 1 stream','1 session · 2 streams, 1 held','1 session · rekeying','1 session · 2 streams','2 sessions · 4 streams','2 sessions · 4 streams','2 sessions · 1 refused','2 sessions · 4 streams · 1 refused'][s];
+const riskTxt = M.risk ? M.txt : 'idle';
+const halTxt = M.hal ? M.txt : 'idle';
+
+const sAon = s >= 3, sAq = s >= 6, sBon = s >= 7;
+const srvLine = (yy, w, c, vis) => 'top:' + (yy - w / 2) + 'px;border-top:' + w + 'px solid ' + (vis ? c : 'transparent');
+const srvCard = (vis) => vis ? 'background:rgba(255,255,255,.85);border:1px solid rgba(61,61,61,.15)' : 'background:rgba(255,255,255,.3);border:1px dashed #9AA3AD;opacity:.45';
+
+const items = (labels, cur) => labels.map((l, i) => ({
+n: i + 1, label: l[0], detail: l[1],
+row: i === cur ? 'background:#FFFFFF;outline:2px solid #3D3D3D' : '',
+dot: i < cur ? 'background:#3D3D3D;color:#FFFFFF' : (i === cur ? 'background:#3D3D3D;color:#FFFFFF;box-shadow:0 0 0 4px rgba(61,61,61,.15)' : 'border:2px solid #9AA3AD;color:#7A8591'),
+text: i > cur ? 'color:#7A8591' : 'color:#3D3D3D'
+}));
+const HS = [
+['Hello', 'Device lists what it can do: Classical + PQ'],
+['Risk check', 'Gateway decides which mode this session needs'],
+['Agree the mode', 'Gateway proposes, device confirms'],
+['Swap keys', 'Both sides build one shared secret'],
+['Prove identity', 'Certificates signed by the gateway’s CA'],
+['Seal it', 'Both confirm nobody altered the handshake']
+];
+const RK = [
+['Upgrade request', 'Gateway: this session now needs PQ'],
+['Accepted', 'The device offered PQ when it joined'],
+['Swap PQ keys', 'ML-KEM-768 · Keccak runs on the FPGA'],
+['Prove identity again', 'Certificates and signatures'],
+['Switch keys', 'Old records still arrive, nothing lost']
+];
+const verdictPQ = 'background:#D9822B;color:#2B1703';
+const verdictC = 'background:#8FB3DC;color:#14304F';
+const SP = [
+{ k: 'hs', kicker: 'HANDSHAKE · ESP32-01 ↔ GATEWAY', title: 'Saying hello', items: items(HS, 0), footer: 'Offered: Classical (X25519) and post-quantum (ML-KEM-768)', footStyle: 'background:rgba(61,61,61,.07)' },
+{ k: 'risk', kicker: 'RISK ENGINE · AT CONNECT', title: 'Which protection does this need?', rows: [{ k: 'Data', v: 'device-heartbeat' }, { k: 'Must stay secret', v: 'seconds' }, { k: 'If leaked', v: 'recoverable · q = 0.20' }, { k: 'Chance of a quantum computer in time', v: '1.6%' }], rho: '0.08', calc: '0.016 ÷ 0.20', verdict: 'CLASSICAL IS ENOUGH', verdictStyle: verdictC, rhoColor: 'color:#8FB3DC' },
+{ k: 'hs', kicker: 'HANDSHAKE · ESP32-01 ↔ GATEWAY', title: 'Keys and identities', items: items(HS, 4), footer: 'Classical sizes: key 32 B · signature 64 B', footStyle: 'background:#E3ECF6;color:#2F5C91' },
+{ k: 'crypto', kicker: 'CRYPTO HARDWARE', title: 'Every reading, encrypted on the FPGA' },
+{ k: 'risk', kicker: 'RISK ENGINE · NEW STREAM', title: 'An ECG stream opens', banner: 'Stream held until the decision is made', rows: [{ k: 'Data', v: 'ecg-waveform-stream' }, { k: 'Must stay secret', v: 'for life · 50 yrs' }, { k: 'If leaked', v: 'irreversible · q = 0.05' }, { k: 'Chance of a quantum computer in time', v: '92%' }], rho: '18.4', calc: '0.92 ÷ 0.05', verdict: 'NEEDS POST-QUANTUM', verdictStyle: verdictPQ, rhoColor: 'color:#F0A85A' },
+{ k: 'hs', kicker: 'LIVE REKEY · ESP32-01 ↔ GATEWAY', title: 'Upgrading without hanging up', items: items(RK, 2), footer: 'PQ sizes: key 1,184 B · reply 1,088 B (vs 32 B Classical)', footStyle: 'background:#F8E7D2;color:#94500B' },
+{ k: 'up', kicker: 'RESULT', title: 'Same connection, now quantum-safe' },
+{ k: 'jev', kicker: 'UNKNOWN DATA · ESP32-02', title: 'A type the registry has never seen' },
+{ k: 'risk', kicker: 'RISK ENGINE · REGISTRY UPDATED', title: 'Learned once, decided by the same rule', banner: 'New registry entry: oxygen-saturation-trend', rows: [{ k: 'Data', v: 'oxygen-saturation-trend' }, { k: 'Must stay secret', v: 'years · from JEV' }, { k: 'If leaked', v: 'irreversible · q = 0.05' }, { k: 'Chance of a quantum computer in time', v: '81%' }], rho: '16.2', calc: '0.81 ÷ 0.05', verdict: 'NEEDS POST-QUANTUM', verdictStyle: verdictPQ, rhoColor: 'color:#F0A85A' },
+{ k: 'ref', kicker: 'HANDSHAKE · ESP32-03 ↔ GATEWAY', title: 'Needs PQ, can’t do PQ' },
+{ k: 'perf', kicker: 'PERFORMANCE · WHOLE RUN', title: 'Many sessions, one accelerator' }
+];
+const sp = SP[s];
+sp.hasBanner = !!sp.banner;
+
+const CAP = [
+'ESP32-01, a bedside monitor, joins the network. It says hello and lists what it can do: Classical and post-quantum.',
+'Before agreeing on anything, the gateway asks its risk engine. A heartbeat signal is low-risk, so Classical is enough.',
+'The two sides swap small, fast Classical keys and prove who they are with certificates.',
+'The session is live. Every reading is encrypted on the FPGA and comes back in about 20 microseconds.',
+'The monitor starts sending an ECG. ECG data stays sensitive for life, so the risk engine says it needs post-quantum.',
+'The gateway upgrades the session on the fly. The heavy post-quantum maths runs on the FPGA’s Keccak engine.',
+'Done. Same connection, now quantum-safe, and not a single reading was lost.',
+'ESP32-02 sends a kind of data the gateway has never seen. It holds the stream and asks JEV, our AI labeller, to describe it.',
+'JEV’s description goes into the registry, and the same ρ rule decides: post-quantum. The session upgrades and data flows.',
+'ESP32-03’s data needs post-quantum, but its firmware only speaks Classical. The gateway refuses it rather than weaken protection.',
+'Two sessions quantum-safe, one refused. The FPGA carried the crypto work for every session at the same time.'
+];
+const LOG = [
+'GATEWAY_HELLO caps kem={classical,pq} sig={classical,pq} streams=1',
+'[RV2] ev=session_stream type=device-heartbeat tier=moderate q=0.20 p_q=0.016 rho=0.08 mode=classical',
+'KEY_EXCHANGE kem=X25519 · SIGNED_CERTIFICATE ok · CERT_VERIFY ok · FINISHED ok',
+'aes_gcm enc len=256 backend=dma t=20.0us   (needs a HAL timing line)',
+'[RV2] ev=stream_open type=ecg-waveform-stream tier=high q=0.05 L=50 p_q=0.92 rho=18.4 mode=pq',
+'REKEY_REQUEST kem=ML-KEM-768 reason=0x03 · [TIMING] keccak backend=FPGA',
+'[RV2] ev=escalation_done ok=1 trigger=stream session_mode=pq',
+'stream 2 ("undefined", proposed ’oxygen-saturation-trend’) -> JEV',
+'labelled, registry updated — rho decides · rho=16.2 mode=pq',
+'GW_ERR_PEER_KEM_CAP · MSG_ERROR sent · [RV2] ev=session_refused',
+'hal: fpga calls 88% · software fallback 12%   (needs HAL counters)'
+];
+const TOAST = [null, null, null, null, null, null,
+['ESP32-01 upgraded to post-quantum · 0 readings lost', A],
+null,
+['ESP32-02 upgraded · new data type learned', A],
+['ESP32-03 refused · never downgraded', '#A33A2E'],
+null][s];
+const TIME = ['00:05','00:09','00:14','00:40','01:51','01:52','01:54','02:30','02:32','03:05','03:40'][s];
+const STATS = ['1 session','1 session','1 session','1 session · Classical','1 session','1 session','1 in PQ','2 sessions · 1 in PQ','2 in PQ','2 in PQ · 1 refused','2 in PQ · 1 refused'][s];
+
+const chapterDefs = [['1 · Normal session', 0, 3], ['2 · Escalation', 4, 6], ['3 · Unknown data', 7, 8], ['4 · Refused', 9, 9], ['Performance', 10, 10]];
+const chapters = chapterDefs.map((c) => ({
+label: c[0],
+style: (s >= c[1] && s <= c[2]) ? 'background:#3D3D3D;color:#FFFFFF' : 'background:rgba(255,255,255,.55);color:#3D3D3D',
+go: () => this.go(c[1])
+}));
+const dots = Array.from({ length: 11 }, (_, i) => ({ style: i < s ? 'background:#C9CED4' : (i === s ? 'background:#F0A85A' : 'background:rgba(255,255,255,.18)') }));
+
+return {
+d1: dev(0), d2: dev(1), d3: dev(2),
+mSess: mod(!!M.sess, sessTxt), mRisk: mod(!!M.risk, riskTxt), mHal: mod(!!M.hal, halTxt),
+mAes: mod(!!M.aes, M.aes ? 'encrypting records' : 'idle'), mKec: mod(!!M.kec, M.kec ? 'PQ key maths' : 'idle'), mSw: mod(!!M.sw, M.sw ? 'takes over when FPGA is busy' : 'standby'),
+sA: { line: srvLine(116, 3, B, sAon), pk: sAon }, sAq: { line: srvLine(144, 6, A, sAq), pk: sAq }, sB: { line: srvLine(284, 3, B, sBon), pk: sBon },
+srvA: srvCard(sAon), srvB: srvCard(sBon),
+srvAtxt: sAq ? 'Classical + PQ links' : (sAon ? 'Classical link' : 'waiting'),
+srvBtxt: sBon ? 'Classical link' : 'waiting',
+jevBusy: s === 7,
+jevLine: 'border-top:3px dashed ' + (s === 7 ? '#3D3D3D' : 'rgba(61,61,61,.2)'),
+jevCard: s === 7 ? 'background:#FFFFFF;border:2px solid #3D3D3D' : 'background:rgba(255,255,255,.4);border:1px dashed #9AA3AD',
+jevTxt: s === 7 ? 'labelling… GPU PC' : (s >= 8 ? 'labelled 1 new type' : 'idle · GPU PC'),
+sp, isHs: sp.k === 'hs', isRisk: sp.k === 'risk', isCrypto: sp.k === 'crypto', isUp: sp.k === 'up', isJev: sp.k === 'jev', isRef: sp.k === 'ref', isPerf: sp.k === 'perf',
+caption: CAP[s], log: LOG[s], eng,
+hasToast: !!TOAST, toast: TOAST ? TOAST[0] : '', toastStyle: TOAST ? 'border:2px solid ' + TOAST[1] : '', toastDot: TOAST ? 'background:' + TOAST[1] : '',
+time: TIME, stats: STATS, stepNo: s + 1, chapters, dots,
+storyBtn: eng ? 'background:transparent' : 'background:#FFFFFF',
+engBtn: eng ? 'background:#FFFFFF' : 'background:transparent',
+setStory: () => this.setState({ eng: false }),
+setEng: () => this.setState({ eng: true }),
+prev: () => this.go(s - 1),
+next: () => this.go(s + 1),
+playing, paused: !playing, playLabel: playing ? 'Pause' : 'Play',
+togglePlay: () => {
+if (this.timer) { clearInterval(this.timer); this.timer = null; this.setState({ playing: false }); return; }
+this.setState({ playing: true });
+this.timer = setInterval(() => {
+const c = this.cur();
+if (c >= 10) { clearInterval(this.timer); this.timer = null; this.setState({ playing: false }); return; }
+this.go(c + 1);
+}, 5000);
+}
+};
+}
+}
+
+
+const HOLE = /\{\{\s*([^}]+?)\s*\}\}/g;
+function lookup(path, scope) {
+  path = path.trim();
+  if (path === 'true') return true;
+  if (path === 'false') return false;
+  if (/^-?\d+(\.\d+)?$/.test(path)) return Number(path);
+  let v = scope;
+  for (const k of path.split('.')) { if (v == null) return undefined; v = v[k]; }
+  return v;
+}
+function interp(str, scope) {
+  return str.replace(HOLE, (_, p) => { const v = lookup(p, scope); return v == null ? '' : String(v); });
+}
+function process(node, scope) {
+  if (node.nodeType === 3) { if (node.nodeValue.includes('{{')) node.nodeValue = interp(node.nodeValue, scope); return; }
+  if (node.nodeType !== 1) return;
+  const tag = node.tagName.toLowerCase();
+  if (tag === 'sc-if') {
+    const v = lookup(node.getAttribute('value').replace(/^\{\{|\}\}$/g, ''), scope);
+    const frag = document.createDocumentFragment();
+    if (v) { for (const c of [...node.childNodes]) { frag.appendChild(c); process(c, scope); } }
+    node.replaceWith(frag); return;
+  }
+  if (tag === 'sc-for') {
+    const list = lookup(node.getAttribute('list').replace(/^\{\{|\}\}$/g, ''), scope) || [];
+    const as = node.getAttribute('as');
+    const frag = document.createDocumentFragment();
+    list.forEach((item, i) => {
+      const sub = Object.assign({}, scope, { [as]: item, $index: i });
+      for (const c of node.childNodes) { const k = c.cloneNode(true); frag.appendChild(k); process(k, sub); }
+    });
+    node.replaceWith(frag); return;
+  }
+  for (const a of [...node.attributes]) {
+    if (!a.value.includes('{{')) continue;
+    if (a.name.startsWith('on')) {
+      const fn = lookup(a.value.replace(/^\{\{|\}\}$/g, ''), scope);
+      node.removeAttribute(a.name);
+      if (typeof fn === 'function') node.addEventListener(a.name.slice(2), fn);
+    } else if (a.name.startsWith('hint-')) {
+      node.removeAttribute(a.name);
+    } else {
+      node.setAttribute(a.name, interp(a.value, scope));
+    }
+  }
+  for (const c of [...node.childNodes]) process(c, scope);
+}
+const params = new URLSearchParams(location.search);
+const comp = new Component({ step: params.has('step') ? Number(params.get('step')) - 1 : undefined });
+function render() {
+  const vals = comp.renderVals();
+  const frag = document.getElementById('tpl').content.cloneNode(true);
+  for (const c of [...frag.childNodes]) process(c, vals);
+  const stage = document.getElementById('stage');
+  stage.replaceChildren(frag);
+}
+function fit() {
+  const s = Math.min(innerWidth / 1600, innerHeight / 900);
+  const st = document.getElementById('stage');
+  st.style.transform = 'scale(' + s + ')';
+  st.style.left = ((innerWidth - 1600 * s) / 2) + 'px';
+  st.style.top = ((innerHeight - 900 * s) / 2) + 'px';
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); comp.go(comp.cur() + 1); }
+  if (e.key === 'ArrowLeft') { comp.go(comp.cur() - 1); }
+});
+addEventListener('resize', fit);
+render(); fit();
+
+</script>
+</body>
+</html>
