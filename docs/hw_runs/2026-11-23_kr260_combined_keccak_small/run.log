@@ -1,0 +1,24 @@
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench list --board kr260_combined
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_sw --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=keccak backend=keccak_sw HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_openssl --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=keccak backend=keccak_openssl HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_hw --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=keccak backend=keccak_hw HAL software AES backend: openssl
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_hw_async --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=keccak backend=keccak_hw_async HAL software AES backend: openssl
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
