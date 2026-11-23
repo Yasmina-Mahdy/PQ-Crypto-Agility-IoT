@@ -248,7 +248,7 @@ static void setup_world(int var, const char *mempoll, const char *arm) {
     world(var == 2 ? "pynqz2" : "kr260_combined", NULL, 2, 1);
     if (var == 0 || var == 1) { setenv("PQ_CACHE_SYNC", "user", 1); pq_cache_ops_test = &FOPS; } else pq_cache_ops_test = NULL;
     if (var == 1) setenv("PQ_SMALL_UNCACHED_BYTES", "2048", 1);
-    setenv("KECCAK_MIN_HW_BYTES", "0", 1);
+    setenv("KECCAK_MIN_HW_BYTES", "0", 1); setenv("PQ_HW_QUEUE", "0", 1);   /* the calibrated board config sends < 608 B to software by design */
     if (mempoll) setenv("PQ_KECCAK_MEMPOLL", mempoll, 1);
     if (arm) { setenv("PQ_KECCAK_ARM_AHEAD", arm, 1); setenv("PQ_SINGLE_OWNER", "1", 1); } else unsetenv("PQ_SINGLE_OWNER");
     if (var == 2) setenv("PQ_BOARD", "pynqz2", 1);
