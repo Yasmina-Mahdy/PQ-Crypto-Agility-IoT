@@ -1,11 +1,13 @@
 /*
- * test_sw_aes_chooser.c - OpenSSL software AES-GCM fallback (hal/aes_gcm_sw_openssl.c), forced on with
- * hal_sw_aes_force_openssl_for_test(1) although libsodium's AES works on this PC. libsodium is the reference.
+ * test_sw_aes_chooser.c - the software AES-GCM of the HAL is OpenSSL (hal/aes_gcm_sw_openssl.c, run with the CPU
+ * crypto instructions masked, see sw_baseline.h) by default; hal_sw_aes_force_libsodium_for_test(1) switches to
+ * libsodium's AES-GCM. libsodium is the reference.
  *   1. NIST GCM TC13 / TC14 (AES-256) and random vectors: identical CT||TAG to libsodium, both directions
  *   2. tampered tag / ciphertext / AAD: CRYPTO_ERR_AUTH, plaintext buffer zeroed, seq_num_dec unchanged
  *   3. ct_len < 16: CRYPTO_ERR_AUTH, same as libsodium's path
  *   4. the hardware known-answer probe (its reference is the SW backend) passes and still detects wrong output
- *   5. hook off again: backend is libsodium and the output is unchanged
+ *   5. hook on: backend is libsodium and the output is unchanged (identical to OpenSSL)
+ *   6. the process runs in baseline mode (no CPU AES/PMULL/SHA in OpenSSL)
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,6 +15,7 @@
 #include <unistd.h>
 #include <sodium.h>
 #include "hal.h"
+#include "sw_baseline.h"
 
 static int failures;
 #define CHECK(c, msg) do { if (c) printf("  ok:   %s\n", msg); else { printf("  FAIL: %s\n", msg); failures++; } } while (0)
@@ -63,9 +66,12 @@ int main(void) {
     if (sodium_init() < 0 || !crypto_aead_aes256gcm_is_available()) { printf("SKIP: libsodium AES-256-GCM not available (reference)\n"); return 0; }
     if (!hal_sw_aes_openssl_compiled()) { printf("FAIL: built without HAL_SW_AES_OPENSSL\n"); return 1; }
     printf("test_sw_aes_chooser\n");
-    CHECK(!strcmp(hal_sw_aes_backend_name(), "libsodium"), "default: backend is libsodium");
-    hal_sw_aes_force_openssl_for_test(1);
-    CHECK(!strcmp(hal_sw_aes_backend_name(), "openssl"), "hook on: backend is openssl");
+    CHECK(!strcmp(hal_sw_aes_backend_name(), "openssl"), "default: backend is openssl");
+    CHECK(pq_sw_baseline_mode() == 1, "baseline mode (CPU crypto instructions masked): PQ_ACCEL is not set");
+    hal_sw_aes_force_libsodium_for_test(1);
+    CHECK(!strcmp(hal_sw_aes_backend_name(), "libsodium"), "hook on: backend is libsodium");
+    hal_sw_aes_force_libsodium_for_test(0);
+    CHECK(!strcmp(hal_sw_aes_backend_name(), "openssl"), "hook off: backend is openssl");
 
     /* 1. known answers + random vectors */
     uint8_t zk[32] = {0}, zs[12] = {0}, z16[16] = {0};
@@ -113,7 +119,7 @@ int main(void) {
     /* 3. ct_len < 16, and the same codes with the hook off (libsodium) */
     { uint8_t ct[20] = {0}, dec[8]; size_t dl = 99; int all_auth = 1;
       for (int force = 1; force >= 0; force--) {
-          hal_sw_aes_force_openssl_for_test(force);
+          hal_sw_aes_force_libsodium_for_test(!force);
           mk(&c, zk, zs, 0);
           for (size_t n = 0; n < 16; n++) {
               int r = hal_aes_gcm_sw_decrypt(&c, ct, n, NULL, 0, dec, &dl);
@@ -123,7 +129,7 @@ int main(void) {
           if (c.seq_num_dec != 0) all_auth = 0;
       }
       CHECK(all_auth, "ct_len 0..15 (and a bad 16-byte message): CRYPTO_ERR_AUTH, seq_num_dec unchanged, same with libsodium");
-      hal_sw_aes_force_openssl_for_test(1); }
+      hal_sw_aes_force_libsodium_for_test(0); }
 
     /* 4. hardware probe uses the chosen backend as its reference */
     { char state[] = "/tmp/test_sw_aes_chooser_XXXXXX"; int fd = mkstemp(state); close(fd); unlink(state);
@@ -135,10 +141,11 @@ int main(void) {
       CHECK(hal_aes_gcm_hw_probe() != CRYPTO_OK && !hal_aes_gcm_hw_attached(), "probe still fails on wrong hardware output");
       corrupt = 0; hal_set_hw_backends_for_test(NULL, NULL, NULL, NULL, NULL); }
 
-    /* 5. hook off: libsodium again, identical output */
-    hal_sw_aes_force_openssl_for_test(0);
-    CHECK(!strcmp(hal_sw_aes_backend_name(), "libsodium"), "hook off: backend is libsodium again");
-    CHECK(vector(zk, zs, 0, NULL, 0, z16, 16), "hook off: TC14 output unchanged");
+    /* 5. hook on: libsodium, identical output */
+    hal_sw_aes_force_libsodium_for_test(1);
+    CHECK(!strcmp(hal_sw_aes_backend_name(), "libsodium"), "hook on: backend is libsodium");
+    CHECK(vector(zk, zs, 0, NULL, 0, z16, 16), "hook on: TC14 output unchanged");
+    hal_sw_aes_force_libsodium_for_test(0);
 
     printf(failures ? "SW AES CHOOSER: %d FAILURE(S)\n" : "SW AES CHOOSER: ALL PASSED\n", failures);
     return failures ? 1 : 0;

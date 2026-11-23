@@ -4,6 +4,10 @@
 #include <openssl/evp.h>
 #include <openssl/crypto.h>
 #include "aes_gcm_sw_openssl.h"
+#include "sw_baseline.h"   /* linked in with this backend: its constructor masks the CPU crypto instructions (see there) */
+
+/* Reference that keeps sw_baseline.o in a static link even if nothing else names it. */
+int hal_ossl_baseline_mode(void) { return pq_sw_baseline_mode(); }
 
 #define TAG 16
 #define CHUNK ((size_t)1 << 30)      /* EVP_*Update take an int length: feed large inputs in pieces */
