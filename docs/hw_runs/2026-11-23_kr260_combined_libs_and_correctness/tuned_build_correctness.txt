@@ -1,0 +1,6 @@
+# Tuned staging 97afa6e on the KR260 (combined loaded), PQ_BOARD=kr260_combined PQ_SINGLE_OWNER=1, 2026-11-23
+hal_hw_test 20 1:                 RESULT [AXI-Lite]: 88 pass, 0 fail / RESULT [DMA]: 88 pass, 0 fail
+keccak_board_test (KECCAK_MIN_HW_BYTES=0 PQ_HW_QUEUE=0): stages 0-7 PASS
+hw_concurrent_test --seconds 10 (same env): mismatches 0, auth-check failures 0, unexpected SW fallbacks 0, RESULT: PASS
+keccak_board_test with the defaults: stage 5 FAILS by design (hw_calls=1: messages under the 608 B threshold go to software)
+Earlier on ae84516 (untuned): hal_hw_test 200 seeds 1-3 with PQ_SINGLE_OWNER=1: 808 pass / 0 fail, AXI-Lite and DMA, all three seeds
