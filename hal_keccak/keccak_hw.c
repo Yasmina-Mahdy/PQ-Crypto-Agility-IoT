@@ -269,9 +269,27 @@ static int g_job_uc;            /* the job in flight uses g_buf_uc */
 static pq_model_t g_model;      /* modelled job time, for the first look at the completion status */
 static uint64_t g_job_t0;       /* start time of the job in flight (ns), 0 = not recorded */
 static unsigned g_job_wait_us;  /* ... and how long to leave the status registers alone */
+/* Memory poll (PQ_KECCAK_MEMPOLL=1): the last 8 bytes of the result area hold a marker before the job; the S2MM writes the result in order, so
+ * the last word changing means the whole result is there. The CPU looks at that word (a cache-line invalidate + load, or a load from the
+ * uncached alias) instead of reading DMASR over AXI-Lite (0.3-1 us each). Only the DMASR read, the S2MM LENGTH read and the MM2S wait are saved:
+ * STATUS (overflow / FIFO) is still read, and a job that does not show the marker change within its budget (or whose result lane equals the
+ * marker) goes through the full register path, so a collision costs time, never correctness. Every g_mp_audit_every-th call uses the register
+ * path anyway. Needs user-space cache maintenance or the uncached alias (a sysfs syscall per look would defeat it). */
+static int g_mp_env;                       /* PQ_KECCAK_MEMPOLL=1 */
+static unsigned g_mp_audit_every = 256;    /* PQ_KECCAK_MEMPOLL_AUDIT (0 = never audit) */
+static unsigned g_mp_audit_ctr;
+static uint64_t g_mp_sentinel = 0xA55AC33C5AA5C33Cull;   /* tests change it */
+static int g_job_mp;                       /* the job in flight is memory-polled */
+static uint64_t g_job_mp_budget_ns;
+/* Arm ahead (PQ_KECCAK_ARM_AHEAD=1, single owner only): after a job the S2MM LENGTH of the NEXT job is written at once (same lane count). A call
+ * with the same lane count then skips that write; another lane count cancels the armed transfer (DMA channel reset). It moves one register write
+ * from the start of a call to the end of the previous one: it saves latency only when there is idle time between calls, not CPU time. */
+static int g_arm_env;
+static int g_armed_lanes = -1;             /* S2MM is armed for this many lanes, -1 = not armed */
 static int g_fd_sync_cpu = -1, g_fd_sync_dev = -1;   /* u-dma-buf sync_for_cpu / sync_for_device (cached mode only) */
 static int g_prof;              /* KECCAK_PROFILE=1: per-phase timers, printed at close */
 static uint64_t g_pns[4], g_pcalls;
+static uint64_t g_pns_lock, g_pns_sync;   /* KECCAK_PROFILE=1: time in lk_acquire + lk_release (flock syscalls) and in cache maintenance; NOT part of the 4 phases above, which start after the lock is taken */
 static int g_rs_ready;          /* DMA run bits + address registers programmed since last reset */
 static dma_irq_t g_irq;         /* interrupt-driven completion (opt-in): this engine's UIO device */
 static int g_irq_inited, g_irq_default;   /* KECCAK_IRQ=1 asked for it by default (read at open) */
@@ -321,7 +339,7 @@ uint32_t keccak_hw_reg_read(int block, unsigned off) {
 }
 void keccak_hw_reg_write(int block, unsigned off, uint32_t v) {
     wr(block ? g_ip : g_dma, off, v);
-    g_rs_ready = 0; g_clean = 0; g_mode_c = g_lanes_c = -1; g_dmacr_irq = 0;    /* caller may have changed anything */
+    g_rs_ready = 0; g_clean = 0; g_mode_c = g_lanes_c = -1; g_dmacr_irq = 0; g_armed_lanes = -1;    /* caller may have changed anything */
 }
 uintptr_t keccak_hw_buf_phys(void) { return g_phys; }
 size_t keccak_hw_max_input(void) { return g_bufsize > OUT_AREA ? g_bufsize - OUT_AREA : 0; }
@@ -477,16 +495,19 @@ static int sync_range(int fd, size_t off, size_t len, unsigned dir) {
 }
 /* Clean the CPU cache over [off, off+len) of the cached mapping before the DMA reads it / drop it before the CPU reads the result:
  * user-space instructions (pq_percall.h) or the u-dma-buf attributes. 0 = ok. */
-static int cache_clean(size_t off, size_t len) {
+static int cache_clean_(size_t off, size_t len) {
     if (g_sync_user) { pq_cache_clean(g_buf + off, len); g_cnt.sync_user++; return 0; }
     g_cnt.sync_sys++;
     return sync_range(g_fd_sync_dev, off, len, 0);
 }
-static int cache_flush(size_t off, size_t len) {
+static int cache_flush_(size_t off, size_t len) {
     if (g_sync_user) { pq_cache_flush(g_buf + off, len); g_cnt.sync_user++; return 0; }
     g_cnt.sync_sys++;
     return sync_range(g_fd_sync_cpu, off, len, 2);
 }
+/* the same with the KECCAK_PROFILE timer (cache maintenance is reported separately from the four phases) */
+static int cache_clean(size_t off, size_t len) { if (!g_prof) return cache_clean_(off, len); uint64_t t0 = now_ns(); int r = cache_clean_(off, len); g_pns_sync += now_ns() - t0; return r; }
+static int cache_flush(size_t off, size_t len) { if (!g_prof) return cache_flush_(off, len); uint64_t t0 = now_ns(); int r = cache_flush_(off, len); g_pns_sync += now_ns() - t0; return r; }
 static void sync_fds_close(void) {
     if (g_fd_sync_cpu >= 0) close(g_fd_sync_cpu);
     if (g_fd_sync_dev >= 0) close(g_fd_sync_dev);
@@ -513,7 +534,7 @@ static void dump_regs(const char *why) {
 void keccak_hw_dma_reset(void) {
     wr(g_dma, DMA_MM2S_DMACR, DMACR_RESET);
     wr(g_dma, DMA_S2MM_DMACR, DMACR_RESET);
-    g_rs_ready = 0; g_clean = 0; g_mode_c = g_lanes_c = -1; g_dmacr_irq = 0;
+    g_rs_ready = 0; g_clean = 0; g_mode_c = g_lanes_c = -1; g_dmacr_irq = 0; g_armed_lanes = -1;
     uint64_t t0 = now_ms();
     while ((rd(g_dma, DMA_MM2S_DMACR) & DMACR_RESET) ||
            (rd(g_dma, DMA_S2MM_DMACR) & DMACR_RESET)) {
@@ -572,17 +593,19 @@ static void close_locked(void) {
     if (g_open) {
         if (g_prof && g_pcalls)
             fprintf(stderr, "keccak_hw profile (%s path): %llu calls, avg us/call: "
-                    "checks+copy_in %.2f  start_regs %.2f  wait %.2f  finish+copy_out %.2f\n",
+                    "checks+copy_in %.2f  start_regs %.2f  wait %.2f  finish+copy_out %.2f | outside those phases: lock+unlock %.2f "
+                    "(flock syscalls unless single owner)  cache-maintenance %.2f (counted inside the phases)\n",
                     g_safe ? "safe" : "fast", (unsigned long long)g_pcalls,
                     g_pns[0] / 1e3 / g_pcalls, g_pns[1] / 1e3 / g_pcalls,
-                    g_pns[2] / 1e3 / g_pcalls, g_pns[3] / 1e3 / g_pcalls);
+                    g_pns[2] / 1e3 / g_pcalls, g_pns[3] / 1e3 / g_pcalls, g_pns_lock / 1e3 / g_pcalls, g_pns_sync / 1e3 / g_pcalls);
+        g_pns_lock = g_pns_sync = 0;
         g_kid_class = PQ_ID_ABSENT; g_kver = 0;       /* re-read at the next open */
         if (g_dma) munmap((void *)g_dma, KECCAK_MAP_SIZE);
         if (g_ip)  munmap((void *)g_ip,  KECCAK_MAP_SIZE);
         if (g_buf) munmap(g_buf, g_bufsize);
         if (g_buf_uc) munmap(g_buf_uc, g_bufsize);
         g_dma = g_ip = NULL; g_buf = NULL; g_buf_uc = NULL; g_open = 0; g_busy = 0;
-        sync_fds_close(); g_cached = 0; g_sync_user = 0; g_cutoff = 0;
+        sync_fds_close(); g_cached = 0; g_sync_user = 0; g_cutoff = 0; g_armed_lanes = -1;
     }
     lk_release();
 }
@@ -614,8 +637,12 @@ int keccak_hw_open(void) {
     g_prof = env_ul("KECCAK_PROFILE", 0) != 0;
     g_wide = env_ul("KECCAK_WIDE", 1) != 0;
     g_irq_default = env_ul("KECCAK_IRQ", 0) == 1;
+    g_mp_env = env_ul("PQ_KECCAK_MEMPOLL", 0) == 1;
+    g_mp_audit_every = (unsigned)env_ul("PQ_KECCAK_MEMPOLL_AUDIT", 256);
+    g_arm_env = env_ul("PQ_KECCAK_ARM_AHEAD", 0) == 1;
+    g_mp_audit_ctr = 0; g_armed_lanes = -1;
     g_busy = 0;
-    g_pns[0] = g_pns[1] = g_pns[2] = g_pns[3] = 0; g_pcalls = 0;
+    g_pns[0] = g_pns[1] = g_pns[2] = g_pns[3] = 0; g_pcalls = 0; g_pns_lock = g_pns_sync = 0;
 
     /* Board config first: no /dev/mem, no mapping, no register access unless the addresses are known. */
     const pq_board_t *board = pq_board_get();
@@ -744,6 +771,16 @@ out:
     if (memfd >= 0) close(memfd);
     pthread_mutex_unlock(&g_lock);
     return rc;
+}
+
+/* Cancel an armed S2MM transfer (PQ_KECCAK_ARM_AHEAD): reset that channel and forget the cached DMA set-up. */
+static void s2mm_disarm(void) {
+    g_cnt.arm_resets++;
+    wr(g_dma, DMA_S2MM_DMACR, DMACR_RESET);
+    uint64_t t0 = now_ms();
+    while ((rd(g_dma, DMA_S2MM_DMACR) & DMACR_RESET) && now_ms() - t0 <= g_timeout_ms) ;
+    wr(g_dma, DMA_S2MM_DMASR, DMASR_IRQ_CLEAR);
+    g_rs_ready = 0; g_dmacr_irq = 0; g_armed_lanes = -1;
 }
 
 /* Drain whatever is left in the output FIFO through S2MM. */
@@ -914,7 +951,10 @@ static int start_core(int mode, const uint8_t *in, size_t inlen,
     if (!g_open) return KECCAK_E_NODEV;
     if (inlen > keccak_hw_max_input()) return KECCAK_E_TOOBIG;
     if (g_busy) return KECCAK_E_BUSY;
-    if ((rc = lk_acquire()) != KECCAK_OK) return rc;     /* another process owns the accelerator */
+    uint64_t tl = g_prof ? now_ns() : 0;
+    rc = lk_acquire();                                   /* another process owns the accelerator, unless single owner */
+    if (g_prof) g_pns_lock += now_ns() - tl;
+    if (rc != KECCAK_OK) return rc;
 
     g_job_prof = prof && g_prof;
     uint64_t p0 = g_job_prof ? now_ns() : 0;
@@ -924,6 +964,7 @@ static int start_core(int mode, const uint8_t *in, size_t inlen,
         g_dirty = 0;
     }
     if (!g_clean) {
+        if (g_armed_lanes >= 0) s2mm_disarm();           /* the drain programs S2MM itself */
         if (rd(g_ip, KECCAK_REG_STATUS) & KECCAK_ST_NOT_EMPTY) {
             if ((rc = drain_fifo()) != KECCAK_OK) {
                 dump_regs("stale output FIFO");
@@ -940,6 +981,13 @@ static int start_core(int mode, const uint8_t *in, size_t inlen,
         if (irq_req == 1) return KECCAK_E_NODEV;
         use_irq = 0;                                    /* asked for by default only: keep polling */
     }
+    /* armed ahead by the previous call: reusable only for the same lane count, and not for the interrupt path (its DMACR differs) */
+    int arm_hit = 0;
+    if (g_armed_lanes >= 0) {
+        if (g_arm_env && pq_single_owner() && !use_irq && g_armed_lanes == (int)out_lanes) arm_hit = 1;
+        else s2mm_disarm();
+    }
+    g_armed_lanes = -1;                                  /* an armed transfer is consumed by this job */
 
     size_t out_off = g_bufsize - OUT_AREA;
     size_t out_bytes = (size_t)out_lanes * 8;
@@ -958,6 +1006,24 @@ static int start_core(int mode, const uint8_t *in, size_t inlen,
         buf_zero_w(b + out_off, out_bytes);
         __sync_synchronize();
     }
+    g_job_mp = 0; g_job_mp_budget_ns = 0;
+    if (g_mp_env && !use_irq && out_bytes >= 8 && (g_job_uc || !g_cached || g_sync_user) &&
+        !(g_mp_audit_every && ++g_mp_audit_ctr >= g_mp_audit_every)) {
+        /* marker in the last word of the result: the job must overwrite it. Cached mapping: the marker is WRITTEN BACK to memory now (clean),
+         * so it can never be written back over the DMA's result later. */
+        uint8_t *mb = (g_job_uc ? g_buf_uc : g_buf) + out_off + out_bytes - 8;
+        if (g_cached && !g_job_uc) {
+            memcpy(mb, &g_mp_sentinel, 8);
+            __sync_synchronize();
+            cache_clean(out_off + out_bytes - 8, 8);
+        } else {
+            *(volatile uint64_t *)mb = g_mp_sentinel;     /* uncached: aligned 64-bit store (out_off and out_bytes are multiples of 8) */
+        }
+        __sync_synchronize();
+        g_job_mp = 1;
+        double ex = g_model.valid ? pq_model_expected_us(&g_model, (double)inlen, (double)out_bytes) : 200.0;
+        g_job_mp_budget_ns = 50000u + (uint64_t)(ex * 4000.0);           /* 50 us + 4 x the modelled job time, then the register path */
+    } else if (g_mp_env && g_mp_audit_every && g_mp_audit_ctr >= g_mp_audit_every) g_mp_audit_ctr = 0;
     uint64_t p1 = g_job_prof ? now_ns() : 0;
 
     if (use_irq && dma_irq_arm(&g_irq) != 0) {          /* drain an old event, re-enable the interrupt BEFORE the job */
@@ -982,17 +1048,20 @@ static int start_core(int mode, const uint8_t *in, size_t inlen,
     if (g_mode_c != mode)            { wr_nb(g_ip, KECCAK_REG_MODE, (uint32_t)mode);      g_mode_c = mode; }
     if (g_lanes_c != (int)out_lanes) { wr_nb(g_ip, KECCAK_REG_OUT_LANES, out_lanes);      g_lanes_c = (int)out_lanes; }
 
-    /* arm the receive side first so the output FIFO can never overflow */
-    wr_nb(g_dma, DMA_S2MM_LENGTH, (uint32_t)out_bytes);
+    /* A memory-polled job never looked at DMASR, so its IOC bit may still be set (or set late): a register-path job right after one (the audit
+     * call, or any call when the poll is off for this job) clears it first, or it would take the old IOC for its own completion. */
+    if (g_mp_env && !g_job_mp && !use_irq) wr_nb(g_dma, DMA_S2MM_DMASR, DMASR_IRQ_CLEAR);
+    /* arm the receive side first so the output FIFO can never overflow (already done by the previous call with PQ_KECCAK_ARM_AHEAD) */
+    if (arm_hit) g_cnt.arm_hits++; else wr_nb(g_dma, DMA_S2MM_LENGTH, (uint32_t)out_bytes);
     wr_nb(g_dma, DMA_MM2S_LENGTH, (uint32_t)inlen);
     __sync_synchronize();
 
     g_job_lanes = out_lanes;
     g_job_irq = use_irq; g_job_bytes = inlen + out_bytes;
     g_job_wait_us = 0;                                   /* polling: leave the status register alone for part of the modelled job time */
-    if (!use_irq && g_model.valid) {
-        unsigned w = pq_wait_first_us(pq_model_expected_us(&g_model, (double)inlen, (double)out_bytes));
-        if (w) { g_job_wait_us = w; g_job_t0 = now_ns(); }
+    if (!use_irq && !g_job_mp) {                         /* PQ_WAIT_US only: the Keccak job-time model is an unfitted estimate, a late first look is added latency */
+        unsigned w;
+        if (pq_wait_explicit(&w) && w) { g_job_wait_us = w; g_job_t0 = now_ns(); }
     }
     g_job_p0 = p0; g_job_p1 = p1; g_job_p2 = g_job_prof ? now_ns() : 0;
     g_busy = 1;
@@ -1016,14 +1085,27 @@ static int finish_core(uint8_t *out) {
     size_t out_off = g_bufsize - OUT_AREA;
     size_t out_bytes = (size_t)g_job_lanes * 8;
 
-    if (g_job_wait_us) {                                 /* the core cannot be done yet: a status read now would only cost its latency */
+    if (g_job_wait_us) {                                 /* PQ_WAIT_US: the core cannot be done yet, a status read now would only cost its latency */
         uint64_t until = g_job_t0 + (uint64_t)g_job_wait_us * 1000u;
         while (now_ns() < until) ;
     }
-    if ((rc = wait_done("S2MM wait")) != KECCAK_OK) { g_dirty = 1; return rc; }
+    int mp_done = 0;
+    if (g_job_mp) {                                      /* memory poll: wait for the marker in the last result word to change */
+        volatile uint64_t *w = (volatile uint64_t *)((g_job_uc ? g_buf_uc : g_buf) + out_off + out_bytes - 8);
+        uint64_t t0 = now_ns();
+        for (unsigned n = 1;; n++) {
+            if (g_cached && !g_job_uc) cache_flush(out_off + out_bytes - 8, 8);   /* drop the line: look at memory, not at our cache */
+            g_cnt.mem_rd++;
+            if (*w != g_mp_sentinel) { mp_done = 1; break; }
+            if (!(n & 15) && now_ns() - t0 > g_job_mp_budget_ns) { g_cnt.mp_fallbacks++; break; }
+        }
+    }
+    if (g_job_mp && !mp_done) wr(g_dma, DMA_S2MM_DMASR, DMASR_IRQ_CLEAR);   /* with the barrier: the clear must land before the status reads below */   /* budget ran out: only a FRESH IOC counts (a stale one could hide a stuck job). A result
+                                                                              * that merely equals the marker then times out and is served in software: 2^-64 and still correct */
+    if (!mp_done && (rc = wait_done("S2MM wait")) != KECCAK_OK) { g_dirty = 1; return rc; }
     uint64_t p3 = g_job_prof ? now_ns() : 0;
 
-    uint32_t got = rd(g_dma, DMA_S2MM_LENGTH);
+    uint32_t got = mp_done ? (uint32_t)out_bytes : rd(g_dma, DMA_S2MM_LENGTH);   /* the last word arrived: nothing is short */
     /* The MM2S status is never read here (the S2MM completion implies the message was streamed in), so its IOC bit need not be
      * cleared: one register write less (PQ_PERCALL=old keeps it). */
     if (!pq_percall_new()) wr_nb(g_dma, DMA_MM2S_DMASR, DMASR_IRQ_CLEAR);
@@ -1051,6 +1133,10 @@ static int finish_core(uint8_t *out) {
         buf_read_w(out, g_buf + out_off, out_bytes);
     }
     g_clean = !(st & KECCAK_ST_NOT_EMPTY);
+    if (g_arm_env && !g_job_irq && pq_single_owner()) {   /* arm the NEXT job's receive side now (same lane count) */
+        wr_nb(g_dma, DMA_S2MM_LENGTH, (uint32_t)out_bytes);
+        g_armed_lanes = (int)g_job_lanes;
+    }
     if (g_job_prof) {
         uint64_t p4 = now_ns();
         g_pns[0] += g_job_p1 - g_job_p0; g_pns[1] += g_job_p2 - g_job_p1;
@@ -1063,7 +1149,9 @@ static int finish_core(uint8_t *out) {
 static int finish_nolock(uint8_t *out) {
     int was_busy = g_busy;
     int rc = finish_core(out);
+    uint64_t tl = g_prof ? now_ns() : 0;
     if (was_busy) lk_release();
+    if (g_prof && was_busy) g_pns_lock += now_ns() - tl;
     return rc;
 }
 
