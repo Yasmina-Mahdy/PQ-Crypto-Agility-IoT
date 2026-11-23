@@ -10,7 +10,10 @@
  *            (hal_hw_lock_try / hal_hw_unlock, i.e. the flock is part of the cost unless PQ_SINGLE_OWNER=1).
  *   Keccak : keccak_hw_run (SHA3-256, 4 lanes), which takes its own lock.
  *   gcc -O2 -Wall -pthread -Ihal -Ihal_keccak -o percall_bench tools/percall_bench.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c \
- *       hal/aes_gcm_dma.c hal_keccak/keccak_hw.c hal_keccak/keccak_sw.c <libsodium.a> -lcrypto
+ *       hal/aes_gcm_dma.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/keccak_sw.c <libsodium.a> -lcrypto
+ * Keccak rows: `keccak` = the driver (keccak_hw_run), `keccak_hal` = hal_keccak_hash (queue, statistics, copies on top of the driver), `keccak_sw` = the
+ * unaccelerated software hash on this CPU, the number the FPGA has to beat. KECCAK_PROFILE=1 (driver) prints where the driver's time goes at close,
+ * lock+unlock and cache maintenance included.
  *   sudo env PQ_BOARD=kr260_combined taskset -c 2 ./percall_bench [N=2000] [sizes...] */
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -21,6 +24,7 @@
 #include "hal.h"
 #include "aes_gcm_dma.h"
 #include "keccak_hw.h"
+#include "hal_keccak.h"
 #include "keccak_sw.h"
 #include "keccak_regs.h"
 
@@ -99,7 +103,7 @@ int main(int argc, char **argv) {
 
     /* ---- Keccak ---- */
     int ko = keccak_hw_open();
-    if (ko != KECCAK_OK) { fprintf(stderr, "keccak_hw_open: %d %s\n", ko, keccak_hw_last_error()); return rc ? rc : 3; }
+    if (ko != KECCAK_OK) { fprintf(stderr, "keccak_hw_open: %d %s\n", ko, keccak_hw_last_error()); return rc ? rc : 3; }   /* no FPGA: nothing to compare */
     for (int si = 0; si < ns; si++) {
         size_t sz = sizes[si]; int fail = 0;
         for (size_t i = 0; i < sz; i++) pt[i] = rnd8();
@@ -124,6 +128,46 @@ int main(int argc, char **argv) {
         printf("keccak,%zu,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.2f,%.2f,%d\n", sz, med, mean, p99,
                (double)k.reg_wr / n, (double)k.reg_rd / n, (double)k.flock / n, (double)k.sync_sys / n, (double)k.sync_user / n, bad + fail);
         if (bad + fail) rc = 1;
+    }
+    keccak_hw_close();
+
+    /* ---- Keccak through the HAL, and the software hash ---- */
+    if (hal_keccak_init(KECCAK_BACKEND_HW) == KECCAK_BACKEND_HW) {
+        for (int si = 0; si < ns; si++) {
+            size_t sz = sizes[si]; int fail = 0;
+            for (size_t i = 0; i < sz; i++) pt[i] = rnd8();
+            uint8_t out[32], ref[32];
+            for (int w = 0; w < 50; w++) hal_keccak_hash(KECCAK_MODE_SHA3_256, pt, sz, out, 32);
+            keccak_hw_counts_reset();
+            for (int i = 0; i < n; i++) {
+                double t0 = now_us();
+                int r = hal_keccak_hash(KECCAK_MODE_SHA3_256, pt, sz, out, 32);
+                t[i] = now_us() - t0;
+                if (r != 0) fail++;
+            }
+            keccak_counts_t k; keccak_hw_counts_get(&k);
+            int bad = 0;
+            for (int i = 0; i < 200; i++) {
+                for (size_t j = 0; j < sz; j++) pt[j] = rnd8();
+                int r = hal_keccak_hash(KECCAK_MODE_SHA3_256, pt, sz, out, 32);
+                keccak_sw_hash(KECCAK_MODE_SHA3_256, pt, sz, ref, 32);
+                if (r != 0 || memcmp(out, ref, 32)) bad++;
+            }
+            double med, mean, p99; stats(t, n, &med, &mean, &p99);
+            printf("keccak_hal,%zu,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.2f,%.2f,%d\n", sz, med, mean, p99,
+                   (double)k.reg_wr / n, (double)k.reg_rd / n, (double)k.flock / n, (double)k.sync_sys / n, (double)k.sync_user / n, bad + fail);
+            if (bad + fail) rc = 1;
+        }
+        hal_keccak_shutdown();
+    }
+    for (int si = 0; si < ns; si++) {                       /* software: no hardware involved */
+        size_t sz = sizes[si];
+        uint8_t out[32];
+        for (size_t i = 0; i < sz; i++) pt[i] = rnd8();
+        for (int w = 0; w < 50; w++) keccak_sw_hash(KECCAK_MODE_SHA3_256, pt, sz, out, 32);
+        for (int i = 0; i < n; i++) { double t0 = now_us(); keccak_sw_hash(KECCAK_MODE_SHA3_256, pt, sz, out, 32); t[i] = now_us() - t0; }
+        double med, mean, p99; stats(t, n, &med, &mean, &p99);
+        printf("keccak_sw,%zu,%.3f,%.3f,%.3f,0,0,0,0,0,0\n", sz, med, mean, p99);
     }
     return rc;
 }
