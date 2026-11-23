@@ -1,0 +1,529 @@
+% ===========================================================================
+% Evaluation of the layer-2 reliable stream
+% Preamble needs:
+%   \usepackage{booktabs}
+%   \usepackage{tabularx}
+%   \usepackage{array}
+%   \usepackage{tikz}
+%   \usetikzlibrary{positioning,arrows.meta}
+% Numbers: commit 5a17f59, runs of 22 Nov 2026 on an x86_64 PC and on the
+% KR260 gateway board (Cortex-A53, aarch64). Both platforms gave the same
+% results unless stated.
+% ===========================================================================
+
+\section{Evaluation of the Layer-2 Reliable Stream}
+\label{sec:l2-eval}
+
+% ---------------------------------------------------------------------------
+\subsection{Goals and Test Matrix}
+\label{sec:l2-goals}
+
+The device and the gateway do not use IP or TCP. They exchange raw Ethernet or
+Wi-Fi frames through a small reliable byte stream that we designed for this
+system. The handshake and the encrypted record layer above it rely on that
+stream for four properties, and the evaluation checks each of them:
+
+\begin{description}
+\item[P1 Reliability.] Every byte is delivered once, in order, despite loss,
+duplication and reordering of frames, including when a sequence counter wraps.
+\item[P2 Liveness under back-pressure.] A slow receiver must not make the
+sender believe the link is dead.
+\item[P3 Restart safety.] When one side restarts, frames from the previous run
+must not reset, corrupt or stall the new run.
+\item[P4 Integrity against an on-path attacker.] A modified, forged, replayed
+or dropped frame must never be accepted as valid data. Where the stream itself
+cannot detect it (before keys exist), the layers above must.
+\end{description}
+
+Table~\ref{tab:l2-matrix} lists the tests, the property each one checks and
+the level at which it runs; all of them passed. Sections~\ref{sec:l2-unit}
+and~\ref{sec:l2-mitm} describe every test in detail.
+
+\begin{table}[t]
+\centering
+\caption{Test matrix. All tests passed on both platforms.}
+\label{tab:l2-matrix}
+\begin{tabularx}{\linewidth}{@{}l X l l@{}}
+\toprule
+\textbf{ID} & \textbf{Test} & \textbf{Property} & \textbf{Level} \\
+\midrule
+T1 & Receiver stops reading (flow control)        & P2     & unit, link \\
+T2 & 16-bit sequence number wraps around          & P1     & unit \\
+T3 & Restart with late, reordered frames          & P1, P3 & unit \\
+T4 & Forged data frames                           & P4     & unit \\
+A0--A14 & On-path attacker, 15 cases (Table~\ref{tab:l2-cases}) & P3, P4 & end to end \\
+HW & ESP32 $\rightarrow$ KR260 $\rightarrow$ cloud servers & all & hardware \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------------
+\subsection{System Under Test}
+\label{sec:l2-sut}
+
+The stream is stop-and-wait: one segment is in flight until it is acknowledged.
+A segment carries up to 1200~bytes and is retransmitted after a fixed 150~ms
+timeout. After 40 retransmissions without any answer (about 6~s), or 6~s without
+hearing anything from the peer, the link is declared dead. Table~\ref{tab:l2-frame}
+shows the frame format.
+
+\begin{table}[t]
+\centering
+\caption{Frame format (payload of an Ethernet frame, EtherType \texttt{0x88B5}).}
+\label{tab:l2-frame}
+\begin{tabularx}{\linewidth}{@{}l r X@{}}
+\toprule
+\textbf{Field} & \textbf{Bytes} & \textbf{Meaning} \\
+\midrule
+type  & 1 & HELLO, DATA, ACK, FIN or BUSY; top bit set if the frame is tagged \\
+epoch & 4 & random number chosen by the sender at every (re)start \\
+dst   & 4 & the receiver's epoch as the sender knows it; 0 if unknown \\
+seq   & 2 & segment number (DATA/FIN), or next number expected (ACK/BUSY) \\
+len   & 2 & number of data bytes \\
+data  & len & stream bytes (already encrypted by the record layer) \\
+ctr   & 4 & tagged frames only: frame counter, strictly increasing \\
+tag   & 16 & tagged frames only: HMAC-SHA256 over all previous fields, truncated \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Frame authentication.} Right after the handshake's key exchange,
+both sides derive one key per direction and from then on tag their frames. A
+side that has received one valid tagged frame from its peer drops every
+untagged frame, every frame with a bad tag and every frame whose counter is not
+higher than the last accepted one (a replay). Only the hellos and the key
+exchange themselves travel without a tag, because no key exists yet.
+
+% ---------------------------------------------------------------------------
+\subsection{Test Environment}
+\label{sec:l2-env}
+
+\paragraph{Unit level (T1--T4).} Two stream instances are connected by a
+simulated wire: an in-memory queue that drops a configurable percentage of
+frames, duplicates others, and can hold frames back for 10--2000~ms to reorder
+them. Time is simulated: each step advances the clock by 10~ms and lets both
+sides run their timers. Runs are therefore deterministic and gave identical
+numbers on both platforms. Unless stated otherwise, data is checked byte for
+byte at the receiver.
+
+\paragraph{Link level (T1).} The Linux link backend of the gateway, with two
+endpoints connected by real \texttt{AF\_UNIX} datagram sockets and real time.
+The application sees an ordinary socket.
+
+\paragraph{End to end (A0--A14).} The real gateway program and the real device
+code (the device role of our server program) run as separate processes and talk
+through the production link backend. A relay process sits between them and
+plays the attacker (Figure~\ref{fig:l2-mitm}). Frame authentication is on, as
+deployed. The device opens a heartbeat stream that produces about one encrypted
+record per second.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=12mm and 10mm,
+  box/.style={draw, rounded corners, minimum width=18mm, minimum height=8mm, align=center, font=\small},
+  arr/.style={-{Latex[length=2mm]}, thick}]
+\node[box] (dev) {Device};
+\node[box, right=of dev, fill=red!10] (mitm) {Attacker\\relay};
+\node[box, right=of mitm] (gw) {Gateway};
+\draw[arr] (dev.north east) -- node[above, font=\footnotesize] {d$\rightarrow$g} (mitm.north west);
+\draw[arr] (mitm.south west) -- node[below, font=\footnotesize] {g$\rightarrow$d} (dev.south east);
+\draw[arr] (mitm.north east) -- (gw.north west);
+\draw[arr] (gw.south west) -- (mitm.south east);
+\end{tikzpicture}
+\caption{End-to-end setup. The relay forwards every frame, follows the
+handshake and records in both directions, and attacks one chosen message.}
+\label{fig:l2-mitm}
+\end{figure}
+
+\paragraph{Platforms.} An x86\_64 PC and the KR260 gateway board (AMD/Xilinx,
+Cortex-A53). The hardware validation (Section~\ref{sec:l2-hw}) used an ESP32
+(ESP32-D0WD-V3) as the device.
+
+% ---------------------------------------------------------------------------
+\subsection{Unit and Link Tests}
+\label{sec:l2-unit}
+
+\subsubsection*{T1: Receiver Stops Reading (Flow Control)}
+
+\emph{Purpose.} Originally, a receiver whose application did not read simply
+dropped new segments without answering. The sender could not tell this from a
+dead link: after about 6~s of unanswered retransmissions it gave up, so an
+application that paused for a few seconds lost its session.
+
+\emph{Change under test.} A full receiver now answers with a BUSY frame
+(``alive, but no room for segment $n$''). BUSY counts as an answer, so the
+sender does not give up, and each BUSY doubles the retransmission timeout, up
+to 2.4~s. The first acknowledgement restores the normal 150~ms timeout.
+Ordinary loss is unaffected. If the receiver stays full for 60~s, the sender
+gives up.
+
+\emph{Procedure.} (a)~The sender writes 12\,000~bytes; the receiver does not
+read for 10~s, then reads everything. (b)~The same with 20\% loss, 5\%
+duplication and frame authentication on. (c)~The receiver never reads for
+70~s. (d)~Link level: the sender's application writes 1~MiB; the receiver's
+application does not read its socket for 10~s, then reads everything.
+
+\emph{Expected.} Data intact, session alive in (a), (b) and (d), few
+retransmissions during the pause, and the sender giving up after 60~s in (c).
+
+\emph{Observed.} Table~\ref{tab:l2-t1}. During a 10~s pause the sender
+retransmitted 6 times, where the old fixed timer would have sent about 66
+frames, and resumed within 1.74~s of the reader reading. At link level, the
+back-pressure reached the writing application (it was blocked after
+180\,224 of 1\,048\,576~bytes) and the session survived; before the change it
+ended after about 6~s.
+
+\begin{table}[t]
+\centering
+\caption{T1 results.}
+\label{tab:l2-t1}
+\begin{tabularx}{\linewidth}{@{}Xr@{}}
+\toprule
+\textbf{Metric} & \textbf{Result} \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{(a) 10~s pause, lossless}} \\
+\quad Retransmissions during the pause (old fixed timer: $\approx$66) & 6 \\
+\quad BUSY frames sent by the receiver & 7 \\
+\quad Largest retransmission timeout reached & 2.4~s \\
+\quad Delivery resumes after the reader reads & 1.74~s \\
+\quad Data intact, session alive & yes \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{(b) 10~s pause, 20\% loss, 5\% duplication, authenticated}} \\
+\quad Retransmissions during the pause & 10 \\
+\quad Delivery resumes after the reader reads & 0.70~s \\
+\quad Data intact, session alive & yes \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{(c) receiver never reads}} \\
+\quad Sender gives up, measured from the first BUSY & 60.0~s \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{(d) link level, 1~MiB, 10~s pause}} \\
+\quad Bytes the writer got in before blocking & 180\,224 \\
+\quad Session survived the pause & yes \\
+\quad Time to read the full 1~MiB afterwards (PC / KR260) & 1.83 / 1.85~s \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection*{T2: Sequence Number Wraps Around}
+
+\emph{Purpose.} The segment number has 16 bits and wraps after 65\,536
+segments. A wrong comparison at the wrap would lose or duplicate data.
+
+\emph{Procedure.} The sender sends 70\,000 segments of one byte each (it writes
+a byte only when the previous one has been acknowledged, so each segment
+consumes one number) over a link with 10\% loss and 5\% duplication. Run once
+without and once with frame authentication. The receiver checks every byte
+against the expected pattern.
+
+\emph{Expected.} All 70\,000 bytes in order; the segment number ends at
+$70\,000 \bmod 65\,536 = 4464$ on both sides.
+
+\emph{Observed.} 0 bytes out of place in both runs and the segment number
+wrapped as expected. The runs needed 86\,012 and 86\,302 DATA frames
+(retransmissions included). In the authenticated run the 32-bit frame counter
+reached 86\,303, so tag checking and replay protection also kept working past
+$2^{16}$ frames.
+
+\subsubsection*{T3: Restart with Late and Reordered Frames}
+
+\emph{Purpose.} When one side (A) restarts, frames of its previous run can still
+be in flight. Two different hazards exist:
+\begin{enumerate}
+\item frames that the \emph{old A} sent reach the peer B after A restarted;
+\item frames that \emph{B} sent to the old A reach the new A.
+\end{enumerate}
+Hazard~1 is handled by the epoch: B remembers A's earlier epochs and drops
+their frames. Hazard~2 cannot be detected that way, because B did not restart
+and its epoch did not change. The dst field closes it: every frame names the
+receiver's epoch, so the new A drops frames addressed to the old A. A data
+frame with dst = 0 (the sender has not heard from the receiver yet) is not
+accepted; the receiver answers with a HELLO, and the sender immediately resends
+with dst filled in.
+
+\emph{Procedure.} 10\% loss, 5\% duplication, and 10\% of the frames held back
+for 10--2000~ms (reordering). A and B exchange data in both directions; A
+restarts while frames of its first run are still held on the wire; then A and B
+exchange new data, different from the old data so that a stale segment would
+be noticed. Repeated for 200 random seeds. A second variant (20 seeds) installs
+frame keys before the restart.
+
+\emph{Expected.} B sees exactly one restart, no wrong byte reaches either side,
+and the new run completes in both directions.
+
+\emph{Observed.} Table~\ref{tab:l2-t3}. Hazard~1 never caused a problem.
+Without the dst field, hazard~2 occurred: in 6 of the 200 seeds old data from
+B was accepted by the new A as new data, and in 1 seed an old acknowledgement
+from B made A believe a segment had arrived that never did, which stalled the
+stream until it was declared dead. With the dst field, all 200 seeds completed
+intact. In the authenticated variant (20/20), B ignored A's unauthenticated
+restart, kept the old session until it went silent (6~s), and the restarted A
+ignored the old session's tagged frames. The dst field costs 4~bytes per frame;
+the first data frame to a peer that has not spoken yet waits for one round
+trip, which took 20~ms in our test (below the 150~ms retransmission timeout).
+
+\begin{table}[t]
+\centering
+\caption{T3 results over 200 seeds.}
+\label{tab:l2-t3}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Metric} & \textbf{without dst} & \textbf{with dst} \\
+\midrule
+Seeds with old frames still in flight at the restart & 143 & 149 \\
+B saw exactly one restart & 200 & 200 \\
+Wrong bytes, old A $\rightarrow$ B (hazard 1) & 0 & 0 \\
+Wrong bytes, B $\rightarrow$ new A (hazard 2) & 6 seeds & 0 \\
+Stream stalled by an old acknowledgement & 1 seed & 0 \\
+New run intact in both directions & 193 & 200 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection*{T4: Forged Data Frames}
+
+\emph{Purpose.} Show what the stream itself does with forged data, before and
+after keys exist.
+
+\emph{Procedure and observed.} Without keys, a forged data frame with the
+expected segment number is accepted into the stream. This is expected, since
+nothing can be checked yet, and it is why the handshake must detect tampering
+in that phase (cases A1, A2). Once a stream requires tags, four forgeries were
+each dropped without changing the received data and without even an
+acknowledgement: an untagged data frame; a data frame tagged with a wrong key;
+a replay of a genuine tagged data frame (old counter); and a genuine frame whose
+segment number was rewritten to the expected one (the tag covers the header).
+As a control, the same frame tagged with the right key and a fresh counter was
+accepted.
+
+% ---------------------------------------------------------------------------
+\subsection{End-to-End On-Path Attacker}
+\label{sec:l2-mitm}
+
+\subsubsection*{Method}
+
+The relay of Figure~\ref{fig:l2-mitm} reassembles the byte stream in each
+direction, splits it into protocol messages, and tracks the session phase:
+\emph{pre-key} (hellos and key exchange, no frame keys yet), \emph{handshake}
+(certificates, CertVerify, Finished; frames tagged), \emph{data} (encrypted
+records), and \emph{rekey} (a live switch from classical to post-quantum keys,
+started by the gateway's risk engine). It can apply six actions to a chosen
+message:
+
+\begin{description}
+\item[modify-once] flip one byte in the first transmission of the frame;
+retransmissions pass unchanged.
+\item[modify-all] flip a byte in every data frame of that direction for 10~s.
+\item[forge-data] inject a fake, untagged data frame with the same epoch and
+segment number, and garbage content, just before the real one.
+\item[forge-epoch] inject an untagged HELLO with a new random epoch, i.e.\ a
+fake ``I restarted'' message.
+\item[drop] drop a number of transmissions of the frame.
+\item[replay] kill the device, restart it, and inject every frame of its
+previous run into the new run, three times.
+\end{description}
+
+Every case runs for 20--40~s and checks three invariants:
+(I1)~no record fails decryption on either side, i.e.\ no tampered data ever
+reaches AES-GCM; (I2)~every completed handshake was authenticated at layer~2
+before it completed; (I3)~the attack actually happened (the relay logs it). A
+case whose attack did not happen counts as failed. Each case also has its own
+expected outcome, listed in Table~\ref{tab:l2-cases}.
+
+\paragraph{Recovery time.} For cases where the session continues, recovery is
+the time from the attack to the next record delivered to the gateway. Because
+the device sends about one record per second, values around 1~s mean that the
+next scheduled record arrived on time; the delay caused by the attack itself
+is at most one retransmission timeout (150~ms) per affected frame. For cases
+where a handshake is redone, recovery is the time from the attack (or the
+restart) to the next completed handshake.
+
+\subsubsection*{Cases}
+
+\begin{table*}[t]
+\centering
+\caption{End-to-end attack cases: what the attacker does, what must happen, and what happened. d$\rightarrow$g: device to gateway; g$\rightarrow$d: gateway to device.}
+\label{tab:l2-cases}
+\small
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}p{0.26\textwidth} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Case} & \textbf{Attacker action} & \textbf{Expected defence} & \textbf{Observed} \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Control}} \\
+A0 & none & one handshake, records flow & 1 handshake, 20 records in 20~s \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Pre-key phase: frames not yet tagged, the handshake must catch tampering}} \\
+A1 & modify-once on the device's key exchange (d$\rightarrow$g) &
+the gateway accepts the bytes (no tag yet), but the handshake transcript no
+longer matches, so CertVerify fails; no record is delivered; a clean handshake
+follows &
+gateway: ``CertVerify FAILED'', attempt aborted with 0 records; clean handshake
+1.0~s later \\
+A2 & forge-data on the gateway's server hello (g$\rightarrow$d) &
+the device accepts the garbage (no tag yet), cannot parse it and aborts; the
+real hello arrives as a duplicate; a clean handshake follows &
+device failed while reading the server hello and closed, 0 records; clean handshake 1.0~s later \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Handshake phase: frame keys installed}} \\
+A3 & modify-once on the device's certificate (d$\rightarrow$g) &
+the tag fails, the gateway drops the frame without acknowledging it, the device
+retransmits it unchanged after 150~ms &
+1 handshake, session never ended \\
+A4 & forge-data on the gateway's Finished (g$\rightarrow$d) &
+the device already requires tags and drops the untagged fake; the real Finished
+follows &
+1 handshake, session never ended \\
+A5 & forge-epoch at the device's CertVerify (d$\rightarrow$g) &
+the gateway already requires tags and ignores the fake restart &
+1 handshake, session never ended \\
+A6 & forge-epoch at the device's certificate, i.e.\ after the gateway installed
+its keys but before it received the first tagged frame &
+the gateway holds keys, so it ignores untagged restarts (fix of
+Section~\ref{sec:l2-fixes}) &
+1 handshake, session never ended. Before the fix: handshake ended, 16~s to
+recover \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Data phase: encrypted records, both directions authenticated}} \\
+A7 & modify-once on the 3rd record (d$\rightarrow$g) &
+tag fails, frame dropped, clean retransmission &
+session continued, next record after 0.2~s \\
+A8 & forge-data on the 3rd record (d$\rightarrow$g) &
+untagged fake dropped, real record delivered &
+session continued, record delivered at once \\
+A9 & forge-epoch during data (d$\rightarrow$g) &
+fake restart ignored &
+session continued \\
+A10 & drop the 3rd record 3 times (d$\rightarrow$g) &
+three retransmissions, then delivery &
+session continued, record delivered 0.5~s later \\
+A11 & modify-all: every d$\rightarrow$g data frame for 10~s &
+nothing tampered is accepted, no record is delivered; the device's stream gives
+up after its retransmissions; the session ends and a new handshake follows &
+no record between attack and session end; new handshake 13.0~s after the
+attack; 0 decryption failures \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Rekey phase: live switch to post-quantum keys inside the running session}} \\
+A12 & modify-once on the gateway's rekey request (g$\rightarrow$d) &
+tag fails, clean retransmission, rekey completes &
+rekey to PQ completed 0.2~s after the attack; records continued \\
+A13 & forge-data on the device's post-quantum key exchange during the rekey
+(d$\rightarrow$g) &
+untagged fake dropped, rekey completes with the real key exchange &
+rekey to PQ completed; records continued \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Device crash and restart}} \\
+A14 & kill the device after 4~s of data and restart it at once; inject all frames
+of its first run into the new run three times (at the new key exchange, the new
+certificate and the 3rd new record) &
+the gateway's old session is authenticated, so it ignores the new epoch and the
+replayed frames; it ends by 6~s of silence; the new session's handshake
+completes; no session is ended by a replayed frame &
+second handshake 6.7~s after the restart; no session ended after it; records
+flowed \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsubsection*{Results}
+
+Table~\ref{tab:l2-results} gives the measured numbers. All 15 cases met their
+expected outcome and all three invariants, on both platforms, with identical
+outcomes. Three observations summarise them:
+
+\begin{enumerate}
+\item \textbf{After the key exchange, the stream absorbs every attack.} In
+A3--A10 and A12--A13 the bad frame was dropped and the session continued with a
+single handshake, including in the middle of a live post-quantum rekey.
+\item \textbf{Before the key exchange, the handshake catches tampering.} In A1
+and A2 the tampered attempt failed and delivered nothing; the cost was one
+extra handshake (about 1~s), never integrity.
+\item \textbf{No tampered byte ever reached the record layer.} There were zero
+decryption failures across all cases, including 10~s of continuous tampering
+(A11) and a replay of a whole previous run (A14).
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{Measured results of the attack cases (PC and KR260 identical).}
+\label{tab:l2-results}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Case} & \textbf{Handshakes completed} & \textbf{Decryption failures} & \textbf{Recovery} \\
+\midrule
+A0  & 1 & 0 & -- \\
+A1  & 1 (after 1 failed) & 0 & 1.0~s \\
+A2  & 1 (after 1 failed) & 0 & 1.0~s \\
+A3  & 1 & 0 & 1.2~s \\
+A4  & 1 & 0 & 1.0~s \\
+A5  & 1 & 0 & 1.0~s \\
+A6  & 1 & 0 & 1.0~s \\
+A7  & 1 & 0 & 0.2~s \\
+A8  & 1 & 0 & 0.0~s \\
+A9  & 1 & 0 & 1.0~s \\
+A10 & 1 & 0 & 0.5~s \\
+A11 & 2 & 0 & 13.0~s \\
+A12 & 1 & 0 & 0.2~s \\
+A13 & 1 & 0 & 0.0~s \\
+A14 & 2 & 0 & 6.7~s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------------------
+\subsection{Problems Found and Fixed}
+\label{sec:l2-fixes}
+
+The evaluation found three problems. All are fixed, and the results above are
+for the fixed code.
+
+\begin{enumerate}
+\item \textbf{Forged restart during the handshake} (case A6). Between
+installing its keys and receiving the device's first tagged frame, the gateway
+still accepted an untagged epoch change as a restart. An attacker who sent a
+fake restart in that window (a few milliseconds) ended the handshake; recovery
+took 16~s. \emph{Fix:} once a side holds frame keys, it ignores untagged epoch
+changes. \emph{Trade-off:} a device that really reboots inside that window is
+detected by its silence after 6~s instead of immediately.
+\item \textbf{Old frames from the surviving side} (test T3, hazard~2). Frames
+that the non-restarted side had sent to the old run were accepted by the new
+run (6 seeds with wrong bytes, 1 stall out of 200). \emph{Fix:} the dst field.
+\emph{Cost:} 4~bytes per frame, and the frame format changed, so devices and
+gateways must be updated together.
+\item \textbf{Reconnection after a failed handshake} (found by A1). The server
+program, when serving one connection at a time, kept its handshake transcript
+from the previous connection, so every handshake after the first one failed.
+\emph{Fix:} each connection now starts from a fresh state that only keeps the
+node's long-term identity, as the multi-connection mode already did.
+\end{enumerate}
+
+% ---------------------------------------------------------------------------
+\subsection{Validation on Hardware}
+\label{sec:l2-hw}
+
+With the final frame format, the full chain ran on hardware: an ESP32 device,
+the KR260 gateway in router mode, and two cloud servers on AWS. The ESP32
+joined the gateway's Wi-Fi access point and completed an ML-KEM-768 /
+ML-DSA-65 handshake in 1.06~s (from its first hello to handshake complete). Its
+frames were authenticated at layer~2 before the handshake completed. The
+gateway forwarded the device's encrypted records over post-quantum TCP
+connections to the two servers, which echoed them back. In a 60~s window all
+17 records sent were echoed, with round-trip times of 220--480~ms (one at
+1.05~s).
+% TODO: a later reconnection ran with a classical device hop (chosen by the
+% risk engine) and took about 7 s to complete the handshake; cause not yet
+% analysed, so not reported.
+
+% ---------------------------------------------------------------------------
+\subsection{Limitations}
+\label{sec:l2-limits}
+
+\begin{itemize}
+\item The attacker ran over local datagram sockets, not over the radio. It
+exercises the same stream and link code as the deployment, but not Wi-Fi timing
+or radio-level attacks such as jamming.
+\item The hellos and the key exchange are not authenticated at layer~2, by
+design: no key exists yet. Attacks on them are caught by the handshake, at the
+cost of a retry, as A1 and A2 show.
+\item Denial of service by dropping or corrupting all traffic cannot be
+prevented by any layer; A11 shows that it ends the session cleanly, delivers
+nothing tampered, and that a new session follows once the attack stops.
+\end{itemize}

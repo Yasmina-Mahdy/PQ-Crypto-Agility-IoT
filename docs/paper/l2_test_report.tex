@@ -1,0 +1,1959 @@
+% ===========================================================================
+% Layer-2 reliable stream and end-to-end system: test report
+% Standalone document; compiles on Overleaf with pdfLaTeX.
+% Code under test: commit fd9478c (branch staging) plus the device changes of 23 Nov 2026
+% (classical crypto on libsodium, step timers). Runs: 22-23 Nov 2026.
+% Raw results: build/l2stats/ on the PC and on the KR260 (see Appendix B).
+% ===========================================================================
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black}
+
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\dg}{d$\rightarrow$g}
+\newcommand{\gd}{g$\rightarrow$d}
+\newcommand{\us}{\,$\mu$s}
+\newcommand{\ms}{\,ms}
+\newcommand{\pass}{\textcolor{green!45!black}{pass}}
+
+\title{Layer-2 Reliable Stream and End-to-End System:\\Test Methodology and Results}
+\author{PQ Crypto-Agility IoT --- hardware group}
+\date{Code version \texttt{fd9478c} plus the device changes of 23 November 2026; measurements of 22--23 November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+This report documents every test run on the layer-2 (L2) reliable stream that
+carries the device--gateway protocol, and on the end-to-end system built on it
+(device, gateway, cloud servers). It covers four groups of tests:
+(i)~\emph{correctness tests} of the stream (flow control, sequence-number wrap,
+restarts with late frames, forged frames);
+(ii)~\emph{performance and limit tests} (protocol overhead, latency, throughput,
+scalability to 128 devices, long-running soak, robustness to loss, delay and
+jitter);
+(iii)~\emph{security tests} with an on-path attacker that modifies, forges,
+drops, replays and floods frames at every protocol step; and
+(iv)~\emph{hardware validation} with an ESP32 device, the KR260 gateway and two
+cloud servers. All tests were run on a PC (x86\_64) and on the KR260 gateway
+board (4$\times$ Cortex-A53); the hardware tests used the real ESP32 over
+Wi-Fi. For every test we describe its purpose, how it works, what is measured
+and what was observed, including the limits we found and the problems the
+tests uncovered (all fixed before the final runs). The device's classical
+cryptography (X25519/Ed25519) was moved from wolfCrypt to libsodium during the
+evaluation, after the tests showed that wolfCrypt's curve code is forced into a
+slow variant on the ESP32; all classical results are for the final code, with
+the earlier figures kept for comparison.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ===========================================================================
+\section{Summary of Results}
+\label{sec:summary}
+
+Table~\ref{tab:headline} gives the main results. Details, methods and caveats
+follow in the later sections.
+
+\begin{table}[htbp]
+\centering
+\caption{Headline results (PC / KR260 unless stated).}
+\label{tab:headline}
+\small
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+\toprule
+\textbf{Area} & \textbf{Result} \\
+\midrule
+Correctness (T1--T4) & All unit and link tests pass on both platforms. No
+byte lost, duplicated or out of order, including across a 16-bit sequence wrap
+and restarts with late frames (200 random seeds). \\
+\addlinespace
+On-path attacker & 15 attack cases $\times$ 5 repetitions on each platform: all
+150 runs met their expected outcome, \textbf{0 decryption failures}. Attacks at
+each of the 11 handshake messages (33 combinations): the session survives every
+attack after the frame keys are in place and recovers within 1--7.6\,s from
+every attack before. \\
+\addlinespace
+Flood of forged frames & PC: no degradation up to 100\,000 forged frames/s (gateway
+CPU $\le$56\,\%). KR260: clean up to 10\,000 frames/s; latency degrades from
+$\approx$21\,000 frames/s, where the board's CPUs are saturated. \\
+\addlinespace
+Bad links & Handshakes succeed $\ge$90\,\% of the time with up to 60\,\% frame
+loss, 1.5\,s one-way delay (1.0\,s for PQ on the KR260) and 2--4\,s jitter.
+A live classical$\rightarrow$PQ rekey completed in 36/36 runs at 0--50\,\% loss. \\
+\addlinespace
+Scalability & 128 simultaneous devices: 128/128 sessions up, all echoes returned,
+on both platforms; on the KR260 all 128 were up within 1.7\,s (classical) and
+2.6\,s (PQ). 64 devices restarting at once: all back within 0.4\,s (PC) and
+1.2\,s (KR260), 0 failures. \\
+\addlinespace
+Endurance & 10-minute soak, 16 devices, per mode and platform: 48\,000 messages,
+\textbf{0 lost}, no memory growth (slope 0.0\,KB/min). \\
+\addlinespace
+Latency & Echo round trip through the gateway: p50 1.2\,ms (PC), 1.1\,ms (KR260).
+Handshake p50: classical 8.7\,ms / 33\,ms, post-quantum 14\,ms / 56\,ms. \\
+\addlinespace
+Overhead & Stream adds 7\,\% (PQ) to 13\,\% (classical) to the handshake bytes;
+a record costs 2.04 frames (data + acknowledgement). Frame tags cost
+3.4\us{} (PC) and 27.5\us{} (KR260) per frame. \\
+\addlinespace
+ESP32 (real hardware) & 60/60 handshakes with the final firmware. Classical
+(X25519/Ed25519) p50 585\,ms (6\,985\,ms with wolfCrypt's curve code); PQ
+(ML-KEM-768/ML-DSA-65) p50 1\,095\,ms. Round trip to the cloud servers and back
+p50 240--250\,ms. Minimum free heap 110\,KB (PQ). \\
+\addlinespace
+Resources & KR260 gateway board: 3.24\,W idle, +0.3\,W with 128 active
+devices; per handshake (gateway + simulated device) 10\,mJ classical, 11\,mJ
+PQ; about 0.5\,mJ per record. Gateway CPU per handshake: 6.5\,ms classical,
+22.6\,ms PQ. ESP32 firmware 961\,KB, of which our code 199\,KB. \\
+\addlinespace
+Problems found & Seven problems found by these tests and fixed
+(Section~\ref{sec:fixes}), among them the slow classical crypto on the ESP32,
+plus two faults in the test tooling. One open item: an untagged forged frame in a
+1--2\,ms window after the gateway installs its keys forces a handshake retry
+(no integrity loss). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ===========================================================================
+\section{System Under Test}
+\label{sec:sut}
+
+\subsection{Architecture}
+
+Figure~\ref{fig:arch} shows the deployed system. Battery-powered devices (the
+ESP32) do not run IP. They talk to the gateway with raw Wi-Fi/Ethernet frames
+through the L2 reliable stream. Over that stream they run the project's
+handshake (classical X25519/Ed25519 or post-quantum ML-KEM-768/ML-DSA-65) and
+then exchange AES-GCM encrypted records. The gateway (KR260 board) terminates
+the device sessions and forwards the records to cloud servers over TCP. A risk
+engine in the gateway decides, per device and from a signed manifest, whether
+the device hop uses classical or post-quantum keys, and can switch a running
+session from classical to post-quantum (a \emph{rekey}) without dropping it.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=8mm and 14mm,
+  box/.style={draw, rounded corners, minimum width=24mm, minimum height=10mm, align=center, font=\small},
+  arr/.style={{Latex[length=2mm]}-{Latex[length=2mm]}, thick}]
+\node[box] (dev) {Device\\(ESP32)};
+\node[box, right=of dev] (gw) {Gateway\\(KR260)};
+\node[box, right=of gw, yshift=6mm] (s1) {Server 1\\(cloud)};
+\node[box, right=of gw, yshift=-6mm] (s2) {Server 2\\(cloud)};
+\draw[arr] (dev) -- node[above, font=\footnotesize, align=center] {L2 stream\\(Wi-Fi frames)} (gw);
+\draw[arr] (gw) -- node[above, font=\footnotesize, sloped] {TCP} (s1.west);
+\draw[arr] (gw) -- node[below, font=\footnotesize, sloped] {TCP} (s2.west);
+\end{tikzpicture}
+\caption{Deployed system. This report concentrates on the device--gateway hop
+(the L2 stream and everything above it) and on the full chain end to end.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{The L2 Reliable Stream}
+
+The stream gives the handshake and record layers an ordered, reliable byte
+stream over an unreliable frame link. It is deliberately simple, to fit
+small devices:
+
+\begin{itemize}[nosep]
+\item \textbf{Stop-and-wait.} One segment (up to 1200\,bytes) is in flight
+until acknowledged. The retransmission timeout (RTO) is a fixed 150\,ms.
+\item \textbf{Failure detection.} After 40 unanswered retransmissions
+($\approx$6\,s), or 6\,s without hearing anything from the peer, the session is
+declared dead. A HELLO keep-alive is sent after 1\,s of silence.
+\item \textbf{Flow control.} A receiver whose application is not reading answers
+BUSY (``alive, but full''). Each BUSY doubles the sender's RTO up to 2.4\,s; the
+sender gives up only after 60\,s of continuous BUSY.
+\item \textbf{Restarts.} Each side picks a random 32-bit \emph{epoch} at every
+(re)start. Every frame carries the sender's epoch and the epoch of the receiver
+as the sender knows it (\emph{dst}), so frames from or to an earlier run are
+recognised and dropped.
+\item \textbf{Frame authentication.} Immediately after the handshake's key
+exchange both sides derive one key per direction and tag every frame with a
+truncated HMAC-SHA256 and a strictly increasing counter. Once a side has
+received one valid tagged frame, it drops every untagged, badly tagged or
+replayed frame. Only the hellos and the key exchange travel untagged, because no
+key exists yet; tampering with them is caught by the handshake itself
+(transcript signatures).
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Frame format (payload of an Ethernet/Wi-Fi frame, EtherType \texttt{0x88B5}).}
+\label{tab:frame}
+\small
+\begin{tabularx}{\linewidth}{@{}l r L@{}}
+\toprule
+\textbf{Field} & \textbf{Bytes} & \textbf{Meaning} \\
+\midrule
+type  & 1 & HELLO, DATA, ACK, FIN or BUSY; top bit set if the frame is tagged \\
+epoch & 4 & random number chosen by the sender at every (re)start \\
+dst   & 4 & the receiver's epoch as the sender knows it; 0 if not yet known \\
+seq   & 2 & segment number (DATA/FIN), or next number expected (ACK/BUSY) \\
+len   & 2 & number of data bytes (at most 1200) \\
+data  & len & stream bytes (already encrypted by the record layer after the handshake) \\
+ctr   & 4 & tagged frames only: frame counter, strictly increasing \\
+tag   & 16 & tagged frames only: HMAC-SHA256 over all previous fields, truncated to 16 bytes \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The fixed overhead is 13\,bytes per frame, plus 20\,bytes for tagged frames.
+
+\subsection{The Link Layer and the Gateway}
+
+On the gateway, a link module multiplexes many device sessions on one network
+interface. It hands each session to the application as an ordinary socket and
+runs a ``pump'' thread that moves bytes between those sockets and the streams.
+It decides, for every incoming frame, which session it belongs to (by source
+address and epoch), whether it starts a new session, or whether it is a late
+frame of a session that has ended. Two gateway programs were tested:
+\begin{itemize}[nosep]
+\item the \textbf{router gateway}: many devices at once, forwards to the cloud
+servers, risk engine on --- the deployed configuration, used for the
+performance, scalability, robustness and hardware tests;
+\item the \textbf{single-session gateway}: one device at a time, with the full
+handshake trace in its log --- used for the attack tests, so that each attack
+can be matched to its effect message by message.
+\end{itemize}
+
+\subsection{Handshake Modes}
+
+\begin{description}[nosep]
+\item[Classical:] X25519 key agreement, Ed25519 certificates and signatures.
+\item[Post-quantum (PQ):] ML-KEM-768 key encapsulation, ML-DSA-65 certificates
+and signatures.
+\end{description}
+In both modes records are protected with AES-GCM. The mode of the device hop is
+fixed with a gateway option for the per-mode measurements, or chosen by the
+risk engine from the device's manifest (Section~\ref{sec:mixed}).
+
+\paragraph{Cryptographic libraries.}
+\label{sec:device-crypto}
+The gateway and the servers use libsodium (X25519, Ed25519) and liboqs (ML-KEM,
+ML-DSA). The device uses wolfCrypt for ML-KEM-768, ML-DSA-65, AES-256-GCM,
+SHA-256 and HKDF, and, in the final configuration, libsodium's portable
+\emph{ref10} code for X25519 and Ed25519 only (nine source files of libsodium,
+no AES or other hardware requirement). Earlier the device took X25519 and
+Ed25519 from wolfCrypt as well; on the ESP32's Xtensa CPU wolfSSL forces its
+small curve code there, which made each classical operation take 0.6--1.4\,s
+(Sections~\ref{sec:steps} and~\ref{sec:fixes}). The simulated devices on the
+PC and the KR260 are built the same way as the ESP32.
+
+% ===========================================================================
+\section{Test Environment and Method}
+\label{sec:method}
+
+\subsection{Platforms}
+
+\begin{table}[htbp]
+\centering
+\caption{Platforms.}
+\label{tab:platforms}
+\small
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+\toprule
+\textbf{Platform} & \textbf{Description} \\
+\midrule
+PC & x86\_64 Linux workstation. Runs gateway, simulated devices and the test
+relay as separate processes. \\
+KR260 & AMD/Xilinx Kria KR260 board, 4$\times$ Arm Cortex-A53 (aarch64), Ubuntu.
+The deployed gateway. In the test rigs the simulated devices and the relay run
+on the same board as the gateway and share its four cores. \\
+ESP32 & ESP32-D0WD-V3 (rev.\ 3.1), ESP-IDF v6.1, the project's device firmware.
+Connected to the KR260's Wi-Fi access point. \\
+Cloud & Two Linux servers on AWS, each running the project's server in router
+mode with echo enabled. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Test Levels}
+
+\begin{description}
+\item[Unit, simulated wire.] Two stream instances connected by an in-memory
+``wire'' that can drop, duplicate and delay (reorder) frames. Time is simulated
+in 10\,ms steps, so runs are deterministic and repeatable for a given random
+seed, and gave identical results on both platforms. Used for T1--T4 and for the
+stream benchmark B1--B3.
+\item[Link, real time.] The gateway's real link module with endpoints connected
+by Unix datagram sockets (\texttt{AF\_UNIX}), in real time. The application
+sees ordinary sockets.
+\item[End to end with a relay.] The real gateway program and real device code
+run as separate processes and talk through the production link module. A relay
+process sits between them (Figure~\ref{fig:relay}). It forwards every frame, and
+can count, impair, attack or flood. The simulated devices are the same session
+code that runs on the ESP32 (compiled for Linux); the attack tests use the
+device role of the project's server program.
+\item[Hardware.] The ESP32 over Wi-Fi to the KR260 gateway, which forwards to the
+two cloud servers.
+\end{description}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=10mm and 12mm,
+  box/.style={draw, rounded corners, minimum width=20mm, minimum height=9mm, align=center, font=\small},
+  arr/.style={-{Latex[length=2mm]}, thick}]
+\node[box] (dev) {Device(s)};
+\node[box, right=of dev, fill=red!10, minimum width=30mm] (mitm) {Relay\\\footnotesize count / impair /\\\footnotesize attack / flood};
+\node[box, right=of mitm] (gw) {Gateway};
+\draw[arr] (dev.north east) -- node[above, font=\footnotesize] {\dg} (mitm.north west);
+\draw[arr] (mitm.south west) -- node[below, font=\footnotesize] {\gd} (dev.south east);
+\draw[arr] (mitm.north east) -- (gw.north west);
+\draw[arr] (gw.south west) -- (mitm.south east);
+\end{tikzpicture}
+\caption{End-to-end test setup. \dg: device to gateway; \gd: gateway to device.}
+\label{fig:relay}
+\end{figure}
+
+\subsection{The Relay}
+
+The relay understands the frame format and reassembles the byte stream in each
+direction, so it knows which protocol message each frame carries and which
+phase the session is in: \emph{pre-key} (hellos and key exchange, frames not yet
+tagged), \emph{handshake} (certificates, CertVerify, Finished; tagged),
+\emph{data} (encrypted records) and \emph{rekey}. Its functions:
+\begin{description}[nosep]
+\item[Count:] frames and bytes per direction and type, retransmissions, bytes
+per protocol message, duration of each handshake.
+\item[Impair:] drop each frame with probability $p$, duplicate with probability
+$q$, delay by a fixed one-way delay $D$ plus a uniform random $0..J$\,ms
+(jitter, which also reorders frames). Applied to both directions, so the round
+trip time is $2D$.
+\item[Attack:] apply one action to one chosen message (Section~\ref{sec:attacks}).
+\item[Flood:] inject forged frames at a fixed rate while the real session runs.
+\end{description}
+
+\subsection{Metrics}
+
+\begin{description}[nosep]
+\item[Handshake time:] from the device's first frame to handshake complete
+(measured by the device; the relay's view agrees within a few ms).
+\item[Echo RTT:] the device sends a record, the gateway (or, in the hardware
+test, the cloud server) echoes it; time until the echo is back.
+\item[Delivered rate:] records per second for which the echo actually came back
+(not merely accepted into a local buffer).
+\item[Success rate:] fraction of attempts whose handshake completed within the
+test window.
+\item[Recovery time:] after an attack, time until the next record is delivered
+(session survived) or until the next handshake completes (session restarted).
+\item[Gateway CPU and memory:] sampled every 0.2--1\,s from \texttt{/proc}
+(CPU in \% of one core, so values above 100\,\% mean more than one core;
+memory as resident set size, RSS).
+\end{description}
+Percentiles are reported as p50 (median) and p95. Each data point is the result
+of repeated trials; the number of repetitions is given with each test.
+
+\subsection{Reproducing the Runs}
+
+All tests are driven by \texttt{make} targets; the statistics suite is written
+in plain Python (no extra packages) and writes CSV, JSON and \LaTeX{} tables
+per run.
+\begin{itemize}[nosep]
+\item \texttt{make test-l2-stream test-l2-link test-l2-stale} --- unit and link tests (T1--T4);
+\item \texttt{make test-l2-attacks} --- the 15 attack cases once each, pass/fail;
+\item \texttt{make stats-l2-bench} --- stream benchmark B1--B5;
+\item \texttt{make stats-l2 STATS=overhead|latency|scale|impair|attacks L2STATS\_ARGS=...} --- end-to-end statistics;
+\item \texttt{make stats-l2-esp32} --- ESP32 boot series (needs the board and a running gateway);
+\item \texttt{make stats-l2 STATS=resources} --- power, energy, CPU time, memory (Section~\ref{sec:resources}).
+\end{itemize}
+The simulated devices use the libsodium classical code by default;
+\texttt{L2STATS\_DEVICE\_SODIUM=0} builds them with wolfCrypt's curve code, as before.
+The ESP32 firmware uses it when built with \texttt{CONFIG\_DEVICE\_CLASSICAL\_SODIUM}.
+The final runs used \texttt{--reps 5} for attacks and impairment,
+\texttt{--max-devices 128 --soak-min 10} for scalability, and 30 boots per
+mode for the ESP32.
+
+% ===========================================================================
+\section{Correctness Tests (T1--T4)}
+\label{sec:correct}
+
+These tests check the four properties the upper layers rely on:
+\textbf{P1}~every byte is delivered once and in order despite loss, duplication
+and reordering; \textbf{P2}~a slow receiver does not make the sender believe
+the link is dead; \textbf{P3}~a restart of one side does not let frames of the
+previous run reset, corrupt or stall the new run; \textbf{P4}~a forged,
+modified or replayed frame is never accepted as data once keys exist. All four
+tests pass on the PC and on the KR260 (run three times on each).
+
+\subsection{T1: Receiver Stops Reading (Flow Control, P2)}
+
+\emph{Purpose.} Originally a receiver whose application did not read simply
+dropped new segments without answering. The sender could not tell this from a
+dead link: after about 6\,s of unanswered retransmissions it gave up, so an
+application that paused for a few seconds lost its session. The BUSY mechanism
+was added to fix this; T1 tests it.
+
+\emph{Procedure.} (a)~The sender writes 12\,000\,bytes; the receiver does not read
+for 10\,s, then reads everything. (b)~The same with 20\,\% loss, 5\,\%
+duplication and frame authentication on. (c)~The receiver never reads (70\,s).
+(d)~Link level, real time: the sending application writes 1\,MiB in 4\,KiB
+chunks; the receiving application does not read its socket for 10\,s.
+
+\emph{Expected.} Data intact and session alive in (a), (b), (d); few
+retransmissions during the pause; the sender gives up after 60\,s in (c).
+
+\emph{Observed.} Table~\ref{tab:t1}. During a 10\,s pause the sender sent only
+6 retransmissions (the fixed timer would have sent about 66) and resumed
+within 1.74\,s of the reader reading. At link level the back-pressure reached
+the writing application, which blocked, and the session survived.
+
+\begin{table}[htbp]
+\centering
+\caption{T1 results.}
+\label{tab:t1}
+\small
+\begin{tabularx}{\linewidth}{@{}L r@{}}
+\toprule
+\textbf{Metric} & \textbf{Result} \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{(a) 10\,s pause, lossless}} \\
+\quad Retransmissions during the pause (fixed timer would send $\approx$66) & 6 \\
+\quad BUSY frames sent by the receiver & 7 \\
+\quad Largest retransmission timeout reached & 2.4\,s \\
+\quad Delivery resumes after the reader reads & 1.74\,s \\
+\quad Data intact, session alive & yes \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{(b) 10\,s pause, 20\,\% loss, 5\,\% duplication, authenticated}} \\
+\quad Retransmissions during the pause & 10 \\
+\quad Delivery resumes after the reader reads & 0.70\,s \\
+\quad Data intact, session alive & yes \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{(c) receiver never reads}} \\
+\quad Sender gives up, measured from the first BUSY & 60.0\,s \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{(d) link level, 1\,MiB, 10\,s pause}} \\
+\quad Bytes accepted from the writer before it blocked & 180\,224 \\
+\quad Session survived the pause & yes \\
+\quad Time to read the full 1\,MiB afterwards (PC / KR260) & 1.83 / 1.85\,s \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{T2: Sequence Number Wrap-Around (P1)}
+
+\emph{Purpose.} The segment number has 16 bits and wraps after 65\,536
+segments. A wrong comparison at the wrap would lose or duplicate data.
+
+\emph{Procedure.} 70\,000 one-byte segments (a byte is written only after the
+previous one is acknowledged, so each consumes one number) over a link with
+10\,\% loss and 5\,\% duplication; once without and once with frame
+authentication. Every byte is checked against the expected pattern.
+
+\emph{Observed.} 0 bytes out of place in both runs; the segment number ended at
+$70\,000 \bmod 65\,536 = 4464$ on both sides. 86\,012 and 86\,302 DATA frames
+were needed (retransmissions included). In the authenticated run the 32-bit frame
+counter reached 86\,303, so tag checking and replay protection also kept working
+past $2^{16}$ frames.
+
+\subsection{T3: Restart with Late and Reordered Frames (P1, P3)}
+
+\emph{Purpose.} When one side (A) restarts, frames of its previous run can still
+be in flight. There are two hazards: (1)~frames that the \emph{old A} sent reach
+B after A restarted; (2)~frames that \emph{B} sent to the old A reach the new A.
+Hazard~1 is handled by the epoch (B remembers A's earlier epochs and drops their
+frames). Hazard~2 cannot be detected from the epoch, because B did not restart.
+The dst field closes it: every frame names the receiver's epoch, so the new A
+drops frames addressed to the old A. A data frame with dst\,=\,0 (sender has
+not heard from the receiver yet) is not accepted; the receiver answers with a
+HELLO and the sender immediately resends with dst filled in.
+
+\emph{Procedure.} 10\,\% loss, 5\,\% duplication, 10\,\% of frames held back
+10--2000\,ms. A and B exchange data both ways; A restarts while frames of its
+first run are still on the wire; then they exchange new, different data, so that
+any stale segment is noticed. 200 random seeds. A second variant (20 seeds)
+installs frame keys before the restart.
+
+\emph{Observed.} Table~\ref{tab:t3}. Without the dst field, hazard~2 occurred in
+7 of 200 seeds (old data accepted as new in 6; an old acknowledgement stalled
+the stream in 1). With it, all 200 seeds completed intact. In the authenticated
+variant (20/20), B ignored A's unauthenticated restart, kept the old session
+until it went silent (6\,s), and the restarted A ignored the old session's tagged
+frames. The dst field costs 4\,bytes per frame; the first data frame to a peer
+that has not spoken yet waits for one round trip (20\,ms in the test).
+
+\begin{table}[htbp]
+\centering
+\caption{T3 results over 200 seeds.}
+\label{tab:t3}
+\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Metric} & \textbf{without dst} & \textbf{with dst (final)} \\
+\midrule
+Seeds with old frames still in flight at the restart & 143 & 149 \\
+B saw exactly one restart & 200 & 200 \\
+Wrong bytes, old A $\rightarrow$ B (hazard 1) & 0 & 0 \\
+Wrong bytes, B $\rightarrow$ new A (hazard 2) & 6 seeds & 0 \\
+Stream stalled by an old acknowledgement & 1 seed & 0 \\
+New run intact in both directions & 193 & 200 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A link-level version of the test runs the real link module: frames addressed
+to a live session of the restarted side (dst equal to its old epoch) must not
+open a new session, while a genuine new HELLO (dst\,=\,0) must. Both checks pass.
+
+\subsection{T4: Forged Data Frames (P4)}
+
+\emph{Without keys}, a forged data frame with the expected segment number is
+accepted into the stream. This is expected (nothing can be checked yet) and is
+why the handshake must catch tampering in that phase (Section~\ref{sec:attacks}).
+\emph{Once a stream requires tags}, four forgeries were each dropped without
+changing the received data and without even an acknowledgement: an untagged
+data frame; a frame tagged with a wrong key; a replay of a genuine tagged frame
+(old counter); and a genuine frame whose segment number was rewritten (the tag
+covers the header). As a control, the same frame tagged with the right key and a
+fresh counter was accepted.
+
+% ===========================================================================
+\section{Protocol Overhead}
+\label{sec:overhead}
+
+\emph{Purpose.} Quantify what the stream adds on the wire, per handshake and
+per record, in both modes.
+
+\emph{Method.} Through a counting relay with no impairment: 30 complete
+handshakes per mode (connect, handshake, disconnect), then 100 records for each
+application payload size (16, 64, 128, 240\,bytes). ``Protocol bytes'' are the
+handshake messages; ``wire bytes'' are the L2 payloads (header + data + tag);
+Ethernet would add 18\,bytes per frame.
+
+\begin{table}[htbp]
+\centering
+\caption{Size of each handshake message (bytes, and stream segments it occupies).}
+\label{tab:msgsize}
+\small
+\begin{tabular}{@{}l l rr rr@{}}
+\toprule
+& & \multicolumn{2}{c}{\textbf{Classical}} & \multicolumn{2}{c}{\textbf{PQ}} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+\textbf{Message} & \textbf{Dir} & \textbf{Bytes} & \textbf{Segm.} & \textbf{Bytes} & \textbf{Segm.} \\
+\midrule
+GatewayHello       & \dg & 40   & 1 & 40   & 1 \\
+ServerHello        & \gd & 62   & 1 & 62   & 1 \\
+ConfirmMode        & \dg & 13   & 1 & 13   & 1 \\
+KeyExchange        & \dg & 2277 & 2 & 2277 & 2 \\
+KeyExchange        & \gd & 2277 & 2 & 2277 & 2 \\
+SignedCertificate  & \dg & 244  & 1 & 5435 & 5 \\
+SignedCertificate  & \gd & 249  & 1 & 5439 & 5 \\
+CertVerify         & \dg & 71   & 1 & 3316 & 3 \\
+CertVerify         & \gd & 71   & 1 & 3316 & 3 \\
+Finished           & \dg & 37   & 1 & 37   & 1 \\
+Finished           & \gd & 37   & 1 & 37   & 1 \\
+\midrule
+\textbf{Total} & & \textbf{5378} & \textbf{13} & \textbf{22249} & \textbf{25} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Handshake cost on the wire (mean of 30 handshakes; PC, KR260 in brackets where different).}
+\label{tab:hsoverhead}
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Metric} & \textbf{Classical} & \textbf{PQ} \\
+\midrule
+Protocol bytes                         & 5\,378 & 22\,249 \\
+Wire bytes (L2 payloads)               & 6\,016 (6\,014) & 23\,699 (23\,739) \\
+Frames, both directions                & 28.0 (27.8) & 52.4 (53.6) \\
+Overhead (wire / protocol)             & $\times$1.12 & $\times$1.07 \\
+Tagged frames, \dg{} / \gd{}           & 5 / 8 & 17 / 20 \\
+DATA retransmissions per handshake     & 1 & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Observations.}
+The PQ handshake is 4.1$\times$ larger than the classical one; the difference
+comes entirely from the ML-DSA-65 certificates (5.4\,KB each) and signatures
+(3.3\,KB each). The key-exchange message has the same size in both modes. The
+stream adds only 7--13\,\%: the larger the messages, the smaller the relative
+overhead. The single retransmission per handshake is the first data segment,
+sent before the peer's epoch is known (dst\,=\,0, see T3) and resent at once
+when the peer answers. (With the earlier, slow device curve code the classical
+handshake on the KR260 took 0.5\,s and needed about 12 more frames, keep-alives
+and acknowledgements exchanged while it ran; with the final device code both
+platforms need the same number of frames.)
+
+\begin{table}[htbp]
+\centering
+\caption{Cost of one record (100 records per size; identical in both modes and on both platforms).}
+\label{tab:recoverhead}
+\small
+\begin{tabular}{@{}rrrr@{}}
+\toprule
+\textbf{Payload (B)} & \textbf{Wire bytes \dg} & \textbf{Frames per record} & \textbf{Wire / payload} \\
+\midrule
+16  & 130 & 2.04 & $\times$8.1 \\
+64  & 178 & 2.04 & $\times$2.8 \\
+128 & 242 & 2.04 & $\times$1.9 \\
+240 & 354 & 2.05 & $\times$1.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A record costs a fixed 114\,bytes on top of its payload: the record header and
+AES-GCM tag of the record layer plus the stream's 13-byte header and 20-byte
+frame tag. Each record takes one data frame and one acknowledgement; the
+extra 0.04 frames are keep-alives. For small sensor readings the fixed cost
+dominates (16\,B of data become 130\,B on the wire), so batching several readings
+in one record is worthwhile.
+
+% ===========================================================================
+\section{Stream Benchmark (B1--B5)}
+\label{sec:bench}
+
+\emph{Purpose.} Find the limits of the stream itself, independent of the
+handshake, processes and operating system.
+
+\emph{Method.} B1--B3 use the simulated wire (deterministic, 100 random seeds
+per point; results identical on both platforms). Each run transfers
+12\,000\,bytes (10 full segments). B4 and B5 measure real CPU time, on one core.
+
+\subsection{B1: Frame Loss}
+
+Symmetric random loss, both directions. Table~\ref{tab:b1} and
+Figure~\ref{fig:b1}. Results are identical with and without frame
+authentication.
+
+\begin{table}[htbp]
+\centering
+\caption{B1: transfer of 12\,000 bytes under loss (100 seeds per point).}
+\label{tab:b1}
+\small
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+\textbf{Loss (\%)} & \textbf{Success} & \textbf{Time p50 (ms)} & \textbf{Time p95 (ms)} & \textbf{Retx / segment} \\
+\midrule
+0  & 100\,\% & 110    & 110    & 0.10 \\
+10 & 100\,\% & 260    & 860    & 0.29 \\
+20 & 100\,\% & 860    & 1\,460 & 0.59 \\
+30 & 100\,\% & 1\,460 & 2\,660 & 1.05 \\
+40 & 100\,\% & 2\,810 & 4\,160 & 1.80 \\
+50 & 100\,\% & 4\,610 & 7\,310 & 3.09 \\
+60 & 100\,\% & 7\,160 & 11\,210 & 4.97 \\
+65 & 95\,\%  & 10\,310 & 15\,410 & 6.73 \\
+70 & 88\,\%  & 12\,060 & 18\,060 & 8.37 \\
+75 & 51\,\%  & 17\,060 & 23\,360 & 11.45 \\
+80 & 12\,\%  & 19\,910 & 28\,310 & 13.85 \\
+85 & 2\,\%   & 21\,510 & 21\,510 & 12.70 \\
+90 & 0\,\%   & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.8\linewidth, height=5.5cm, xlabel={Frame loss (\%)}, ylabel={Success rate (\%)},
+  xmin=0, xmax=95, ymin=0, ymax=105, grid=major, grid style={gray!25}, mark size=1.5pt]
+\addplot[thick, blue, mark=*] coordinates {(0,100)(5,100)(10,100)(15,100)(20,100)(25,100)(30,100)(35,100)(40,100)(45,100)(50,100)(55,100)(60,100)(65,95)(70,88)(75,51)(80,12)(85,2)(90,0)(95,0)};
+\end{axis}
+\end{tikzpicture}
+\caption{B1: probability that a 12\,KB transfer completes, versus frame loss.}
+\label{fig:b1}
+\end{figure}
+
+\emph{Interpretation.} The stream never fails below 65\,\% loss. Beyond that,
+40 consecutive retransmissions of the same segment are lost often enough for the
+dead-link detector to fire. A segment and its acknowledgement must both
+survive, so at loss $p$ a round succeeds with probability $(1-p)^2$: at 75\,\%
+loss only 1 round in 16 succeeds, which explains the steep drop.
+
+\subsection{B2: Round-Trip Delay}
+
+Lossless link, one-way delay $d$ (round trip $2d$). Table~\ref{tab:b2}.
+
+\begin{table}[htbp]
+\centering
+\caption{B2: transfer of 12\,000 bytes versus round-trip time (RTT).}
+\label{tab:b2}
+\small
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+\textbf{RTT (ms)} & \textbf{Completed} & \textbf{Time (ms)} & \textbf{Data frames / segment} & \textbf{Goodput (B/s)} \\
+\midrule
+0     & yes & 11      & 1.1  & 1\,090\,909 \\
+10    & yes & 111     & 1.1  & 108\,108 \\
+100   & yes & 1\,011  & 1.1  & 11\,869 \\
+148   & yes & 1\,491  & 1.1  & 8\,048 \\
+150   & yes & 1\,511  & 2.0  & 7\,942 \\
+300   & yes & 3\,011  & 3.1  & 3\,985 \\
+1\,000 & yes & 10\,011 & 7.1  & 1\,199 \\
+2\,000 & yes & 20\,011 & 14.0 & 600 \\
+4\,000 & yes & 40\,011 & 27.1 & 300 \\
+5\,000 & \textbf{no} & (dead after 6.1\,s) & -- & 0 \\
+8\,000 & \textbf{no} & (dead after 6.1\,s) & -- & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Interpretation.} Stop-and-wait delivers one segment per round trip, so
+goodput is $1200\,\text{B}/\text{RTT}$ and falls inversely with delay. As soon as the
+RTT reaches the fixed 150\,ms timeout, every segment is sent at least twice
+(duplicates are harmless but waste air time); at 1\,s RTT each segment is sent
+7 times. From 5\,s RTT the session dies: the peer's first answer takes longer
+than the 6\,s silence limit. These are design limits of a fixed timer; an
+adaptive timeout would remove the duplicates (Section~\ref{sec:discussion}).
+
+\subsection{B3: Jitter and Reordering}
+
+5\,\% loss, 5\,ms base delay plus a uniform random $0..J$\,ms per frame, so frames
+overtake each other. 100 seeds per point.
+
+\begin{table}[htbp]
+\centering
+\caption{B3: transfer of 12\,000 bytes under jitter (5\,\% loss).}
+\label{tab:b3}
+\small
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+\textbf{Jitter $J$ (ms)} & \textbf{Success} & \textbf{Time p50 (ms)} & \textbf{Time p95 (ms)} & \textbf{Data frames / segment} \\
+\midrule
+0      & 100\,\% & 292     & 592     & 1.20 \\
+100    & 100\,\% & 1\,254  & 1\,582  & 1.36 \\
+500    & 100\,\% & 4\,604  & 5\,388  & 3.61 \\
+1\,000 & 100\,\% & 7\,446  & 9\,322  & 5.55 \\
+2\,000 & 100\,\% & 11\,458 & 13\,622 & 8.23 \\
+4\,000 & 100\,\% & 18\,196 & 22\,242 & 12.77 \\
+6\,000 & 91\,\%  & 23\,050 & 27\,580 & 15.79 \\
+8\,000 & 84\,\%  & 26\,258 & 31\,316 & 18.12 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Interpretation.} Reordering never corrupts data (every byte is checked);
+it only costs time and duplicate transmissions. The stream remains fully
+reliable up to 4\,s of jitter.
+
+\subsection{B4: Throughput and Cost of Frame Tags}
+
+64\,MB through two streams on one core, lossless, no delay.
+
+\begin{table}[htbp]
+\centering
+\caption{B4: CPU cost per frame (sender and receiver together, one core).}
+\label{tab:b4}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{\textbf{PC}} & \multicolumn{2}{c}{\textbf{KR260}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+& \textbf{untagged} & \textbf{tagged} & \textbf{untagged} & \textbf{tagged} \\
+\midrule
+Time per frame          & 0.06\us & 3.39\us & 1.74\us & 27.46\us \\
+Throughput (MB/s)       & 9\,992  & 177     & 345     & 21.9 \\
+Frames per second       & 16.7\,M & 295\,k  & 574\,k  & 36\,k \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Interpretation.} Tagging and verifying a full frame costs 3.4\us{} on the
+PC and 27.5\us{} on the KR260 (two HMAC-SHA256 computations over 1.2\,KB). Even on
+the KR260 this allows 21.9\,MB/s per core, about three orders of magnitude more than
+a sensor device produces, so frame authentication is not a throughput concern.
+(The untagged PC figure is close to a memory copy and only shows that the stream
+logic itself is negligible.)
+
+\subsection{B5: Cost of Rejecting Forged Frames}
+
+An authenticated receiver is fed one million forged frames of each kind; the
+time to reject each is measured. This bounds how many forged frames per second
+one core can discard, i.e.\ the cost of a flooding attacker.
+
+\begin{table}[htbp]
+\centering
+\caption{B5: time to reject one forged frame, and frames per second one core can reject.}
+\label{tab:b5}
+\small
+\begin{tabular}{@{}l r rr rr@{}}
+\toprule
+& & \multicolumn{2}{c}{\textbf{PC}} & \multicolumn{2}{c}{\textbf{KR260}} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+\textbf{Forgery} & \textbf{Data} & \textbf{per frame} & \textbf{frames/s} & \textbf{per frame} & \textbf{frames/s} \\
+\midrule
+Bad tag      & 64\,B    & 634\,ns   & 1.58\,M & 5.33\us  & 188\,k \\
+Bad tag      & 1200\,B  & 2.81\us   & 356\,k  & 21.3\us  & 47\,k \\
+Untagged     & any      & 2\,ns     & 590\,M  & 45\,ns   & 22\,M \\
+Wrong dst    & 64\,B    & 2.5\,ns   & 407\,M  & 64\,ns   & 16\,M \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Interpretation.} Untagged and misaddressed frames are rejected by a header
+check, at essentially no cost. A frame with a (wrong) tag must have its HMAC
+computed before it can be rejected; this is the expensive case. On the KR260,
+47\,000 forged full-size frames per second would occupy one core completely in
+the stream code alone. Section~\ref{sec:flood} measures what happens end to end.
+
+% ===========================================================================
+\section{End-to-End Latency and Throughput}
+\label{sec:latency}
+
+\emph{Purpose.} Measure what one device experiences through the real router
+gateway: handshake time, echo round trip, and the highest record rate that is
+actually delivered.
+
+\emph{Method.} One simulated device, relay without impairment. 100 handshakes
+per mode; 300 echoed records for the round trip; then records sent at fixed
+intervals from 100\,ms down to 0 (as fast as possible) for a few seconds each,
+counting only records whose echo came back.
+
+\begin{table}[htbp]
+\centering
+\caption{Latency (100 handshakes and 300 echoes per mode, 0 failures in all runs). The maximum rate on the PC is the range over four runs.}
+\label{tab:latency}
+\small
+\begin{tabular}{@{}l rr rr@{}}
+\toprule
+& \multicolumn{2}{c}{\textbf{PC}} & \multicolumn{2}{c}{\textbf{KR260}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+\textbf{Metric} & \textbf{Classical} & \textbf{PQ} & \textbf{Classical} & \textbf{PQ} \\
+\midrule
+Handshake p50       & 8.7\,ms & 14.3\,ms & 33.3\,ms & 56.3\,ms \\
+Handshake p95       & 10.7\,ms & 22.8\,ms & 34.2\,ms & 71.6\,ms \\
+\quad before the device change (wolfCrypt curve code), p50 & 41.2\,ms & -- & 483.2\,ms & -- \\
+Echo RTT p50        & 1.14\,ms & 1.19\,ms & 1.14\,ms & 1.14\,ms \\
+Echo RTT p95        & 1.48\,ms & 1.53\,ms & 1.31\,ms & 1.33\,ms \\
+Max.\ delivered rate (msg/s) & 15--37\,k & 14--36\,k & 3\,600 & 3\,739 \\
+RTT p95 at max.\ rate & 1.4--5.7\,ms & 1.6--3.8\,ms & 14.1\,ms & 18.7\,ms \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Observations.}
+\begin{itemize}
+\item At every paced rate from 10 to $\approx$1000 messages/s, 100\,\% of the
+records were echoed with p95 round trip below 1.5\,ms on both platforms.
+\item \textbf{Classical handshakes are faster than post-quantum ones}: 8.7 vs
+14.3\,ms on the PC and 33 vs 56\,ms on the KR260, as the algorithms suggest
+(the PQ handshake signs and verifies with ML-DSA-65 and moves 4$\times$ more
+bytes). With the device's earlier curve code (wolfCrypt), classical was the
+slower mode, at 41 and 483\,ms (Section~\ref{sec:steps}).
+\item The maximum delivered rate is bounded by the per-record processing in the
+gateway; the KR260 delivers about 3\,600--3\,700 records/s from a single
+device. On the PC the rate at this limit varied between runs from 14\,000 to
+37\,000 records/s with all records echoed; one PQ run degraded to 266
+records/s (58\,\% echoed), and three repetitions of that step gave 100\,\%, so
+we treat it as an outlier of a machine running at its limit.
+\end{itemize}
+
+% ===========================================================================
+\section{Scalability and Endurance}
+\label{sec:scale}
+
+\emph{Purpose.} Find how many devices the gateway serves at once, how it handles
+a mass reconnection, whether the risk engine picks the right mode per device,
+and whether it leaks over time.
+
+\emph{Method.} Each simulated device is a separate process with its own enrolled
+identity (128 identities). All devices, the relay and the gateway run on the
+same machine. This is a worst case for the KR260: the 128 device processes
+compete with the gateway for the board's four cores.
+
+\subsection{Ramp: 1 to 128 Simultaneous Devices}
+
+$N$ devices start at the same moment; each completes a handshake and then sends
+records for 10\,s.
+
+\begin{table}[htbp]
+\centering
+\caption{Ramp (all $N$ devices up and 100\,\% of records echoed at every step, both platforms).}
+\label{tab:ramp}
+\small
+\begin{tabular}{@{}r l rrrr rrrr@{}}
+\toprule
+& & \multicolumn{4}{c}{\textbf{PC}} & \multicolumn{4}{c}{\textbf{KR260}} \\
+\cmidrule(lr){3-6}\cmidrule(lr){7-10}
+\textbf{N} & \textbf{Mode} & \textbf{HS p50} & \textbf{HS p95} & \textbf{CPU} & \textbf{RSS} &
+\textbf{HS p50} & \textbf{HS p95} & \textbf{CPU} & \textbf{RSS} \\
+& & (ms) & (ms) & (\%) & (MB) & (ms) & (ms) & (\%) & (MB) \\
+\midrule
+1   & classical & 10  & 10  & 4   & 9.8  & 35     & 35     & 8   & 7.3 \\
+8   & classical & 16  & 32  & 16  & 11.6 & 76     & 201    & 32  & 9.3 \\
+16  & classical & 33  & 55  & 28  & 13.3 & 95     & 310    & 56  & 10.9 \\
+32  & classical & 51  & 80  & 28  & 16.6 & 266    & 456    & 79  & 14.1 \\
+64  & classical & 83  & 191 & 60  & 23.2 & 604    & 768    & 114 & 20.3 \\
+128 & classical & 134 & 273 & 160 & 36.3 & 1\,313 & 1\,594 & 130 & 32.9 \\
+\midrule
+1   & PQ & 9   & 9   & 4   & 9.8  & 43     & 43     & 16  & 7.5 \\
+8   & PQ & 23  & 29  & 24  & 12.4 & 111    & 400    & 91  & 10.1 \\
+16  & PQ & 41  & 115 & 48  & 14.7 & 264    & 445    & 134 & 12.3 \\
+32  & PQ & 68  & 306 & 60  & 19.2 & 392    & 796    & 144 & 16.7 \\
+64  & PQ & 178 & 556 & 124 & 28.1 & 701    & 1\,199 & 160 & 25.3 \\
+128 & PQ & 130 & 612 & 115 & 46.0 & 1\,695 & 2\,464 & 178 & 42.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{semilogyaxis}[width=0.85\linewidth, height=6cm, xlabel={Simultaneous devices $N$}, ylabel={Handshake p95 (ms)},
+  xmode=log, log basis x=2, xtick={1,2,4,8,16,32,64,128}, xticklabels={1,2,4,8,16,32,64,128},
+  legend pos=north west, legend style={font=\footnotesize}, grid=major, grid style={gray!25}, mark size=1.5pt]
+\addplot[thick, blue, mark=*] coordinates {(1,10)(2,11)(4,14)(8,32)(16,55)(32,80)(64,191)(128,273)};
+\addlegendentry{PC classical}
+\addplot[thick, blue, dashed, mark=square*] coordinates {(1,9)(2,7)(4,19)(8,29)(16,115)(32,306)(64,556)(128,612)};
+\addlegendentry{PC PQ}
+\addplot[thick, red, mark=*] coordinates {(1,35)(2,24)(4,49)(8,201)(16,310)(32,456)(64,768)(128,1594)};
+\addlegendentry{KR260 classical}
+\addplot[thick, red, dashed, mark=square*] coordinates {(1,43)(2,49)(4,299)(8,400)(16,445)(32,796)(64,1199)(128,2464)};
+\addlegendentry{KR260 PQ}
+\end{semilogyaxis}
+\end{tikzpicture}
+\caption{Handshake p95 versus number of devices starting at once.}
+\label{fig:ramp}
+\end{figure}
+
+\emph{Observations.} No breaking point was found up to 128 devices: every
+session came up and every record was echoed. On the PC, 128 devices are all up
+within 0.4\,s (classical) and 0.6\,s (PQ); on the KR260 within 1.7\,s and
+2.6\,s. On the KR260 the handshake time grows with $N$ because all devices and
+the gateway share its four cores: at 128 devices the gateway uses 1.3 cores
+(classical) and 1.8 cores (PQ). With the earlier device curve code, classical
+was the slow mode here (13.2\,s p50 at 128 devices), entirely because of the
+simulated devices' own computation. Gateway memory grows by about 0.2--0.3\,MB per
+device session and stays below 47\,MB at 128 devices. The gateway supports up
+to 1\,024 sessions; the limit above 128 has not been measured.
+
+\subsection{Reconnection Storm}
+
+64 devices are connected; all are killed at once and restarted at once. The
+gateway must drop 64 dead sessions and accept 64 new ones, while frames of the
+old sessions may still arrive.
+
+\begin{table}[htbp]
+\centering
+\caption{Storm: 64 devices restarting at the same moment.}
+\label{tab:storm}
+\small
+\begin{tabular}{@{}l rrr rrr@{}}
+\toprule
+& \multicolumn{3}{c}{\textbf{PC}} & \multicolumn{3}{c}{\textbf{KR260}} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+\textbf{Mode} & \textbf{50\,\% back} & \textbf{all back} & \textbf{failures} & \textbf{50\,\% back} & \textbf{all back} & \textbf{failures} \\
+\midrule
+Classical & 0.1\,s & 0.3\,s & 0 & 0.6\,s & 0.8\,s & 0 \\
+PQ        & 0.1\,s & 0.4\,s & 0 & 0.7\,s & 1.2\,s & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All 64 devices came back with no failed handshake on either side. (With the
+earlier device curve code, classical took 8.2\,s on the KR260.) Stale frames
+of the killed sessions did not disturb the new ones (this is the end-to-end
+counterpart of T3).
+
+\subsection{Mixed Fleet and Risk-Engine Decisions}
+\label{sec:mixed}
+
+16 devices: 8 with a manifest that calls for classical, 8 with a manifest that
+calls for post-quantum. Each device connects, disconnects, and connects again.
+
+\begin{table}[htbp]
+\centering
+\caption{Mode chosen by the gateway's risk engine (8 devices per group).}
+\label{tab:mixed}
+\small
+\begin{tabular}{@{}l l rr rr@{}}
+\toprule
+& & \multicolumn{2}{c}{\textbf{PC}} & \multicolumn{2}{c}{\textbf{KR260}} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+\textbf{Connection} & \textbf{Manifest} & \textbf{got PQ} & \textbf{got classical} & \textbf{got PQ} & \textbf{got classical} \\
+\midrule
+First    & classical & 8 & 0 & 8 & 0 \\
+First    & PQ        & 8 & 0 & 8 & 0 \\
+Reconnect & classical & 0 & 8 & 0 & 8 \\
+Reconnect & PQ       & 8 & 0 & 8 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On first contact the gateway has not yet evaluated the device, so it uses the
+safe default, post-quantum. From the second connection on, each device gets the
+mode of its manifest: 32/32 correct decisions across both platforms.
+
+\subsection{Soak: 10 Minutes per Mode}
+
+16 devices each send 5 records per second for 10 minutes; the gateway's memory
+is sampled throughout and a straight line is fitted to it.
+
+\begin{table}[htbp]
+\centering
+\caption{Soak (16 devices, 10 minutes, 48\,000 records per run).}
+\label{tab:soak}
+\small
+\begin{tabular}{@{}l l rrr@{}}
+\toprule
+\textbf{Platform} & \textbf{Mode} & \textbf{Lost} & \textbf{RSS start $\rightarrow$ end} & \textbf{Slope} \\
+\midrule
+PC    & classical & 0 & 13.3 $\rightarrow$ 13.3\,MB & 0.0\,KB/min \\
+PC    & PQ        & 0 & 14.7 $\rightarrow$ 14.7\,MB & 0.0\,KB/min \\
+KR260 & classical & 0 & 10.9 $\rightarrow$ 10.9\,MB & 0.0\,KB/min \\
+KR260 & PQ        & 0 & 12.3 $\rightarrow$ 12.3\,MB & 0.0\,KB/min \\
+\bottomrule
+\end{tabular}
+
+\end{table}
+
+192\,000 records were sent in total and none was lost; the gateway's memory did
+not grow during steady operation.
+
+% ===========================================================================
+\section{Robustness on Bad Links}
+\label{sec:impair}
+
+\emph{Purpose.} Find the loss, delay and jitter at which the complete system
+(handshake + records, real processes, real time) stops working, and check that
+a live rekey still completes on a lossy link.
+
+\emph{Method.} One device and the router gateway through the impairing relay.
+For each value, 5 attempts: connect, handshake, then 5 records echoed. A sweep
+continues until two consecutive values fall below 50\,\% success. The delay is
+one-way and applied in both directions, so the round trip is twice the value.
+
+\subsection{Breaking Points}
+
+\begin{table}[htbp]
+\centering
+\caption{Breaking points (5 attempts per value).}
+\label{tab:limits}
+\small
+\begin{tabular}{@{}l l rr rr@{}}
+\toprule
+& & \multicolumn{2}{c}{\textbf{PC}} & \multicolumn{2}{c}{\textbf{KR260}} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+\textbf{Sweep} & \textbf{Mode} & \textbf{$\ge$90\,\% up to} & \textbf{$<$50\,\% from} & \textbf{$\ge$90\,\% up to} & \textbf{$<$50\,\% from} \\
+\midrule
+Loss (\%)            & classical & 60 & 80 & 60 & 80 \\
+                     & PQ        & 60 & 70 & 60 & 80 \\
+One-way delay (ms)   & classical & 1\,500 & 2\,000 & 1\,500 & 2\,000 \\
+                     & PQ        & 1\,500 & 2\,000 & 1\,000 & 1\,500 \\
+Jitter (ms)          & classical & 1\,000 & 4\,000 & 2\,000 & not reached \\
+                     & PQ        & 2\,000 & not reached & 2\,000 & 4\,000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Detailed Sweeps}
+
+\begin{table}[htbp]
+\centering
+\caption{Loss sweep: handshakes completed (of 5) and handshake time p50 (s).}
+\label{tab:imp-loss}
+\small
+\begin{tabular}{@{}r rr rr rr rr@{}}
+\toprule
+& \multicolumn{4}{c}{\textbf{PC}} & \multicolumn{4}{c}{\textbf{KR260}} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+& \multicolumn{2}{c}{classical} & \multicolumn{2}{c}{PQ} & \multicolumn{2}{c}{classical} & \multicolumn{2}{c}{PQ} \\
+\textbf{Loss} & ok & p50 & ok & p50 & ok & p50 & ok & p50 \\
+\midrule
+0\,\%  & 5 & 0.01 & 5 & 0.01 & 5 & 0.03 & 5 & 0.06 \\
+10\,\% & 5 & 0.49 & 5 & 0.66 & 5 & 0.52 & 5 & 1.33 \\
+20\,\% & 5 & 0.98 & 5 & 2.27 & 5 & 1.00 & 5 & 2.48 \\
+30\,\% & 5 & 1.46 & 5 & 4.52 & 5 & 1.48 & 5 & 4.60 \\
+40\,\% & 5 & 2.75 & 5 & 8.22 & 5 & 2.61 & 5 & 8.08 \\
+50\,\% & 5 & 4.36 & 5 & 10.34 & 5 & 4.54 & 5 & 11.30 \\
+60\,\% & 5 & 8.22 & 5 & 17.26 & 5 & 7.57 & 5 & 19.99 \\
+70\,\% & 4 & 15.24 & 2 & 38.98 & 3 & 13.70 & 3 & 29.48 \\
+80\,\% & 0 & -- & 0 & -- & 0 & -- & 0 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Delay sweep: handshakes completed (of 5), handshake time p50 (s), records echoed (of 25).}
+\label{tab:imp-delay}
+\small
+\begin{tabular}{@{}r rrr rrr rrr rrr@{}}
+\toprule
+& \multicolumn{6}{c}{\textbf{PC}} & \multicolumn{6}{c}{\textbf{KR260}} \\
+\cmidrule(lr){2-7}\cmidrule(lr){8-13}
+\textbf{One-way} & \multicolumn{3}{c}{classical} & \multicolumn{3}{c}{PQ} & \multicolumn{3}{c}{classical} & \multicolumn{3}{c}{PQ} \\
+\textbf{delay} & ok & p50 & echo & ok & p50 & echo & ok & p50 & echo & ok & p50 & echo \\
+\midrule
+0\,ms      & 5 & 0.01 & 25 & 5 & 0.01 & 25 & 5 & 0.03 & 25 & 5 & 0.06 & 25 \\
+25\,ms     & 5 & 0.44 & 25 & 5 & 1.05 & 25 & 5 & 0.46 & 25 & 5 & 1.09 & 25 \\
+100\,ms    & 5 & 1.71 & 25 & 5 & 4.13 & 25 & 5 & 1.74 & 25 & 5 & 4.17 & 25 \\
+250\,ms    & 5 & 4.26 & 25 & 5 & 10.28 & 25 & 5 & 4.29 & 25 & 5 & 10.32 & 25 \\
+500\,ms    & 5 & 8.51 & 25 & 5 & 20.53 & 25 & 5 & 8.54 & 25 & 5 & 20.57 & 25 \\
+1\,000\,ms & 5 & 17.01 & 25 & 5 & 41.05 & 25 & 5 & 17.04 & 16 & 5 & 41.09 & 13 \\
+1\,500\,ms & 5 & 25.51 & 5 & 5 & 61.53 & 5 & 5 & 25.54 & 5 & 2 & 61.58 & 2 \\
+2\,000\,ms & 0 & -- & -- & 0 & -- & -- & 0 & -- & -- & 0 & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Jitter sweep (no loss, no base delay): handshakes completed (of 5) and handshake time p50 (s).}
+\label{tab:imp-jitter}
+\small
+\begin{tabular}{@{}r rr rr rr rr@{}}
+\toprule
+& \multicolumn{4}{c}{\textbf{PC}} & \multicolumn{4}{c}{\textbf{KR260}} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+& \multicolumn{2}{c}{classical} & \multicolumn{2}{c}{PQ} & \multicolumn{2}{c}{classical} & \multicolumn{2}{c}{PQ} \\
+\textbf{Jitter} & ok & p50 & ok & p50 & ok & p50 & ok & p50 \\
+\midrule
+0\,ms      & 5 & 0.01 & 5 & 0.17 & 5 & 0.03 & 5 & 0.22 \\
+100\,ms    & 5 & 1.20 & 5 & 2.18 & 5 & 1.15 & 5 & 2.41 \\
+500\,ms    & 5 & 4.23 & 5 & 9.43 & 5 & 4.21 & 5 & 8.85 \\
+1\,000\,ms & 5 & 7.46 & 5 & 16.88 & 5 & 7.66 & 5 & 17.13 \\
+2\,000\,ms & 4 & 11.06 & 5 & 27.82 & 5 & 11.91 & 5 & 30.40 \\
+4\,000\,ms & 1 & 16.27 & 4 & 42.09 & 4 & 18.14 & 1 & 46.73 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Observations.}
+\begin{itemize}
+\item \textbf{Loss.} Both modes complete $\ge$90\,\% of handshakes up to 60\,\%
+frame loss, in agreement with the stream benchmark (B1). The PQ handshake has
+twice as many segments (25 vs.\ 13), so each additional percent of loss costs it
+more time, and on the PC it dropped below 50\,\% one step earlier (70\,\%).
+\item \textbf{Delay.} Handshake time grows linearly with the round trip:
+about 8.5 round trips for classical and 20.5 for PQ. Under stop-and-wait each
+segment costs a round trip; the counts are below the number of segments (13 and
+25) because segments in opposite directions partly overlap. With 1.5\,s one-way delay
+(3\,s round trip) a PQ handshake takes a minute and only a few records get through
+in the test window; at 2\,s one-way (4\,s round trip) nothing completes, because
+the 6\,s silence limit is reached. This is the limit predicted by B2.
+\item \textbf{Jitter.} Even 2\,s of random jitter, which reorders most frames, never
+breaks integrity and only slows the handshake. At 4\,s of jitter most handshakes
+no longer complete within the test window (1--4 of 5). With 5 attempts per
+point, the exact breaking point varies by one step between runs (e.g.\ classical
+on the PC: 4/5 at 2\,s in this run, 5/5 in an earlier one).
+\item The two platforms behave the same: on a bad link the link, not the
+cryptography, dominates the handshake time.
+\end{itemize}
+
+\subsection{Live Rekey on a Lossy Link}
+
+A device connects in classical mode; while records are flowing, the gateway's
+risk engine orders a switch to post-quantum keys inside the running session.
+3 attempts per loss value.
+
+\begin{table}[htbp]
+\centering
+\caption{Classical$\rightarrow$PQ rekey under loss: completed (of 3) and time from the rekey request to the new keys being active.}
+\label{tab:rekey}
+\small
+\begin{tabular}{@{}r rr rr@{}}
+\toprule
+& \multicolumn{2}{c}{\textbf{PC}} & \multicolumn{2}{c}{\textbf{KR260}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+\textbf{Loss} & \textbf{completed} & \textbf{p50} & \textbf{completed} & \textbf{p50} \\
+\midrule
+0\,\%  & 3/3 & 3\,ms    & 3/3 & 34\,ms \\
+10\,\% & 3/3 & 980\,ms  & 3/3 & 656\,ms \\
+20\,\% & 3/3 & 1.14\,s  & 3/3 & 1.14\,s \\
+30\,\% & 3/3 & 0.81\,s  & 3/3 & 0.96\,s \\
+40\,\% & 3/3 & 1.29\,s  & 3/3 & 1.46\,s \\
+50\,\% & 3/3 & 3.87\,s  & 3/3 & 4.37\,s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The rekey completed in all 36 attempts, even with half of all frames lost. The
+session was never interrupted.
+
+% ===========================================================================
+\section{Security: On-Path Attacker}
+\label{sec:attacks}
+
+\subsection{Threat Model and Method}
+
+The attacker sits on the link between device and gateway (the relay of
+Figure~\ref{fig:relay}) and can read, modify, inject, drop and replay any frame.
+It does not know the session keys. The goals are to check that
+(I1)~no tampered byte is ever accepted as data, i.e.\ no record ever fails
+AES-GCM decryption on either side; (I2)~every completed handshake is
+authenticated; (I3)~after an attack the system either continues or recovers by
+itself. Frame authentication is on, as deployed.
+
+The relay supports six actions on a chosen message:
+\begin{description}[nosep]
+\item[modify-once:] flip one byte in the first transmission of the frame; retransmissions pass unchanged.
+\item[modify-all:] flip a byte in every data frame of one direction for 10\,s.
+\item[forge-data:] inject a fake untagged data frame with the same epoch and
+segment number, filled with garbage, just before the real one.
+\item[forge-epoch:] inject an untagged HELLO with a new random epoch, i.e.\ a fake
+``I restarted'' message.
+\item[drop:] drop a number of transmissions of the frame.
+\item[replay:] kill the device, restart it, and inject every frame of its
+previous run into the new run, three times.
+\end{description}
+
+Three experiments were run on each platform with the single-session gateway:
+\begin{enumerate}[nosep]
+\item \textbf{Fixed cases A0--A14} (Table~\ref{tab:cases}), each repeated 5 times
+with different random seeds and timing: 75 runs per platform.
+\item \textbf{Position sweep:} modify-once, forge-data and forge-epoch at every
+one of the 11 handshake messages, 45\,s per run: 33 runs per platform.
+\item \textbf{Flood:} four kinds of forged frames at 100 to 100\,000 frames/s
+during a live session: 28 runs on the PC, 27 on the KR260 (the sweep of a kind stops at the first rate that degrades service).
+\end{enumerate}
+
+\subsection{Fixed Attack Cases (A0--A14)}
+
+\begin{table}[htbp]
+\centering
+\caption{Attack cases: what the attacker does and which defence must stop it.}
+\label{tab:cases}
+\small
+\begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}p{0.36\linewidth} L@{}}
+\toprule
+\textbf{Case} & \textbf{Attacker action} & \textbf{Expected defence and outcome} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Control}} \\
+A0 & none & one handshake, records flow \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Pre-key phase: frames not yet tagged; the handshake must catch tampering}} \\
+A1 & modify-once on the device's KeyExchange (\dg) & gateway accepts the bytes
+(no tag yet) but the transcript no longer matches, so CertVerify fails; no record
+delivered; a clean handshake follows \\
+A2 & forge-data on the gateway's ServerHello (\gd) & device cannot parse the garbage
+and aborts; a clean handshake follows \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Handshake phase: frame keys installed}} \\
+A3 & modify-once on the device's certificate (\dg) & tag fails, frame dropped, device
+retransmits it unchanged after 150\,ms; one handshake \\
+A4 & forge-data on the gateway's Finished (\gd) & device requires tags, drops the
+untagged fake; one handshake \\
+A5 & forge-epoch at the device's CertVerify (\dg) & gateway requires tags, ignores the
+fake restart \\
+A6 & forge-epoch at the device's certificate, after the gateway installed its keys
+but before it received a tagged frame & gateway holds keys, so it ignores untagged
+restarts (fix 1, Section~\ref{sec:fixes}) \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Data phase: encrypted records, both directions authenticated}} \\
+A7 & modify-once on the 3rd record (\dg) & tag fails, clean retransmission \\
+A8 & forge-data on the 3rd record (\dg) & untagged fake dropped, real record delivered \\
+A9 & forge-epoch during data (\dg) & fake restart ignored \\
+A10 & drop the 3rd record 3 times (\dg) & three retransmissions, then delivery \\
+A11 & modify-all: every \dg{} data frame for 10\,s & nothing tampered accepted, no
+record delivered; the session ends (silence) and a new handshake follows \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Rekey phase: live switch to post-quantum keys}} \\
+A12 & modify-once on the gateway's rekey request (\gd) & tag fails, retransmission,
+rekey completes \\
+A13 & forge-data on the device's PQ KeyExchange during the rekey (\dg) & fake dropped,
+rekey completes with the real key exchange \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Device crash and restart}} \\
+A14 & kill the device after 4\,s of data, restart it; inject all frames of its first
+run into the new run three times & old session (authenticated) ignores the new epoch
+and the replays, ends by 6\,s silence; the new handshake completes; no session is
+ended by a replayed frame \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Results of the fixed cases: 5 repetitions per case and platform.}
+\label{tab:cases-res}
+\small
+\begin{tabular}{@{}l cc c cc@{}}
+\toprule
+& \multicolumn{2}{c}{\textbf{Passed}} & \textbf{Decryption} & \multicolumn{2}{c}{\textbf{Recovery p50}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){5-6}
+\textbf{Case} & \textbf{PC} & \textbf{KR260} & \textbf{failures} & \textbf{PC} & \textbf{KR260} \\
+\midrule
+A0  & 5/5 & 5/5 & 0 & -- & -- \\
+A1  & 5/5 & 5/5 & 0 & 1.0\,s & 1.0\,s \\
+A2  & 5/5 & 5/5 & 0 & 1.0\,s & 1.0\,s \\
+A3  & 5/5 & 5/5 & 0 & 1.2\,s & 1.2\,s \\
+A4  & 5/5 & 5/5 & 0 & 1.0\,s & 1.0\,s \\
+A5  & 5/5 & 5/5 & 0 & 1.0\,s & 1.0\,s \\
+A6  & 5/5 & 5/5 & 0 & 1.0\,s & 1.0\,s \\
+A7  & 5/5 & 5/5 & 0 & 0.2\,s & 0.2\,s \\
+A8  & 5/5 & 5/5 & 0 & 0.0\,s & 0.0\,s \\
+A9  & 5/5 & 5/5 & 0 & 0.0\,s & 0.0\,s \\
+A10 & 5/5 & 5/5 & 0 & 0.5\,s & 0.5\,s \\
+A11 & 5/5 & 5/5 & 0 & 13.0\,s & 13.0\,s \\
+A12 & 5/5 & 5/5 & 0 & 0.2\,s & 0.2\,s \\
+A13 & 5/5 & 5/5 & 0 & 0.0\,s & 0.0\,s \\
+A14 & 5/5 & 5/5 & 0 & 7.0\,s & 7.0\,s \\
+\midrule
+\textbf{Total} & \textbf{75/75} & \textbf{75/75} & \textbf{0} & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{How to read the recovery times.} Where the session continues, recovery is
+the time from the attack to the next record delivered. The device sends about
+one record per second, so values near 1\,s mean ``the next scheduled record
+arrived on time''; the delay caused by the attack itself is at most one
+retransmission timeout (150\,ms) per affected frame (A7: 0.2\,s; A10: three
+drops = 0.5\,s). Where a new handshake is needed, recovery is the time to the next
+completed handshake: in A11 the stream gives up after the 10\,s of tampering
+plus its silence limit, then reconnects; in A14 the gateway's old session ends
+after 6\,s of silence and the new one completes 1\,s later.
+
+\emph{Result.} All 150 runs met their expected outcome, and \textbf{no record
+ever failed decryption}, including under 10\,s of continuous tampering (A11) and
+a replay of a whole previous run (A14).
+
+\subsection{Position Sweep: An Attack at Every Handshake Message}
+
+Each of the three most relevant actions was applied at each of the 11 handshake
+messages, in its first transmission. Outcomes: \emph{survived} (one handshake,
+session never interrupted), \emph{retried} (the attempt was abandoned and a new
+handshake completed), \emph{failed} (no handshake completed within 45\,s).
+
+\begin{table}[htbp]
+\centering
+\caption{Position sweep. Times are from the attack to the next completed handshake. PC and KR260 gave the same outcome in every cell and times within 0.03\,s; PC values shown.}
+\label{tab:position}
+\small
+\begin{tabular}{@{}l c l l l l@{}}
+\toprule
+\textbf{Message} & \textbf{Dir} & \textbf{Phase} & \textbf{modify-once} & \textbf{forge-data} & \textbf{forge-epoch} \\
+\midrule
+GatewayHello      & \dg & pre-key   & retried 7.6\,s & retried 1.0\,s & retried 7.0\,s \\
+ServerHello       & \gd & pre-key   & retried 7.6\,s & retried 1.0\,s & retried 2.0\,s \\
+ConfirmMode       & \dg & pre-key   & retried 1.0\,s & retried 1.0\,s & retried 7.0\,s \\
+KeyExchange       & \dg & pre-key   & retried 1.0\,s & retried 1.0\,s & retried 7.0\,s \\
+KeyExchange       & \gd & pre-key   & retried 1.0\,s & retried 1.0\,s & retried 7.0\,s \\
+SignedCertificate & \dg & handshake & survived & \textbf{retried 1.0\,s} & survived \\
+SignedCertificate & \gd & handshake & survived & survived & survived \\
+CertVerify        & \dg & handshake & survived & survived & survived \\
+CertVerify        & \gd & handshake & survived & survived & survived \\
+Finished          & \dg & handshake & survived & survived & survived \\
+Finished          & \gd & handshake & survived & survived & survived \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Observations.}
+\begin{itemize}
+\item \textbf{No attack prevented recovery} and none caused a decryption failure:
+33/33 combinations survived or retried, on both platforms.
+\item \textbf{After the keys are in place, attacks are absorbed} (17 of 18 cells):
+the tampered or forged frame is dropped and the handshake continues.
+\item \textbf{Before the keys exist}, tampering is detected by the handshake and
+the attempt is abandoned. The retry time depends on how it is detected: about
+1\,s when one side fails immediately (closes, the device redials after its 1\,s
+back-off); about 7\,s when the side waiting for the message cannot tell and the
+session only ends by the 6\,s silence limit (a forged restart, or a corrupted
+hello). This is the price of not authenticating the first messages at L2, and
+it never compromises integrity.
+\item \textbf{Open item:} forge-data on the device's certificate forces one retry
+(1.0\,s), although it is in the handshake phase. The gateway's log shows why: the
+gateway installs its frame keys right after the key exchange, but it only
+\emph{requires} tagged frames after it has received the first valid tagged
+frame from the device. A forged untagged frame that arrives in that window
+(1--2\,ms) is still taken as data; the certificate parser rejects the garbage and
+the handshake fails closed. Integrity is preserved; the cost is one retry. A
+possible improvement is to require tags as soon as both sides are known to hold
+keys; this has not been implemented.
+\end{itemize}
+
+\subsection{Flood of Forged Frames}
+\label{sec:flood}
+
+\emph{Method.} While a device session runs and sends records, the relay injects
+forged 64-byte frames impersonating the device, for 10\,s, at 100, 300,
+1\,000, 3\,000, 10\,000, 30\,000 and 100\,000 frames/s. During the flood the
+test measures the fraction of records echoed, the echo round trip, the
+gateway's CPU and memory, and whether a \emph{new} device can still connect.
+Four kinds of forgery:
+\begin{description}[nosep]
+\item[badtag:] tagged, correct epoch and dst, wrong tag (forces an HMAC computation);
+\item[untagged:] untagged data for the live session (dropped by a header check);
+\item[wrongdst:] addressed to a non-existent epoch of the gateway;
+\item[hello:] HELLOs claiming new sessions from the device's address.
+\end{description}
+
+\begin{table}[htbp]
+\centering
+\caption{Flood results: records echoed during the flood, echo RTT p95, gateway CPU (mean).}
+\label{tab:flood}
+\small
+\begin{tabular}{@{}l r rrr rrrr@{}}
+\toprule
+& & \multicolumn{3}{c}{\textbf{PC}} & \multicolumn{4}{c}{\textbf{KR260}} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-9}
+\textbf{Kind} & \textbf{Target/s} & \textbf{Echo} & \textbf{RTT p95} & \textbf{CPU} & \textbf{Achieved/s} & \textbf{Echo} & \textbf{RTT p95} & \textbf{CPU} \\
+\midrule
+badtag   & 1\,000   & 100\,\% & 1.5\,ms & 2\,\%  & 1\,000  & 100\,\% & 2.1\,ms & 5\,\% \\
+         & 10\,000  & 100\,\% & 1.7\,ms & 8\,\%  & 10\,000 & 100\,\% & 2.6\,ms & 36\,\% \\
+         & 30\,000  & 100\,\% & 2.1\,ms & 18\,\% & 21\,455 & 100\,\% & 9.1\,s  & 78\,\% \\
+         & 100\,000 & 100\,\% & 3.8\,ms & 44\,\% & 21\,495 & 100\,\% & 9.4\,s  & 77\,\% \\
+\midrule
+untagged & 1\,000   & 100\,\% & 1.5\,ms & 2\,\%  & 1\,000  & 100\,\% & 2.0\,ms & 5\,\% \\
+         & 10\,000  & 100\,\% & 1.5\,ms & 5\,\%  & 10\,000 & 100\,\% & 2.1\,ms & 30\,\% \\
+         & 30\,000  & 100\,\% & 1.5\,ms & 13\,\% & 25\,723 & 100\,\% & 8.5\,s  & 74\,\% \\
+         & 100\,000 & 100\,\% & 3.1\,ms & 36\,\% & n/a     & 7\,\%   & 4.3\,s  & 74\,\% \\
+\midrule
+wrongdst & 1\,000   & 100\,\% & 1.7\,ms & 2\,\%  & 1\,000  & 100\,\% & 1.9\,ms & 4\,\% \\
+         & 10\,000  & 100\,\% & 1.6\,ms & 6\,\%  & 10\,000 & 100\,\% & 4.2\,ms & 31\,\% \\
+         & 30\,000  & 100\,\% & 1.7\,ms & 14\,\% & n/a     & 8\,\%   & 2.9\,s  & 73\,\% \\
+         & 100\,000 & 100\,\% & 2.0\,ms & 32\,\% & --      & --      & --      & -- \\
+\midrule
+hello    & 1\,000   & 100\,\% & 1.4\,ms & 2\,\%  & 1\,000  & 100\,\% & 1.9\,ms & 5\,\% \\
+         & 10\,000  & 100\,\% & 1.5\,ms & 6\,\%  & 10\,000 & 100\,\% & 2.5\,ms & 29\,\% \\
+         & 30\,000  & 100\,\% & 1.5\,ms & 13\,\% & 27\,946 & 100\,\% & 7.6\,s  & 78\,\% \\
+         & 100\,000 & 100\,\% & 3.2\,ms & 37\,\% & 27\,702 & 100\,\% & 9.0\,s  & 78\,\% \\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\footnotesize ``n/a'': the relay could not report an achieved rate because the
+run's statistics were cut short. ``--'': the sweep stops after the first rate
+that degrades service. The PC reached every target rate (within 0.01\,\%).
+\end{table}
+
+\emph{Observations.}
+\begin{itemize}
+\item \textbf{PC:} no degradation at any rate or kind up to 100\,000 forged
+frames/s. The session was never lost, the echo round trip stayed below 4\,ms, and a
+new device could always connect (handshake 31--64\,ms during the flood).
+\item \textbf{KR260:} clean up to 10\,000 frames/s for every kind (round trip
+$\le$4.2\,ms, gateway CPU about 30--36\,\%). Above that, the flood saturates the
+board: the relay generating the flood runs on the same four cores and could not
+exceed 21\,000--28\,000 frames/s; the gateway's CPU reached 74--78\,\%; queues
+built up and the echo round trip grew to several seconds. For untagged frames at
+100\,000/s and misaddressed frames at 30\,000/s the session's records were mostly
+not delivered during the 10\,s flood (7--8\,\% echoed) and the session was lost.
+\item \textbf{In every run, on both platforms, a new device could still connect},
+and no forged frame was ever accepted.
+\item The bottleneck on the KR260 at these rates is per-frame handling in the
+operating system and the gateway's single pump thread, not the cryptography:
+B5 shows that rejecting an untagged or misaddressed frame costs under
+0.1\us{}, and even the expensive bad-tag frames would allow 188\,000 frames/s
+per core. The measured limit of about 10\,000 frames/s is a conservative figure,
+because the attacker's own process competed for the same CPUs.
+\end{itemize}
+
+% ===========================================================================
+\section{Hardware Validation: ESP32, KR260 and Cloud}
+\label{sec:esp32}
+
+\emph{Purpose.} Confirm the behaviour on the real device over a real radio, and
+measure the device's own cost (time, memory).
+
+\emph{Setup.} The ESP32 runs the project firmware and joins the KR260's Wi-Fi
+access point. The KR260 runs the router gateway (deployed configuration), which
+forwards each record to the two cloud servers; they echo it back to the device.
+The ESP32 was reset 30 times per mode through its serial port, and each boot was
+followed for 40\,s. The gateway was set to classical mode for the first series
+and to PQ mode for the second. Times are taken from the ESP32's own clock
+(milliseconds since boot). The results below are for the final firmware
+(classical crypto on libsodium, 20\,KB main task stack); the first series,
+with wolfCrypt's curve code, is given for comparison.
+
+\begin{table}[htbp]
+\centering
+\caption{ESP32 results (30 boots per mode; 60/60 handshakes completed).}
+\label{tab:esp32}
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Metric} & \textbf{Classical} & \textbf{PQ} \\
+& X25519 / Ed25519 & ML-KEM-768 / ML-DSA-65 \\
+\midrule
+Handshakes completed               & 30/30 & 30/30 \\
+Wi-Fi association after boot (p50) & 3.37\,s & 3.38\,s \\
+Handshake time p50                 & 585\,ms & 1\,095\,ms \\
+Handshake time p95                 & 656\,ms & 1\,717\,ms \\
+Handshake time min / max           & 500 / 670\,ms & 770 / 1\,820\,ms \\
+\quad first series (wolfCrypt curve code), p50 & 6\,985\,ms & 975\,ms \\
+Record round trip to cloud and back, p50 & 240\,ms & 250\,ms \\
+Record round trip p95              & 380\,ms & 482\,ms \\
+Records sent / echoes received     & 352 / 359$^{\ast}$ & 357 / 360$^{\ast}$ \\
+Free heap after handshake (min)    & 141.8\,KB & 141.8\,KB \\
+Lowest free heap ever (min)        & 138.2\,KB & 109.6\,KB \\
+Unused task stack (min, of 20\,KB) & 6.1\,KB & 9.7\,KB \\
+Wi-Fi signal (RSSI)                & $-59$ to $-52$\,dBm & $-64$ to $-53$\,dBm \\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\footnotesize $^{\ast}$ Counted inside each boot's 40\,s window; echoes of records
+sent just before a window started are also counted, so the echo count can
+exceed the send count. No boot lost its session.
+\end{table}
+
+\emph{Observations.}
+\begin{itemize}
+\item \textbf{The complete chain works on real hardware} in both modes, over Wi-Fi,
+with frame authentication, with the final frame format: 60/60 handshakes.
+\item \textbf{Both modes are fast on the device:} a classical handshake takes
+0.59\,s and a post-quantum one 1.1\,s (p50), including ML-KEM-768 and ML-DSA-65
+on the microcontroller. The PQ handshake time varies more (up to 1.8\,s) because
+of ML-DSA signing (Section~\ref{sec:steps}).
+\item \textbf{The classical result changed 12$\times$} with the move of X25519 and
+Ed25519 to libsodium (6\,985\,ms before). The first series had made classical
+look 7$\times$ slower than PQ; that was the library, not the algorithm.
+\item \textbf{Memory:} the PQ handshake needs about 29\,KB more heap at its peak
+than the classical one; at least 110\,KB remained free at all times. The main
+task stack was raised from 16 to 20\,KB because libsodium's curve code uses more
+stack (with 16\,KB only 2.0\,KB remained unused); at least 6.1\,KB is now never used.
+\item The 230\,ms record round trip is dominated by the path from the gateway to
+the cloud servers and back; the device--gateway hop itself takes about 1\,ms
+(Section~\ref{sec:latency}).
+\end{itemize}
+
+% ===========================================================================
+\section{Hardware Resource Use}
+\label{sec:resources}
+
+\emph{Purpose.} Measure what the system costs in power, energy, CPU time,
+memory and code size, on the gateway and on the device, and find where the
+device's handshake time goes.
+
+\emph{Method.}
+\begin{itemize}[nosep]
+\item \textbf{Gateway power (KR260).} The board's built-in INA260 power monitor
+(on the K26 module) and its three temperature sensors are sampled every
+0.2\,s during the test. The router gateway, the cloud-server stand-ins and the
+simulated devices all run on the board, so ``board power'' includes the devices;
+their CPU time is reported separately. The production gateway was stopped during
+these runs so that its traffic would not disturb the measurement.
+\item \textbf{Energy} is the power above the idle baseline, multiplied by the
+duration and divided by the number of handshakes or records.
+\item \textbf{CPU time} is read from the operating system: the gateway's from
+\texttt{/proc}, the devices' when they exit (all their CPU time, including
+process start-up, which costs 3.7\,ms on the PC and 5.0\,ms on the KR260).
+\item \textbf{Handshake steps on the device.} The device's session code now
+times each cryptographic step and logs the result at the end of the handshake.
+This code is the same on the ESP32 and in the simulated devices.
+\item \textbf{Code size} of the ESP32 firmware, from the linker map (ESP-IDF size tool).
+\end{itemize}
+The PC's power counters (Intel RAPL) can only be read as root, so the PC
+results give CPU time and memory only. Runs: 50 back-to-back handshakes per mode;
+one device sending 100 and $\approx$800 records/s for 30\,s; 32 and 128 devices
+connected, each sending 1 record/s, for 30\,s; ESP32: 30 boots per mode.
+
+\subsection{Gateway Power and Energy (KR260)}
+
+\begin{table}[htbp]
+\centering
+\caption{KR260 board power and energy (INA260 on the K26 module).}
+\label{tab:power}
+\small
+\begin{tabular}{@{}l rr@{}}
+\toprule
+\textbf{Situation} & \textbf{Classical} & \textbf{PQ} \\
+\midrule
+Idle (gateway and servers up, no device)             & 3.24\,W & 3.25\,W \\
+Back-to-back handshakes, mean board power             & 3.49\,W & 3.39\,W \\
+\quad \textbf{energy per handshake} (above idle; gateway + device) & \textbf{10\,mJ} & \textbf{11\,mJ} \\
+\quad of which the gateway (estimate, by CPU share)  & $\approx$4\,mJ & $\approx$6\,mJ \\
+\quad before the device change (wolfCrypt curve code) & 81\,mJ & -- \\
+One device, 100 records/s                             & 3.29\,W & 3.30\,W \\
+One device, $\approx$700--800 records/s               & 3.54\,W & 3.62\,W \\
+\quad energy per record (above idle)                  & 0.44--0.55\,mJ & 0.49\,mJ \\
+32 devices, 1 record/s each                           & 3.31\,W & 3.32\,W \\
+128 devices, 1 record/s each                          & 3.55\,W & 3.52\,W \\
+Highest temperature on the board during all runs      & \multicolumn{2}{c}{34.9\,$^\circ$C} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Observations.} The gateway board draws 3.24\,W at idle, and even 128 active
+devices (with all their processes on the same board) add only 0.3\,W, i.e.\
+9\,\%. A handshake costs about 10\,mJ (classical) or 11\,mJ (PQ) of board energy,
+gateway and simulated device together. Because the simulated device runs on the
+same board, we split this by CPU time: the gateway's own share is about 4\,mJ
+for a classical and 6\,mJ for a PQ handshake. With the device's earlier curve
+code a classical handshake cost 81\,mJ, almost all of it in the simulated device.
+A record costs about 0.5\,mJ in both modes. The board stayed below
+35\,$^\circ$C throughout.
+
+\subsection{CPU Time}
+
+\begin{table}[htbp]
+\centering
+\caption{CPU time per operation (gateway process; device process, start-up included).}
+\label{tab:cpu}
+\small
+\begin{tabular}{@{}l rr rr@{}}
+\toprule
+& \multicolumn{2}{c}{\textbf{PC}} & \multicolumn{2}{c}{\textbf{KR260}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+\textbf{Per operation} & \textbf{Classical} & \textbf{PQ} & \textbf{Classical} & \textbf{PQ} \\
+\midrule
+Handshake, gateway       & 2.6\,ms  & 4.2\,ms & 6.5\,ms   & 22.6\,ms \\
+Handshake, device        & 4.0\,ms  & 7.8\,ms & 9.6\,ms   & 23.2\,ms \\
+\quad device, before (wolfCrypt curve code) & 46.0\,ms & -- & 460.5\,ms & -- \\
+Record at 100/s, gateway & 344\us   & 322\us  & 579\us    & 583\us \\
+Record at max.\ rate, gateway & 167\us & 154\us & 511\us  & 529\us \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Steady state, each device sending 1 record/s}} \\
+32 devices: gateway CPU  & 1.5\,\% & 1.6\,\% & 4.0\,\%  & 4.0\,\% \\
+128 devices: gateway CPU & 6.0\,\% & 6.9\,\% & 31.7\,\% & 31.3\,\% \\
+128 devices: gateway memory & 37.4\,MB & 47.4\,MB & 34.2\,MB & 43.7\,MB \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Observations.} On the gateway, a PQ handshake costs 2--3$\times$ more CPU
+than a classical one (ML-DSA-65 signing and the larger certificate checks), but
+it is still only 22.6\,ms on the KR260, so one core could serve more than 40 PQ
+handshakes per second (about 150 classical ones). On the device, too, PQ now
+costs about twice the CPU of classical; with the earlier curve code it was the
+other way round (next subsection). Per record, the gateway spends
+0.15--0.6\,ms of CPU in both modes: the record layer and the L2 stream do not
+depend on the handshake mode. 128 devices at one record per second use under
+a third of one KR260 core.
+
+\subsection{Device: Time per Handshake Step}
+\label{sec:steps}
+
+\begin{table}[htbp]
+\centering
+\caption{Time per handshake step on the device, in ms (p50 of 30 ESP32 boots per column; KR260 simulated device for comparison). ``wolfCrypt'': the device's earlier curve code; ``libsodium'': the final one.}
+\label{tab:steps}
+\small
+\begin{tabular}{@{}l rrr rr@{}}
+\toprule
+& \multicolumn{3}{c}{\textbf{ESP32}} & \multicolumn{2}{c}{\textbf{KR260 device}} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}
+& \textbf{Classical} & \textbf{Classical} & \textbf{PQ} & \textbf{Classical} & \textbf{PQ} \\
+\textbf{Step} & \textbf{wolfCrypt} & \textbf{libsodium} & & \textbf{libsodium} & \\
+\midrule
+Load own identity (key check)        & 1\,429 & 70   & 71   & 0.8  & 1.4 \\
+KEM key generation                   & 615    & 32   & 17   & 0.3  & 0.4 \\
+KEM decapsulation / X25519           & 607    & 51   & 22   & 0.5  & 0.5 \\
+Key derivation (HKDF)                & 4      & 3    & 18   & 0.1  & 0.5 \\
+Verify gateway certificate           & 1\,420 & 67   & 61   & 0.7  & 1.3 \\
+Sign CertVerify                      & 1\,241 & 37   & 295  & 0.2  & 2.6--16 \\
+Verify gateway CertVerify            & 1\,412 & 63   & 52   & 0.6  & 1.1 \\
+Finished MACs                        & 1      & 1    & 1    & 0.0  & 0.0 \\
+\midrule
+\textbf{All cryptography}            & \textbf{6\,730} & \textbf{324} & \textbf{537} & \textbf{3.2} & \textbf{8--21} \\
+Everything else (network, gateway, framing) & 190 & 264 & 552 & 6--25 & 41--52 \\
+\textbf{Handshake total}             & \textbf{6\,920} & \textbf{590} & \textbf{1\,102} & \textbf{9--29} & \textbf{52--73} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Observations.}
+\begin{itemize}
+\item \textbf{The slow classical handshake was the library.} With wolfCrypt,
+97\,\% of the ESP32's classical handshake (6.7 of 6.9\,s) was spent in X25519 and
+Ed25519, at 0.6--1.4\,s per operation. On Xtensa, wolfSSL forces its small curve
+code (\texttt{CURVE25519\_SMALL}, \texttt{ED25519\_SMALL}): its own comment
+says that Xtensa compilers have been seen to turn the fast C code into
+non-constant-time code, i.e.\ a possible timing side channel. Removing the
+options from our configuration has no effect (the image is byte-for-byte the
+same). With libsodium's ref10 code each operation takes 32--70\,ms, and the
+whole classical cryptography 0.32\,s instead of 6.7\,s (21$\times$).
+\item \textbf{PQ on the ESP32:} all PQ cryptography together takes 0.4--0.5\,s.
+ML-KEM-768 key generation and decapsulation take 17--22\,ms; the most expensive
+step is the ML-DSA-65 signature (p50 157--295\,ms in two series of 30). It varies
+a lot (p95 0.9--1.1\,s) because ML-DSA signing repeats its main loop a random
+number of times until the result is acceptable; this explains most of the
+spread of PQ handshake times.
+\item In PQ mode, half of the ESP32's handshake (0.55\,s) is waiting: the 25
+stop-and-wait segments over Wi-Fi and the gateway's own processing.
+\end{itemize}
+
+\subsection{Device Memory and Code Size (ESP32)}
+
+\begin{table}[htbp]
+\centering
+\caption{ESP32 firmware size (linker map) and memory use at run time.}
+\label{tab:esp32size}
+\small
+\begin{tabular}{@{}l r@{}}
+\toprule
+\textbf{Item} & \textbf{Size} \\
+\midrule
+Firmware image, total (before: wolfCrypt curve code) & 961\,KB (879\,KB) \\
+\quad free space in the 1\,MB app partition  & 87\,KB (169\,KB) \\
+\quad flash code / read-only data             & 696\,KB / 160\,KB \\
+\quad static RAM (DRAM) / IRAM                & 61\,KB (34\,\%) / 87\,KB (67\,\%) \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{Of which our code}} \\
+\quad wolfCrypt: ML-KEM, ML-DSA, AES-GCM, SHA-256, HKDF & 62\,KB (before: 70\,KB) \\
+\quad libsodium: X25519, Ed25519, SHA-512      & 89\,KB (new) \\
+\quad device application, L2 stream, session, records & 27\,KB (11\,KB RAM) \\
+\quad trust store (CA key, certificates, keys) & 21\,KB (12\,KB RAM) \\
+\quad \textbf{total} & \textbf{199\,KB} (21\,\% of the image) \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{Run time (lowest values over 30 boots)}} \\
+\quad free heap, lowest ever: classical / PQ & 138.2\,KB / 109.6\,KB \\
+\quad unused task stack (of 20\,KB): classical / PQ & 6.1\,KB / 9.7\,KB \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The rest of the image is the Wi-Fi driver and supplicant (with its own
+cryptographic library), the IP stack and the operating system. The fast
+classical code costs 82\,KB of flash, mostly libsodium's precomputed curve tables,
+and 4\,KB of stack; 87\,KB of the application partition remain free. PQ needs
+about 29\,KB more heap at its peak than classical, and at least 110\,KB of heap
+stays free.
+
+\emph{Not measured:} the ESP32's own power and energy. This needs an external
+instrument (a USB power meter or a power profiler) between the supply and the
+board. With the step times above, the energy per handshake on the device is
+expected to be roughly proportional to the cryptography time, i.e.\ about
+1.7$\times$ higher for PQ than for classical with the final firmware (it was
+17$\times$ higher for classical with wolfCrypt's curve code).
+
+% ===========================================================================
+\section{Problems Found by the Tests and Fixed}
+\label{sec:fixes}
+
+The tests found seven problems in the system and two in the test tooling. All
+were fixed before the final runs reported above.
+
+\begin{enumerate}
+\item \textbf{Forged restart during the handshake} (attack case A6). Between
+installing its keys and receiving the peer's first tagged frame, the gateway
+still accepted an untagged epoch change as a restart. A fake restart sent in
+that window (a few milliseconds) ended the handshake; recovery took 16\,s.
+\emph{Fix:} once a side holds frame keys, it ignores untagged epoch changes, both
+in the stream and in the link module. \emph{Trade-off:} a device that really
+reboots inside that window is detected by its silence after 6\,s instead of
+immediately.
+
+\item \textbf{Old frames from the surviving side} (T3, hazard~2). Frames that the
+non-restarted side had sent to the old run were accepted by the new run (wrong
+bytes in 6 of 200 seeds, a stall in 1). \emph{Fix:} the dst field in every frame.
+\emph{Cost:} 4\,bytes per frame; devices and gateways must be updated together.
+
+\item \textbf{Reconnection after a failed handshake} (found by A1). The server
+program, when serving one connection at a time, kept the handshake transcript of
+the previous connection, so every handshake after the first failed CertVerify.
+\emph{Fix:} each connection starts from a fresh state that keeps only the node's
+long-term identity.
+
+\item \textbf{Busy timer at time zero} (found by T1). The BUSY logic used 0 to mean
+``not busy'' and compared times with unsigned arithmetic, so a BUSY received when
+the clock read 0 or after a wrap was mishandled. \emph{Fix:} non-zero sentinel and
+signed time comparison.
+
+\item \textbf{Gateway pump spinning at 100\,\% CPU} (found by the latency and scale
+measurements). After a short session ended, the application's socket was
+closed while the stream was still finishing (its final FIN not yet
+acknowledged). The pump kept polling the closed socket, which reported ``hung
+up'' immediately every time, so the pump thread spun at full speed for up to 6\,s
+per session. \emph{Fix:} sockets with nothing to wait for are left out of the
+poll; the stream's timers still run every 20\,ms. Verified: 0 spins in 30
+consecutive short sessions.
+
+\item \textbf{No reconnection after a forged pre-key restart} (found by the
+position sweep). A forged restart before the key exchange could leave behind a
+start frame addressed to a session that no longer existed (dst not zero). The
+link module created a new session for it; that session dropped every frame from
+the real peer (wrong dst) and, because a session to that address existed, it
+blocked the device's reconnection. In the worst case the device could not
+reconnect for the whole 45\,s test window. \emph{Fix:} a start frame with dst not
+zero that matches no live session is dropped, and an incoming session that never
+hears from its peer expires after 6\,s. Recovery after a forged pre-key restart
+is now 2--7\,s (Table~\ref{tab:position}).
+
+\item \textbf{Classical cryptography 12$\times$ too slow on the ESP32} (found by the
+per-step timers, Section~\ref{sec:steps}). wolfSSL forces its small curve code on
+Xtensa, so X25519 and Ed25519 took 0.6--1.4\,s each and a classical handshake
+6.9\,s. \emph{Fix:} the device takes X25519 and Ed25519 from libsodium's ref10
+code (nine files compiled from the libsodium tree the gateway uses, behind a
+build option); everything else stays on wolfCrypt. Classical handshake on the
+ESP32: 585\,ms. \emph{Cost:} 82\,KB of flash and about 4\,KB more stack (the
+main task stack was raised to 20\,KB). \emph{Caveat:} wolfSSL's concern about
+non-constant-time code generation on Xtensa applies in principle to any C
+implementation; the libsodium code has not been checked for timing leaks on
+this CPU.
+
+\item \textbf{Test tooling: stale binaries} (found while checking the KR260
+results). The attack test rig reused binaries it had built earlier. On the
+KR260 the first attack run therefore measured code from before fixes 5 and 6
+and showed three ``failed'' cells in the position sweep. \emph{Fix:} the rig now
+rebuilds whenever any source file is newer than its binaries. All KR260 attack
+results in this report come from a rerun with fresh binaries; we verified, by
+comparing file times, that every other result was produced with the final code.
+
+\item \textbf{Test tooling: device binaries not relinked} (found because the
+KR260 scale results did not change with the new device code). When the device
+code was recompiled, only device~1 was relinked; the scale test, which uses
+devices 2--128, ran the old code. \emph{Fix:} a device binary older than the
+compiled device code is relinked. The scale test was rerun on both platforms.
+\end{enumerate}
+
+% ===========================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{The stream meets its goals.} The correctness tests show that
+the stream delivers exactly the bytes that were sent, in order, under loss,
+duplication, reordering, sequence wrap and restarts. The attack tests show that
+no forged or modified frame ever reached the record layer: across 216 attack
+runs and 55 flood runs there were zero decryption failures.
+
+\paragraph{Where the limits are, and why.}
+\begin{itemize}
+\item \emph{Loss:} about 60\,\% frame loss, set by the 40-retry dead-link
+detector. A link that bad is unusable for other reasons first.
+\item \emph{Delay:} about 1.5\,s one-way (3\,s round trip), set by the fixed
+150\,ms retransmission timer and the 6\,s silence limit. Above 150\,ms round trip
+every segment is sent at least twice. An adaptive timeout (estimated from
+measured round trips, as in TCP) would remove the duplicates and extend the
+range; it was not needed for the Wi-Fi link to the gateway, whose round trip is
+about 1\,ms.
+\item \emph{Stop-and-wait:} handshake time is proportional to (number of
+segments) $\times$ (round trip): 13 segments for classical, 25 for PQ. On the local
+link this costs milliseconds; on a long-delay link the PQ handshake's larger
+certificates cost proportionally more time.
+\item \emph{Flooding:} the cryptographic cost of rejecting forgeries is small
+(B5). On the KR260 the practical limit of about 10\,000 forged frames/s with
+unchanged service is set by per-frame system overhead and the single pump thread,
+measured with the attacker sharing the board's CPUs.
+\item \emph{Scale:} no limit found up to 128 devices; the gateway used less than
+half of one core (classical) and under two cores (PQ) on the KR260 while 128
+devices connected at once.
+\end{itemize}
+
+\paragraph{Classical versus post-quantum.} With the final device code, PQ costs
+more than classical wherever the algorithms and the protocol decide the cost:
+gateway CPU per handshake (2--3$\times$), bytes on the wire (4.1$\times$),
+round trips on a slow link (2.4$\times$), device heap (+29\,KB) and device
+handshake time (1.1 vs 0.59\,s on the ESP32). The costs are small in absolute
+terms, and once a session is up both modes cost the same per record. An earlier
+measurement showed the opposite on the device (classical 7$\times$ slower);
+that was caused by wolfCrypt's slow curve code on Xtensa, a choice wolfSSL makes
+for constant-time safety. It illustrates that, on microcontrollers, the
+cryptographic library and its build can matter more than the choice between
+classical and post-quantum algorithms.
+
+\paragraph{Limitations of the tests.}
+\begin{itemize}
+\item The attacker, the impairments and the simulated devices ran over local
+datagram sockets, not over the radio. They use the same stream and link code as
+the deployment, but not Wi-Fi timing or radio-level attacks such as jamming. The
+radio was exercised only by the ESP32 tests, without an attacker.
+\item In the scale and flood tests on the KR260, the devices and the attacker
+shared the board's CPUs with the gateway, which makes those numbers conservative.
+\item The hellos and the key exchange are not authenticated at L2, by design (no
+key exists yet). Attacks on them are caught by the handshake at the cost of a
+retry of 1--7.6\,s.
+\item Denial of service by dropping or corrupting all traffic cannot be prevented
+by any protocol layer; A11 shows that it ends the session cleanly, delivers
+nothing tampered, and that a new session follows once the attack stops.
+\item The device's libsodium curve code has not been checked for timing
+side channels on Xtensa (the concern for which wolfSSL forces its small code).
+\item Repetitions: 5 per attack case and per impairment value, 3 per rekey loss
+value. They are enough to establish outcomes and orders of magnitude, but not
+narrow confidence intervals at the breaking points.
+\end{itemize}
+
+\paragraph{Open items.}
+\begin{enumerate}[nosep]
+\item Check the device's classical code for constant-time behaviour on Xtensa,
+and measure the ESP32's energy with an external meter.
+\item Consider requiring tagged frames as soon as both sides hold keys, to close
+the 1--2\,ms window in which a forged frame can force a handshake retry
+(Table~\ref{tab:position}).
+\item Measure scalability beyond 128 devices (the gateway supports 1\,024) with
+the devices on separate machines.
+\item Repeat the attack tests over the radio.
+\end{enumerate}
+
+% ===========================================================================
+\appendix
+
+\section{Test Inventory}
+\label{app:inventory}
+
+\begin{table}[htbp]
+\centering
+\caption{All tests, their size and their outcome.}
+\label{tab:inventory}
+\small
+\begin{tabularx}{\linewidth}{@{}l L r l@{}}
+\toprule
+\textbf{ID} & \textbf{Test} & \textbf{Runs} & \textbf{Outcome} \\
+\midrule
+T1 & Flow control (BUSY), unit and link & 4 scenarios & \pass \\
+T2 & Sequence wrap, 70\,000 segments, with/without tags & 2 & \pass \\
+T3 & Restart with late/reordered frames & 200 + 20 seeds & \pass \\
+T4 & Forged frames at the stream & 5 & \pass \\
+B1--B3 & Loss / delay / jitter sweeps of the stream & 100 seeds per point & limits found \\
+B4--B5 & Tag cost, reject cost & $10^6$ frames per kind & measured \\
+S1 & Overhead: 30 handshakes and 400 records per mode & 2 platforms & measured \\
+S2 & Latency: 100 handshakes, 300 echoes, 8 rates per mode & 2 platforms & 0 failures \\
+S3 & Ramp 1--128 devices, storm 64, mixed 16, soak 10\,min & 2 platforms & 0 failures \\
+S4 & Impairment sweeps (5 per value) and rekey under loss & 2 platforms & limits found \\
+A0--A14 & Fixed attack cases, 5 repetitions & 150 & 150 \pass \\
+Position & 3 actions $\times$ 11 messages & 66 & 0 failed \\
+Flood & 4 kinds $\times$ up to 7 rates & 55 & limits found \\
+ESP32 & Boots per mode, real Wi-Fi, cloud echo & 60 & 60/60 \\
+S5 & Resources: power, energy, CPU, memory, per-step timing, code size & 2 platforms + 60 ESP32 boots & measured \\
+Rerun & Classical tests with the final device code (overhead, latency, scale, impairment, resources; ESP32 30+30 boots) & 2 platforms + 60 ESP32 boots & measured \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Where the Raw Results Are}
+\label{app:files}
+
+Every run writes a directory \texttt{build/l2stats/<test>-<date>-<time>/} with
+CSV files (one row per measurement), a \texttt{summary.json}, ready-made
+\LaTeX{} tables and the logs of every process (gateway, devices, relay with a
+timestamped line per protocol message). The runs reported here:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Test} & \textbf{PC} & \textbf{KR260} \\
+\midrule
+Bench (B1--B5)   & \texttt{bench-20261122-173739}    & \texttt{bench-20261122-153758} \\
+Overhead (S1)    & \texttt{overhead-20261122-173745} & \texttt{overhead-20261122-162806} \\
+Latency (S2)     & \texttt{latency-20261122-173847}  & \texttt{latency-20261122-163113} \\
+Scale (S3)       & \texttt{scale-20261122-174600}    & \texttt{scale-20261122-163945} \\
+Impairment (S4)  & \texttt{impair-20261122-191747}   & \texttt{impair-20261122-181400} \\
+Attacks          & \texttt{attacks-20261122-180912}  & \texttt{attacks-20261122-195116} \\
+ESP32 classical  & \texttt{esp32-20261122-174611}    & (gateway on KR260) \\
+ESP32 PQ         & \texttt{esp32-20261122-180643}    & (gateway on KR260) \\
+Resources (S5)   & \texttt{resources-20261123-131039} & \texttt{resources-20261123-111056} \\
+ESP32 step timing, wolfCrypt curve code & \texttt{esp32-20261123-132147} (classical), \texttt{esp32-20261123-134220} (PQ) & \\
+ESP32 code size  & \texttt{esp32size/} & \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Final device code (libsodium classical), 23 Nov 2026}} \\
+Overhead         & \texttt{overhead-20261123-151356}  & \texttt{overhead-20261123-135715} \\
+Latency          & \texttt{latency-20261123-151456}   & \texttt{latency-20261123-135853} \\
+Scale            & \texttt{scale-20261123-170757}     & \texttt{scale-20261123-150820} \\
+Impairment       & \texttt{impair-20261123-153340}    & \texttt{impair-20261123-141927} \\
+Resources        & \texttt{resources-20261123-161459} & \texttt{resources-20261123-150233} \\
+ESP32            & \texttt{esp32-20261123-151530} (classical), \texttt{esp32-20261123-153635} (PQ) & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The KR260 directories are also copied to \texttt{build/l2stats/kria/} on the PC.
+The first KR260 attack run, made with stale binaries, is kept as
+\texttt{attacks-20261122-170530-STALE} and is not used in this report.
+
+\end{document}

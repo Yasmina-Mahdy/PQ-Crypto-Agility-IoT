@@ -1,0 +1,201 @@
+% Section: Hardware Resource Use. Needs \usepackage{booktabs} and \usepackage{enumitem}.
+% ===========================================================================
+\section{Hardware Resource Use}
+\label{sec:resources}
+
+\emph{Purpose.} Measure what the system costs in power, energy, CPU time,
+memory and code size, on the gateway and on the device, and find where the
+device's handshake time goes.
+
+\emph{Method.}
+\begin{itemize}[nosep]
+\item \textbf{Gateway power (KR260).} The board's built-in INA260 power monitor
+(on the K26 module) and its three temperature sensors are sampled every
+0.2\,s during the test. The router gateway, the cloud-server stand-ins and the
+simulated devices all run on the board, so ``board power'' includes the devices;
+their CPU time is reported separately. The production gateway was stopped during
+these runs so that its traffic would not disturb the measurement.
+\item \textbf{Energy} is the power above the idle baseline, multiplied by the
+duration and divided by the number of handshakes or records.
+\item \textbf{CPU time} is read from the operating system: the gateway's from
+\texttt{/proc}, the devices' when they exit (all their CPU time, including
+process start-up, which costs 3.7\,ms on the PC and 5.0\,ms on the KR260).
+\item \textbf{Handshake steps on the device.} The device's session code now
+times each cryptographic step and logs the result at the end of the handshake.
+This code is the same on the ESP32 and in the simulated devices.
+\item \textbf{Code size} of the ESP32 firmware, from the linker map (ESP-IDF size tool).
+\end{itemize}
+The PC's power counters (Intel RAPL) can only be read as root, so the PC
+results give CPU time and memory only. Runs: 50 back-to-back handshakes per mode;
+one device sending 100 and $\approx$800 records/s for 30\,s; 32 and 128 devices
+connected, each sending 1 record/s, for 30\,s; ESP32: 30 boots per mode.
+
+\subsection{Gateway Power and Energy (KR260)}
+
+\begin{table}[htbp]
+\centering
+\caption{KR260 board power and energy (INA260 on the K26 module).}
+\label{tab:power}
+\small
+\begin{tabular}{@{}l rr@{}}
+\toprule
+\textbf{Situation} & \textbf{Classical} & \textbf{PQ} \\
+\midrule
+Idle (gateway and servers up, no device)             & 3.24\,W & 3.25\,W \\
+Back-to-back handshakes, mean board power             & 3.49\,W & 3.39\,W \\
+\quad \textbf{energy per handshake} (above idle; gateway + device) & \textbf{10\,mJ} & \textbf{11\,mJ} \\
+\quad of which the gateway (estimate, by CPU share)  & $\approx$4\,mJ & $\approx$6\,mJ \\
+\quad before the device change (wolfCrypt curve code) & 81\,mJ & -- \\
+One device, 100 records/s                             & 3.29\,W & 3.30\,W \\
+One device, $\approx$700--800 records/s               & 3.54\,W & 3.62\,W \\
+\quad energy per record (above idle)                  & 0.44--0.55\,mJ & 0.49\,mJ \\
+32 devices, 1 record/s each                           & 3.31\,W & 3.32\,W \\
+128 devices, 1 record/s each                          & 3.55\,W & 3.52\,W \\
+Highest temperature on the board during all runs      & \multicolumn{2}{c}{34.9\,$^\circ$C} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Observations.} The gateway board draws 3.24\,W at idle, and even 128 active
+devices (with all their processes on the same board) add only 0.3\,W, i.e.\
+9\,\%. A handshake costs about 10\,mJ (classical) or 11\,mJ (PQ) of board energy,
+gateway and simulated device together. Because the simulated device runs on the
+same board, we split this by CPU time: the gateway's own share is about 4\,mJ
+for a classical and 6\,mJ for a PQ handshake. With the device's earlier curve
+code a classical handshake cost 81\,mJ, almost all of it in the simulated device.
+A record costs about 0.5\,mJ in both modes. The board stayed below
+35\,$^\circ$C throughout.
+
+\subsection{CPU Time}
+
+\begin{table}[htbp]
+\centering
+\caption{CPU time per operation (gateway process; device process, start-up included).}
+\label{tab:cpu}
+\small
+\begin{tabular}{@{}l rr rr@{}}
+\toprule
+& \multicolumn{2}{c}{\textbf{PC}} & \multicolumn{2}{c}{\textbf{KR260}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+\textbf{Per operation} & \textbf{Classical} & \textbf{PQ} & \textbf{Classical} & \textbf{PQ} \\
+\midrule
+Handshake, gateway       & 2.6\,ms  & 4.2\,ms & 6.5\,ms   & 22.6\,ms \\
+Handshake, device        & 4.0\,ms  & 7.8\,ms & 9.6\,ms   & 23.2\,ms \\
+\quad device, before (wolfCrypt curve code) & 46.0\,ms & -- & 460.5\,ms & -- \\
+Record at 100/s, gateway & 344\,$\mu$s   & 322\,$\mu$s  & 579\,$\mu$s    & 583\,$\mu$s \\
+Record at max.\ rate, gateway & 167\,$\mu$s & 154\,$\mu$s & 511\,$\mu$s  & 529\,$\mu$s \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Steady state, each device sending 1 record/s}} \\
+32 devices: gateway CPU  & 1.5\,\% & 1.6\,\% & 4.0\,\%  & 4.0\,\% \\
+128 devices: gateway CPU & 6.0\,\% & 6.9\,\% & 31.7\,\% & 31.3\,\% \\
+128 devices: gateway memory & 37.4\,MB & 47.4\,MB & 34.2\,MB & 43.7\,MB \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Observations.} On the gateway, a PQ handshake costs 2--3$\times$ more CPU
+than a classical one (ML-DSA-65 signing and the larger certificate checks), but
+it is still only 22.6\,ms on the KR260, so one core could serve more than 40 PQ
+handshakes per second (about 150 classical ones). On the device, too, PQ now
+costs about twice the CPU of classical; with the earlier curve code it was the
+other way round (next subsection). Per record, the gateway spends
+0.15--0.6\,ms of CPU in both modes: the record layer and the L2 stream do not
+depend on the handshake mode. 128 devices at one record per second use under
+a third of one KR260 core.
+
+\subsection{Device: Time per Handshake Step}
+\label{sec:steps}
+
+\begin{table}[htbp]
+\centering
+\caption{Time per handshake step on the device, in ms (p50 of 30 ESP32 boots per column; KR260 simulated device for comparison). ``wolfCrypt'': the device's earlier curve code; ``libsodium'': the final one.}
+\label{tab:steps}
+\small
+\begin{tabular}{@{}l rrr rr@{}}
+\toprule
+& \multicolumn{3}{c}{\textbf{ESP32}} & \multicolumn{2}{c}{\textbf{KR260 device}} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}
+& \textbf{Classical} & \textbf{Classical} & \textbf{PQ} & \textbf{Classical} & \textbf{PQ} \\
+\textbf{Step} & \textbf{wolfCrypt} & \textbf{libsodium} & & \textbf{libsodium} & \\
+\midrule
+Load own identity (key check)        & 1\,429 & 70   & 71   & 0.8  & 1.4 \\
+KEM key generation                   & 615    & 32   & 17   & 0.3  & 0.4 \\
+KEM decapsulation / X25519           & 607    & 51   & 22   & 0.5  & 0.5 \\
+Key derivation (HKDF)                & 4      & 3    & 18   & 0.1  & 0.5 \\
+Verify gateway certificate           & 1\,420 & 67   & 61   & 0.7  & 1.3 \\
+Sign CertVerify                      & 1\,241 & 37   & 295  & 0.2  & 2.6--16 \\
+Verify gateway CertVerify            & 1\,412 & 63   & 52   & 0.6  & 1.1 \\
+Finished MACs                        & 1      & 1    & 1    & 0.0  & 0.0 \\
+\midrule
+\textbf{All cryptography}            & \textbf{6\,730} & \textbf{324} & \textbf{537} & \textbf{3.2} & \textbf{8--21} \\
+Everything else (network, gateway, framing) & 190 & 264 & 552 & 6--25 & 41--52 \\
+\textbf{Handshake total}             & \textbf{6\,920} & \textbf{590} & \textbf{1\,102} & \textbf{9--29} & \textbf{52--73} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Observations.}
+\begin{itemize}
+\item \textbf{The slow classical handshake was the library.} With wolfCrypt,
+97\,\% of the ESP32's classical handshake (6.7 of 6.9\,s) was spent in X25519 and
+Ed25519, at 0.6--1.4\,s per operation. On Xtensa, wolfSSL forces its small curve
+code (\texttt{CURVE25519\_SMALL}, \texttt{ED25519\_SMALL}): its own comment
+says that Xtensa compilers have been seen to turn the fast C code into
+non-constant-time code, i.e.\ a possible timing side channel. Removing the
+options from our configuration has no effect (the image is byte-for-byte the
+same). With libsodium's ref10 code each operation takes 32--70\,ms, and the
+whole classical cryptography 0.32\,s instead of 6.7\,s (21$\times$).
+\item \textbf{PQ on the ESP32:} all PQ cryptography together takes 0.4--0.5\,s.
+ML-KEM-768 key generation and decapsulation take 17--22\,ms; the most expensive
+step is the ML-DSA-65 signature (p50 157--295\,ms in two series of 30). It varies
+a lot (p95 0.9--1.1\,s) because ML-DSA signing repeats its main loop a random
+number of times until the result is acceptable; this explains most of the
+spread of PQ handshake times.
+\item In PQ mode, half of the ESP32's handshake (0.55\,s) is waiting: the 25
+stop-and-wait segments over Wi-Fi and the gateway's own processing.
+\end{itemize}
+
+\subsection{Device Memory and Code Size (ESP32)}
+
+\begin{table}[htbp]
+\centering
+\caption{ESP32 firmware size (linker map) and memory use at run time.}
+\label{tab:esp32size}
+\small
+\begin{tabular}{@{}l r@{}}
+\toprule
+\textbf{Item} & \textbf{Size} \\
+\midrule
+Firmware image, total (before: wolfCrypt curve code) & 961\,KB (879\,KB) \\
+\quad free space in the 1\,MB app partition  & 87\,KB (169\,KB) \\
+\quad flash code / read-only data             & 696\,KB / 160\,KB \\
+\quad static RAM (DRAM) / IRAM                & 61\,KB (34\,\%) / 87\,KB (67\,\%) \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{Of which our code}} \\
+\quad wolfCrypt: ML-KEM, ML-DSA, AES-GCM, SHA-256, HKDF & 62\,KB (before: 70\,KB) \\
+\quad libsodium: X25519, Ed25519, SHA-512      & 89\,KB (new) \\
+\quad device application, L2 stream, session, records & 27\,KB (11\,KB RAM) \\
+\quad trust store (CA key, certificates, keys) & 21\,KB (12\,KB RAM) \\
+\quad \textbf{total} & \textbf{199\,KB} (21\,\% of the image) \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{Run time (lowest values over 30 boots)}} \\
+\quad free heap, lowest ever: classical / PQ & 138.2\,KB / 109.6\,KB \\
+\quad unused task stack (of 20\,KB): classical / PQ & 6.1\,KB / 9.7\,KB \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The rest of the image is the Wi-Fi driver and supplicant (with its own
+cryptographic library), the IP stack and the operating system. The fast
+classical code costs 82\,KB of flash, mostly libsodium's precomputed curve tables,
+and 4\,KB of stack; 87\,KB of the application partition remain free. PQ needs
+about 29\,KB more heap at its peak than classical, and at least 110\,KB of heap
+stays free.
+
+\emph{Not measured:} the ESP32's own power and energy. This needs an external
+instrument (a USB power meter or a power profiler) between the supply and the
+board. With the step times above, the energy per handshake on the device is
+expected to be roughly proportional to the cryptography time, i.e.\ about
+1.7$\times$ higher for PQ than for classical with the final firmware (it was
+17$\times$ higher for classical with wolfCrypt's curve code).
+
