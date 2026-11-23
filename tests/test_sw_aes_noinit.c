@@ -11,12 +11,16 @@
 
 int main(void) {
     printf("test_sw_aes_noinit\n");
+    hal_sw_aes_force_libsodium_for_test(1);
     const char *name = hal_sw_aes_backend_name();         /* first libsodium contact in this process */
-    printf("  backend before any sodium_init() by the program: %s\n", name);
+    printf("  libsodium reference selected before any sodium_init() by the program: %s\n", name);
+    hal_sw_aes_force_libsodium_for_test(0);
+    const char *dflt = hal_sw_aes_backend_name();
     if (sodium_init() < 0) return 1;
     if (!crypto_aead_aes256gcm_is_available()) { printf("SKIP: this CPU has no AES instructions (nothing to choose)\n"); return 0; }
     int fails = 0;
-    if (strcmp(name, "libsodium")) { printf("  FAIL: expected \"libsodium\"\n"); fails++; } else printf("  ok:   backend is libsodium\n");
+    if (strcmp(name, "libsodium")) { printf("  FAIL: expected \"libsodium\" with the hook on\n"); fails++; } else printf("  ok:   hook on: backend is libsodium (the chooser initialised it)\n");
+    if (hal_sw_aes_openssl_compiled() && strcmp(dflt, "openssl")) { printf("  FAIL: default backend is %s, expected \"openssl\"\n", dflt); fails++; } else printf("  ok:   default backend is openssl\n");
 
     session_ctx_t c; uint8_t zero[32] = {0}, out[32]; size_t ol = 0;
     static const uint8_t tc14[32] = {0xce,0xa7,0x40,0x3d,0x4d,0x60,0x6b,0x6e,0x07,0x4e,0xc5,0xd3,0xba,0xf3,0x9d,0x18,

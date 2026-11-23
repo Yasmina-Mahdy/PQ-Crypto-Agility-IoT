@@ -3,6 +3,8 @@
 Status: implemented and tested on the PC against FAKE hardware only (`test_dma_irq`, `test_aes_dma_irq`, `test_keccak_irq`).
 **Nothing here has run on a board.** It is OFF by default; polling is unchanged.
 
+> The poll window (step 3 below) now has selectable strategies, a job-time model, a wake-latency tool and a per-call profile: **docs/POLL_WINDOW.md**. Default unchanged.
+
 ## How it works (hal/dma_irq.h, header only)
 **The interrupts are LEVEL-high.** Writing the 4-byte `1` to the UIO fd re-enables the interrupt in the kernel; if the source (DMASR bit 12,
 IOC_Irq, S2MM status register at offset 0x34, write 1 to clear) is still set at that moment, the line re-fires at once (spurious wake-ups,
