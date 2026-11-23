@@ -28,6 +28,12 @@
  *   KECCAK_WIDE=0                     8-byte instead of 16-byte buffer accesses
  *   KECCAK_LOCKFILE                   cross-process lock file (default /run/keccak_hw.lock;
  *                                     /tmp/keccak_hw_sim.lock with -DKECCAK_SIM)
+ *   KECCAK_DMA_CACHED=1|0             DMA buffer mapped cacheable (cache clean before the DMA reads the message, invalidate before the CPU
+ *                                     reads the result, memcpy copies) or uncached write-combine with 16-byte accesses (the original
+ *                                     mode). Unset or empty: the board config's keccak_dma_cached_default (on for kr260_combined, off
+ *                                     for kr260 and pynqz2). Cached needs the u-dma-buf buffer and its sync_mode 0..2; chosen only by the
+ *                                     board default and not possible, the driver falls back to uncached with a note, forced with =1 the
+ *                                     open fails. KECCAK_SAFE=1 always uses the uncached buffer.
  *   KECCAK_SIM_DELAY_US               -DKECCAK_SIM only: hold the "accelerator" this long per job,
  *                                     so tests can make other threads/processes find it busy
  *
@@ -51,6 +57,9 @@
 #include "keccak_regs.h"
 
 #define OUT_AREA 1024u      /* bytes reserved for results at the end of the buffer */
+#ifndef KECCAK_UDMABUF_SYSFS
+#define KECCAK_UDMABUF_SYSFS "/sys/class/u-dma-buf"      /* tests point this at a fake tree */
+#endif
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static char g_err[256];
@@ -244,6 +253,8 @@ static pq_id_class_t g_kid_class = PQ_ID_ABSENT;   /* classified ID register, re
 static uint32_t  g_kver;        /* VERSION register, read once at open */
 static unsigned  g_timeout_ms = 500;
 static int g_safe;              /* KECCAK_SAFE=1: old path (byte copies, every register write) */
+static int g_cached;            /* the DMA buffer is mapped cacheable (cache maintenance + memcpy), decided at open */
+static int g_fd_sync_cpu = -1, g_fd_sync_dev = -1;   /* u-dma-buf sync_for_cpu / sync_for_device (cached mode only) */
 static int g_prof;              /* KECCAK_PROFILE=1: per-phase timers, printed at close */
 static uint64_t g_pns[4], g_pcalls;
 static int g_rs_ready;          /* DMA run bits + address registers programmed since last reset */
@@ -390,13 +401,66 @@ static void buf_zero_w(volatile uint8_t *dst, size_t n) {
 
 static int read_sysfs_ul(const char *name, const char *file, unsigned long *v) {
     char path[160], line[64];
-    snprintf(path, sizeof path, "/sys/class/u-dma-buf/%s/%s", name, file);
+    snprintf(path, sizeof path, KECCAK_UDMABUF_SYSFS "/%s/%s", name, file);
     FILE *f = fopen(path, "r");
     if (!f) return -1;
     if (!fgets(line, sizeof line, f)) { fclose(f); return -1; }
     fclose(f);
     *v = strtoul(line, NULL, 0);
     return 0;
+}
+
+/* ---- Buffer mode: uncached write-combine (the original mode) or cached ----
+ * Uncached: /dev/udmabuf opened with O_SYNC; the CPU copies with 16-byte stp/ldp accesses (buf_*_w above), no cache maintenance.
+ * Cached: opened WITHOUT O_SYNC, a Normal write-back cacheable mapping (u-dma-buf quirk-mmap on, as for the AES buffer:
+ * docs/hw_runs/20261121_kr260_combined/k11). The DMA is not cache-coherent, so the driver cleans the message out of the CPU cache
+ * before the DMA reads it and invalidates the result lines before the CPU reads them, through the u-dma-buf sync_for_device /
+ * sync_for_cpu attributes; the copies are memcpy (safe on the cacheable mapping). The input area has no padding in this driver
+ * (the DMA is given the exact byte count), so nothing but the message is written; the result area is not pre-zeroed (the S2MM
+ * length check proves the result arrived and the invalidate drops whatever the CPU cache holds there).
+ * KECCAK_DMA_CACHED=1 cached, 0 uncached, unset/empty the board's keccak_dma_cached_default, anything else ignored with a note. */
+static int cached_decide(const pq_board_t *board, int *forced, char *why, size_t n) {
+    const char *e = getenv("KECCAK_DMA_CACHED");
+    *forced = 0;
+    if (e && e[0] && !e[1] && (e[0] == '0' || e[0] == '1')) {
+        *forced = 1;
+        snprintf(why, n, "forced by KECCAK_DMA_CACHED=%c", e[0]);
+        return e[0] == '1';
+    }
+    if (e && *e) {
+        static _Atomic int noted;
+        if (!atomic_exchange(&noted, 1))
+            fprintf(stderr, "hal_keccak: ignoring KECCAK_DMA_CACHED=\"%s\" (0 or 1), the board default applies\n", e);
+    }
+    if (!board) { snprintf(why, n, "default: board unknown"); return 0; }
+    snprintf(why, n, "default for board %s", board->name);
+    return board->keccak_dma_cached_default != 0;
+}
+/* Printed when the cached mode is in use or was asked for / refused (the default uncached mode stays silent), and not again while
+ * the line is the same, so the periodic re-probe of a dead FPGA does not repeat it. Caller holds g_lock. */
+static char g_cmode_said[200];
+static void cached_report(int cached, const char *why) {
+    char line[200];
+    snprintf(line, sizeof line, "hal_keccak: DMA buffer mode %s (%s)\n",
+             cached ? "cached (memcpy copies, cache maintenance through u-dma-buf sync)" : "uncached write-combine (16-byte copies)", why);
+    if (strcmp(line, g_cmode_said) == 0) return;
+    memcpy(g_cmode_said, line, sizeof g_cmode_said);
+    fputs(line, stderr);
+}
+/* u-dma-buf sync_for_* attribute: one combined value "0x" offset(32) | size(31:4) direction(3:2) trigger(0); directions 0
+ * bidirectional, 1 to device, 2 from device. The range is widened to whole 64-byte cache lines (as hal/aes_gcm_dma.c does). */
+static int sync_range(int fd, size_t off, size_t len, unsigned dir) {
+    size_t end = (off + len + 63) & ~(size_t)63;
+    if (end > g_bufsize) end = g_bufsize;
+    off &= ~(size_t)63;
+    char t[32];
+    int n = snprintf(t, sizeof t, "0x%08X%08X", (uint32_t)off, (uint32_t)(((end - off) & 0xFFFFFFF0u) | (dir << 2) | 1u));
+    return pwrite(fd, t, (size_t)n, 0) == n ? 0 : -1;
+}
+static void sync_fds_close(void) {
+    if (g_fd_sync_cpu >= 0) close(g_fd_sync_cpu);
+    if (g_fd_sync_dev >= 0) close(g_fd_sync_dev);
+    g_fd_sync_cpu = g_fd_sync_dev = -1;
 }
 
 static uint64_t now_ms(void) {
@@ -487,6 +551,7 @@ static void close_locked(void) {
         if (g_ip)  munmap((void *)g_ip,  KECCAK_MAP_SIZE);
         if (g_buf) munmap(g_buf, g_bufsize);
         g_dma = g_ip = NULL; g_buf = NULL; g_open = 0; g_busy = 0;
+        sync_fds_close(); g_cached = 0;
     }
     lk_release();
 }
@@ -511,6 +576,8 @@ int keccak_hw_open(void) {
 
     int rc = KECCAK_E_NODEV;
     int memfd = -1, bfd = -1;
+    int cached = 0, cforced = 0;
+    char cwhy[160] = "";
     g_timeout_ms = (unsigned)env_ul("KECCAK_TIMEOUT_MS", 500);
     g_safe = env_ul("KECCAK_SAFE", 0) != 0;
     g_prof = env_ul("KECCAK_PROFILE", 0) != 0;
@@ -524,6 +591,12 @@ int keccak_hw_open(void) {
     unsigned long dma_base = 0, ip_base = 0;
     if (pq_keccak_bases(board, &dma_base, &ip_base, g_err, sizeof g_err) != 0) goto out;
     g_msb = board->dma_addr_bits > 32;
+    cached = cached_decide(board, &cforced, cwhy, sizeof cwhy);
+    if (cached && g_safe) {                       /* KECCAK_SAFE=1 is the old byte-copy path: it never does cache maintenance */
+        cached = 0;
+        snprintf(cwhy, sizeof cwhy, "KECCAK_SAFE=1 uses the uncached buffer");
+        if (cforced) cached_report(0, cwhy);
+    }
 
     memfd = open("/dev/mem", O_RDWR | O_SYNC | O_CLOEXEC);
     if (memfd < 0) {
@@ -546,7 +619,30 @@ int keccak_hw_open(void) {
         read_sysfs_ul(ud, "size", &size) == 0) {
         char dev[96];
         snprintf(dev, sizeof dev, "/dev/%s", ud);
-        bfd = open(dev, O_RDWR | O_SYNC | O_CLOEXEC);   /* O_SYNC => uncached mapping */
+        if (cached) {                       /* needs sync_mode 0..2 (cacheable without O_SYNC) and the two sync_for_* attributes */
+            const char *nope = NULL;
+            unsigned long smode;
+            if (read_sysfs_ul(ud, "sync_mode", &smode) != 0 || smode > 2) nope = "sync_mode is not 0, 1 or 2";
+            else {
+                char sp[128];
+                snprintf(sp, sizeof sp, KECCAK_UDMABUF_SYSFS "/%s/sync_for_cpu", ud);
+                g_fd_sync_cpu = open(sp, O_WRONLY | O_CLOEXEC);
+                snprintf(sp, sizeof sp, KECCAK_UDMABUF_SYSFS "/%s/sync_for_device", ud);
+                g_fd_sync_dev = open(sp, O_WRONLY | O_CLOEXEC);
+                if (g_fd_sync_cpu < 0 || g_fd_sync_dev < 0) nope = "sync_for_cpu/sync_for_device cannot be opened";
+            }
+            if (nope) {
+                sync_fds_close();
+                if (cforced) {
+                    snprintf(g_err, sizeof g_err, "KECCAK_DMA_CACHED=1 but %s (" KECCAK_UDMABUF_SYSFS "/%s)", nope, ud);
+                    goto out;
+                }
+                cached = 0;                 /* chosen only by the board default: fall back to uncached */
+                snprintf(cwhy, sizeof cwhy, "default for board %s, but %s: falling back to uncached", board->name, nope);
+                cached_report(0, cwhy);
+            }
+        }
+        bfd = open(dev, O_RDWR | O_CLOEXEC | (cached ? 0 : O_SYNC));   /* O_SYNC => uncached mapping */
         if (bfd < 0) {
             snprintf(g_err, sizeof g_err, "open %s: %s", dev, strerror(errno));
             goto out;
@@ -554,6 +650,15 @@ int keccak_hw_open(void) {
         g_buf = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, bfd, 0);
         if (g_buf == MAP_FAILED) g_buf = NULL;
     } else {
+        if (cached) {                       /* the /dev/mem region is always mapped uncached (O_SYNC) and has no sync attributes */
+            if (cforced) {
+                snprintf(g_err, sizeof g_err, "KECCAK_DMA_CACHED=1 needs the u-dma-buf buffer /dev/%s, not the /dev/mem region (KECCAK_PHYS_BASE)", ud);
+                goto out;
+            }
+            cached = 0;
+            snprintf(cwhy, sizeof cwhy, "default for board %s, but the buffer is a /dev/mem region: uncached", board->name);
+            cached_report(0, cwhy);
+        }
         phys = env_ul("KECCAK_PHYS_BASE", 0);
         size = env_ul("KECCAK_PHYS_SIZE", 0);
         if (!phys || !size) {
@@ -571,6 +676,8 @@ int keccak_hw_open(void) {
         goto out;
     }
     g_phys = phys; g_bufsize = size;
+    g_cached = cached;
+    if (cached || cforced) cached_report(cached, cwhy);
 
     /* ID and VERSION, read once (reads are harmless). The class gates the core soft reset; reporting is warn-only and only
      * when pq_id_check_mode() says warn (default: warn on the combined presets, off elsewhere; PQ_ID_CHECK wins). Never refuses to open. */
@@ -589,6 +696,7 @@ out:
         if (g_dma) munmap((void *)g_dma, KECCAK_MAP_SIZE);
         if (g_ip)  munmap((void *)g_ip,  KECCAK_MAP_SIZE);
         g_dma = g_ip = NULL; g_buf = NULL;
+        sync_fds_close(); g_cached = 0;
     }
     if (bfd >= 0) close(bfd);       /* mappings stay valid */
     if (memfd >= 0) close(memfd);
@@ -794,9 +902,18 @@ static int start_core(int mode, const uint8_t *in, size_t inlen,
     size_t out_off = g_bufsize - OUT_AREA;
     size_t out_bytes = (size_t)out_lanes * 8;
 
-    buf_write_w(g_buf, in, inlen);
-    buf_zero_w(g_buf + out_off, out_bytes);
-    __sync_synchronize();
+    if (g_cached) {                                     /* memcpy; clean the message out of the CPU cache before the DMA reads it */
+        memcpy(g_buf, in, inlen);
+        __sync_synchronize();
+        if (sync_range(g_fd_sync_dev, 0, inlen, 0) != 0) {
+            snprintf(g_err, sizeof g_err, "cache clean (u-dma-buf sync_for_device) failed: %s", strerror(errno));
+            return KECCAK_E_DMA;                        /* nothing was started */
+        }
+    } else {
+        buf_write_w(g_buf, in, inlen);
+        buf_zero_w(g_buf + out_off, out_bytes);
+        __sync_synchronize();
+    }
     uint64_t p1 = g_job_prof ? now_ns() : 0;
 
     if (use_irq && dma_irq_arm(&g_irq) != 0) {          /* drain an old event, re-enable the interrupt BEFORE the job */
@@ -867,7 +984,15 @@ static int finish_core(uint8_t *out) {
         dump_regs("core output FIFO overflow");
         g_dirty = 1; return KECCAK_E_OVERFLOW;
     }
-    buf_read_w(out, g_buf + out_off, out_bytes);
+    if (g_cached) {                                     /* invalidate the result lines, then memcpy */
+        if (sync_range(g_fd_sync_cpu, out_off, out_bytes, 2) != 0) {
+            snprintf(g_err, sizeof g_err, "cache invalidate (u-dma-buf sync_for_cpu) failed: %s", strerror(errno));
+            return KECCAK_E_DMA;                        /* the result cannot be trusted: hal_keccak serves this call in software */
+        }
+        memcpy(out, g_buf + out_off, out_bytes);
+    } else {
+        buf_read_w(out, g_buf + out_off, out_bytes);
+    }
     g_clean = !(st & KECCAK_ST_NOT_EMPTY);
     if (g_job_prof) {
         uint64_t p4 = now_ns();
