@@ -36,7 +36,7 @@ static inline int pq_pw_parse(const char *s, pq_pw_mode_t *out) {
     return -1;
 }
 
-#define PQ_PW_WAKE_US_DEFAULT   50.0    /* PLACEHOLDER until tools/wakelat has run on the board */
+#define PQ_PW_WAKE_US_DEFAULT   50.0    /* placeholder for boards without a measured value; kr260_combined: board_config.h wake_us (54 us) */
 #define PQ_PW_SLACK_DEFAULT      1.25   /* poll/prediction margin over the predicted time */
 #define PQ_PW_MIN_SLEEP_US       20.0   /* never start a pre-sleep shorter than this (the syscall costs about that) */
 #define PQ_PW_ALPHA              0.25   /* adaptive: weight of the newest observation */
@@ -64,6 +64,9 @@ static inline void pq_pw_init(pq_pollwin_t *w, double fixed_us) {
 /* PQ_POLL_MODE, PQ_WAKE_US, PQ_POLL_SLACK. An unknown PQ_POLL_MODE keeps "fixed" and is reported once. */
 static inline void pq_pw_init_env(pq_pollwin_t *w, double fixed_us) {
     pq_pw_init(w, fixed_us);
+    const pq_board_t *bd = pq_board_get();
+    if (bd && bd->wake_us > 0) w->wake_us = bd->wake_us;                         /* the board's measured wake cost */
+    if (bd && bd->poll_mode && *bd->poll_mode) pq_pw_parse(bd->poll_mode, &w->mode);   /* the board's default strategy */
     const char *e = getenv("PQ_POLL_MODE");
     if (e && *e) {
         if (pq_pw_parse(e, &w->mode) != 0) {

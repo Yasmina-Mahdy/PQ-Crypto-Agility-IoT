@@ -246,7 +246,7 @@ static int sweep(const char *label) {
 static int hal_up(void) { return hal_keccak_init(KECCAK_BACKEND_HW) == KECCAK_BACKEND_HW; }
 
 int main(void) {
-    printf("=== test_keccak_dma_cached ===\n");
+    printf("=== test_keccak_dma_cached ===\n"); setenv("PQ_HW_QUEUE", "0", 1);   /* legacy path under test; the queue has its own tests */
     { uint64_t x = 0x9E3779B97F4A7C15ull; for (size_t i = 0; i < sizeof base; i++) { x ^= x << 13; x ^= x >> 7; x ^= x << 17; base[i] = (uint8_t)x; } }
     uint8_t out[KECCAK_MAX_OUT_BYTES], ref[KECCAK_MAX_OUT_BYTES];
 
@@ -416,7 +416,7 @@ int main(void) {
     printf("\n[e] size threshold: board config, KECCAK_MIN_HW_BYTES\n");
     {
         const struct { const char *board, *env; size_t want; } th[] = {
-            { "kr260_combined", NULL, 1024 }, { "kr260_combined", "", 1024 }, { "kr260_combined", "0", 0 }, { "kr260_combined", "300", 300 },
+            { "kr260_combined", NULL, 608 }, { "kr260_combined", "", 608 }, { "kr260_combined", "0", 0 }, { "kr260_combined", "300", 300 },
             { "kr260_combined", "0x800", 2048 }, { "pynqz2", NULL, 0 }, { "kr260", NULL, 0 }, { "pynqz2", "64", 64 } };
         for (unsigned i = 0; i < sizeof th / sizeof *th; i++) {
             char l[120];
@@ -426,15 +426,15 @@ int main(void) {
             snprintf(l, sizeof l, "%s, KECCAK_MIN_HW_BYTES=%s -> threshold %zu", th[i].board, th[i].env ? (*th[i].env ? th[i].env : "\"\"") : "unset", th[i].want);
             CHECK(l, g_min_hw == th[i].want);
         }
-        CHECK("the placeholder is the one constant PQ_KECCAK_MIN_HW_BYTES_KR260_COMBINED = 1024", PQ_KECCAK_MIN_HW_BYTES_KR260_COMBINED == 1024UL);
+        CHECK("the measured crossover is the one constant PQ_KECCAK_MIN_HW_BYTES_KR260_COMBINED = 608", PQ_KECCAK_MIN_HW_BYTES_KR260_COMBINED == 608UL);
         world("kr260_combined", NULL, 1, 1); hal_up();
         hal_keccak_stats a, b; hal_keccak_reset_stats();
-        CHECK("1023 B hashes right", hal_matches(KECCAK_MODE_SHA3_256, 1023));
+        CHECK("607 B hashes right", hal_matches(KECCAK_MODE_SHA3_256, 607));
         hal_keccak_get_stats(&a);
-        CHECK("  ...and went to software (1023 < 1024)", a.hw_calls == 0 && a.sw_calls == 1 && n_jobs == 4 /* the 4 self-test jobs only */);
-        CHECK("1024 B hashes right", hal_matches(KECCAK_MODE_SHA3_256, 1024));
+        CHECK("  ...and went to software (607 < 608)", a.hw_calls == 0 && a.sw_calls == 1 && n_jobs == 4 /* the 4 self-test jobs only */);
+        CHECK("608 B hashes right", hal_matches(KECCAK_MODE_SHA3_256, 608));
         hal_keccak_get_stats(&b);
-        CHECK("  ...and went to the FPGA (1024 >= 1024)", b.hw_calls == 1 && b.sw_calls == 1 && n_jobs == 5);
+        CHECK("  ...and went to the FPGA (608 >= 608)", b.hw_calls == 1 && b.sw_calls == 1 && n_jobs == 5);
         CHECK("the self-test is not affected by the threshold (4 small FPGA jobs at bring-up)", hal_keccak_backend() == KECCAK_BACKEND_HW);
         world("kr260_combined", NULL, 1, 1); setenv("KECCAK_MIN_HW_BYTES", "0", 1); hal_up(); hal_keccak_reset_stats();
         CHECK("KECCAK_MIN_HW_BYTES=0: a 1-byte message goes to the FPGA", hal_matches(KECCAK_MODE_SHA3_256, 1) && (hal_keccak_get_stats(&a), a.hw_calls == 1));
@@ -554,7 +554,7 @@ int main(void) {
         CHECK("PQ_SMALL_UNCACHED_BYTES=0: no alias", g_buf_uc == NULL && g_cutoff == 0);
         keccak_hw_close();
         world("kr260_combined", NULL, 2, 1); unsetenv("PQ_SMALL_UNCACHED_BYTES"); keccak_hw_open();
-        CHECK("board default cut-off is 2048 (placeholder) with the alias mapped", g_buf_uc != NULL && g_cutoff == 2048 && PQ_SMALL_UNCACHED_BYTES_KR260_COMBINED == 2048UL);
+        CHECK("board default cut-off is 0 (measured: cached + user maintenance beats the alias at every size): no alias", g_cutoff == 0 && PQ_SMALL_UNCACHED_BYTES_KR260_COMBINED == 0UL);
         keccak_hw_close();
         world("pynqz2", "1", 2, 1); unsetenv("PQ_SMALL_UNCACHED_BYTES"); keccak_hw_open();
         CHECK("pynqz2 (forced cached): no cut-off in its preset, no alias", g_buf_uc == NULL && g_cutoff == 0);
