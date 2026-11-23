@@ -1,0 +1,10 @@
+# percall_bench N=2000 PQ_BOARD=kr260_combined PQ_PERCALL=- PQ_SINGLE_OWNER=- PQ_CACHE_SYNC=user PQ_SMALL_UNCACHED_BYTES=0
+engine,bytes,median_us,mean_us,p99_us,writes_per_call,reads_per_call,flock_per_call,sync_sys_per_call,sync_user_per_call,mismatches
+aes,16,11.071,11.415,21.091,27.00,6.21,-1.00,0.00,3.00,0
+aes,64,11.440,11.649,20.831,27.00,7.03,-1.00,0.00,3.00,0
+aes,256,11.831,11.999,21.732,27.00,7.51,-1.00,0.00,3.00,0
+aes,1024,12.901,13.107,23.002,27.00,5.68,-1.00,0.00,3.00,0
+keccak,16,6.800,6.951,8.600,3.00,3.99,2.00,0.00,2.00,0
+keccak,64,6.811,6.965,8.591,3.00,3.99,2.00,0.00,2.00,0
+keccak,256,6.831,6.985,8.651,3.00,4.02,2.00,0.00,2.00,0
+keccak,1024,7.661,7.814,9.411,3.00,3.01,2.00,0.00,2.00,0

@@ -1,0 +1,7 @@
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+A  scheduler wake (ppoll on a pipe, 1000 samples, reader pinned): p50 20.6 us  p90 67.2 us  p99 78.6 us
+B  65536 B job: polling call p50 130.0 us (cpu 148.1 us/call), interrupt call (no window) p50 183.8 us (cpu 117.9 us/call)
+B  UIO interrupt + context switch = 53.8 us   (interrupt path slept in 1020 of 1020 jobs; irq 1020, missed 0)
+C  one AXI-Lite register read through /dev/mem: 233 ns (x the reads+writes per call of PQ_DMA_PROFILE = register time per call; writes cost about the same or less)
+PQ_WAKE_US=54
