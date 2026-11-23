@@ -33,12 +33,17 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include "pollwin.h"
+
+/* ppoll (a microsecond timeout for the pre-sleep) is a GNU extension poll.h only declares under _GNU_SOURCE; not every build defines it */
+extern int ppoll(struct pollfd *, nfds_t, const struct timespec *, const sigset_t *);
 
 #define DMA_DMACR_IOC_IRQEN        (1u << 12)
 #define DMA_DMASR_IOC              (1u << 12)
@@ -54,7 +59,8 @@ enum { DMA_IRQ_DONE_POLL = 0,      /* finished inside the poll window, never sle
        DMA_IRQ_DONE_MISSED = 2,    /* timeout fired but the status says done: a missed interrupt (counted) */
        DMA_IRQ_ERR = -1,           /* error bits in the status */
        DMA_IRQ_TIMEOUT = -2,       /* nothing completed within the timeout: hardware failure */
-       DMA_IRQ_NODEV = -3 };       /* no UIO device attached */
+       DMA_IRQ_NODEV = -3,         /* no UIO device attached */
+       DMA_IRQ_KEEP_WAITING = 100 };   /* internal: an event that did not finish the job */
 
 /* Test hook points inside dma_irq_wait */
 enum { DMA_IRQ_PT_BEFORE_CHECK = 1,   /* poll window over, status not yet re-read */
@@ -63,6 +69,8 @@ enum { DMA_IRQ_PT_BEFORE_CHECK = 1,   /* poll window over, status not yet re-rea
 
 typedef struct {
     unsigned long jobs, fast, slept, irq, missed, timeouts, rearms, spurious;
+    unsigned long presleep;       /* jobs that began with a timed sleep (sleeppoll / adaptive) */
+    unsigned long poll_us;        /* total time spent busy-polling the status register, microseconds (the CPU the window costs) */
 } dma_irq_stats_t;
 
 typedef struct {
@@ -79,6 +87,11 @@ typedef struct {
      * (clear_ctx may point at per-job state); NULL = nothing to clear (unit tests of the wait logic alone). */
     void   (*clear)(void *ctx);
     void    *clear_ctx;
+    /* Poll-window strategy (pollwin.h): chosen by PQ_POLL_MODE, default "fixed" = poll_us as always. model = this engine's job-time
+     * model (poll_model.h), set by the engine; job_in / job_out = bytes the next job moves (dma_irq_set_job), 0 = unknown. */
+    pq_pollwin_t pw;
+    pq_model_t   model;
+    size_t       job_in, job_out;
 } dma_irq_t;
 
 static inline void dma_irq_clear_source(dma_irq_t *q) { if (q->clear) q->clear(q->clear_ctx); }
@@ -104,6 +117,7 @@ static inline void dma_irq_init(dma_irq_t *q) {
     q->poll_us = DMA_IRQ_POLL_US_DEFAULT; q->floor_ms = DMA_IRQ_TIMEOUT_FLOOR_MS; q->bytes_per_ms = DMA_IRQ_SLOWEST_BYTES_PER_MS;
     const char *e = getenv("PQ_IRQ_POLL_US");
     if (e && *e) q->poll_us = (unsigned)strtoul(e, NULL, 0);
+    pq_pw_init_env(&q->pw, (double)q->poll_us);
     e = getenv("PQ_IRQ_TIMEOUT_FLOOR_MS");
     if (e && *e) q->floor_ms = (unsigned)strtoul(e, NULL, 0);
 }
@@ -172,24 +186,70 @@ static inline int dma_irq_arm(dma_irq_t *q) {
     return dma_irq_reenable(q);
 }
 
-/* Wait for completion. status(ctx) returns the channel's DMASR. Returns DMA_IRQ_*. */
+/* The engine tells the wait what the next job moves, so the predictive strategies can estimate its duration. */
+static inline void dma_irq_set_job(dma_irq_t *q, size_t in_bytes, size_t out_bytes) { q->job_in = in_bytes; q->job_out = out_bytes; }
+
+/* An event is readable on the fd: consume it, read the status BEFORE clearing it, clear IOC, THEN re-arm. DMA_IRQ_DONE_IRQ / DMA_IRQ_ERR,
+ * or DMA_IRQ_KEEP_WAITING (an event of an earlier job, or the read failed). */
+static inline int dma_irq_service(dma_irq_t *q, uint32_t (*status)(void *ctx), void *ctx) {
+    uint32_t cnt;
+    if (read(q->fd, &cnt, sizeof cnt) != (ssize_t)sizeof cnt) return DMA_IRQ_KEEP_WAITING;
+    uint32_t s = status(ctx);
+    dma_irq_reenable(q);
+    if (s & DMA_DMASR_ERR_MASK) return DMA_IRQ_ERR;
+    if (s & DMA_DMASR_IOC) { q->st.irq++; return DMA_IRQ_DONE_IRQ; }
+    q->st.spurious++;
+    return DMA_IRQ_KEEP_WAITING;
+}
+
+/* Wait for completion. status(ctx) returns the channel's DMASR. Returns DMA_IRQ_*.
+ * Order: [timed pre-sleep, strategies sleeppoll/adaptive only] -> poll window (strategy) -> one more look -> sleep on the interrupt. */
 static inline int dma_irq_wait(dma_irq_t *q, uint32_t (*status)(void *ctx), void *ctx, size_t job_bytes) {
     if (q->fd < 0) return DMA_IRQ_NODEV;
     q->st.jobs++;
+    double in_b = (double)q->job_in, out_b = (double)q->job_out;
+    if (in_b <= 0 && out_b <= 0) in_b = out_b = (double)job_bytes / 2.0;
+    q->pw.fixed_us = (double)q->poll_us;                 /* the fixed window follows poll_us (tests and PQ_IRQ_POLL_US set that) */
+    pq_pw_plan_t pl = pq_pw_plan(&q->pw, &q->model, in_b, out_b);
     int64_t t0 = dma_irq_now_us();
-    for (;;) {                                           /* 1. short poll window */
-        uint32_t s = status(ctx);
-        if (s & DMA_DMASR_ERR_MASK) return DMA_IRQ_ERR;
-        if (s & DMA_DMASR_IOC) { q->st.fast++; return DMA_IRQ_DONE_POLL; }
-        if (dma_irq_now_us() - t0 >= (int64_t)q->poll_us) break;
+    int64_t deadline = t0 + (int64_t)dma_irq_timeout_ms(q, job_bytes) * 1000;
+    int64_t window_end = pl.poll_us < 0 ? deadline : INT64_MAX;       /* set properly once the pre-sleep is over */
+    uint32_t s;
+    int rc = DMA_IRQ_KEEP_WAITING, by_irq = 0;      /* KEEP_WAITING = not finished yet */
+    double proven_us = 0;                                 /* time already waited without a completion */
+
+    if (pl.presleep_us >= 1.0) {                          /* 0. timed sleep on the interrupt: an early completion ends it */
+        q->st.presleep++;
+        int64_t pre = (int64_t)pl.presleep_us;
+        if (t0 + pre > deadline) pre = deadline - t0;
+        struct timespec ts = { (time_t)(pre / 1000000), (long)(pre % 1000000) * 1000 };
+        struct pollfd p = { q->fd, POLLIN, 0 };
+        int r = ppoll(&p, 1, &ts, NULL);
+        if (r > 0 && (p.revents & POLLIN)) {
+            int sv = dma_irq_service(q, status, ctx);
+            if (sv != DMA_IRQ_KEEP_WAITING) { rc = sv; by_irq = 1; goto done; }
+        } else if (r > 0) { q->st.timeouts++; return DMA_IRQ_TIMEOUT; }
+        proven_us = (double)(dma_irq_now_us() - t0);
+    }
+    {
+        int64_t t1 = dma_irq_now_us();
+        window_end = pl.poll_us < 0 ? deadline : t1 + (int64_t)pl.poll_us;
+        for (;;) {                                        /* 1. poll window */
+            s = status(ctx);
+            if (s & DMA_DMASR_ERR_MASK) { rc = DMA_IRQ_ERR; break; }
+            if (s & DMA_DMASR_IOC) { q->st.fast++; rc = DMA_IRQ_DONE_POLL; break; }
+            if (dma_irq_now_us() >= window_end) break;
+        }
+        q->st.poll_us += (unsigned long)(dma_irq_now_us() - t1);
+        if (rc != DMA_IRQ_KEEP_WAITING) goto done;
     }
     if (q->hook) q->hook(q->hook_arg, DMA_IRQ_PT_BEFORE_CHECK);
-    uint32_t s = status(ctx);                            /* 2. one more look, THEN sleep: no lost wakeup */
+    s = status(ctx);                                     /* 2. one more look, THEN sleep: no lost wakeup */
     if (s & DMA_DMASR_ERR_MASK) return DMA_IRQ_ERR;
-    if (s & DMA_DMASR_IOC) { q->st.fast++; return DMA_IRQ_DONE_POLL; }
+    if (s & DMA_DMASR_IOC) { q->st.fast++; rc = DMA_IRQ_DONE_POLL; goto done; }
     if (q->hook) q->hook(q->hook_arg, DMA_IRQ_PT_AFTER_CHECK);
     q->st.slept++;
-    int64_t deadline = dma_irq_now_us() + (int64_t)dma_irq_timeout_ms(q, job_bytes) * 1000;
+    proven_us = (double)(dma_irq_now_us() - t0);
     for (;;) {                                           /* 3. sleep on the interrupt */
         int64_t left_us = deadline - dma_irq_now_us();
         if (left_us < 0) left_us = 0;
@@ -197,15 +257,9 @@ static inline int dma_irq_wait(dma_irq_t *q, uint32_t (*status)(void *ctx), void
         int r = poll(&p, 1, (int)((left_us + 999) / 1000));
         if (r < 0 && errno == EINTR) continue;
         if (r > 0 && (p.revents & POLLIN)) {
-            uint32_t cnt;
-            if (read(q->fd, &cnt, sizeof cnt) == (ssize_t)sizeof cnt) {
-                s = status(ctx);                         /* read the status BEFORE clearing it ... */
-                dma_irq_reenable(q);                     /* ... then clear IOC, THEN write the fd (or the next interrupt never arrives) */
-                if (s & DMA_DMASR_ERR_MASK) return DMA_IRQ_ERR;
-                if (s & DMA_DMASR_IOC) { q->st.irq++; return DMA_IRQ_DONE_IRQ; }
-                q->st.spurious++;                        /* an event from an earlier job: keep waiting */
-                if (dma_irq_now_us() < deadline) continue;
-            }
+            int sv = dma_irq_service(q, status, ctx);
+            if (sv != DMA_IRQ_KEEP_WAITING) { rc = sv; by_irq = 1; goto done; }     /* done, or error bits */
+            if (dma_irq_now_us() < deadline) continue;           /* an event from an earlier job: keep waiting */
         } else if (r > 0) {                              /* POLLERR / POLLHUP: the device went away */
             q->st.timeouts++;
             return DMA_IRQ_TIMEOUT;
@@ -218,6 +272,11 @@ static inline int dma_irq_wait(dma_irq_t *q, uint32_t (*status)(void *ctx), void
         q->st.timeouts++;
         return DMA_IRQ_TIMEOUT;
     }
+done:
+    if (rc == DMA_IRQ_DONE_POLL || rc == DMA_IRQ_DONE_IRQ)
+        pq_pw_observe(&q->pw, in_b + out_b, (double)(dma_irq_now_us() - t0), by_irq, by_irq ? proven_us : 0.0);
+    q->job_in = q->job_out = 0;
+    return rc;
 }
 
 #endif /* PQ_DMA_IRQ_H */
