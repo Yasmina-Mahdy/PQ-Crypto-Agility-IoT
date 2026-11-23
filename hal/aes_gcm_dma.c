@@ -35,6 +35,8 @@
 #include "dma_buf.h"
 #include "dma_prof.h"
 #include "reg_guard.h"
+#include "pq_percall.h"
+#include "poll_model.h"
 
 /* accelerator registers not (yet) in aes_gcm_regs.h (CTRL_DECRYPT, CTRL_STREAM, STATUS_BUSY, the ID/VERSION/soft reset are) */
 #ifndef AES_STATUS_ERR
@@ -133,11 +135,21 @@ typedef struct {
     int       fd_sync_cpu, fd_sync_dev;   /* sysfs sync_for_cpu / sync_for_device (cached mode) */
     pq_id_class_t id_class;           /* AES ID register classified when the core was mapped (sim: at every open) */
     uint32_t  version;                /* VERSION register read then; bit 0 = soft reset present */
+    uint8_t  *buf_uc;                 /* cached mode: the uncached (write-combine) alias of the same buffer for small calls, NULL = none */
+    size_t    uc_below;               /* a call with AAD + message shorter than this uses buf_uc (no cache maintenance at all) */
     pq_prof_call_t *pc;               /* per-call profile (PQ_DMA_PROFILE=1), NULL = off; set by the caller on its own copy */
 } dma_dev_t;
 
-#define PROF_WR(d)  do { if ((d)->pc) (d)->pc->p.reg_wr++; } while (0)
-#define PROF_RD(d)  do { if ((d)->pc) { if ((d)->pc->in_wait) (d)->pc->p.reg_rd_wait++; else (d)->pc->p.reg_rd++; } } while (0)
+/* Always-on cost counters (docs/PERCALL_OVERHEAD.md): plain increments, the HAL hardware lock serialises the callers. */
+static hal_aes_counts_t g_aes_cnt;
+void hal_aes_gcm_dma_counts_get(hal_aes_counts_t *o) { *o = g_aes_cnt; }
+void hal_aes_gcm_dma_counts_reset(void) { memset(&g_aes_cnt, 0, sizeof g_aes_cnt); }
+/* Register shadow of the AXI DMA window (single-owner mode); the core's shadow is pq_aes_core_shadow, shared with the AXI-Lite backend. */
+static pq_shadow_t g_dma_shadow;
+void hal_aes_gcm_dma_shadow_invalidate(void) { pq_shadow_wipe(&g_dma_shadow); pq_aes_shadow_invalidate(); }
+
+#define PROF_WR(d)  do { g_aes_cnt.reg_wr++; if ((d)->pc) (d)->pc->p.reg_wr++; } while (0)
+#define PROF_RD(d)  do { g_aes_cnt.reg_rd++; if ((d)->pc) { if ((d)->pc->in_wait) (d)->pc->p.reg_rd_wait++; else (d)->pc->p.reg_rd++; } } while (0)
 /* cache maintenance covers whole 64-byte lines: count the span dev_sync() would send (cached mode only: uncached does none) */
 #define PROF_SYNC(d, off, len) do { if ((d)->pc && (d)->cached) { \
         size_t e_ = ((off) + (len) + 63) & ~(size_t)63, o_ = (off) & ~(size_t)63; \
@@ -150,6 +162,9 @@ void     aes_gcm_sim_write(uint32_t offset, uint32_t value);
 uint32_t aes_gcm_sim_dma_read(uint32_t offset);
 void     aes_gcm_sim_dma_write(uint32_t offset, uint32_t value);
 int      aes_gcm_sim_dma_buffer(uint8_t **virt, uint64_t *phys, size_t *size);
+
+/* a test sets this to supply the uncached alias of its buffer; the default is none */
+uint8_t *(*aes_gcm_sim_uc_alias_fn)(uint8_t *buf);
 
 static int dev_open(dma_dev_t *d) {
     memset(d, 0, sizeof *d);
@@ -165,18 +180,23 @@ static int dev_open(dma_dev_t *d) {
     d->version = aes_gcm_sim_read(AES_REG_VERSION); d->id_class = pq_aes_id_classify(id);
     if (pq_id_check_mode())                              /* warn-only; the sim checks on every open */
         pq_aes_id_report(id, d->version);
-    return aes_gcm_sim_dma_buffer(&d->buf, &d->buf_phys, &d->buf_size) ? CRYPTO_ERR_BACKEND : CRYPTO_OK;
+    if (aes_gcm_sim_dma_buffer(&d->buf, &d->buf_phys, &d->buf_size)) return CRYPTO_ERR_BACKEND;
+    d->buf_uc = d->cached && aes_gcm_sim_uc_alias_fn ? aes_gcm_sim_uc_alias_fn(d->buf) : NULL;
+    d->uc_below = d->buf_uc ? pq_small_uncached_bytes(board->small_uncached_below_bytes) : 0;
+    return CRYPTO_OK;
 }
 static void dev_close(dma_dev_t *d) { (void)d; }
-static int dev_sync_for_device(dma_dev_t *d, size_t off, size_t len) { PROF_SYNC(d, off, len); return CRYPTO_OK; }
-static int dev_sync_to_device(dma_dev_t *d, size_t off, size_t len)  { PROF_SYNC(d, off, len); return CRYPTO_OK; }
-static int dev_sync_for_cpu(dma_dev_t *d, size_t off, size_t len)    { PROF_SYNC(d, off, len); return CRYPTO_OK; }
+/* simulation: the sync calls do the cache model of the test when there is one (pq_cache_ops_test), else nothing */
+static int dev_sync_for_device(dma_dev_t *d, size_t off, size_t len) { PROF_SYNC(d, off, len); if (d->cached) { g_aes_cnt.sync_user++; if (pq_cache_ops_test) pq_cache_ops_test->clean(d->buf + off, len); } return CRYPTO_OK; }
+static int dev_sync_to_device(dma_dev_t *d, size_t off, size_t len)  { return dev_sync_for_device(d, off, len); }
+static int dev_sync_for_cpu(dma_dev_t *d, size_t off, size_t len)    { PROF_SYNC(d, off, len); if (d->cached) { g_aes_cnt.sync_user++; if (pq_cache_ops_test) pq_cache_ops_test->flush(d->buf + off, len); } return CRYPTO_OK; }
+
 static void     gcm_wr(dma_dev_t *d, unsigned long r, uint32_t v) { PROF_WR(d); if (pq_regguard_ok(&g_ag_core, r)) aes_gcm_sim_write((uint32_t)r, v); }
 static uint32_t gcm_rd(dma_dev_t *d, unsigned long r) { PROF_RD(d); return pq_regguard_ok(&g_ag_core, r) ? aes_gcm_sim_read((uint32_t)r) : PQ_REG_BAD_READ; }
 static void     dma_wr(dma_dev_t *d, uint32_t off, uint32_t v) { PROF_WR(d); if (pq_regguard_ok(&g_ag_dma, off)) aes_gcm_sim_dma_write(off, v); }
 static uint32_t dma_rd(dma_dev_t *d, uint32_t off) { PROF_RD(d); return pq_regguard_ok(&g_ag_dma, off) ? aes_gcm_sim_dma_read(off) : PQ_REG_BAD_READ; }
 
-void hal_aes_gcm_dma_unmap(void) { }
+void hal_aes_gcm_dma_unmap(void) { hal_aes_gcm_dma_shadow_invalidate(); }
 #else
 #include <sys/mman.h>
 #include <fcntl.h>
@@ -298,6 +318,14 @@ static int dev_init_locked(void) {
         if (pq_id_check_mode()) pq_aes_id_report(id, g_dev.version);
     }
     g_dev.dma_bits = board->dma_addr_bits;
+    g_dev.buf_uc = NULL;
+    if (cached && pq_small_uncached_bytes(board->small_uncached_below_bytes) && (smode == 1 || smode == 2)) {
+        int ufd = open(path, O_RDWR | O_CLOEXEC | O_SYNC);         /* the uncached alias of the same memory, for small calls */
+        void *u = ufd < 0 ? MAP_FAILED : mmap(NULL, (size_t)size, PROT_READ | PROT_WRITE, MAP_SHARED, ufd, 0);
+        if (ufd >= 0) close(ufd);
+        if (u != MAP_FAILED) g_dev.buf_uc = u;
+    }
+    g_dev.uc_below = g_dev.buf_uc ? pq_small_uncached_bytes(board->small_uncached_below_bytes) : 0;
     g_dev.cached = cached; g_dev.fd_sync_cpu = fcpu; g_dev.fd_sync_dev = fdev;
     g_buf_fd = bfd;                                   /* kept open */
     g_dev.gcm = g; g_dev.dma = m; g_dev.buf = b; g_dev.buf_phys = phys; g_dev.buf_size = (size_t)size;
@@ -331,6 +359,8 @@ void hal_aes_gcm_dma_unmap(void) {
         munmap((void *)g_dev.gcm, 0x1000);
         munmap((void *)g_dev.dma, 0x1000);
         munmap((void *)g_dev.buf, g_dev.buf_size);
+        if (g_dev.buf_uc) munmap(g_dev.buf_uc, g_dev.buf_size);
+        pq_shadow_wipe(&g_dma_shadow); pq_aes_shadow_invalidate();
         if (g_buf_fd >= 0) close(g_buf_fd);
         if (g_dev.cached) { close(g_dev.fd_sync_cpu); close(g_dev.fd_sync_dev); }
         g_buf_fd = -1;
@@ -353,17 +383,26 @@ static int dev_sync(int fd, size_t buf_size, size_t off, size_t len, unsigned di
 /* CPU wrote [off, off+len): flush it (and any stale dirty line in the range) before the device uses it */
 static int dev_sync_for_device(dma_dev_t *d, size_t off, size_t len) {
     PROF_SYNC(d, off, len);
-    return d->cached ? dev_sync(d->fd_sync_dev, d->buf_size, off, len, 0) : CRYPTO_OK;
+    if (!d->cached) return CRYPTO_OK;
+    if (pq_cache_user()) { g_aes_cnt.sync_user++; pq_cache_clean(d->buf + off, len); return CRYPTO_OK; }   /* DC CVAC + DSB, no system call */
+    g_aes_cnt.sync_sys++;
+    return dev_sync(d->fd_sync_dev, d->buf_size, off, len, 0);
 }
 /* the same, direction "to device" (1): the CPU wrote the range and only the device reads it (PQ_DMA_OPT=sync) */
 static int dev_sync_to_device(dma_dev_t *d, size_t off, size_t len) {
     PROF_SYNC(d, off, len);
-    return d->cached ? dev_sync(d->fd_sync_dev, d->buf_size, off, len, 1) : CRYPTO_OK;
+    if (!d->cached) return CRYPTO_OK;
+    if (pq_cache_user()) { g_aes_cnt.sync_user++; pq_cache_clean(d->buf + off, len); return CRYPTO_OK; }
+    g_aes_cnt.sync_sys++;
+    return dev_sync(d->fd_sync_dev, d->buf_size, off, len, 1);
 }
 /* device wrote [off, off+len): invalidate the CPU cache before reading it */
 static int dev_sync_for_cpu(dma_dev_t *d, size_t off, size_t len) {
     PROF_SYNC(d, off, len);
-    return d->cached ? dev_sync(d->fd_sync_cpu, d->buf_size, off, len, 2) : CRYPTO_OK;
+    if (!d->cached) return CRYPTO_OK;
+    if (pq_cache_user()) { g_aes_cnt.sync_user++; pq_cache_flush(d->buf + off, len); return CRYPTO_OK; }   /* DC CIVAC + DSB */
+    g_aes_cnt.sync_sys++;
+    return dev_sync(d->fd_sync_cpu, d->buf_size, off, len, 2);
 }
 static void     gcm_wr(dma_dev_t *d, unsigned long r, uint32_t v) { PROF_WR(d); if (pq_regguard_ok(&g_ag_core, r)) d->gcm[r / 4] = v; }
 static uint32_t gcm_rd(dma_dev_t *d, unsigned long r) { PROF_RD(d); return pq_regguard_ok(&g_ag_core, r) ? d->gcm[r / 4] : PQ_REG_BAD_READ; }
@@ -461,13 +500,33 @@ static void buf_wipe(dma_dev_t *d, size_t off, size_t n) {
     }
 }
 
+/* A small call in cached mode runs through the uncached alias of the buffer: the same code as the uncached mode (32-bit accesses, no cache
+ * maintenance at all). Board config small_uncached_below_bytes / PQ_SMALL_UNCACHED_BYTES. Only the local copy of the device is changed. */
+static void small_call_alias(dma_dev_t *d, size_t total) {
+    if (d->cached && d->buf_uc && total < d->uc_below) { d->buf = d->buf_uc; d->cached = 0; }
+}
+
 /* ----------------------------------------------------------------
  * Helpers
  * ---------------------------------------------------------------- */
-static void gcm_words(dma_dev_t *d, unsigned long reg0, const uint8_t *b, int n) {
+__attribute__((unused)) static void gcm_words(dma_dev_t *d, unsigned long reg0, const uint8_t *b, int n) {
     for (int i = 0; i < n; i++, b += 4)
         gcm_wr(d, reg0 + 4u * i, ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) |
                                  ((uint32_t)b[2] << 8)  |  (uint32_t)b[3]);
+}
+
+/* Writes that skip a register that already holds the value (single-owner mode only, hal/pq_percall.h). `sh` = shadow in use. */
+static void gcm_wr_s(dma_dev_t *d, unsigned long r, uint32_t v, int sh) {
+    if (sh) { if (pq_shadow_hit(&pq_aes_core_shadow, (unsigned)r, v)) return; pq_shadow_set(&pq_aes_core_shadow, (unsigned)r, v); }
+    gcm_wr(d, r, v);
+}
+static void dma_wr_s(dma_dev_t *d, uint32_t off, uint32_t v, int sh) {
+    if (sh) { if (pq_shadow_hit(&g_dma_shadow, off, v)) return; pq_shadow_set(&g_dma_shadow, off, v); }
+    dma_wr(d, off, v);
+}
+static void gcm_words_s(dma_dev_t *d, unsigned long reg0, const uint8_t *b, int n, int sh) {
+    for (int i = 0; i < n; i++, b += 4)
+        gcm_wr_s(d, reg0 + 4u * i, ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | (uint32_t)b[3], sh);
 }
 
 static void gcm_cmd(dma_dev_t *d, uint32_t cmd) {
@@ -508,6 +567,7 @@ static int dma_wait(dma_dev_t *d, uint32_t sr) {
 static int core_soft_reset_ok(const dma_dev_t *d) { return d->id_class == PQ_ID_MATCH && (d->version & AES_VERSION_SOFT_RESET); }
 static int core_soft_reset(dma_dev_t *d) {
     if (!core_soft_reset_ok(d)) return 1;
+    pq_aes_shadow_invalidate();
     gcm_wr(d, AES_REG_CTRL, AES_CTRL_SOFT_RESET);
     int64_t deadline = now_ms() + SRESET_TIMEOUT_MS;
     while (gcm_rd(d, AES_REG_STATUS) & AES_STATUS_BUSY)
@@ -590,28 +650,42 @@ static int dma_gcm_run(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12]
     if (irq && dma_irq_arm(irq) != 0) return CRYPTO_ERR_BACKEND;
 
     /* 1. arm S2MM first so no output beat waits on an unarmed channel (IOC_IrqEn only in interrupt mode) */
-    dma_wr(d, DMA_S2MM_DMACR, DMACR_RS | (irq ? DMA_DMACR_IOC_IRQEN : 0));
-    dma_wr(d, DMA_S2MM_DA, (uint32_t)out_pa);
-    if (d->dma_bits == 64) dma_wr(d, DMA_S2MM_DA_MSB, (uint32_t)(out_pa >> 32));   /* no MSB register at 32 bits */
+    /* Single-owner mode (PQ_SINGLE_OWNER, hal/pq_percall.h): a register that already holds the value is not written again (KEY, the
+     * constant NONCE words, the lengths when the size repeats, the DMA run bits and addresses); the shadow is dropped on every failure,
+     * soft reset, re-probe and unmap. Nothing else can change these registers, which is the whole condition. Commands (CTRL) and the two
+     * LENGTH registers (they start a transfer) are always written. */
+    const int sh = pq_single_owner();
+    dma_wr_s(d, DMA_S2MM_DMACR, DMACR_RS | (irq ? DMA_DMACR_IOC_IRQEN : 0), sh);
+    dma_wr_s(d, DMA_S2MM_DA, (uint32_t)out_pa, sh);
+    if (d->dma_bits == 64) dma_wr_s(d, DMA_S2MM_DA_MSB, (uint32_t)(out_pa >> 32), sh);   /* no MSB register at 32 bits */
     dma_wr(d, DMA_S2MM_LENGTH, (uint32_t)out_len);
 
     /* 2. accelerator: session + lengths, then STREAM */
-    gcm_words(d, AES_REG_KEY0, key, 8);
-    gcm_words(d, AES_REG_NONCE0, iv, 3);
-    gcm_wr(d, AES_REG_NONCE3, 0x00000001);
-    gcm_wr(d, AES_REG_AAD_LEN, (uint32_t)aad_len);
-    gcm_wr(d, AES_REG_MSG_LEN, (uint32_t)len);
+    gcm_words_s(d, AES_REG_KEY0, key, 8, sh);
+    gcm_words_s(d, AES_REG_NONCE0, iv, 3, sh);
+    gcm_wr_s(d, AES_REG_NONCE3, 0x00000001, sh);
+    gcm_wr_s(d, AES_REG_AAD_LEN, (uint32_t)aad_len, sh);
+    gcm_wr_s(d, AES_REG_MSG_LEN, (uint32_t)len, sh);
     gcm_cmd(d, AES_CTRL_INIT | (decrypt ? AES_CTRL_DECRYPT : 0));
-    int64_t init_deadline = now_ms() + POLL_DEADLINE_MS;
-    for (long t = 0; gcm_rd(d, AES_REG_STATUS) & AES_STATUS_BUSY; t++)
-        if (t > POLL_TIMEOUT || ((t & 0xFFF) == 0xFFF && now_ms() > init_deadline)) goto fail;
+    /* The BUSY poll between INIT and STREAM is skipped in single-owner mode. Why that is safe, from the RTL (hw/aes_gcm_merge/
+     * gcm_axi_v1_0_S00_AXI.v): a STREAM edge is LATCHED, not lost, whatever the sequencer is doing (l.901 "if (stream_pulse) pend_stream <= 1",
+     * outside the case statement); INIT dispatches first and leaves pend_stream alone (l.913-915, the else-if chain only dispatches
+     * pend_stream when no init/next/done is pending, and pend_stream is cleared only by a new INIT edge, l.896); pend_stream is dispatched
+     * only from GCM_IDLE with !core_busy (l.912, 924-926), and GCM_WAIT_INIT returns to GCM_IDLE only after the core was busy and has
+     * finished (l.1224-1226), i.e. with the session open (gcm_core.v S_SESS, l.125/211), so core_in_session is true at that dispatch and
+     * the lengths slv_reg27/28 are read then (l.927-929), long after our writes. The poll therefore only delays the STREAM write. */
+    if (!sh) {
+        int64_t init_deadline = now_ms() + POLL_DEADLINE_MS;
+        for (long t = 0; gcm_rd(d, AES_REG_STATUS) & AES_STATUS_BUSY; t++)
+            if (t > POLL_TIMEOUT || ((t & 0xFFF) == 0xFFF && now_ms() > init_deadline)) goto fail;
+    }
     gcm_cmd(d, AES_CTRL_STREAM);
 
     /* 3. MM2S starts the data flow (nothing to send for empty AAD and message) */
     if (in_len) {
-        dma_wr(d, DMA_MM2S_DMACR, DMACR_RS);
-        dma_wr(d, DMA_MM2S_SA, (uint32_t)in_pa);
-        if (d->dma_bits == 64) dma_wr(d, DMA_MM2S_SA_MSB, (uint32_t)(in_pa >> 32));
+        dma_wr_s(d, DMA_MM2S_DMACR, DMACR_RS, sh);
+        dma_wr_s(d, DMA_MM2S_SA, (uint32_t)in_pa, sh);
+        if (d->dma_bits == 64) dma_wr_s(d, DMA_MM2S_SA_MSB, (uint32_t)(in_pa >> 32), sh);
         dma_wr(d, DMA_MM2S_LENGTH, (uint32_t)in_len);
     }
 
@@ -623,9 +697,20 @@ static int dma_gcm_run(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12]
         if (w < 0) goto fail;                                   /* error bits, timeout with nothing done, no device */
         /* clear the interrupt status (write 1 to clear). PQ_DMA_OPT=clear: not after an interrupt wake-up, the re-arm cleared it */
         if (!(g_opt_clear && w == DMA_IRQ_DONE_IRQ)) dma_wr(d, DMA_S2MM_DMASR, DMASR_IOC);
-    } else if (dma_wait(d, DMA_S2MM_DMASR) != CRYPTO_OK) goto fail;
+    } else {
+        /* polling: the core cannot be done before about half the modelled job time (hal/poll_model.h), so a status read earlier only
+         * costs its latency; PQ_WAIT_US overrides, 0 = read at once */
+        static pq_model_t model; static _Atomic int model_ok;
+        if (!atomic_load_explicit(&model_ok, memory_order_acquire)) { model = pq_model_aes(pq_board_get()); atomic_store_explicit(&model_ok, 1, memory_order_release); }
+        unsigned w = model.valid ? pq_wait_first_us(pq_model_expected_us(&model, (double)in_len, (double)out_len)) : 0;
+        if (w) { int64_t until = pq_prof_now_ns() + (int64_t)w * 1000; while (pq_prof_now_ns() < until) ; }
+        if (dma_wait(d, DMA_S2MM_DMASR) != CRYPTO_OK) goto fail;
+    }
     if (d->pc) d->pc->in_wait = 0;
-    if (in_len && dma_wait(d, DMA_MM2S_DMASR) != CRYPTO_OK) goto fail;
+    /* The MM2S status is not read (nor its IOC bit cleared) any more: the tag, the last S2MM beat, only leaves the core after the whole
+     * input was consumed (RTL: done_sent after the last input beat), so MM2S is finished when S2MM is; a stuck MM2S would stall S2MM into the
+     * timeout. PQ_PERCALL=old keeps the old read + clear. */
+    if (in_len && !pq_percall_new() && dma_wait(d, DMA_MM2S_DMASR) != CRYPTO_OK) goto fail;
     if (gcm_rd(d, AES_REG_STATUS) & AES_STATUS_ERR) goto fail;
     PROF_MARK(d, PQ_PH_WAIT);
     if (dev_sync_for_cpu(d, out_off, out_len) != CRYPTO_OK) goto fail;   /* invalidate before reading the output */
@@ -639,6 +724,7 @@ fail:
     /* The operation failed either way (CRYPTO_ERR_BACKEND); a reset that does not complete is
      * reported once because the next operation may then fail too. */
     int core_to = 0;
+    hal_aes_gcm_dma_shadow_invalidate();               /* a failure: believe nothing about the registers (the reset below changes them) */
     if (dma_recover(d, &core_to) != CRYPTO_OK) {
         static _Atomic int warned, warned_core;
         if (core_to ? !atomic_exchange(&warned_core, 1) : !atomic_exchange(&warned, 1))
@@ -688,6 +774,7 @@ static int dma_encrypt_impl(session_ctx_t *ctx,
     int ret = dev_open(&d);
     if (ret != CRYPTO_OK) return ret;
     if (prof_on()) { pq_prof_begin(&pc); d.pc = &pc; } else d.pc = NULL;
+    small_call_alias(&d, ad_len + pt_len);
 
     uint8_t iv[12];
     build_iv(ctx->iv_seed_enc, ctx->seq_num_enc, iv);
@@ -722,6 +809,7 @@ static int dma_decrypt_impl(session_ctx_t *ctx,
     int ret = dev_open(&d);
     if (ret != CRYPTO_OK) return ret;
     if (prof_on()) { pq_prof_begin(&pc); d.pc = &pc; } else d.pc = NULL;
+    small_call_alias(&d, ad_len + pt_len);
 
     uint8_t iv[12];
     build_iv(ctx->iv_seed_dec, ctx->seq_num_dec, iv);
