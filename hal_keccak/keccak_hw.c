@@ -632,6 +632,7 @@ static void irq_clear_ioc(void *c) { (void)c; wr(g_dma, DMA_S2MM_DMASR, DMASR_IO
  * status is cleared by finish_core's write of DMASR_IRQ_CLEAR afterwards. */
 static int wait_done(const char *what) {
     if (!g_job_irq) return wait_ioc(DMA_S2MM_DMASR, what);
+    dma_irq_set_job(&g_irq, g_job_bytes - (size_t)g_job_lanes * 8, (size_t)g_job_lanes * 8);   /* the poll-window strategies predict from this */
     int w = dma_irq_wait(&g_irq, irq_status, NULL, g_job_bytes);
     if (w >= 0) return KECCAK_OK;
     dump_regs(what);
@@ -652,6 +653,7 @@ static dma_irq_t *irq_get(void) {
             return NULL;
         }
     }
+    if (!g_irq.model.valid) g_irq.model = pq_model_keccak(pq_board_get());     /* PQ_POLL_MODE strategies (hal/pollwin.h) */
     return &g_irq;
 }
 
