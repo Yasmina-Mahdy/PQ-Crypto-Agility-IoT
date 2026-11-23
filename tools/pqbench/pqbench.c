@@ -230,7 +230,7 @@ static int uio_count(char *names, size_t nn) {
     closedir(d); return c;
 }
 static int dmai_avail(char *why, size_t n, char *d, size_t dn) {
-    snprintf(d, dn, "HAL DMA with UIO interrupt wait (hal_aes_gcm_dma_irq_*), board %s", G.board);
+    snprintf(d, dn, "HAL DMA with UIO interrupt wait (hal_aes_gcm_dma_irq_*), board %s, poll mode %s", G.board, getenv("PQ_POLL_MODE") && *getenv("PQ_POLL_MODE") ? getenv("PQ_POLL_MODE") : "fixed");
     if (!strcmp(G.board, "pc")) {
         snprintf(why, n, "board=pc: dry run, hardware and /dev/uio* are never opened (the interrupt path itself runs against a fake UIO device in ctest: test_dma_irq, test_aes_dma_irq, test_keccak_irq)");
         return 0;
@@ -276,8 +276,8 @@ static void dmai_close(Sess *s) {
     hal_aes_gcm_dma_irq_get_stats(&st);
     if (st.jobs == last_jobs) return;
     last_jobs = st.jobs;
-    fprintf(stderr, "dma_irq stats (cumulative): jobs=%lu fast=%lu slept=%lu irq=%lu missed_irq=%lu timeouts=%lu spurious=%lu rearms=%lu\n",
-            st.jobs, st.fast, st.slept, st.irq, st.missed, st.timeouts, st.spurious, st.rearms);
+    fprintf(stderr, "dma_irq stats (cumulative): jobs=%lu fast=%lu slept=%lu irq=%lu missed_irq=%lu timeouts=%lu spurious=%lu rearms=%lu presleep=%lu poll_us=%lu\n",
+            st.jobs, st.fast, st.slept, st.irq, st.missed, st.timeouts, st.spurious, st.rearms, st.presleep, st.poll_us);
 }
 static int dmai_op(Sess *s, int dec, const uint8_t iv[12], const uint8_t *aad, size_t aadn, const uint8_t *in, size_t n, uint8_t *out) {
     if (!hal_aes_gcm_dma_irq_encrypt || !hal_aes_gcm_dma_irq_decrypt) return -1;
@@ -476,6 +476,7 @@ static void aes_cell(const AesBackend *b, const char *detail, int dec, size_t n,
     AesThr *at = calloc((size_t)sessions, sizeof *at); Thr *th = calloc((size_t)sessions, sizeof *th);
     size_t cap = 2000000 / (size_t)sessions; if (cap < 1024) cap = 1024;
     char why[300] = ""; int bad = 0, opened = 0;
+    if (!strncmp(b->name, "dma_", 4) && hal_aes_gcm_dma_profile_enabled()) hal_aes_gcm_dma_profile_reset();
     for (int i = 0; i < sessions; i++) {
         AesThr *a = &at[i]; a->b = b; a->dec = dec; a->n = n; a->aadn = aadn;
         for (int j = 0; j < 32; j++) a->s.key[j] = (uint8_t)(i * 37 + j * 11 + 1);
@@ -515,6 +516,12 @@ static void aes_cell(const AesBackend *b, const char *detail, int dec, size_t n,
             if (r.err) { emit_skip("aes", label, "AES-256-GCM", (long)n, sessions, "a call failed during the timed run (hardware error?); cell discarded"); break; }
             emit_row("aes", label, detail, "AES-256-GCM", dir, n, aadn, sessions, align, rep, (double)r.bytes / r.wall / 1e6, "MB/s", &r, "pass", "");
         }
+    }
+    if (!bad && !strncmp(b->name, "dma_", 4) && hal_aes_gcm_dma_profile_enabled()) {   /* PQ_DMA_PROFILE=1: where one call's time goes in this cell */
+        pq_dma_prof_t pr; char tag[96];
+        hal_aes_gcm_dma_profile_get(&pr);
+        snprintf(tag, sizeof tag, "%s %s %zu B x%d", label, dir, n, sessions);
+        pq_prof_print(stderr, tag, &pr);
     }
     for (int i = 0; i < sessions; i++) {
         if (i < opened) b->close(&at[i].s);
