@@ -82,7 +82,7 @@ static int round_trip(size_t al, size_t n, uint8_t salt, int do_dec, unsigned lo
 }
 
 int main(void) {
-    printf("=== test_dma_cached_mode ===\n");
+    printf("=== test_dma_cached_mode ===\n"); setenv("PQ_HW_QUEUE", "0", 1);   /* these tests are about the legacy path; the queue has its own tests */
     if (sodium_init() < 0) return 1;
     unsetenv("AES_GCM_DMA_IRQ"); unsetenv("PQ_ID_CHECK"); unsetenv("AES_GCM_DMA_CACHED"); unsetenv("PQ_BOARD");
     fk_stream_hook = stream_hook;
