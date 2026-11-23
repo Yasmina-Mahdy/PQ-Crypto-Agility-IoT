@@ -187,6 +187,24 @@ class Safety(unittest.TestCase):
                         self.assertNotIn("http://", ev["raw"], f)
 
 
+class LiveUiLines(unittest.TestCase):
+    """Lines the live control panel adds (formats copied from gateway.c / server.c)."""
+
+    def test_handshake_time_line(self):
+        ev = P("[STATS] handshake peer=device-01 kem=pq sig=classical wall_ms=38.2")
+        self.assertEqual((ev["kind"], ev["peer"], ev["kem"], ev["sig"], ev["wall_ms"]), ("hs_time", "device-01", "pq", "classical", 38.2))
+
+    def test_device_stream_accept_line(self):
+        ev = P("  [SRV] ←  STREAM_ACCEPT id=3 (87 ms after OPEN)", src="dev-1")
+        self.assertEqual((ev["kind"], ev["stream"], ev["ms"], ev["src"]), ("dev_accept", 3, 87, "dev-1"))
+
+    def test_other_sources_do_not_feed_the_gateway_handshake_state(self):
+        self.assertEqual(P("[STATS] handshake peer=x kem=pq sig=pq wall_ms=1.0", src="dev-1")["kind"], "log")
+
+    def test_device_cmd_line_is_plain_log(self):
+        self.assertEqual(P("  [SRV] cmd: opening stream time-sync", src="dev-1")["kind"], "log")
+
+
 class Garbage(unittest.TestCase):
     def test_never_throws(self):
         for ln in ("", "\n", "   ", "══════", "\x00\x01\x02", "[RV2] rv2 seq=x t=y ev=", "[RV2] rv2 seq=1 t=2 ev=stream_open rho=",

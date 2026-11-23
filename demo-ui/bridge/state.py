@@ -28,16 +28,15 @@ def initial_state(topology=None):
         "gateway": {"aes_backend": "", "keccak_backend": "", "fpga_design": "", "records_on": ""},
         "jev": {"on": None, "status": "idle", "labelled": 0, "jobs": {}, "last": None, "added": []},
         "handshakes": {},
-        "metrics": {"hal": {}, "traffic": {}, "timing": None, "hs_bench": None, "routes": {}, "rekeys": [],
+        "metrics": {"hal": {}, "traffic": {}, "traffic_hist": {}, "total_hist": [], "handshakes": [],
+                    "timing": None, "hs_bench": None, "routes": {}, "rekeys": [],
                     "link_hs_ms": {}, "pq_on_classical": 0, "dropped": 0},
         "registry": {"policy": "", "version": ""},
         "alerts": [],
         "last": None,
     }
-    for d in topo.get("devices", []):
-        _device(s, d["cert"])["topo"] = True
-    for v in topo.get("servers", []):
-        _server(s, v["cert"])
+    # Nothing is pre-created from the topology file: a device appears when the gateway logs its handshake, a server
+    # when the gateway logs it as configured. The topology only supplies display names.
     return s
 
 
@@ -724,6 +723,8 @@ def _h_route(s, ev):
 
 def _h_timing(s, ev):
     s["metrics"]["timing"] = {k: ev.get(k) for k in ("ok", "wall_ms", "cpu_ms", "keccak_backend", "hw_calls", "sw_calls")}
+    if ev.get("ok") and isinstance(ev.get("wall_ms"), (int, float)):      # single-session gateway: [TIMING] is the handshake time
+        s["metrics"]["handshakes"].append({"peer": ev.get("peer"), "kem": "", "sig": "", "ms": ev["wall_ms"], "t": s["t"]})
     if ev.get("keccak_backend"):
         s["gateway"]["keccak_backend"] = "FPGA" if ev["keccak_backend"] == "FPGA" else "software"
 
@@ -734,18 +735,49 @@ def _h_hal_stats(s, ev):
     s["metrics"]["hal"][key]["t"] = s["t"]
 
 
+HIST_MS = 60000          # sparkline window: the last 60 s of the run clock
+
+
 def _h_traffic(s, ev):
+    """[STATS] traffic: running totals per stream; the rate is the difference between two consecutive lines of the same
+    stream and direction, over the time between them (the bridge's clock for the lines: they come once a second)."""
+    m = s["metrics"]
     key = "%s/%s/%s" % (ev.get("sess"), ev.get("stream"), ev.get("dir"))
-    prev = s["metrics"]["traffic"].get(key)
+    prev = m["traffic"].get(key)
     rec = {k: ev.get(k) for k in ("sess", "stream", "type", "dir", "bytes", "records")}
     rec["t"] = s["t"]
     d = _dev_by_sess(s, ev.get("sess"))
     rec["device"] = d["name"] if d else None
+    rec["rate"] = rec["rate_rec"] = None
     if prev and isinstance(prev.get("bytes"), int) and isinstance(rec["bytes"], int) and s["t"] > prev["t"]:
-        rec["rate"] = (rec["bytes"] - prev["bytes"]) * 1000.0 / (s["t"] - prev["t"])
+        dt = (s["t"] - prev["t"]) / 1000.0
+        rec["rate"] = (rec["bytes"] - prev["bytes"]) / dt
+        rec["rate_rec"] = (rec["records"] - prev["records"]) / dt if isinstance(rec["records"], int) and isinstance(prev.get("records"), int) else None
+        h = m["traffic_hist"].setdefault(key, [])
+        h.append([s["t"], rec["rate"], rec["rate_rec"]])
+        while h and h[0][0] < s["t"] - HIST_MS:
+            h.pop(0)
     elif prev:
-        rec["rate"] = prev.get("rate")
-    s["metrics"]["traffic"][key] = rec
+        rec["rate"], rec["rate_rec"] = prev.get("rate"), prev.get("rate_rec")
+    m["traffic"][key] = rec
+    if rec["rate"] is not None:       # total over every stream and both directions, at this moment
+        tot = sum(v["rate"] or 0 for v in m["traffic"].values())
+        tot_rec = sum(v.get("rate_rec") or 0 for v in m["traffic"].values())
+        th = m["total_hist"]
+        th.append([s["t"], tot, tot_rec])
+        while th and th[0][0] < s["t"] - HIST_MS:
+            th.pop(0)
+
+
+def _h_hs_time(s, ev):
+    """[STATS] handshake: how long the gateway took for one device's handshake (gateway's own clock)."""
+    if not isinstance(ev.get("wall_ms"), (int, float)):
+        return
+    rec = {"peer": ev.get("peer"), "kem": ev.get("kem"), "sig": ev.get("sig"), "ms": ev["wall_ms"], "t": s["t"]}
+    s["metrics"]["handshakes"].append(rec)
+    d = s["devices"].get(ev.get("peer"))
+    if d:
+        d["hs_ms"] = ev["wall_ms"]
 
 
 def _h_sig_size(s, ev):
@@ -798,7 +830,7 @@ _H = {
     "jev_start": _h_jev_start, "jev_done": _h_jev_done, "jev_down": _h_jev_down, "jev_bg_done": _h_jev_bg_done,
     "alert": _h_alert,
     "link_opening": _h_link_opening, "link_up": _h_link_up, "link_down": _h_link_down, "route": _h_route,
-    "timing": _h_timing, "hal_stats": _h_hal_stats, "traffic": _h_traffic, "end": _h_end,
+    "timing": _h_timing, "hal_stats": _h_hal_stats, "traffic": _h_traffic, "hs_time": _h_hs_time, "end": _h_end,
     "sig_size": _h_sig_size, "jev_label": _h_jev_label, "dev_open_undefined": _h_dev_open_undefined,
     "dropped": _h_dropped,
 }

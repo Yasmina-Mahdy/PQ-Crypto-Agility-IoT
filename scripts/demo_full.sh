@@ -1,6 +1,7 @@
 #!/bin/bash
 # The full PoC demo as one continuous run in router mode, on ONE PC (rehearsal; no board, no ESP32, no GPU needed).
-# Produces the gateway log the demo UI shows (demo-ui/), and optionally records it for the presentation.
+# A timed, scripted rehearsal (no buttons; the live UI is scripts/demo_live.sh). Produces the gateway log the demo UI can
+# show read-only (demo-ui/, --scenario none) and optionally records it (replay it with `bridge replay`).
 #
 #   scripts/demo_full.sh                         # build, run the scenario (~2 min), logs in build/demo-full/
 #   scripts/demo_full.sh --record full-demo-pc   # ... and record it: demo-ui/recordings/full-demo-pc.jsonl
@@ -8,7 +9,7 @@
 #   options: --jev mock|real (real: JEV_URL must be set)  --port N (UI)  --gap S (seconds between chapters, default 20)
 #
 # Run from the repo root on Linux / WSL, after the dependencies of `make test-router-streams` are built (the Makefile
-# passes the same variables; `make demo-full` does it for you). The scenario (demo-ui/docs/RUNBOOK.md, section 3):
+# passes the same variables; `make demo-full` does it for you). The scenario:
 #   device-01 "ESP32-01" bedside monitor : heartbeat (Classical); GAP s later opens ecg-waveform-stream -> live rekey to PQ
 #   device-02 "ESP32-02" pulse oximeter  : heartbeat + an "undefined" stream oxygen-saturation-trend -> JEV -> registry -> PQ
 #   device-03 "ESP32-03" infusion pump   : the Classical-only firmware build (no DEVICE_PQ_KEM), opens infusion-pump-status,
@@ -101,7 +102,7 @@ wait_for "$T/gw.log" "listening for devices" 150 || { echo "gateway did not star
 if [ -n "$RECORD" ] || [ "$UI" = 1 ]; then
     say "demo UI bridge: http://localhost:$UIPORT ${RECORD:+(recording demo-ui/recordings/$RECORD.jsonl)}"
     rm -f "demo-ui/recordings/${RECORD:-none}.jsonl"
-    ( cd demo-ui && exec python3 -m bridge.bridge live --scenario full-demo --port "$UIPORT" \
+    ( cd demo-ui && exec python3 -m bridge.bridge live --scenario none --port "$UIPORT" \
         --source "gateway=file:../$T/gw.log" --source "server-a=file:../$T/server-a.log" \
         --source "server-b=file:../$T/server-b.log" --source "jev=dir:../$T/jev,label-*.log" \
         ${RECORD:+--record "$RECORD"} ) >"$T/bridge.log" 2>&1 &

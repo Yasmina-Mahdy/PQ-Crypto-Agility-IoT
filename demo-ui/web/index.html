@@ -14,57 +14,45 @@
       <span class="d" style="font-size:24px">PoC Demo</span>
       <div style="display:flex;align-items:center;gap:12px">
         <div id="src-chip" class="chip-src"></div>
-        <div role="group" aria-label="Detail level" class="seg">
-          <button type="button" id="btn-story">Story</button>
-          <button type="button" id="btn-eng">Engineer</button>
-        </div>
+        <button type="button" id="btn-reset" class="reset" title="Stop every device process and clear the screen (the gateway keeps running)">Reset</button>
       </div>
     </header>
 
-    <nav aria-label="Chapters" class="chapters">
-      <span id="chapters" style="display:flex;gap:8px;align-items:center"></span>
-      <span id="stepno" class="stepno"></span>
-    </nav>
+    <nav aria-label="Scenarios" class="scn" id="scn"></nav>
+
+    <section aria-label="Live metrics" class="metrics" id="metrics"></section>
 
     <section aria-label="Network" class="net">
-      <div class="lab" style="left:20px;top:24px">DEVICES · ESP32 · STREAMS</div>
+      <div class="lab" style="left:20px;top:24px">DEVICES · STREAMS</div>
       <div class="lab" style="left:320px;top:14px">GATEWAY · <span id="gw-board">KR260</span></div>
-      <div class="lab" style="left:760px;top:24px">SERVERS · AWS</div>
+      <div class="lab" style="left:760px;top:24px">SERVERS</div>
       <div id="devs"></div>
       <div class="gw-box"></div>
       <div class="d gw-title">Gateway</div>
       <div id="gw-mods"></div>
       <div id="srvs"></div>
       <div id="jev"></div>
-      <div id="toast"></div>
-      <div class="legend" style="left:690px">
+      <div id="empty" class="empty"></div>
+      <div class="legend" style="left:690px;top:536px">
         <span><i style="width:22px;height:3px;background:#3E6FA8"></i>Classical</span>
         <span><i style="width:22px;height:6px;background:#D9822B"></i>Post-quantum</span>
       </div>
-      <div class="legend" style="left:810px">
+      <div class="legend" style="left:810px;top:536px">
         <span><i style="width:22px;border-top:3px dashed #7A8591"></i>Negotiating</span>
         <span><i style="width:22px;border-top:3px dashed #A33A2E"></i>Refused</span>
       </div>
     </section>
 
-    <aside aria-label="Spotlight" class="spot" id="spot"></aside>
+    <aside aria-label="Live log" class="logp">
+      <div class="logh">
+        <span class="kicker">LIVE LOG</span>
+        <span id="log-state" class="logst"></span>
+        <span id="log-filter" class="filt"></span>
+      </div>
+      <div id="log" class="log" tabindex="0"></div>
+    </aside>
 
-    <section aria-label="Narration and playback" class="bar">
-      <div style="display:flex;gap:8px;align-items:center;flex:none">
-        <button type="button" id="btn-back" class="rbtn" aria-label="Previous key moment"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"><path d="M11 3L5 8l6 5"></path></svg></button>
-        <button type="button" id="btn-play" class="pbtn" aria-label="Play"></button>
-        <button type="button" id="btn-next" class="rbtn" aria-label="Next key moment"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"><path d="M5 3l6 5-6 5"></path></svg></button>
-      </div>
-      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:14px">
-        <p id="caption" class="caption"></p>
-        <div id="dots" class="dots" aria-hidden="true"></div>
-      </div>
-      <div style="flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px">
-        <span class="m" style="font-size:14px;color:#C9CED4" id="time"></span>
-        <span style="font-size:12px;color:#C9CED4" id="stats"></span>
-        <span id="playopts" class="playopts"></span>
-      </div>
-    </section>
+    <section aria-label="Status" class="bar" id="bar"></section>
   </div>
 </div>
 <div id="conn" class="conn" hidden>Connecting to the bridge…</div>

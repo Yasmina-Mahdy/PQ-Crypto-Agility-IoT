@@ -247,6 +247,8 @@ _RULES = [
     (re.compile(r"\[STATS\] hal (.*)$"), lambda m: dict(kind="hal_stats", **kv_fields(m.group(1)))),
     # "[STATS] traffic sess=S stream=I type=T dir=rx bytes=N records=N"
     (re.compile(r"\[STATS\] traffic (.*)$"), lambda m: dict(kind="traffic", **kv_fields(m.group(1)))),
+    # "[STATS] handshake peer=NAME kem=pq|classical sig=pq|classical wall_ms=X" (gateway.c, router device sessions)
+    (re.compile(r"\[STATS\] handshake (.*)$"), lambda m: dict(kind="hs_time", **kv_fields(m.group(1)))),
 
     # ── JEV work dir (label-N.log, written by tools/risk_v2/jev/enroll_type.py): JEV's answer as one JSON line ──
     (re.compile(r'^\{"stream_type":'), lambda m: dict(kind="jev_label")),
@@ -258,6 +260,10 @@ _RULES = [
     # server.c:630 "  [SRV] → STREAM_OPEN id=%u type=undefined (proposed '%s', %zu field(s), declaration attached)"
     (re.compile(r"STREAM_OPEN id=(\d+) type=undefined \(proposed '(.*?)', (\d+) field\(s\)"),
      lambda m: dict(kind="dev_open_undefined", stream=int(m.group(1)), proposed=m.group(2), n_fields=int(m.group(3)))),
+
+    # server.c "  [SRV] ←  STREAM_ACCEPT id=%u (%llu ms after OPEN)": the device's own measure of open -> accept
+    (re.compile(r"STREAM_ACCEPT id=(\d+) \((\d+) ms after OPEN\)"),
+     lambda m: dict(kind="dev_accept", stream=int(m.group(1)), ms=int(m.group(2)))),
 
     # ── server side (server.c) ──
     # server.c:1348 "<- from %s (device hop %s; via gateway %s, %s connection): %.*s"
@@ -281,7 +287,7 @@ def _json_fields(line):
 
 
 # Kinds a source other than the gateway may produce (its own view: receipts, declarations, JEV's answer).
-OTHER_SRC_KINDS = {"srv_rx", "dev_open_undefined", "jev_label"}
+OTHER_SRC_KINDS = {"srv_rx", "dev_open_undefined", "jev_label", "dev_accept"}
 
 
 def parse_line(line, src="gateway"):

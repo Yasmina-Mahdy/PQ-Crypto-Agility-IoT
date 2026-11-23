@@ -131,10 +131,22 @@ The JEV time (about 1.3–1.8 s) is not printed; the UI measures `jev_start` →
 | `aes_backend` | `hal: %s says the AES-GCM design is not loaded - using the software backend` hal.c:106/:376; `hal: hardware backend failed ...` :267/:269; `hal: DMA backend unavailable ...` :230; `hal: AES-GCM hardware is back` :405 | backend |
 | `hal_stats` | `PQ_STATS=1` only. `[STATS] hal engine=%s backend=%s calls=%llu bytes=%llu p50_us=%.1f p95_us=%.1f fallback=%llu` hal/hal_timing.h:88 (`ht_format`), printed once a second by `ht_reporter` for each engine/backend used since the last line. engine aes: backend axil / dma / software (hal.c); engine keccak: fpga / software (hal_keccak.c). calls, bytes, fallback are totals; p50/p95 are over the last 1024 timed calls | engine, backend, calls, bytes, p50_us, p95_us, fallback |
 | `traffic` | `PQ_STATS=1` only. `[STATS] traffic sess=%llu stream=%u type=%s dir=%s bytes=%llu records=%llu` gateway.c:1152 (`ts_reporter`), once a second per stream and direction that changed. rx = device → gateway, tx = gateway → device; bytes = stream payload | sess, stream, type, dir, bytes, records |
+| `hs_time` | `PQ_STATS=1` only. `[STATS] handshake peer=%s kem=%s sig=%s wall_ms=%.1f` gateway.c:2476 (router mode, after a device's handshake succeeded; wall clock of `run_handshake` on the gateway) | peer, kem, sig, wall_ms |
 
 Real examples (`tests/fixtures/router-streams-stats.gateway.log`, software crypto on a PC):
 `[STATS] hal engine=aes backend=software calls=64 bytes=8547 p50_us=1.5 p95_us=4.3 fallback=0`,
 `[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=76 records=2`.
+
+### Device side (a `dev-N` source: server.c in its `--l2` device role, or the ESP32 log)
+| kind | line | fields |
+|---|---|---|
+| `dev_accept` | `  [SRV] <- STREAM_ACCEPT id=%u (%llu ms after OPEN)` server.c:819: the device's own measure of STREAM_OPEN to STREAM_ACCEPT | stream, ms |
+| `dev_open_undefined` | `STREAM_OPEN id=%u type=undefined (proposed '%s', %zu field(s), declaration attached)` server.c | stream, proposed, n_fields |
+| (log) | `  [SRV] cmd: opening stream TYPE` printed when `--cmd-stdin` receives `open TYPE` (the live UI's buttons 2 and 3) | none: shown in the log panel only |
+
+Derived events (not log lines; computed by `bridge/live.py` from the state, so the buttons' "done" can name them):
+`stream_accept` (device, stream, type, mode, session_mode) is emitted when a stream's status becomes `accepted`: either
+`stream_open` with `action=none`, or a held stream released by `escalation_done`.
 
 ## 7. Server side (optional source)
 
@@ -146,13 +158,13 @@ Real examples (`tests/fixtures/router-streams-stats.gateway.log`, software crypt
 
 | UI needs | status |
 |---|---|
-| crypto call time (call → result) per engine and backend | was missing; now `PQ_STATS=1` (`hal_stats`). Without it the crypto panel shows the board reference values from `config/topology.json` (`reference`), labelled as such |
+| crypto call time (call → result) per engine and backend | was missing; now `PQ_STATS=1` (`hal_stats`). Without it the metric tile shows "—" |
 | throughput per stream (bytes/s) | was missing; now `PQ_STATS=1` (`traffic`, the UI derives the rate from consecutive totals). Without it the panel shows messages relayed per device, counted from route lines |
 | FPGA vs software call counts for AES | was missing; now `PQ_STATS=1` (`hal_stats` per backend + `fallback`). Keccak counts also exist in `[TIMING]` (single-session mode) |
 | peer name on handshake step lines | missing; attributed by the tracker (section 0) |
 | JEV labelling time | not printed; measured from event times |
 | handshake time per device in router mode | not printed; `link_up` gives it for server links only |
-| time breakdown of one AES call (copy in / hardware / copy out) | not in any log, and no 256 B breakdown exists in `docs/hw_runs/`. The bar is drawn only if `reference.aes_breakdown_256` is filled in `topology.json` with a source |
+| time breakdown of one AES call (copy in / hardware / copy out) | not in any log, so the screen does not show one |
 
 ## 9. Fixtures (`tests/fixtures/`)
 
