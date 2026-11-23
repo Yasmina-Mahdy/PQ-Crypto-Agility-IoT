@@ -2449,6 +2449,8 @@ static void *rt_device_thread(void *arg)
     snprintf(g->device_ip, sizeof(g->device_ip), "l2");
 
     rt_set_timeouts(g->conn_fd, p->dialed ? R.dial_timeout_ms : 20000);
+    struct timespec hs_t0;
+    clock_gettime(CLOCK_MONOTONIC, &hs_t0);
     if (run_handshake(g) < 0 || !g->peer_name[0]) {
         RLOG("%s %s", where, p->dialed ? "did not answer / handshake failed (not one of our devices?)"
                                        : "handshake failed");
@@ -2467,6 +2469,13 @@ static void *rt_device_thread(void *arg)
         pthread_mutex_destroy(&p->send_mu);
         free(p);
         return NULL;
+    }
+    if (ts_enabled()) {                        /* PQ_STATS=1: how long this device's handshake took on the gateway */
+        struct timespec hs_t1;
+        clock_gettime(CLOCK_MONOTONIC, &hs_t1);
+        printf("[STATS] handshake peer=%s kem=%s sig=%s wall_ms=%.1f\n", g->peer_name, g->kem_mode == KEM_PQ ? "pq" : "classical",
+               g->sig_mode == SIG_PQ ? "pq" : "classical",
+               (hs_t1.tv_sec - hs_t0.tv_sec) * 1e3 + (hs_t1.tv_nsec - hs_t0.tv_nsec) / 1e6);
     }
     rt_set_timeouts(g->conn_fd, 0);
     snprintf(p->name, sizeof(p->name), "%s", g->peer_name);

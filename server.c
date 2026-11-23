@@ -120,6 +120,8 @@
 #define MAX_PAYLOAD   1500
 
 static int g_console = 0;   /* --console: send stdin lines as records */
+static int g_cmd_stdin = 0; /* --cmd-stdin (device role): stdin lines "open TYPE" / "open-undefined SPEC" open one more stream on the running
+                               session, at that moment (the demo UI's buttons). Nothing else changes. */
 /* Risk v2 stream layer (single sessions; --router sessions relay route-labelled records instead). */
 static int         g_rv2_streams = 1;   /* offer WIRE_CAP_STREAMS in the hello and run the stream layer */
 static const char *g_rv2_types[4];      /* --open-stream <type> / --open-undefined <spec>, up to 4 */
@@ -630,6 +632,24 @@ static int step15_recv_finished(srv_ctx_t *s) {
 /* "name:device:field,field:department" -> name + declaration. 0 ok, -1 malformed. */
 #define rv2_parse_undefined rv2_wire_parse_undefined_spec
 
+/* --cmd-stdin: one stdin line = one command. "open TYPE" or "open-undefined NAME:DEVICE:FIELD,FIELD:DEPARTMENT" adds a
+ * stream slot (up to 4 in all, the same limit as the command line); the data loop opens it on its next turn. */
+static void rv2_cmd_line(srv_ctx_t *s, char *line) {
+    char *arg = strchr(line, ' ');
+    if (arg) { *arg++ = '\0'; while (*arg == ' ') arg++; }
+    int undef = !strcmp(line, "open-undefined");
+    if ((!undef && strcmp(line, "open")) || !arg || !*arg) { printf("  [SRV] cmd: ignored \"%s\" (want: open TYPE | open-undefined SPEC)\n", line); return; }
+    if (g_rv2_ntypes >= 4) { printf("  [SRV] cmd: no free stream slot (4 in use)\n"); return; }
+    int i = g_rv2_ntypes;
+    snprintf(g_rv2_type_buf[i], sizeof g_rv2_type_buf[i], "%s", arg);
+    g_rv2_types[i] = g_rv2_type_buf[i];
+    g_rv2_undef[i] = undef;
+    g_rv2_after_ms[i] = 0;
+    g_rv2_ntypes++;
+    if (g_synth && s->rv2_on) s->synth_n = g_rv2_ntypes;
+    printf("  [SRV] cmd: opening %s %s\n", undef ? "undefined stream" : "stream", arg);
+}
+
 /* Open every stream that is due: at the start of the data phase (delay 0), later from the data loop (TYPE@SECONDS). */
 static int rv2_srv_open_streams(srv_ctx_t *s) {
     uint64_t now = srv_mono_ms();
@@ -939,8 +959,9 @@ static int data_loop(srv_ctx_t *s) {
     if (g_console) printf("  Type a line + Enter to push it to the gateway\n");
     printf("══════════════════════════════════════\n");
 
-    int console_open = g_console;
+    int console_open = g_console || g_cmd_stdin;
     int round = 0;
+    char cmd_buf[256]; size_t cmd_len = 0;
     s->rv2_on = g_rv2_streams;          /* we offered WIRE_CAP_STREAMS: the gateway runs the stream layer */
     if (s->rv2_on && rv2_srv_open_streams(s) < 0) return -1;
     if (g_synth) synth_begin(s);
@@ -988,9 +1009,12 @@ static int data_loop(srv_ctx_t *s) {
 
         if (console_open && (fds[1].revents & (POLLIN | POLLHUP))) {
             char    line[DC_MAX_PLAINTEXT];
-            ssize_t n = read(STDIN_FILENO, line, sizeof(line));
+            ssize_t n = read(STDIN_FILENO, line, g_cmd_stdin ? 1 : sizeof(line));
             if (n <= 0) {
                 console_open = 0;           /* EOF: stop watching stdin */
+            } else if (g_cmd_stdin) {       /* command lines, collected a byte at a time */
+                if (line[0] == '\n') { cmd_buf[cmd_len] = '\0'; if (cmd_len) rv2_cmd_line(s, cmd_buf); cmd_len = 0; }
+                else if (line[0] != '\r' && cmd_len + 1 < sizeof cmd_buf) cmd_buf[cmd_len++] = line[0];
             } else {
                 while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r')) n--;
                 if (n > 0 && send_encrypted_payload(s, line, (size_t)n) < 0) return -1;
@@ -1539,6 +1563,7 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--l2") && i + 1 < argc) l2_spec = argv[++i];
         else if (!strcmp(argv[i], "--reconnect")) reconnect = 1;
         else if (!strcmp(argv[i], "--console"))   g_console = 1;
+        else if (!strcmp(argv[i], "--cmd-stdin")) g_cmd_stdin = 1;
         else if (!strcmp(argv[i], "--open-stream") && i + 1 < argc && g_rv2_ntypes < 4) g_rv2_types[g_rv2_ntypes++] = rv2_type_arg(argv[++i], g_rv2_ntypes);
         else if (!strcmp(argv[i], "--route-to") && i + 1 < argc) g_route_to = argv[++i];
         else if (!strcmp(argv[i], "--synth"))       g_synth = 1;
