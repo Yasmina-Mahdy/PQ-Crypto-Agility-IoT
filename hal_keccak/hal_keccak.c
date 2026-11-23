@@ -25,6 +25,16 @@
 #include "../hal/fpga_state.h"
 #include "../hal/board_config.h"
 #include "../hal/hw_queue.h"
+#include "../hal/hal_timing.h"
+
+/* PQ_STATS=1 (demo UI): call-to-result time of each FPGA run and one-shot software hash (hal_timing.h). Asynchronous
+ * jobs and incremental software squeezes are counted but not timed. fallback = FPGA busy or failed, served in software. */
+enum { HT_KEC_FPGA, HT_KEC_SW, HT_KEC_N };
+static ht_slot g_ht_kec[HT_KEC_N] = {
+    [HT_KEC_FPGA] = { .engine = "keccak", .backend = "fpga" },
+    [HT_KEC_SW]   = { .engine = "keccak", .backend = "software" },
+};
+#define HT_ON() (ht_enabled() ? (ht_register(g_ht_kec, HT_KEC_N), 1) : 0)
 
 #define MAX_FAILS_BEFORE_DISABLE 3
 #define E_VERIFY (-100)              /* FPGA result differed from software (KECCAK_VERIFY=1) */
@@ -256,6 +266,7 @@ void hal_keccak_reset_stats(void) {
 static void hw_failed(int rc) {
     if (LD(g_suspended)) return;      /* a call that raced with a bitstream switch: not an FPGA fault */
     STAT_INC(hw_fail, 1);
+    if (HT_ON()) ht_fallback();
     if (g_strict) {
         fprintf(stderr, "hal_keccak: FPGA error %d: %s\n", rc, keccak_hw_last_error());
         abort();
@@ -302,9 +313,9 @@ static int async_held_by_me(void) {
 /* Take the engine through the queue for a job of `size` bytes: HWQ_GO, or a software verdict (the counters are already updated). */
 static int engine_gate(size_t size) {
     async_reap();
-    if (async_held_by_me()) { hwq_note_fallback(&g_kq, kq_board_cfg()); STAT_INC(hw_busy, 1); return HWQ_SW_BUSY; }
+    if (async_held_by_me()) { hwq_note_fallback(&g_kq, kq_board_cfg()); STAT_INC(hw_busy, 1); if (HT_ON()) ht_fallback(); return HWQ_SW_BUSY; }
     int gate = hwq_enter(&g_kq, kq_board_cfg(), size);
-    if (gate == HWQ_SW_BUSY) STAT_INC(hw_busy, 1);
+    if (gate == HWQ_SW_BUSY) { STAT_INC(hw_busy, 1); if (HT_ON()) ht_fallback(); }
     return gate;
 }
 
@@ -314,11 +325,13 @@ static int hw_try(int mode, const uint8_t *in, size_t inlen, uint8_t *out, unsig
     if (!HW_OK() || inlen == 0 || inlen < g_min_hw || inlen > keccak_hw_max_input() ||
         lanes < 1 || lanes > KECCAK_MAX_OUT_LANES)
         return -1;
+    int ht = HT_ON();
+    uint64_t t0 = ht ? ht_now_ns() : 0;                 /* includes any wait in the queue: call-to-result */
     int gate = engine_gate(inlen);                        /* small, or busy and not worth waiting: software (-1) */
     if (gate != HWQ_GO) return -1;
     int rc = keccak_hw_run(mode, in, inlen, out, lanes);
     hwq_leave(&g_kq, kq_board_cfg(), inlen, rc == KECCAK_OK);
-    if (rc == KECCAK_E_BUSY) { STAT_INC(hw_busy, 1); return -1; }   /* FPGA in use by another process: not a failure */
+    if (rc == KECCAK_E_BUSY) { STAT_INC(hw_busy, 1); if (ht) ht_fallback(); return -1; }   /* FPGA in use by another process: not a failure */
     if (rc == KECCAK_OK && g_verify) {        /* KECCAK_VERIFY=1: never hand out an unchecked result */
         uint8_t ref[KECCAK_MAX_OUT_BYTES];
         keccak_sw_hash(mode, in, inlen, ref, (size_t)lanes * 8);
@@ -331,6 +344,7 @@ static int hw_try(int mode, const uint8_t *in, size_t inlen, uint8_t *out, unsig
     ST(g_fail_run, 0);
     STAT_INC(hw_calls, 1);
     STAT_INC(hw_bytes_in, inlen);
+    if (ht) ht_record(&g_ht_kec[HT_KEC_FPGA], ht_now_ns() - t0, inlen);
     return 0;
 }
 
@@ -349,7 +363,11 @@ int hal_keccak_hash(int mode, const uint8_t *in, size_t inlen,
         return 0;
     }
     STAT_INC(sw_calls, 1);
-    return keccak_sw_hash(mode, in, inlen, out, outlen);
+    if (!HT_ON()) return keccak_sw_hash(mode, in, inlen, out, outlen);
+    uint64_t t0 = ht_now_ns();
+    int r = keccak_sw_hash(mode, in, inlen, out, outlen);
+    ht_record(&g_ht_kec[HT_KEC_SW], ht_now_ns() - t0, inlen);
+    return r;
 }
 
 /* ------------------------------------------------------------------ */
@@ -375,10 +393,11 @@ int hal_keccak_submit(hal_keccak_job *j, int mode, const uint8_t *in, size_t inl
             j->hw = 1; return 0;
         }
         hwq_leave(&g_kq, kq_board_cfg(), inlen, 0);             /* could not start: the engine goes back at once */
-        if (rc == KECCAK_E_BUSY) STAT_INC(hw_busy, 1);
+        if (rc == KECCAK_E_BUSY) { STAT_INC(hw_busy, 1); if (HT_ON()) ht_fallback(); }
         else hw_failed(rc);
     }
     STAT_INC(sw_calls, 1);                    /* software now: the job is complete on return */
+    if (HT_ON()) ht_count(&g_ht_kec[HT_KEC_SW], inlen);
     return keccak_sw_hash(mode, in, inlen, out, outlen);
 }
 
@@ -421,10 +440,12 @@ int hal_keccak_wait(hal_keccak_job *j) {
         ST(g_fail_run, 0);
         STAT_INC(hw_calls, 1);
         STAT_INC(hw_bytes_in, j->inlen);
+        if (HT_ON()) ht_count(&g_ht_kec[HT_KEC_FPGA], j->inlen);
         return 0;
     }
     hw_failed(rc);                            /* redo it in software from the kept input */
     STAT_INC(sw_calls, 1);
+    if (HT_ON()) ht_count(&g_ht_kec[HT_KEC_SW], j->inlen);
     return keccak_sw_hash(j->mode, j->in, j->inlen, j->out, j->outlen);
 }
 
@@ -562,6 +583,7 @@ void hal_keccak_squeeze(hal_keccak_ctx *c, uint8_t *out, size_t len) {
         memset(skip, 0, sizeof skip);
     }
     STAT_INC(sw_calls, 1);
+    if (HT_ON()) ht_count(&g_ht_kec[HT_KEC_SW], len);
     keccak_sw_squeeze(&c->sw, out, len);
     c->served += len;
 }

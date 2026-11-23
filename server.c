@@ -55,6 +55,7 @@
  *   ./server [port] [--open-stream TYPE]... [--console]
  *   ./server --l2 <iface | unix:OWN,PEER> [--open-stream TYPE]... [--open-undefined NAME:DEVICE:FIELD,FIELD:DEPT]...
  *            (--l2: this process plays the DEVICE; build it with the device's trust, see scripts/test_risk_e2e.sh)
+ *            TYPE@SECONDS / SPEC@SECONDS: open that stream SECONDS into the session instead of at once (same connection)
  *   e.g.  ./server 9000
  * Synthetic demo data: --synth [--synth-seed N] [--synth-episode S] [--synth-speed X]. Each stream, once the gateway has
  * accepted it, carries generated records of its type (ECG waveform, SpO2 pleth, vitals, pump status, alarms, ...) at the
@@ -119,11 +120,27 @@
 #define MAX_PAYLOAD   1500
 
 static int g_console = 0;   /* --console: send stdin lines as records */
+static int g_cmd_stdin = 0; /* --cmd-stdin (device role): stdin lines "open TYPE" / "open-undefined SPEC" open one more stream on the running
+                               session, at that moment (the demo UI's buttons). Nothing else changes. */
 /* Risk v2 stream layer (single sessions; --router sessions relay route-labelled records instead). */
 static int         g_rv2_streams = 1;   /* offer WIRE_CAP_STREAMS in the hello and run the stream layer */
 static const char *g_rv2_types[4];      /* --open-stream <type> / --open-undefined <spec>, up to 4 */
 static int         g_rv2_undef[4];      /* 1: g_rv2_types[i] is an --open-undefined spec */
 static int         g_rv2_ntypes = 0;
+/* Optional "@SECONDS" suffix on --open-stream / --open-undefined (device role): open that stream SECONDS after the
+ * data phase starts instead of at once, in the same session (a demo: a monitor starts an ECG later). '@' is not a
+ * valid character of a type or a declaration, so no existing argument changes meaning. */
+static uint64_t    g_rv2_after_ms[4];
+static char        g_rv2_type_buf[4][160];
+static const char *rv2_type_arg(const char *arg, int i) {
+    const char *at = strrchr(arg, '@');
+    if (!at || i < 0 || i >= 4 || (size_t)(at - arg) >= sizeof g_rv2_type_buf[i]) return arg;
+    double s = atof(at + 1);
+    g_rv2_after_ms[i] = s > 0 ? (uint64_t)(s * 1000.0) : 0;
+    memcpy(g_rv2_type_buf[i], arg, (size_t)(at - arg));
+    g_rv2_type_buf[i][at - arg] = '\0';
+    return g_rv2_type_buf[i];
+}
 static const char *g_route_to;          /* --route-to NAME: every data record carries a route.h "to: NAME" label, so a router gateway can relay it */
 static int         g_rv2_device = 0;    /* --l2: this peer plays the device */
 static l2_link_t  *g_l2_link    = NULL; /* --l2: the link, for l2_set_frame_keys() after the handshake */
@@ -221,6 +238,8 @@ typedef struct {
     char            peer_name[64];      /* the gateway's certificate name, once verified */
     uint64_t        open_ms[8];         /* device role: monotonic ms at which our stream i+1 was opened (for "time to ACCEPT") */
     int             l2_keyed;           /* --l2: frame keys installed (once per connection, at the first key exchange) */
+    uint64_t        rv2_t0;             /* data phase start (monotonic ms): delayed opens (TYPE@SECONDS) count from here */
+    unsigned        rv2_opened;         /* bit i: stream i+1 has been opened in this session */
 } srv_ctx_t;
 static uint64_t srv_mono_ms(void);
 
@@ -613,8 +632,32 @@ static int step15_recv_finished(srv_ctx_t *s) {
 /* "name:device:field,field:department" -> name + declaration. 0 ok, -1 malformed. */
 #define rv2_parse_undefined rv2_wire_parse_undefined_spec
 
+/* --cmd-stdin: one stdin line = one command. "open TYPE" or "open-undefined NAME:DEVICE:FIELD,FIELD:DEPARTMENT" adds a
+ * stream slot (up to 4 in all, the same limit as the command line); the data loop opens it on its next turn. */
+static void rv2_cmd_line(srv_ctx_t *s, char *line) {
+    char *arg = strchr(line, ' ');
+    if (arg) { *arg++ = '\0'; while (*arg == ' ') arg++; }
+    int undef = !strcmp(line, "open-undefined");
+    if ((!undef && strcmp(line, "open")) || !arg || !*arg) { printf("  [SRV] cmd: ignored \"%s\" (want: open TYPE | open-undefined SPEC)\n", line); return; }
+    if (g_rv2_ntypes >= 4) { printf("  [SRV] cmd: no free stream slot (4 in use)\n"); return; }
+    int i = g_rv2_ntypes;
+    snprintf(g_rv2_type_buf[i], sizeof g_rv2_type_buf[i], "%s", arg);
+    g_rv2_types[i] = g_rv2_type_buf[i];
+    g_rv2_undef[i] = undef;
+    g_rv2_after_ms[i] = 0;
+    g_rv2_ntypes++;
+    if (g_synth && s->rv2_on) s->synth_n = g_rv2_ntypes;
+    printf("  [SRV] cmd: opening %s %s\n", undef ? "undefined stream" : "stream", arg);
+}
+
+/* Open every stream that is due: at the start of the data phase (delay 0), later from the data loop (TYPE@SECONDS). */
 static int rv2_srv_open_streams(srv_ctx_t *s) {
+    uint64_t now = srv_mono_ms();
+    if (!s->rv2_t0) s->rv2_t0 = now;
     for (int i = 0; i < g_rv2_ntypes; i++) {
+        if (s->rv2_opened & (1u << i)) continue;
+        if (g_rv2_after_ms[i] && now < s->rv2_t0 + g_rv2_after_ms[i]) continue;
+        s->rv2_opened |= 1u << i;
         uint32_t id = (g_rv2_device ? 0u : RV2_STREAM_SERVER_BIT) | (uint32_t)(i + 1);
         uint8_t rec[RV2_WIRE_CTL_MAX];
         size_t n;
@@ -916,8 +959,9 @@ static int data_loop(srv_ctx_t *s) {
     if (g_console) printf("  Type a line + Enter to push it to the gateway\n");
     printf("══════════════════════════════════════\n");
 
-    int console_open = g_console;
+    int console_open = g_console || g_cmd_stdin;
     int round = 0;
+    char cmd_buf[256]; size_t cmd_len = 0;
     s->rv2_on = g_rv2_streams;          /* we offered WIRE_CAP_STREAMS: the gateway runs the stream layer */
     if (s->rv2_on && rv2_srv_open_streams(s) < 0) return -1;
     if (g_synth) synth_begin(s);
@@ -927,12 +971,21 @@ static int data_loop(srv_ctx_t *s) {
             { .fd = s->conn_fd,   .events = POLLIN },
             { .fd = STDIN_FILENO, .events = POLLIN },
         };
-        int pr = poll(fds, console_open ? 2 : 1, synth_poll_ms(s));
+        int wait_ms = synth_poll_ms(s);
+        if (s->rv2_on && s->rv2_opened != (1u << g_rv2_ntypes) - 1u) {   /* a delayed open is pending: wake up for it */
+            uint64_t now = srv_mono_ms(), due = UINT64_MAX;
+            for (int i = 0; i < g_rv2_ntypes; i++)
+                if (!(s->rv2_opened & (1u << i)) && s->rv2_t0 + g_rv2_after_ms[i] < due) due = s->rv2_t0 + g_rv2_after_ms[i];
+            int left = due <= now ? 0 : (due - now > 1000 ? 1000 : (int)(due - now));
+            if (wait_ms < 0 || left < wait_ms) wait_ms = left;
+        }
+        int pr = poll(fds, console_open ? 2 : 1, wait_ms);
         if (pr < 0) {
             if (errno == EINTR) continue;
             perror("poll");
             return -1;
         }
+        if (s->rv2_on && s->rv2_opened != (1u << g_rv2_ntypes) - 1u && rv2_srv_open_streams(s) < 0) return -1;
 
         if (fds[0].revents & (POLLIN | POLLHUP | POLLERR)) {
             uint8_t req_buf[sizeof(msg_rekey_request_t)];
@@ -956,9 +1009,12 @@ static int data_loop(srv_ctx_t *s) {
 
         if (console_open && (fds[1].revents & (POLLIN | POLLHUP))) {
             char    line[DC_MAX_PLAINTEXT];
-            ssize_t n = read(STDIN_FILENO, line, sizeof(line));
+            ssize_t n = read(STDIN_FILENO, line, g_cmd_stdin ? 1 : sizeof(line));
             if (n <= 0) {
                 console_open = 0;           /* EOF: stop watching stdin */
+            } else if (g_cmd_stdin) {       /* command lines, collected a byte at a time */
+                if (line[0] == '\n') { cmd_buf[cmd_len] = '\0'; if (cmd_len) rv2_cmd_line(s, cmd_buf); cmd_len = 0; }
+                else if (line[0] != '\r' && cmd_len + 1 < sizeof cmd_buf) cmd_buf[cmd_len++] = line[0];
             } else {
                 while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r')) n--;
                 if (n > 0 && send_encrypted_payload(s, line, (size_t)n) < 0) return -1;
@@ -1507,14 +1563,15 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--l2") && i + 1 < argc) l2_spec = argv[++i];
         else if (!strcmp(argv[i], "--reconnect")) reconnect = 1;
         else if (!strcmp(argv[i], "--console"))   g_console = 1;
-        else if (!strcmp(argv[i], "--open-stream") && i + 1 < argc && g_rv2_ntypes < 4) g_rv2_types[g_rv2_ntypes++] = argv[++i];
+        else if (!strcmp(argv[i], "--cmd-stdin")) g_cmd_stdin = 1;
+        else if (!strcmp(argv[i], "--open-stream") && i + 1 < argc && g_rv2_ntypes < 4) g_rv2_types[g_rv2_ntypes++] = rv2_type_arg(argv[++i], g_rv2_ntypes);
         else if (!strcmp(argv[i], "--route-to") && i + 1 < argc) g_route_to = argv[++i];
         else if (!strcmp(argv[i], "--synth"))       g_synth = 1;
         else if (!strcmp(argv[i], "--synth-seed") && i + 1 < argc)    g_synth_seed = (uint64_t)atoll(argv[++i]);
         else if (!strcmp(argv[i], "--synth-episode") && i + 1 < argc) g_synth_episode = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--synth-speed") && i + 1 < argc)   g_synth_speed = atof(argv[++i]);
         else if (!strcmp(argv[i], "--no-streams"))  g_rv2_streams = 0;   /* act like device firmware without the stream layer (tests) */
-        else if (!strcmp(argv[i], "--open-undefined") && i + 1 < argc && g_rv2_ntypes < 4) { g_rv2_undef[g_rv2_ntypes] = 1; g_rv2_types[g_rv2_ntypes++] = argv[++i]; }
+        else if (!strcmp(argv[i], "--open-undefined") && i + 1 < argc && g_rv2_ntypes < 4) { g_rv2_undef[g_rv2_ntypes] = 1; g_rv2_types[g_rv2_ntypes] = rv2_type_arg(argv[++i], g_rv2_ntypes); g_rv2_ntypes++; }
         else if (!strcmp(argv[i], "--router"))    router = 1;
         else if (!strcmp(argv[i], "--echo"))      SR.echo = 1;
         else if (!strcmp(argv[i], "--queue") && i + 1 < argc)     SR.qmax = atoi(argv[++i]);

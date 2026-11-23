@@ -1,0 +1,2645 @@
+hal_keccak: FPGA unavailable (-1): open /dev/mem: Permission denied (run as root?) - using software, will retry
+╔══════════════════════════════════════╗
+║   GATEWAY  –  router                 ║
+╚══════════════════════════════════════╝
+  [GW]  Loaded Gateway identity (Classical + PQ); baked-in CA trust anchor ✓
+  [GW]  registry: no registry-N.json in build/test-router-streams/jev: the base catalogue
+  [RV2] rv2 seq=1 t=20779.67494 ev=policy_warning text=the arrival curve's last point F=0.9855 is below saturation_threshold 0.99 (saturation can never trigger)
+  [RV2] rv2 seq=2 t=20779.67494 ev=engine_start decidable=1 policy=2026-10-30-literature-fit registry=2026-10-29-proposed
+  [GW]  Risk engine v2 risk_v2-phase4: policy risk_v2/config/policy.json, registry risk_v2/config/registry/medical_catalogue.json
+  [GW]  JEV labelling on: tools/risk_v2/jev/enroll_type.py (JEV_URL=http://127.0.0.1:18793/v1/systemone), work dir build/test-router-streams/jev
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 54a7e9542a3d77dd93422a86e8418632...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 54a7e9542a3d77dd93422a86e8418632...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 54a7e9542a3d77dd93422a86e8418632...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 54a7e9542a3d77dd93422a86e8418632...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 54a7e9542a3d77dd93422a86e8418632...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 54a7e9542a3d77dd93422a86e8418632...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 54a7e9542a3d77dd93422a86e8418632...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 54a7e9542a3d77dd93422a86e8418632...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 54a7e9542a3d77dd93422a86e8418632...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 54a7e9542a3d77dd93422a86e8418632...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "Ed25519" | 0x00 | transcript hash  (67 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts 23e14f84ae7fb3772ce67a71c3a60f14...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 96f70576bcd857ef330337aa0c334263b267e9b8ad6d8f51a684dca7397241df
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts c1c93e33d8dccc9917ba32eef84f9eaa...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 96f70576bcd857ef330337aa0c334263b267e9b8ad6d8f51a684dca7397241df
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts 265add20e1b83469a7adab0d7637ce71...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 96f70576bcd857ef330337aa0c334263b267e9b8ad6d8f51a684dca7397241df
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts a0b934b2089c7b8ccccecd040e08b589...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 96f70576bcd857ef330337aa0c334263b267e9b8ad6d8f51a684dca7397241df
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts 1825fdf97571656907e45bb28ddb51be...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 96f70576bcd857ef330337aa0c334263b267e9b8ad6d8f51a684dca7397241df
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts a7168f018fe34fbd151531017fce9b32...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 96f70576bcd857ef330337aa0c334263b267e9b8ad6d8f51a684dca7397241df
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts 4476d142bb3e70d833e243a60d3c4df6...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 96f70576bcd857ef330337aa0c334263b267e9b8ad6d8f51a684dca7397241df
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts d674b57f66dcc303a0b22e8b78385dee...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 96f70576bcd857ef330337aa0c334263b267e9b8ad6d8f51a684dca7397241df
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts 4086faf04dff5b87ffe286063c36984a...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 96f70576bcd857ef330337aa0c334263b267e9b8ad6d8f51a684dca7397241df
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts 5c7ca327298321394eb5068739004ada...
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "bench" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "bench" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 0707070707070707070707070707070707070707070707070707070707070707
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 96f70576bcd857ef330337aa0c334263b267e9b8ad6d8f51a684dca7397241df
+  [ROUTER] handshake crypto on this machine: classical 0.186 ms, PQ 0.699 ms -> PQ idle timeout = 3.77 x classical (replaced by measured handshake times once both kinds have run)
+  [ROUTER] idle timeout: start 30.0 s, floor 5.0 s, cap 120.0 s; keep-alive every 5.0 s; queue 16 x 30 s
+  [ROUTER] device hops: chosen per device by the risk engine (its manifest: registry + rho)
+  [ROUTER] server server-a at 127.0.0.1:19980 (connections opened when first needed)
+  [ROUTER] listening for devices on unix:build/test-router-streams/gw.sock
+  [GW]  Session created at 2026-11-22 18:11:56
+
+══════════════════════════════════════
+  GATEWAY  Step 1   : Receive GatewayHello  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  GatewayHello received
+    version       : 1
+    supported KEM :  Classical (X25519)  PQ (Kyber-768)
+    supported SIG :  Classical (ECDSA)  PQ (Dilithium)
+  [GW]  Server nonce received
+
+══════════════════════════════════════
+  GATEWAY  Step 2   : Evaluate gateway identity & risk  [Internal]
+══════════════════════════════════════
+  [GW]  Risk engine recommends KEM=Classical  (stream-layer peer: starts Classical, each stream is decided when it opens)
+
+══════════════════════════════════════
+  GATEWAY  Step 3   : Send ServerHello  [Gateway → Server]
+══════════════════════════════════════
+  [GW]  Gateway nonce generated
+  [GW]  ServerHello (session_id + proposed modes) sent
+    proposed KEM : Classical
+    proposed SIG : Classical
+
+══════════════════════════════════════
+  GATEWAY  Step 4   : Receive ConfirmMode  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  Mode selection confirmed by server
+    locked KEM : Classical
+    locked SIG : Classical
+
+══════════════════════════════════════
+  GATEWAY  Step 6   : Receive KeyExchange  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  Session created at 2026-11-22 18:11:56
+
+══════════════════════════════════════
+  GATEWAY  Step 1   : Receive GatewayHello  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  GatewayHello received
+    version       : 1
+    supported KEM :  Classical (X25519)  PQ (Kyber-768)
+    supported SIG :  Classical (ECDSA)  PQ (Dilithium)
+  [GW]  Server nonce received
+
+══════════════════════════════════════
+  GATEWAY  Step 2   : Evaluate gateway identity & risk  [Internal]
+══════════════════════════════════════
+  [GW]  Risk engine recommends KEM=Classical  (stream-layer peer: starts Classical, each stream is decided when it opens)
+
+══════════════════════════════════════
+  GATEWAY  Step 3   : Send ServerHello  [Gateway → Server]
+══════════════════════════════════════
+  [GW]  Gateway nonce generated
+  [GW]  ServerHello (session_id + proposed modes) sent
+    proposed KEM : Classical
+    proposed SIG : Classical
+
+══════════════════════════════════════
+  GATEWAY  Step 4   : Receive ConfirmMode  [Server → Gateway]
+══════════════════════════════════════
+
+══════════════════════════════════════
+  GATEWAY  Step 7   : Send KeyExchange  [Gateway → Server]
+══════════════════════════════════════
+
+══════════════════════════════════════
+  GATEWAY  Step 9   : Derive session keys via HKDF  [Internal]
+══════════════════════════════════════
+  [GW]  Session keys ready
+  [GW]  Layer-2 frame keys installed (right after the key exchange)
+
+  ┌── CERTIFICATE EXCHANGE (mutual authentication) ──────────────────────
+  │  signature mode : Ed25519
+  │  trust anchor   : baked-in CA public key, 32 B, SHA-256 4ebb505b22c72f6174d4f8b67febfcfddfe7d7ea344a335328cf1b03e5444b40
+  │  own identity   : CN=Gateway-Node-01, public key SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+  │  message order  : Server cert → Gateway cert → verify → Server CertVerify → Gateway CertVerify
+  └───────────────────────────────────────────────────────────────────────
+
+══════════════════════════════════════
+  GATEWAY  Step 10  : Receive Server certificate  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  Mode selection confirmed by server
+    locked KEM : Classical
+    locked SIG : Classical
+
+══════════════════════════════════════
+  GATEWAY  Step 6   : Receive KeyExchange  [Server → Gateway]
+══════════════════════════════════════
+    ← received MSG_SIGNED_CERTIFICATE (0x06): 237 B payload (cert_len field = 233) + 5 B frame header
+    what the Server claims to be (nothing below is trusted yet):
+    certificate   : 233 bytes DER, SHA-256 b202f73cdd100616c1a2bbe613b55fa1c23f640d922ba2cb3b679ae393e8df06
+    serial        : 7f44f0054e5e782f6fceb4958cefcf63
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=device-04
+    validity      : 2026-11-22 16:11:46 UTC  ->  2027-11-22 16:11:46 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 dc7370db14910841a7e3a3b911c7ed2b9e293d538a240d2b7d6ce1d5cd315ea8
+    transcript SHA-256 (after Server certificate): c9a63fdee067d9698869523ac21beaea4bdf3431750f1be2830ab4f072d0e6af
+
+══════════════════════════════════════
+  GATEWAY  Step 11  : Verify Server certificate against baked-in CA public key  [Internal]
+══════════════════════════════════════
+    ┌─ certificate check — Ed25519, against the baked-in CA public key
+    │  1. structure  : ✓ well-formed — 233 bytes = TBSCertificate 156 B + signatureValue 64 B
+    │  2. issuer     : ✓ CN=IoT-Local-CA — the CA this node trusts
+    │  3. subject    : ✓ CN=device-04 — the peer we expect
+88 26 38 36 C6 54 ...
+    │  4. subject key: ✓ 32 bytes raw (Ed25519 expects 32) — SHA-256 dc7370db14910841a7e3a3b911c7ed2b9e293d538a240d2b7d6ce1d5cd315ea8
+
+══════════════════════════════════════
+  GATEWAY  Step 7   : Send KeyExchange  [Gateway → Server]
+══════════════════════════════════════
+    │  5. CA signature: ✓ Ed25519 (OID 1.3.101.112), 64-byte signature over the 156-byte TBS verifies under the CA key
+    │  6. validity   : ✓ 2026-11-22 16:11:46 UTC -> 2027-11-22 16:11:46 UTC, now inside (364 days left)
+    └─ ACCEPTED — subject key extracted for later use
+  [GW]  Server certificate verified against baked-in CA public key ✓
+    Server's public key (32 bytes, SHA-256 dc7370db14910841a7e3a3b911c7ed2b9e293d538a240d2b7d6ce1d5cd315ea8) is now the key its CertVerify must match
+
+══════════════════════════════════════
+  GATEWAY  Step 12  : Send own certificate  [Gateway → Server]  (baked-in, CA-issued)
+══════════════════════════════════════
+    presenting the baked-in Ed25519 certificate (the one matching the negotiated mode);
+    it was issued by the CA at enrollment — the CA is not contacted now
+    certificate   : 240 bytes DER, SHA-256 589a7ad0dfccf3b9446ab1c2003f933b05567dcf192bf6c93bda870be2c6dfe3
+    serial        : 00c547f31b67a291aee77667994c8a613d
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=Gateway-Node-01
+    validity      : 2026-11-22 16:11:46 UTC  ->  2027-11-22 16:11:46 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+  [GW]  Session created at 2026-11-22 18:11:56
+    → sent MSG_SIGNED_CERTIFICATE (0x06): 244 B payload + 5 B frame header = 249 B on the wire
+
+══════════════════════════════════════
+  GATEWAY  Step 13  : Receive CertVerify (proof of key possession)  [Server → Gateway]
+══════════════════════════════════════
+B5 EF DA ...
+
+══════════════════════════════════════
+  GATEWAY  Step 1   : Receive GatewayHello  [Server → Gateway]
+══════════════════════════════════════
+
+══════════════════════════════════════
+  GATEWAY  Step 9   : Derive session keys via HKDF  [Internal]
+══════════════════════════════════════
+  [GW]  GatewayHello received
+    version       : 1
+    supported KEM :  Classical (X25519)  PQ (Kyber-768)
+    supported SIG :  Classical (ECDSA)  PQ (Dilithium)
+  [GW]  Server nonce received
+══════════════════════════════════════
+  GATEWAY  Step 2   : Evaluate gateway identity & risk  [Internal]
+══════════════════════════════════════
+  [GW]  Risk engine recommends KEM=Classical  (stream-layer peer: starts Classical, each stream is decided when it opens)
+
+══════════════════════════════════════
+  GATEWAY  Step 3   : Send ServerHello  [Gateway → Server]
+══════════════════════════════════════
+  [GW]  Gateway nonce generated
+...
+  [GW]  Session keys ready
+  [GW]  Layer-2 frame keys installed (right after the key exchange)
+
+  ┌── CERTIFICATE EXCHANGE (mutual authentication) ──────────────────────
+  │  signature mode : Ed25519
+  │  trust anchor   : baked-in CA public key, 32 B, SHA-256 4ebb505b22c72f6174d4f8b67febfcfddfe7d7ea344a335328cf1b03e5444b40
+  │  own identity   : CN=Gateway-Node-01, public key SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+  │  message order  : Server cert → Gateway cert → verify → Server CertVerify → Gateway CertVerify
+  └───────────────────────────────────────────────────────────────────────
+
+══════════════════════════════════════
+  GATEWAY  Step 10  : Receive Server certificate  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  ServerHello (session_id + proposed modes) sent
+    proposed KEM : Classical
+    proposed SIG : Classical
+
+══════════════════════════════════════
+  GATEWAY  Step 4   : Receive ConfirmMode  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  Session created at 2026-11-22 18:11:56
+
+══════════════════════════════════════
+  GATEWAY  Step 1   : Receive GatewayHello  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  Mode selection confirmed by server
+  [GW]  GatewayHello received
+    ← received MSG_CERT_VERIFY (0x09): 66 B payload + 5 B frame header
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "server" | 0x00 | "Ed25519" | 0x00 | transcript hash  (68 bytes)
+    │  role label     : "server" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 cdf94d005cbad981fc0b14cc97d2a3df749de298ae7215d9b6df1e490e11798a
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 dc7370db14910841a7e3a3b911c7ed2b9e293d538a240d2b7d6ce1d5cd315ea8
+    version       : 1
+    supported KEM :  Classical (X25519)  PQ (Kyber-768)
+    supported SIG :  Classical (ECDSA)  PQ (Dilithium)
+  [GW]  Server nonce received
+    locked KEM : Classical
+    locked SIG : Classical
+
+══════════════════════════════════════
+  GATEWAY  Step 6   : Receive KeyExchange  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  Server proved possession of its certificate's key ✓
+
+══════════════════════════════════════
+  GATEWAY  Step 2   : Evaluate gateway identity & risk  [Internal]
+    transcript SHA-256 (after Server CertVerify): cafb1ea52964a92f1979d0b63f59085a2769b7c6f790fef511d7a9ab081ac442
+══════════════════════════════════════
+  [GW]  Risk engine recommends KEM=Classical  (stream-layer peer: starts Classical, each stream is decided when it opens)
+
+══════════════════════════════════════
+  GATEWAY  Step 3   : Send ServerHello  [Gateway → Server]
+══════════════════════════════════════
+  [GW]  Gateway nonce generated
+    ← received MSG_SIGNED_CERTIFICATE (0x06): 238 B payload (cert_len field = 234) + 5 B frame header
+
+══════════════════════════════════════
+    what the Server claims to be (nothing below is trusted yet):
+  GATEWAY  Step 13  : Send CertVerify (proof of key possession)  [Gateway → Server]
+══════════════════════════════════════
+    certificate   : 234 bytes DER, SHA-256 234b7af9058f1451b687c30982ec2a61e2bd3b2b6e766e672fcdf8c1d33cfa02
+    serial        : 00ad78899eea6438d422ac1b6484046777
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "gateway" | 0x00 | "Ed25519" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "gateway" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 cafb1ea52964a92f1979d0b63f59085a2769b7c6f790fef511d7a9ab081ac442
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs, and the Server's CertVerify
+    │  algorithm      : Ed25519
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=device-01
+    validity      : 2026-11-22 16:11:46 UTC  ->  2027-11-22 16:11:46 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 e07ad963a8778ef0dc0b6784b3f0cddd8a83aed8171a94478aabcb43aaa0ba11
+    transcript SHA-256 (after Server certificate): aa8fff4a54e84c458a5b285d2cb6effab26a6309125e35feedacaacccb67994d
+
+══════════════════════════════════════
+  GATEWAY  Step 11  : Verify Server certificate against baked-in CA public key  [Internal]
+══════════════════════════════════════
+    transcript SHA-256 (after Gateway CertVerify — feeds the Finished HMACs): f73c0f40046bbe56698607bc4a32c692de80fe7eadabafed9a6a59a1e8def933
+    ┌─ certificate check — Ed25519, against the baked-in CA public key
+    │  trust anchor  : CA public key, 32 bytes, SHA-256 4ebb505b22c72f6174d4f8b67febfcfddfe7d7ea344a335328cf1b03e5444b40
+  [GW]  Mutual authentication complete ✓ — both sides proved identity from the same CA
+
+══════════════════════════════════════
+    │  1. structure  : ✓ well-formed — 234 bytes = TBSCertificate 157 B + signatureValue 64 B
+    │  2. issuer     : ✓ CN=IoT-Local-CA — the CA this node trusts
+    │  3. subject    : ✓ CN=device-01 — the peer we expect
+    │  4. subject key: ✓ 32 bytes raw (Ed25519 expects 32) — SHA-256 e07ad963a8778ef0dc0b6784b3f0cddd8a83aed8171a94478aabcb43aaa0ba11
+  GATEWAY  Step 14  : Receive Finished (HMAC proof)  [Server → Gateway]
+══════════════════════════════════════
+15 84 ...
+EE AD 95 F5 BE 0C C8 ...
+
+══════════════════════════════════════
+  GATEWAY  Step 7   : Send KeyExchange  [Gateway → Server]
+══════════════════════════════════════
+  [GW]  ServerHello (session_id + proposed modes) sent
+    proposed KEM : Classical
+    proposed SIG : Classical
+
+══════════════════════════════════════
+
+══════════════════════════════════════
+  GATEWAY  Step 9   : Derive session keys via HKDF  [Internal]
+══════════════════════════════════════
+  [GW]  Session keys ready
+    │  5. CA signature: ✓ Ed25519 (OID 1.3.101.112), 64-byte signature over the 157-byte TBS verifies under the CA key
+    │  6. validity   : ✓ 2026-11-22 16:11:46 UTC -> 2027-11-22 16:11:46 UTC, now inside (364 days left)
+    └─ ACCEPTED — subject key extracted for later use
+  [GW]  Server certificate verified against baked-in CA public key ✓
+    Server's public key (32 bytes, SHA-256 e07ad963a8778ef0dc0b6784b3f0cddd8a83aed8171a94478aabcb43aaa0ba11) is now the key its CertVerify must match
+
+══════════════════════════════════════
+  GATEWAY  Step 12  : Send own certificate  [Gateway → Server]  (baked-in, CA-issued)
+══════════════════════════════════════
+    presenting the baked-in Ed25519 certificate (the one matching the negotiated mode);
+    it was issued by the CA at enrollment — the CA is not contacted now
+  GATEWAY  Step 4   : Receive ConfirmMode  [Server → Gateway]
+══════════════════════════════════════
+    certificate   : 240 bytes DER, SHA-256 589a7ad0dfccf3b9446ab1c2003f933b05567dcf192bf6c93bda870be2c6dfe3
+    serial        : 00c547f31b67a291aee77667994c8a613d
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=Gateway-Node-01
+    validity      : 2026-11-22 16:11:46 UTC  ->  2027-11-22 16:11:46 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+  [GW]  Layer-2 frame keys installed (right after the key exchange)
+
+  ┌── CERTIFICATE EXCHANGE (mutual authentication) ──────────────────────
+  │  signature mode : Ed25519
+  │  trust anchor   : baked-in CA public key, 32 B, SHA-256 4ebb505b22c72f6174d4f8b67febfcfddfe7d7ea344a335328cf1b03e5444b40
+  │  own identity   : CN=Gateway-Node-01, public key SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+  │  message order  : Server cert → Gateway cert → verify → Server CertVerify → Gateway CertVerify
+  └───────────────────────────────────────────────────────────────────────
+
+══════════════════════════════════════
+  GATEWAY  Step 10  : Receive Server certificate  [Server → Gateway]
+══════════════════════════════════════
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+    → sent MSG_SIGNED_CERTIFICATE (0x06): 244 B payload + 5 B frame header = 249 B on the wire
+    transcript SHA-256 (after Gateway certificate): 547d78712cc41de2fb0ae355a578784ac0f00f6aad0edeafcc45f745e2bc6865
+
+══════════════════════════════════════
+  GATEWAY  Step 13  : Receive CertVerify (proof of key possession)  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  Server HMAC proof verified ✓
+
+══════════════════════════════════════
+  GATEWAY  Step 15  : Send Finished (HMAC proof)  [Gateway → Server]
+══════════════════════════════════════
+  [GW]  Gateway HMAC proof sent
+  [GW]  Mode selection confirmed by server
+    locked KEM : Classical
+    locked SIG : Classical
+
+══════════════════════════════════════
+  GATEWAY  Step 6   : Receive KeyExchange  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  Layer-2 frames authenticated before the handshake completed ✓
+
+  ╔══════════════════════════════════════╗
+  ║   HANDSHAKE COMPLETE ✓               ║
+  ╚══════════════════════════════════════╝
+
+══════════════════════════════════════
+  GATEWAY  Step 7   : Send KeyExchange  [Gateway → Server]
+══════════════════════════════════════
+
+══════════════════════════════════════
+  GATEWAY  Step 9   : Derive session keys via HKDF  [Internal]
+══════════════════════════════════════
+  [GW]  Session keys ready
+  [RV2] rv2 seq=3 t=20779.67495 ev=session_open sess=1 device=device-04 class=bedside-monitor device_pq=1 upstream_pq=1
+  [GW]  Risk decision for device-04: Classical (session runs KEM=Classical)
+  [GW]  Stream layer active: every stream is decided by the registry and rho when it opens
+    ← received MSG_SIGNED_CERTIFICATE (0x06): 237 B payload (cert_len field = 233) + 5 B frame header
+    what the Server claims to be (nothing below is trusted yet):
+    certificate   : 233 bytes DER, SHA-256 3f5fb0ca942444249821a52287e09c47d9e478dd10e79798ee26536227ac659c
+    serial        : 4ac3411c2014b89f7d8988b824bacaea
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=device-03
+    validity      : 2026-11-22 16:11:46 UTC  ->  2027-11-22 16:11:46 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 60f0daed31ee221160570105fa01f8657976541c4e01e5696736b47de10a6789
+    transcript SHA-256 (after Server certificate): 26505f800cc751fd95c54644efdc6bd82e4db68e86aabad48bbe9ecbdfcb316e
+
+══════════════════════════════════════
+  GATEWAY  Step 11  : Verify Server certificate against baked-in CA public key  [Internal]
+══════════════════════════════════════
+    ┌─ certificate check — Ed25519, against the baked-in CA public key
+    │  trust anchor  : CA public key, 32 bytes, SHA-256 4ebb505b22c72f6174d4f8b67febfcfddfe7d7ea344a335328cf1b03e5444b40
+    │  1. structure  : ✓ well-formed — 233 bytes = TBSCertificate 156 B + signatureValue 64 B
+    │  2. issuer     : ✓ CN=IoT-Local-CA — the CA this node trusts
+    │  3. subject    : ✓ CN=device-03 — the peer we expect
+  [ROUTER] device device-04 connected from unix:build/test-router-streams/d4.sock (it contacted us) -- KEM=classical SIG=classical -- 1 device(s) online    ← received MSG_CERT_VERIFY (0x09): 66 B payload + 5 B frame header
+  [GW]  Layer-2 frame keys installed (right after the key exchange)
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "server" | 0x00 | "Ed25519" | 0x00 | transcript hash  (68 bytes)
+
+  ┌── CERTIFICATE EXCHANGE (mutual authentication) ──────────────────────
+  │  signature mode : Ed25519
+  │  trust anchor   : baked-in CA public key, 32 B, SHA-256 4ebb505b22c72f6174d4f8b67febfcfddfe7d7ea344a335328cf1b03e5444b40
+  │  own identity   : CN=Gateway-Node-01, public key SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+  │  message order  : Server cert → Gateway cert → verify → Server CertVerify → Gateway CertVerify
+  └───────────────────────────────────────────────────────────────────────
+
+══════════════════════════════════════
+  GATEWAY  Step 10  : Receive Server certificate  [Server → Gateway]
+══════════════════════════════════════
+    │  role label     : "server" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 547d78712cc41de2fb0ae355a578784ac0f00f6aad0edeafcc45f745e2bc6865
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  4. subject key: ✓ 32 bytes raw (Ed25519 expects 32) — SHA-256 60f0daed31ee221160570105fa01f8657976541c4e01e5696736b47de10a6789
+
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 e07ad963a8778ef0dc0b6784b3f0cddd8a83aed8171a94478aabcb43aaa0ba11
+    │  5. CA signature: ✓ Ed25519 (OID 1.3.101.112), 64-byte signature over the 156-byte TBS verifies under the CA key
+    │  6. validity   : ✓ 2026-11-22 16:11:46 UTC -> 2027-11-22 16:11:46 UTC, now inside (364 days left)
+    └─ ACCEPTED — subject key extracted for later use
+  [GW]  Server certificate verified against baked-in CA public key ✓
+    Server's public key (32 bytes, SHA-256 60f0daed31ee221160570105fa01f8657976541c4e01e5696736b47de10a6789) is now the key its CertVerify must match
+
+══════════════════════════════════════
+  GATEWAY  Step 12  : Send own certificate  [Gateway → Server]  (baked-in, CA-issued)
+══════════════════════════════════════
+    presenting the baked-in Ed25519 certificate (the one matching the negotiated mode);
+    it was issued by the CA at enrollment — the CA is not contacted now
+  [GW]  Server proved possession of its certificate's key ✓
+    certificate   : 240 bytes DER, SHA-256 589a7ad0dfccf3b9446ab1c2003f933b05567dcf192bf6c93bda870be2c6dfe3
+    serial        : 00c547f31b67a291aee77667994c8a613d
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=Gateway-Node-01
+    validity      : 2026-11-22 16:11:46 UTC  ->  2027-11-22 16:11:46 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+    transcript SHA-256 (after Server CertVerify): 4f91b87f630da6e5d00f967ee9fcdf2aa474750e147c3701ab4164d8164bad09
+
+══════════════════════════════════════
+  GATEWAY  Step 13  : Send CertVerify (proof of key possession)  [Gateway → Server]
+══════════════════════════════════════
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "gateway" | 0x00 | "Ed25519" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "gateway" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 4f91b87f630da6e5d00f967ee9fcdf2aa474750e147c3701ab4164d8164bad09
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs, and the Server's CertVerify
+    │  algorithm      : Ed25519
+    → sent MSG_SIGNED_CERTIFICATE (0x06): 244 B payload + 5 B frame header = 249 B on the wire
+    transcript SHA-256 (after Gateway certificate): debddc2fc1513e0ca95742d95e2fe18640492f204a0c11e4c769e8dc605b0ea9
+
+══════════════════════════════════════
+  GATEWAY  Step 13  : Receive CertVerify (proof of key possession)  [Server → Gateway]
+══════════════════════════════════════
+    │  signature      : 64 bytes, starts d900b887ea4fd81154cc7c1f940e2f58...
+    → sent MSG_CERT_VERIFY (0x09): 66 B payload + 5 B frame header = 71 B on the wire
+    transcript SHA-256 (after Gateway CertVerify — feeds the Finished HMACs): 025599204a866696d301793392b53a1674ebc7a5f863428c522a655949b38f89
+  [GW]  Mutual authentication complete ✓ — both sides proved identity from the same CA
+
+══════════════════════════════════════
+  [RV2] rv2 seq=4 t=20779.67495 ev=stream_open sess=1 stream=1 type=device-heartbeat tier=moderate L=0.02 f_now=0.000836159 f_nowL=0.00109416 p_q=0.000258216 q=0.2 rho=0.00129108 mode=classical action=none reason=stream_open policy=2026-10-30-literature-fit registry=2026-10-29-proposed entry_v=1
+  GATEWAY  Step 14  : Receive Finished (HMAC proof)  [Server → Gateway]
+  [RV2] rv2 seq=5 t=20779.67495 ev=stream_open sess=1 stream=2 type=ecg-waveform-stream tier=high L=50 f_now=0.000836159 f_nowL=0.9855 p_q=0.985488 q=0.05 rho=19.7098 mode=pq action=escalate reason=stream_open policy=2026-10-30-literature-fit registry=2026-10-29-proposed entry_v=1 clamped=1
+  [ROUTER] device-04: a stream needs PQ -- escalating this device hop
+  [ROUTER] device-04: rekeying (KEM classical -> PQ, SIG classical -> classical)
+
+  ┌─ REKEY FLOW (risk escalation) ─────────────────────┐
+  [GW]  Escalating modes due to risk trigger...
+  │  Rekey request sent → KEM=PQ, SIG=Classical
+══════════════════════════════════════
+    ← received MSG_SIGNED_CERTIFICATE (0x06): 238 B payload (cert_len field = 234) + 5 B frame header
+    what the Server claims to be (nothing below is trusted yet):
+    certificate   : 234 bytes DER, SHA-256 858576f65e80efa45a292ee74bc57272f54a798e78d5cb4ea7be27c7b54a4adf
+    serial        : 00a3827dccdefa20b0ec08e7e57f4b869f
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=device-02
+    validity      : 2026-11-22 16:11:46 UTC  ->  2027-11-22 16:11:46 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 5295165056adbcce54bc9729f729bf2ea281cb6035ff779feead9ffc3e2718b6
+    transcript SHA-256 (after Server certificate): aac29008fb0dc501ac1fb29f4a1a37c5a6ad7f1413dfb614cafce34cbf60b06b
+
+══════════════════════════════════════
+  GATEWAY  Step 11  : Verify Server certificate against baked-in CA public key  [Internal]
+══════════════════════════════════════
+    ┌─ certificate check — Ed25519, against the baked-in CA public key
+    │  trust anchor  : CA public key, 32 bytes, SHA-256 4ebb505b22c72f6174d4f8b67febfcfddfe7d7ea344a335328cf1b03e5444b40
+    │  1. structure  : ✓ well-formed — 234 bytes = TBSCertificate 157 B + signatureValue 64 B
+    │  2. issuer     : ✓ CN=IoT-Local-CA — the CA this node trusts
+    │  3. subject    : ✓ CN=device-02 — the peer we expect
+    │  4. subject key: ✓ 32 bytes raw (Ed25519 expects 32) — SHA-256 5295165056adbcce54bc9729f729bf2ea281cb6035ff779feead9ffc3e2718b6
+    │  5. CA signature: ✓ Ed25519 (OID 1.3.101.112), 64-byte signature over the 157-byte TBS verifies under the CA key
+    │  6. validity   : ✓ 2026-11-22 16:11:46 UTC -> 2027-11-22 16:11:46 UTC, now inside (364 days left)
+    └─ ACCEPTED — subject key extracted for later use
+  [GW]  Server certificate verified against baked-in CA public key ✓
+    Server's public key (32 bytes, SHA-256 5295165056adbcce54bc9729f729bf2ea281cb6035ff779feead9ffc3e2718b6) is now the key its CertVerify must match
+
+══════════════════════════════════════
+  GATEWAY  Step 12  : Send own certificate  [Gateway → Server]  (baked-in, CA-issued)
+══════════════════════════════════════
+    presenting the baked-in Ed25519 certificate (the one matching the negotiated mode);
+    it was issued by the CA at enrollment — the CA is not contacted now
+    certificate   : 240 bytes DER, SHA-256 589a7ad0dfccf3b9446ab1c2003f933b05567dcf192bf6c93bda870be2c6dfe3
+    serial        : 00c547f31b67a291aee77667994c8a613d
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=Gateway-Node-01
+    validity      : 2026-11-22 16:11:46 UTC  ->  2027-11-22 16:11:46 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+    → sent MSG_SIGNED_CERTIFICATE (0x06): 244 B payload + 5 B frame header = 249 B on the wire
+    transcript SHA-256 (after Gateway certificate): 736f0e0f5279baf3fe50fdfa4d175cda429d797f605755372df65d7e8f837c5e
+
+══════════════════════════════════════
+  GATEWAY  Step 13  : Receive CertVerify (proof of key possession)  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  Server HMAC proof verified ✓
+
+══════════════════════════════════════
+  GATEWAY  Step 15  : Send Finished (HMAC proof)  [Gateway → Server]
+══════════════════════════════════════
+  [GW]  Gateway HMAC proof sent
+    ← received MSG_CERT_VERIFY (0x09): 66 B payload + 5 B frame header
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "server" | 0x00 | "Ed25519" | 0x00 | transcript hash  (68 bytes)
+    │  role label     : "server" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 debddc2fc1513e0ca95742d95e2fe18640492f204a0c11e4c769e8dc605b0ea9
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 60f0daed31ee221160570105fa01f8657976541c4e01e5696736b47de10a6789
+  [GW]  Layer-2 frames authenticated before the handshake completed ✓
+  [GW]  Server proved possession of its certificate's key ✓
+  [ROUTER] device-04 -> server-a: queued while the classical connection opens
+    transcript SHA-256 (after Server CertVerify): 82ad8b60f8eadabaa6b7798f2d8de1483a6ff2950a0c2ee8a7d4903eca971468
+
+══════════════════════════════════════
+  GATEWAY  Step 13  : Send CertVerify (proof of key possession)  [Gateway → Server]
+══════════════════════════════════════
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "gateway" | 0x00 | "Ed25519" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "gateway" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 82ad8b60f8eadabaa6b7798f2d8de1483a6ff2950a0c2ee8a7d4903eca971468
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs, and the Server's CertVerify
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 6777ae737a8d2751b97b9790180fee9a...
+
+  ╔══════════════════════════════════════╗
+  ║   HANDSHAKE COMPLETE ✓               ║
+  ╚══════════════════════════════════════╝
+    → sent MSG_CERT_VERIFY (0x09): 66 B payload + 5 B frame header = 71 B on the wire
+    transcript SHA-256 (after Gateway CertVerify — feeds the Finished HMACs): 67c0f9a2d3d3a5a39b076ad8cb4f82e691c48e469249fa43360ca6fecbe8913b
+  [GW]  Mutual authentication complete ✓ — both sides proved identity from the same CA
+
+══════════════════════════════════════
+  GATEWAY  Step 14  : Receive Finished (HMAC proof)  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  Rekey acknowledged by server
+
+══════════════════════════════════════
+  [ROUTER] opening the classical connection to server-a (127.0.0.1:19980)  GATEWAY  Step 6   : Receive KeyExchange  [Server → Gateway]
+══════════════════════════════════════
+
+  [RV2] rv2 seq=6 t=20779.67495 ev=session_open sess=2 device=device-01 class=bedside-monitor device_pq=1 upstream_pq=1
+  [GW]  Risk decision for device-01: Classical (session runs KEM=Classical)
+  [GW]  Server HMAC proof verified ✓
+
+══════════════════════════════════════
+  GATEWAY  Step 15  : Send Finished (HMAC proof)  [Gateway → Server]
+══════════════════════════════════════
+  [GW]  Stream layer active: every stream is decided by the registry and rho when it opens
+    ← received MSG_CERT_VERIFY (0x09): 66 B payload + 5 B frame header
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "server" | 0x00 | "Ed25519" | 0x00 | transcript hash  (68 bytes)
+    │  role label     : "server" (stops one side's signature being replayed to the other)
+  [GW]  Gateway HMAC proof sent
+    │  transcript     : SHA-256 736f0e0f5279baf3fe50fdfa4d175cda429d797f605755372df65d7e8f837c5e
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+  [ROUTER] device device-01 connected from unix:build/test-router-streams/d1.sock (it contacted us) -- KEM=classical SIG=classical -- 2 device(s) online
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 5295165056adbcce54bc9729f729bf2ea281cb6035ff779feead9ffc3e2718b6
+  [RV2] rv2 seq=7 t=20779.67495 ev=stream_open sess=2 stream=1 type=device-heartbeat tier=moderate L=0.02 f_now=0.000836159 f_nowL=0.00109416 p_q=0.000258216 q=0.2 rho=0.00129108 mode=classical action=none reason=stream_open policy=2026-10-30-literature-fit registry=2026-10-29-proposed entry_v=1
+
+══════════════════════════════════════
+  GATEWAY  Step 7   : Send KeyExchange  [Gateway → Server]
+══════════════════════════════════════
+  [GW]  Layer-2 frames authenticated before the handshake completed ✓
+
+  ╔══════════════════════════════════════╗
+  ║   HANDSHAKE COMPLETE ✓               ║
+  ╚══════════════════════════════════════╝
+  [RV2] rv2 seq=8 t=20779.67495 ev=stream_open sess=2 stream=2 type=time-sync tier=moderate L=0.02 f_now=0.000836159 f_nowL=0.00109416 p_q=0.000258216 q=0.2 rho=0.00129108 mode=classical action=none reason=stream_open policy=2026-10-30-literature-fit registry=2026-10-29-proposed entry_v=1
+
+══════════════════════════════════════
+  GATEWAY  Step 9   : Derive session keys via HKDF  [Internal]
+══════════════════════════════════════
+  [GW]  Server proved possession of its certificate's key ✓
+    transcript SHA-256 (after Server CertVerify): 9e0cbf14b8b455b061642009018df540af81d16a5c7540e13ad4b6513c484713
+
+══════════════════════════════════════
+  GATEWAY  Step 13  : Send CertVerify (proof of key possession)  [Gateway → Server]
+══════════════════════════════════════
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "gateway" | 0x00 | "Ed25519" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "gateway" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 9e0cbf14b8b455b061642009018df540af81d16a5c7540e13ad4b6513c484713
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs, and the Server's CertVerify
+    │  algorithm      : Ed25519
+  [GW]  Session created at 2026-11-22 18:11:56
+
+══════════════════════════════════════
+  GATEWAY  Step 1   : Receive GatewayHello  [Server → Gateway]
+══════════════════════════════════════
+    │  signature      : 64 bytes, starts 27baa26aa2e84fa36c0227baa38819b6...
+9E 1A 01 21 1B 84 AE 1C ...
+  [RV2] rv2 seq=9 t=20779.67495 ev=session_open sess=3 device=device-03 class=bedside-monitor device_pq=1 upstream_pq=1
+  [GW]  Risk decision for device-03: Classical (session runs KEM=Classical)
+    transcript SHA-256 (after Gateway CertVerify — feeds the Finished HMACs): 20200be70203887274e0a59f8f2c5d3154b21666b8fd14faeed531df7348ad00
+  [GW]  Stream layer active: every stream is decided by the registry and rho when it opens
+  [GW]  Mutual authentication complete ✓ — both sides proved identity from the same CA
+
+══════════════════════════════════════
+  GATEWAY  Step 14  : Receive Finished (HMAC proof)  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  GatewayHello received
+    version       : 1
+    supported KEM :  Classical (X25519)  PQ (Kyber-768)
+    supported SIG :  Classical (ECDSA)  PQ (Dilithium)
+  [GW]  Server nonce received
+
+  ┌── CERTIFICATE EXCHANGE (mutual authentication) ──────────────────────
+  │  signature mode : Ed25519
+  │  trust anchor   : baked-in CA public key, 32 B, SHA-256 4ebb505b22c72f6174d4f8b67febfcfddfe7d7ea344a335328cf1b03e5444b40
+  │  own identity   : CN=Gateway-Node-01, public key SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+5A 29 D4 99 02 61 98 AF ...
+  [ROUTER] device device-03 connected from unix:build/test-router-streams/d3.sock (it contacted us) -- KEM=classical SIG=classical -- 3 device(s) online
+
+══════════════════════════════════════
+  │  message order  : Server cert → Gateway cert → verify → Server CertVerify → Gateway CertVerify
+  └───────────────────────────────────────────────────────────────────────
+
+══════════════════════════════════════
+  GATEWAY  Step 10  : Receive Server certificate  [Server → Gateway]
+══════════════════════════════════════
+  GATEWAY  Step 2   : Evaluate gateway identity & risk  [Internal]
+══════════════════════════════════════
+  [RV2] rv2 seq=10 t=20779.67495 ev=stream_open sess=3 stream=1 type=device-heartbeat tier=moderate L=0.02 f_now=0.000836159 f_nowL=0.00109416 p_q=0.000258216 q=0.2 rho=0.00129108 mode=classical action=none reason=stream_open policy=2026-10-30-literature-fit registry=2026-10-29-proposed entry_v=1
+  [GW]  Risk engine recommends KEM=Classical  (fixed for this connection)
+
+══════════════════════════════════════
+  GATEWAY  Step 3   : Send ServerHello  [Gateway → Server]
+══════════════════════════════════════
+  [GW]  Gateway nonce generated
+  [RV2] rv2 seq=11 t=20779.67495 ev=stream_pending sess=3 stream=2 type=oxygen-saturation-trend
+  [RV2] rv2 seq=12 t=20779.67495 ev=alert code=unknown_type_pending sess=3 stream=2 type=oxygen-saturation-trend
+  [GW]  stream 2 ("undefined", proposed 'oxygen-saturation-trend') -> JEV for labelling
+  [GW]  ServerHello (session_id + proposed modes) sent
+    proposed KEM : Classical
+    proposed SIG : Classical
+
+══════════════════════════════════════
+  GATEWAY  Step 4   : Receive ConfirmMode  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  Server HMAC proof verified ✓
+  [GW]  Mode selection confirmed by server
+    locked KEM : Classical
+    locked SIG : Classical
+    ← received MSG_SIGNED_CERTIFICATE (0x06): 237 B payload (cert_len field = 233) + 5 B frame header
+    what the Server claims to be (nothing below is trusted yet):
+    certificate   : 233 bytes DER, SHA-256 b202f73cdd100616c1a2bbe613b55fa1c23f640d922ba2cb3b679ae393e8df06
+
+══════════════════════════════════════
+  GATEWAY  Step 6   : Receive KeyExchange  [Server → Gateway]
+══════════════════════════════════════
+
+══════════════════════════════════════
+  GATEWAY  Step 15  : Send Finished (HMAC proof)  [Gateway → Server]
+══════════════════════════════════════
+    serial        : 7f44f0054e5e782f6fceb4958cefcf63
+  [GW]  Gateway HMAC proof sent
+    subject       : CN=device-04
+E9 84 4C 74 F5 29 F5 1E ...
+    validity      : 2026-11-22 16:11:46 UTC  ->  2027-11-22 16:11:46 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 dc7370db14910841a7e3a3b911c7ed2b9e293d538a240d2b7d6ce1d5cd315ea8
+  [GW]  Layer-2 frames authenticated before the handshake completed ✓
+
+  ╔══════════════════════════════════════╗
+  ║   HANDSHAKE COMPLETE ✓               ║
+  ╚══════════════════════════════════════╝
+    transcript SHA-256 (after Server certificate): 5c463d549bdded0c32450bafa16bc089635c9df4bd51f8f2dc1bb42fb4027457
+
+══════════════════════════════════════
+  GATEWAY  Step 11  : Verify Server certificate against baked-in CA public key  [Internal]
+══════════════════════════════════════
+    ┌─ certificate check — Ed25519, against the baked-in CA public key
+    │  trust anchor  : CA public key, 32 bytes, SHA-256 4ebb505b22c72f6174d4f8b67febfcfddfe7d7ea344a335328cf1b03e5444b40
+    │  1. structure  : ✓ well-formed — 233 bytes = TBSCertificate 156 B + signatureValue 64 B
+    │  2. issuer     : ✓ CN=IoT-Local-CA — the CA this node trusts
+    │  3. subject    : ✓ CN=device-04 — the peer we expect
+    │  4. subject key: ✓ 32 bytes raw (Ed25519 expects 32) — SHA-256 dc7370db14910841a7e3a3b911c7ed2b9e293d538a240d2b7d6ce1d5cd315ea8
+
+══════════════════════════════════════
+  GATEWAY  Step 7   : Send KeyExchange  [Gateway → Server]
+══════════════════════════════════════
+    │  5. CA signature: ✓ Ed25519 (OID 1.3.101.112), 64-byte signature over the 156-byte TBS verifies under the CA key
+    └─ ACCEPTED — subject key extracted for later use
+0E B7 ...
+  [GW]  Server certificate verified against baked-in CA public key ✓
+    Server's public key (32 bytes, SHA-256 dc7370db14910841a7e3a3b911c7ed2b9e293d538a240d2b7d6ce1d5cd315ea8) is now the key its CertVerify must match
+  [RV2] rv2 seq=13 t=20779.67495 ev=session_open sess=4 device=device-02 class=bedside-monitor device_pq=1 upstream_pq=1
+  [GW]  Risk decision for device-02: Classical (session runs KEM=Classical)
+
+══════════════════════════════════════
+  GATEWAY  Step 9   : Derive session keys via HKDF  [Internal]
+  [GW]  Stream layer active: every stream is decided by the registry and rho when it opens
+
+══════════════════════════════════════
+  GATEWAY  Step 12  : Send own certificate  [Gateway → Server]  (baked-in, CA-issued)
+══════════════════════════════════════
+    presenting the baked-in Ed25519 certificate (the one matching the negotiated mode);
+    it was issued by the CA at enrollment — the CA is not contacted now
+    certificate   : 240 bytes DER, SHA-256 589a7ad0dfccf3b9446ab1c2003f933b05567dcf192bf6c93bda870be2c6dfe3
+    serial        : 00c547f31b67a291aee77667994c8a613d
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=Gateway-Node-01
+    validity      : 2026-11-22 16:11:46 UTC  ->  2027-11-22 16:11:46 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+══════════════════════════════════════
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+  [GW]  Session keys ready
+    → sent MSG_SIGNED_CERTIFICATE (0x06): 244 B payload + 5 B frame header = 249 B on the wire
+
+  ┌── CERTIFICATE EXCHANGE (mutual authentication) ──────────────────────
+  │  signature mode : Ed25519
+  │  trust anchor   : baked-in CA public key, 32 B, SHA-256 4ebb505b22c72f6174d4f8b67febfcfddfe7d7ea344a335328cf1b03e5444b40
+  │  own identity   : CN=Gateway-Node-01, public key SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+  │  message order  : Server cert → Gateway cert → verify → Server CertVerify → Gateway CertVerify
+  └───────────────────────────────────────────────────────────────────────
+    transcript SHA-256 (after Gateway certificate): 01feba0cc6156ea23065e7c38fec23da353a49524f2afcca5629938c4a031e69
+
+══════════════════════════════════════
+
+══════════════════════════════════════
+  GATEWAY  Step 10  : Receive Server certificate  [Server → Gateway]
+══════════════════════════════════════
+    ← received MSG_SIGNED_CERTIFICATE (0x06): 236 B payload (cert_len field = 232) + 5 B frame header
+    what the Server claims to be (nothing below is trusted yet):
+    certificate   : 232 bytes DER, SHA-256 a19e74fa4ad6de8bab5ac40f9d475ceb179b72f5d8a8d2165577b3c623f2575b
+    serial        : 7095b712025548c2051a4faa2fb82e59
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=server-a
+    validity      : 2026-11-22 16:11:46 UTC  ->  2027-11-22 16:11:46 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+  [ROUTER] device device-02 connected from unix:build/test-router-streams/d2.sock (it contacted us) -- KEM=classical SIG=classical -- 4 device(s) online
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 3c39738c44eb0c66f6fae7818ae735f278ee9d13ac81fcc7ee52a579701da285
+    transcript SHA-256 (after Server certificate): c4116a4d772637f86fdb05ff4ee5b27c7b27b71d044ab8f546bf59b30ab0969b
+
+══════════════════════════════════════
+  [RV2] rv2 seq=14 t=20779.67495 ev=stream_open sess=4 stream=1 type=device-heartbeat tier=moderate L=0.02 f_now=0.000836159 f_nowL=0.00109416 p_q=0.000258216 q=0.2 rho=0.00129108 mode=classical action=none reason=stream_open policy=2026-10-30-literature-fit registry=2026-10-29-proposed entry_v=1
+  GATEWAY  Step 13  : Receive CertVerify (proof of key possession)  [Server → Gateway]
+  [RV2] rv2 seq=15 t=20779.67495 ev=stream_open sess=4 stream=2 type=ecg-waveform-stream tier=high L=50 f_now=0.000836159 f_nowL=0.9855 p_q=0.985488 q=0.05 rho=19.7098 mode=pq action=escalate reason=stream_open policy=2026-10-30-literature-fit registry=2026-10-29-proposed entry_v=1 clamped=1
+  [ROUTER] device-02: a stream needs PQ -- escalating this device hop
+  [ROUTER] device-02: rekeying (KEM classical -> PQ, SIG classical -> classical)
+
+  ┌─ REKEY FLOW (risk escalation) ─────────────────────┐
+  [GW]  Escalating modes due to risk trigger...
+  │  Rekey request sent → KEM=PQ, SIG=Classical
+  GATEWAY  Step 11  : Verify Server certificate against baked-in CA public key  [Internal]
+══════════════════════════════════════
+    ┌─ certificate check — Ed25519, against the baked-in CA public key
+    │  trust anchor  : CA public key, 32 bytes, SHA-256 4ebb505b22c72f6174d4f8b67febfcfddfe7d7ea344a335328cf1b03e5444b40
+    │  1. structure  : ✓ well-formed — 232 bytes = TBSCertificate 155 B + signatureValue 64 B
+    │  2. issuer     : ✓ CN=IoT-Local-CA — the CA this node trusts
+    │  3. subject    : ✓ CN=server-a — the peer we expect
+══════════════════════════════════════
+    │  4. subject key: ✓ 32 bytes raw (Ed25519 expects 32) — SHA-256 3c39738c44eb0c66f6fae7818ae735f278ee9d13ac81fcc7ee52a579701da285
+    │  5. CA signature: ✓ Ed25519 (OID 1.3.101.112), 64-byte signature over the 155-byte TBS verifies under the CA key
+    │  6. validity   : ✓ 2026-11-22 16:11:46 UTC -> 2027-11-22 16:11:46 UTC, now inside (364 days left)
+    └─ ACCEPTED — subject key extracted for later use
+  [GW]  Server certificate verified against baked-in CA public key ✓
+    Server's public key (32 bytes, SHA-256 3c39738c44eb0c66f6fae7818ae735f278ee9d13ac81fcc7ee52a579701da285) is now the key its CertVerify must match
+
+══════════════════════════════════════
+  GATEWAY  Step 12  : Send own certificate  [Gateway → Server]  (baked-in, CA-issued)
+══════════════════════════════════════
+    presenting the baked-in Ed25519 certificate (the one matching the negotiated mode);
+    it was issued by the CA at enrollment — the CA is not contacted now
+    certificate   : 240 bytes DER, SHA-256 589a7ad0dfccf3b9446ab1c2003f933b05567dcf192bf6c93bda870be2c6dfe3
+    serial        : 00c547f31b67a291aee77667994c8a613d
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=Gateway-Node-01
+    validity      : 2026-11-22 16:11:46 UTC  ->  2027-11-22 16:11:46 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+    → sent MSG_SIGNED_CERTIFICATE (0x06): 244 B payload + 5 B frame header = 249 B on the wire
+    transcript SHA-256 (after Gateway certificate): f0f2971335f237dfa7dd1d5d411fa30771a1864ff52265f60badea0e4482b128
+
+══════════════════════════════════════
+  GATEWAY  Step 13  : Receive CertVerify (proof of key possession)  [Server → Gateway]
+══════════════════════════════════════
+    ← received MSG_CERT_VERIFY (0x09): 66 B payload + 5 B frame header
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "server" | 0x00 | "Ed25519" | 0x00 | transcript hash  (68 bytes)
+    │  role label     : "server" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 f0f2971335f237dfa7dd1d5d411fa30771a1864ff52265f60badea0e4482b128
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 3c39738c44eb0c66f6fae7818ae735f278ee9d13ac81fcc7ee52a579701da285
+  [GW]  Server proved possession of its certificate's key ✓
+    transcript SHA-256 (after Server CertVerify): b11ce334e6f580444056c898abace7ce3832ed6e9b6cc5ae9bb214572f106456
+
+══════════════════════════════════════
+  GATEWAY  Step 13  : Send CertVerify (proof of key possession)  [Gateway → Server]
+══════════════════════════════════════
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "gateway" | 0x00 | "Ed25519" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "gateway" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 b11ce334e6f580444056c898abace7ce3832ed6e9b6cc5ae9bb214572f106456
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs, and the Server's CertVerify
+    │  algorithm      : Ed25519
+  [GW]  Rekey acknowledged by server
+
+══════════════════════════════════════
+    │  signature      : 64 bytes, starts 64fa645b5665d0a4ad222c44de82b02c...
+  GATEWAY  Step 6   : Receive KeyExchange  [Server → Gateway]
+══════════════════════════════════════
+    ← received MSG_CERT_VERIFY (0x09): 66 B payload + 5 B frame header
+    ┌─ checking the peer's proof of key possession
+    → sent MSG_CERT_VERIFY (0x09): 66 B payload + 5 B frame header = 71 B on the wire
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "server" | 0x00 | "Ed25519" | 0x00 | transcript hash  (68 bytes)
+    │  role label     : "server" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 01feba0cc6156ea23065e7c38fec23da353a49524f2afcca5629938c4a031e69
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 dc7370db14910841a7e3a3b911c7ed2b9e293d538a240d2b7d6ce1d5cd315ea8
+    transcript SHA-256 (after Gateway CertVerify — feeds the Finished HMACs): 61116205ffbc2a9d1ed1c6cbedcc8f855813b998d2e23420d15f1e9350d0ce5e
+  [GW]  Mutual authentication complete ✓ — both sides proved identity from the same CA
+
+══════════════════════════════════════
+  GATEWAY  Step 14  : Receive Finished (HMAC proof)  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  Server proved possession of its certificate's key ✓
+    transcript SHA-256 (after Server CertVerify): 2ac7d635ec63a1dfbb3d40591112fc6b232d34fbbb352a21ec7e925f8132e802
+
+══════════════════════════════════════
+  GATEWAY  Step 13  : Send CertVerify (proof of key possession)  [Gateway → Server]
+══════════════════════════════════════
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "gateway" | 0x00 | "Ed25519" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "gateway" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 2ac7d635ec63a1dfbb3d40591112fc6b232d34fbbb352a21ec7e925f8132e802
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs, and the Server's CertVerify
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 8ec7cd60d18d5bffe337e8572bb5435d...
+
+══════════════════════════════════════
+  GATEWAY  Step 15  : Send Finished (HMAC proof)  [Gateway → Server]
+══════════════════════════════════════
+D8 49 39 B6 74 ...
+    → sent MSG_CERT_VERIFY (0x09): 66 B payload + 5 B frame header = 71 B on the wire
+    transcript SHA-256 (after Gateway CertVerify — feeds the Finished HMACs): 6e682648144479896d8d991809eb4af80abb05808f38f941a5ca885e618d0177
+  [GW]  Mutual authentication complete ✓ — both sides proved identity from the same CA
+  [GW]  Gateway HMAC proof sent
+
+  ╔══════════════════════════════════════╗
+  ║   HANDSHAKE COMPLETE ✓               ║
+  ╚══════════════════════════════════════╝
+
+══════════════════════════════════════
+  GATEWAY  Step 7   : Send KeyExchange  [Gateway → Server]
+══════════════════════════════════════
+
+══════════════════════════════════════
+  GATEWAY  Step 9   : Derive session keys via HKDF  [Internal]
+══════════════════════════════════════
+  [ROUTER] server-a classical connection up (handshake 2 ms) -- idle timeout 30.0 s
+  [GW]  Session keys ready
+
+  ┌── CERTIFICATE EXCHANGE (mutual authentication) ──────────────────────
+  │  signature mode : Ed25519
+  │  trust anchor   : baked-in CA public key, 32 B, SHA-256 4ebb505b22c72f6174d4f8b67febfcfddfe7d7ea344a335328cf1b03e5444b40
+  │  own identity   : CN=Gateway-Node-01, public key SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+  │  message order  : Server cert → Gateway cert → verify → Server CertVerify → Gateway CertVerify
+  └───────────────────────────────────────────────────────────────────────
+
+══════════════════════════════════════
+  [ROUTER] delivered 1 queued message(s) to the server
+  GATEWAY  Step 10  : Receive Server certificate  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  New session keys active ✓
+  [RV2] rv2 seq=16 t=20779.67495 ev=rekeyed sess=1 session_mode=classical
+  └────────────────────────────────────────────────────┘
+  [ROUTER] device-04: rekeyed in 4 ms -- KEM=PQ SIG=classical, new keys active
+  [RV2] rv2 seq=17 t=20779.67495 ev=escalation_done sess=1 ok=1 trigger=2 session_mode=pq
+  [ROUTER] server-a -> device-04 (arrived on the classical connection; device hop PQ)
+    ← received MSG_SIGNED_CERTIFICATE (0x06): 238 B payload (cert_len field = 234) + 5 B frame header
+    what the Server claims to be (nothing below is trusted yet):
+    certificate   : 234 bytes DER, SHA-256 858576f65e80efa45a292ee74bc57272f54a798e78d5cb4ea7be27c7b54a4adf
+    serial        : 00a3827dccdefa20b0ec08e7e57f4b869f
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=device-02
+    validity      : 2026-11-22 16:11:46 UTC  ->  2027-11-22 16:11:46 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 5295165056adbcce54bc9729f729bf2ea281cb6035ff779feead9ffc3e2718b6
+    transcript SHA-256 (after Server certificate): 084d691b2ac286e01165223f2984a5652e20d732e122270362ac924df0de6834
+
+══════════════════════════════════════
+  GATEWAY  Step 11  : Verify Server certificate against baked-in CA public key  [Internal]
+══════════════════════════════════════
+    ┌─ certificate check — Ed25519, against the baked-in CA public key
+    │  trust anchor  : CA public key, 32 bytes, SHA-256 4ebb505b22c72f6174d4f8b67febfcfddfe7d7ea344a335328cf1b03e5444b40
+    │  1. structure  : ✓ well-formed — 234 bytes = TBSCertificate 157 B + signatureValue 64 B
+    │  2. issuer     : ✓ CN=IoT-Local-CA — the CA this node trusts
+    │  3. subject    : ✓ CN=device-02 — the peer we expect
+    │  4. subject key: ✓ 32 bytes raw (Ed25519 expects 32) — SHA-256 5295165056adbcce54bc9729f729bf2ea281cb6035ff779feead9ffc3e2718b6
+    │  5. CA signature: ✓ Ed25519 (OID 1.3.101.112), 64-byte signature over the 157-byte TBS verifies under the CA key
+    │  6. validity   : ✓ 2026-11-22 16:11:46 UTC -> 2027-11-22 16:11:46 UTC, now inside (364 days left)
+    └─ ACCEPTED — subject key extracted for later use
+  [GW]  Server certificate verified against baked-in CA public key ✓
+    Server's public key (32 bytes, SHA-256 5295165056adbcce54bc9729f729bf2ea281cb6035ff779feead9ffc3e2718b6) is now the key its CertVerify must match
+
+══════════════════════════════════════
+  GATEWAY  Step 12  : Send own certificate  [Gateway → Server]  (baked-in, CA-issued)
+══════════════════════════════════════
+    presenting the baked-in Ed25519 certificate (the one matching the negotiated mode);
+    it was issued by the CA at enrollment — the CA is not contacted now
+    certificate   : 240 bytes DER, SHA-256 589a7ad0dfccf3b9446ab1c2003f933b05567dcf192bf6c93bda870be2c6dfe3
+    serial        : 00c547f31b67a291aee77667994c8a613d
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=Gateway-Node-01
+    validity      : 2026-11-22 16:11:46 UTC  ->  2027-11-22 16:11:46 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+    → sent MSG_SIGNED_CERTIFICATE (0x06): 244 B payload + 5 B frame header = 249 B on the wire
+    transcript SHA-256 (after Gateway certificate): bc6d4242e5e367a0f1eb096cd5d4acf006699985c975a9bb6c10ac419b69d2e2
+
+══════════════════════════════════════
+  GATEWAY  Step 13  : Receive CertVerify (proof of key possession)  [Server → Gateway]
+══════════════════════════════════════
+    ← received MSG_CERT_VERIFY (0x09): 66 B payload + 5 B frame header
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "server" | 0x00 | "Ed25519" | 0x00 | transcript hash  (68 bytes)
+    │  role label     : "server" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 bc6d4242e5e367a0f1eb096cd5d4acf006699985c975a9bb6c10ac419b69d2e2
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 5295165056adbcce54bc9729f729bf2ea281cb6035ff779feead9ffc3e2718b6
+  [GW]  Server proved possession of its certificate's key ✓
+    transcript SHA-256 (after Server CertVerify): 439ddce1c0dfd1ce2f6181746ecb79005d79c5970e833bb4fe3c828e619b923b
+
+══════════════════════════════════════
+  GATEWAY  Step 13  : Send CertVerify (proof of key possession)  [Gateway → Server]
+══════════════════════════════════════
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "gateway" | 0x00 | "Ed25519" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "gateway" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 439ddce1c0dfd1ce2f6181746ecb79005d79c5970e833bb4fe3c828e619b923b
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs, and the Server's CertVerify
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 9f85dce3ce6773241ba484fb528ae8c3...
+    → sent MSG_CERT_VERIFY (0x09): 66 B payload + 5 B frame header = 71 B on the wire
+    transcript SHA-256 (after Gateway CertVerify — feeds the Finished HMACs): cd54fe1a50047b49962a877df1099fc3aa4ac25fcdd14dbffd4cfb891ef177bb
+  [GW]  Mutual authentication complete ✓ — both sides proved identity from the same CA
+  [GW]  New session keys active ✓
+  [RV2] rv2 seq=18 t=20779.67495 ev=rekeyed sess=4 session_mode=classical
+  └────────────────────────────────────────────────────┘
+  [ROUTER] device-02: rekeyed in 2 ms -- KEM=PQ SIG=classical, new keys active
+  [RV2] rv2 seq=19 t=20779.67495 ev=escalation_done sess=4 ok=1 trigger=2 session_mode=pq
+  [ROUTER] device-02 -> server-a: PQ connection not up -- queued while it opens (PQ data never goes over classical)
+  [ROUTER] opening the PQ connection to server-a (127.0.0.1:19980)
+  [GW]  Session created at 2026-11-22 18:11:56
+
+══════════════════════════════════════
+  GATEWAY  Step 1   : Receive GatewayHello  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  GatewayHello received
+    version       : 1
+    supported KEM :  Classical (X25519)  PQ (Kyber-768)
+    supported SIG :  Classical (ECDSA)  PQ (Dilithium)
+  [GW]  Server nonce received
+
+══════════════════════════════════════
+  GATEWAY  Step 2   : Evaluate gateway identity & risk  [Internal]
+══════════════════════════════════════
+  [GW]  Risk engine recommends KEM=PQ  (fixed for this connection)
+
+══════════════════════════════════════
+  GATEWAY  Step 3   : Send ServerHello  [Gateway → Server]
+══════════════════════════════════════
+  [GW]  Gateway nonce generated
+  [GW]  ServerHello (session_id + proposed modes) sent
+    proposed KEM : PQ
+    proposed SIG : PQ
+
+══════════════════════════════════════
+  GATEWAY  Step 4   : Receive ConfirmMode  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  Mode selection confirmed by server
+    locked KEM : PQ
+    locked SIG : PQ
+
+══════════════════════════════════════
+  GATEWAY  Step 6   : Receive KeyExchange  [Server → Gateway]
+══════════════════════════════════════
+
+══════════════════════════════════════
+  GATEWAY  Step 7   : Send KeyExchange  [Gateway → Server]
+══════════════════════════════════════
+
+══════════════════════════════════════
+  GATEWAY  Step 9   : Derive session keys via HKDF  [Internal]
+══════════════════════════════════════
+  [GW]  Session keys ready
+
+  ┌── CERTIFICATE EXCHANGE (mutual authentication) ──────────────────────
+  │  signature mode : ML-DSA-65
+  │  trust anchor   : baked-in CA public key, 1952 B, SHA-256 243353e9e02e315c931279d6f0f25fa4187a67f3d3480dbd9e07a01828dc28c4
+  │  own identity   : CN=Gateway-Node-01, public key SHA-256 96f70576bcd857ef330337aa0c334263b267e9b8ad6d8f51a684dca7397241df
+  │  message order  : Server cert → Gateway cert → verify → Server CertVerify → Gateway CertVerify
+  └───────────────────────────────────────────────────────────────────────
+
+══════════════════════════════════════
+  GATEWAY  Step 10  : Receive Server certificate  [Server → Gateway]
+══════════════════════════════════════
+    ← received MSG_SIGNED_CERTIFICATE (0x06): 5427 B payload (cert_len field = 5423) + 5 B frame header
+    what the Server claims to be (nothing below is trusted yet):
+    certificate   : 5423 bytes DER, SHA-256 7ce8da4cd5c4511b2326930a933756c04657fe80e9d50bca65f5ae60bc8fb7d2
+    serial        : 7bf0d68474a660b2b7a06a6ff994713d
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=server-a
+    validity      : 2026-11-22 16:11:46 UTC  ->  2027-11-22 16:11:46 UTC
+    signed with   : ML-DSA-65 (OID 2.16.840.1.101.3.4.3.18)
+    subject key   : ML-DSA-65 (OID 2.16.840.1.101.3.4.3.18), 1952 bytes raw, SHA-256 c3fe8020c8f2cfd71aa3abb91b4b262507143b81737268b0922278391b206494
+    transcript SHA-256 (after Server certificate): 34eb15c0674a03022c0c3d9d9fb4810b02d1949a170b5f329a1dc2230c53ac1a
+
+══════════════════════════════════════
+  GATEWAY  Step 11  : Verify Server certificate against baked-in CA public key  [Internal]
+══════════════════════════════════════
+    ┌─ certificate check — ML-DSA-65, against the baked-in CA public key
+    │  trust anchor  : CA public key, 1952 bytes, SHA-256 243353e9e02e315c931279d6f0f25fa4187a67f3d3480dbd9e07a01828dc28c4
+    │  1. structure  : ✓ well-formed — 5423 bytes = TBSCertificate 2092 B + signatureValue 3309 B
+    │  2. issuer     : ✓ CN=IoT-Local-CA — the CA this node trusts
+    │  3. subject    : ✓ CN=server-a — the peer we expect
+    │  4. subject key: ✓ 1952 bytes raw (ML-DSA-65 expects 1952) — SHA-256 c3fe8020c8f2cfd71aa3abb91b4b262507143b81737268b0922278391b206494
+    │  5. CA signature: ✓ ML-DSA-65 (OID 2.16.840.1.101.3.4.3.18), 3309-byte signature over the 2092-byte TBS verifies under the CA key
+    │  6. validity   : ✓ 2026-11-22 16:11:46 UTC -> 2027-11-22 16:11:46 UTC, now inside (364 days left)
+    └─ ACCEPTED — subject key extracted for later use
+  [GW]  Server certificate verified against baked-in CA public key ✓
+    Server's public key (1952 bytes, SHA-256 c3fe8020c8f2cfd71aa3abb91b4b262507143b81737268b0922278391b206494) is now the key its CertVerify must match
+
+══════════════════════════════════════
+  GATEWAY  Step 12  : Send own certificate  [Gateway → Server]  (baked-in, CA-issued)
+══════════════════════════════════════
+    presenting the baked-in ML-DSA-65 certificate (the one matching the negotiated mode);
+    it was issued by the CA at enrollment — the CA is not contacted now
+    certificate   : 5431 bytes DER, SHA-256 818e8f40a06a07443869335974ac1213b7b6925d877c5ec7f38d75e89a6093ad
+    serial        : 008fad87545d94dfc9769cdf95667b2c22
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=Gateway-Node-01
+    validity      : 2026-11-22 16:11:46 UTC  ->  2027-11-22 16:11:46 UTC
+    signed with   : ML-DSA-65 (OID 2.16.840.1.101.3.4.3.18)
+    subject key   : ML-DSA-65 (OID 2.16.840.1.101.3.4.3.18), 1952 bytes raw, SHA-256 96f70576bcd857ef330337aa0c334263b267e9b8ad6d8f51a684dca7397241df
+    → sent MSG_SIGNED_CERTIFICATE (0x06): 5435 B payload + 5 B frame header = 5440 B on the wire
+    transcript SHA-256 (after Gateway certificate): 75aab47b59b5529e4860268387e182fa356c6cf5c178cc74fc89028423d521e2
+
+══════════════════════════════════════
+  GATEWAY  Step 13  : Receive CertVerify (proof of key possession)  [Server → Gateway]
+══════════════════════════════════════
+    ← received MSG_CERT_VERIFY (0x09): 3311 B payload + 5 B frame header
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "server" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (70 bytes)
+    │  role label     : "server" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 75aab47b59b5529e4860268387e182fa356c6cf5c178cc74fc89028423d521e2
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 c3fe8020c8f2cfd71aa3abb91b4b262507143b81737268b0922278391b206494
+  [GW]  Server proved possession of its certificate's key ✓
+    transcript SHA-256 (after Server CertVerify): ed772ed3642f33a172b0dd3dd3c4f25069d7b4e119b0aae961978590c0e40448
+
+══════════════════════════════════════
+  GATEWAY  Step 13  : Send CertVerify (proof of key possession)  [Gateway → Server]
+══════════════════════════════════════
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "gateway" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (71 bytes)
+    │  role label     : "gateway" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 ed772ed3642f33a172b0dd3dd3c4f25069d7b4e119b0aae961978590c0e40448
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs, and the Server's CertVerify
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts f5fa2ea5a68635cd0502082372fc910a...
+    → sent MSG_CERT_VERIFY (0x09): 3311 B payload + 5 B frame header = 3316 B on the wire
+    transcript SHA-256 (after Gateway CertVerify — feeds the Finished HMACs): 1693ef0585c68f93e296e907e0976156e57befc06cc1f3eefed3e5553901149d
+  [GW]  Mutual authentication complete ✓ — both sides proved identity from the same CA
+
+══════════════════════════════════════
+  GATEWAY  Step 14  : Receive Finished (HMAC proof)  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  Server HMAC proof verified ✓
+
+══════════════════════════════════════
+  GATEWAY  Step 15  : Send Finished (HMAC proof)  [Gateway → Server]
+══════════════════════════════════════
+  [GW]  Gateway HMAC proof sent
+
+  ╔══════════════════════════════════════╗
+  ║   HANDSHAKE COMPLETE ✓               ║
+  ╚══════════════════════════════════════╝
+  [ROUTER] server-a PQ connection up (handshake 3 ms) -- idle timeout 45.0 s (30.0 s x 1.50 handshake-cost ratio)
+  [ROUTER] delivered 1 queued message(s) to the server
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [RV2] rv2 seq=20 t=20779.67495 ev=reload_ok policy=2026-10-30-literature-fit registry=jev-enrolled-ad14661d
+  [RV2] rv2 seq=21 t=20779.67495 ev=enrolled_for_added device=device-03 type=oxygen-saturation-trend
+  [RV2] rv2 seq=22 t=20779.67495 ev=alert code=unlisted_type_enrolled sess=3 stream=2 type=oxygen-saturation-trend
+  [RV2] rv2 seq=23 t=20779.67495 ev=stream_open sess=3 stream=2 type=oxygen-saturation-trend tier=high L=50 f_now=0.000836159 f_nowL=0.9855 p_q=0.985488 q=0.05 rho=19.7098 mode=pq action=escalate reason=label_ready policy=2026-10-30-literature-fit registry=jev-enrolled-ad14661d entry_v=1 clamped=1
+  [GW]  stream 2: labelled, registry updated — rho decides
+  [ROUTER] device-03: a stream needs PQ -- escalating this device hop
+  [ROUTER] device-03: rekeying (KEM classical -> PQ, SIG classical -> classical)
+
+  ┌─ REKEY FLOW (risk escalation) ─────────────────────┐
+  [GW]  Escalating modes due to risk trigger...
+  │  Rekey request sent → KEM=PQ, SIG=Classical
+  [GW]  Rekey acknowledged by server
+
+══════════════════════════════════════
+  GATEWAY  Step 6   : Receive KeyExchange  [Server → Gateway]
+══════════════════════════════════════
+
+══════════════════════════════════════
+  GATEWAY  Step 7   : Send KeyExchange  [Gateway → Server]
+══════════════════════════════════════
+
+══════════════════════════════════════
+  GATEWAY  Step 9   : Derive session keys via HKDF  [Internal]
+══════════════════════════════════════
+  [GW]  Session keys ready
+
+  ┌── CERTIFICATE EXCHANGE (mutual authentication) ──────────────────────
+  │  signature mode : Ed25519
+  │  trust anchor   : baked-in CA public key, 32 B, SHA-256 4ebb505b22c72f6174d4f8b67febfcfddfe7d7ea344a335328cf1b03e5444b40
+  │  own identity   : CN=Gateway-Node-01, public key SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+  │  message order  : Server cert → Gateway cert → verify → Server CertVerify → Gateway CertVerify
+  └───────────────────────────────────────────────────────────────────────
+
+══════════════════════════════════════
+  GATEWAY  Step 10  : Receive Server certificate  [Server → Gateway]
+══════════════════════════════════════
+    ← received MSG_SIGNED_CERTIFICATE (0x06): 237 B payload (cert_len field = 233) + 5 B frame header
+    what the Server claims to be (nothing below is trusted yet):
+    certificate   : 233 bytes DER, SHA-256 3f5fb0ca942444249821a52287e09c47d9e478dd10e79798ee26536227ac659c
+    serial        : 4ac3411c2014b89f7d8988b824bacaea
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=device-03
+    validity      : 2026-11-22 16:11:46 UTC  ->  2027-11-22 16:11:46 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 60f0daed31ee221160570105fa01f8657976541c4e01e5696736b47de10a6789
+    transcript SHA-256 (after Server certificate): 1245457bd3adeebdf681195aeb2b1ef72ac54e08626089a69fa618d3543a6960
+
+══════════════════════════════════════
+  GATEWAY  Step 11  : Verify Server certificate against baked-in CA public key  [Internal]
+══════════════════════════════════════
+    ┌─ certificate check — Ed25519, against the baked-in CA public key
+    │  trust anchor  : CA public key, 32 bytes, SHA-256 4ebb505b22c72f6174d4f8b67febfcfddfe7d7ea344a335328cf1b03e5444b40
+    │  1. structure  : ✓ well-formed — 233 bytes = TBSCertificate 156 B + signatureValue 64 B
+    │  2. issuer     : ✓ CN=IoT-Local-CA — the CA this node trusts
+    │  3. subject    : ✓ CN=device-03 — the peer we expect
+    │  4. subject key: ✓ 32 bytes raw (Ed25519 expects 32) — SHA-256 60f0daed31ee221160570105fa01f8657976541c4e01e5696736b47de10a6789
+    │  5. CA signature: ✓ Ed25519 (OID 1.3.101.112), 64-byte signature over the 156-byte TBS verifies under the CA key
+    │  6. validity   : ✓ 2026-11-22 16:11:46 UTC -> 2027-11-22 16:11:46 UTC, now inside (364 days left)
+    └─ ACCEPTED — subject key extracted for later use
+  [GW]  Server certificate verified against baked-in CA public key ✓
+    Server's public key (32 bytes, SHA-256 60f0daed31ee221160570105fa01f8657976541c4e01e5696736b47de10a6789) is now the key its CertVerify must match
+
+══════════════════════════════════════
+  GATEWAY  Step 12  : Send own certificate  [Gateway → Server]  (baked-in, CA-issued)
+══════════════════════════════════════
+    presenting the baked-in Ed25519 certificate (the one matching the negotiated mode);
+    it was issued by the CA at enrollment — the CA is not contacted now
+    certificate   : 240 bytes DER, SHA-256 589a7ad0dfccf3b9446ab1c2003f933b05567dcf192bf6c93bda870be2c6dfe3
+    serial        : 00c547f31b67a291aee77667994c8a613d
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=Gateway-Node-01
+    validity      : 2026-11-22 16:11:46 UTC  ->  2027-11-22 16:11:46 UTC
+    signed with   : Ed25519 (OID 1.3.101.112)
+    subject key   : Ed25519 (OID 1.3.101.112), 32 bytes raw, SHA-256 d10df7da9462690479d8afd81f333ec57dff5eaf25ff5e4d56f2cf5859fb7b2e
+    → sent MSG_SIGNED_CERTIFICATE (0x06): 244 B payload + 5 B frame header = 249 B on the wire
+    transcript SHA-256 (after Gateway certificate): 16af578790cc4f0c544f534e32b0147da7fd46da73ee8f7420a86ea2303eb753
+
+══════════════════════════════════════
+  GATEWAY  Step 13  : Receive CertVerify (proof of key possession)  [Server → Gateway]
+══════════════════════════════════════
+    ← received MSG_CERT_VERIFY (0x09): 66 B payload + 5 B frame header
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "server" | 0x00 | "Ed25519" | 0x00 | transcript hash  (68 bytes)
+    │  role label     : "server" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 16af578790cc4f0c544f534e32b0147da7fd46da73ee8f7420a86ea2303eb753
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 60f0daed31ee221160570105fa01f8657976541c4e01e5696736b47de10a6789
+  [GW]  Server proved possession of its certificate's key ✓
+    transcript SHA-256 (after Server CertVerify): 04b0b201f07381a1147fa3a566704aa5f9c48d03e4a617b71daa56b1008e8ab4
+
+══════════════════════════════════════
+  GATEWAY  Step 13  : Send CertVerify (proof of key possession)  [Gateway → Server]
+══════════════════════════════════════
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "gateway" | 0x00 | "Ed25519" | 0x00 | transcript hash  (69 bytes)
+    │  role label     : "gateway" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 04b0b201f07381a1147fa3a566704aa5f9c48d03e4a617b71daa56b1008e8ab4
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs, and the Server's CertVerify
+    │  algorithm      : Ed25519
+    │  signature      : 64 bytes, starts 085a841ac87105710c2a9df6e61b1781...
+    → sent MSG_CERT_VERIFY (0x09): 66 B payload + 5 B frame header = 71 B on the wire
+    transcript SHA-256 (after Gateway CertVerify — feeds the Finished HMACs): af3259720e524cb6e72cac398d6b2c000886ecc2e2275532c3cdf55ed0d5e201
+  [GW]  Mutual authentication complete ✓ — both sides proved identity from the same CA
+  [GW]  New session keys active ✓
+  [RV2] rv2 seq=24 t=20779.67495 ev=rekeyed sess=3 session_mode=classical
+  └────────────────────────────────────────────────────┘
+  [ROUTER] device-03: rekeyed in 3 ms -- KEM=PQ SIG=classical, new keys active
+  [RV2] rv2 seq=25 t=20779.67495 ev=escalation_done sess=3 ok=1 trigger=2 session_mode=pq
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] hal engine=keccak backend=software calls=1777 bytes=990082 p50_us=0.6 p95_us=5.0 fallback=0
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] hal engine=aes backend=software calls=64 bytes=8547 p50_us=1.5 p95_us=4.3 fallback=0
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=76 records=2
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=88 records=2
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=1667 records=9
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=1721 records=9
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=110 records=1
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=116 records=1
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] hal engine=aes backend=software calls=116 bytes=17777 p50_us=1.4 p95_us=3.8 fallback=0
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=114 records=3
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=132 records=3
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=3539 records=19
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=3653 records=19
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=332 records=3
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=350 records=3
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-01 -> server-a over the PQ connection (device hop classical; upgraded to PQ)
+  [ROUTER] server-a -> device-01 (arrived on the PQ connection; device hop classical)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] hal engine=aes backend=software calls=184 bytes=28863 p50_us=1.4 p95_us=4.0 fallback=0
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=190 records=5
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=220 records=5
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=5417 records=29
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=rx bytes=122 records=1
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=5719 records=30
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=554 records=5
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=rx bytes=122 records=1
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=712 records=6
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=rx bytes=122 records=1
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=tx bytes=128 records=1
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] hal engine=aes backend=software calls=236 bytes=38625 p50_us=1.4 p95_us=4.0 fallback=0
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=228 records=6
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=264 records=6
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=7422 records=39
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=7784 records=40
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=776 records=7
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=946 records=8
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] hal engine=aes backend=software calls=292 bytes=48497 p50_us=1.4 p95_us=4.5 fallback=0
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=304 records=8
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=352 records=8
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=9403 records=49
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=9825 records=50
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=998 records=9
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=1180 records=10
+  [ROUTER] device-01 -> server-a over the PQ connection (device hop classical; upgraded to PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-01 (arrived on the PQ connection; device hop classical)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] keep-alive -> server-a (classical connection)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] hal engine=aes backend=software calls=357 bytes=59259 p50_us=1.4 p95_us=4.7 fallback=0
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=342 records=9
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=396 records=9
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=11248 records=59
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=rx bytes=244 records=2
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=11858 records=61
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=1222 records=11
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=rx bytes=244 records=2
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=1544 records=13
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=rx bytes=244 records=2
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=tx bytes=256 records=2
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] hal engine=aes backend=software calls=409 bytes=68537 p50_us=1.4 p95_us=4.5 fallback=0
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=380 records=10
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=440 records=10
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=13130 records=69
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=13800 records=71
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=1446 records=13
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=1780 records=15
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-01 -> server-a over the PQ connection (device hop classical; upgraded to PQ)
+  [ROUTER] server-a -> device-01 (arrived on the PQ connection; device hop classical)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] hal engine=aes backend=software calls=477 bytes=79595 p50_us=1.4 p95_us=4.5 fallback=0
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=458 records=12
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=530 records=12
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=14997 records=79
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=rx bytes=366 records=3
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=15855 records=82
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=1670 records=15
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=rx bytes=366 records=3
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=2144 records=18
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=rx bytes=366 records=3
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=tx bytes=384 records=3
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] hal engine=aes backend=software calls=529 bytes=89385 p50_us=1.4 p95_us=4.3 fallback=0
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=497 records=13
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=575 records=13
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=17006 records=89
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=17924 records=92
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=1894 records=17
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=2380 records=20
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-01 -> server-a over the PQ connection (device hop classical; upgraded to PQ)
+[STATS] hal engine=aes backend=software calls=587 bytes=99566 p50_us=1.4 p95_us=4.3 fallback=0
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=575 records=15
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=665 records=15
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=18993 records=99
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=19971 records=102
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=2118 records=19
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=2616 records=22
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=rx bytes=490 records=4
+  [ROUTER] server-a -> device-01 (arrived on the PQ connection; device hop classical)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] keep-alive -> server-a (classical connection)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=614 records=16
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=710 records=16
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=20883 records=109
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=rx bytes=490 records=4
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=22051 records=113
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=2344 records=21
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=rx bytes=490 records=4
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=2984 records=25
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=tx bytes=514 records=4
+[STATS] hal engine=aes backend=software calls=650 bytes=110275 p50_us=1.4 p95_us=4.3 fallback=0
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+[STATS] hal engine=aes backend=software calls=706 bytes=119879 p50_us=1.4 p95_us=4.3 fallback=0
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=692 records=18
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=800 records=18
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=22791 records=119
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=24019 records=123
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=2570 records=23
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=3222 records=27
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-01 -> server-a over the PQ connection (device hop classical; upgraded to PQ)
+  [ROUTER] server-a -> device-01 (arrived on the PQ connection; device hop classical)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=731 records=19
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=845 records=19
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=24675 records=129
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=rx bytes=614 records=5
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=26093 records=134
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=2796 records=25
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=rx bytes=614 records=5
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=3590 records=30
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=rx bytes=614 records=5
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=tx bytes=644 records=5
+[STATS] hal engine=aes backend=software calls=770 bytes=130827 p50_us=1.4 p95_us=4.4 fallback=0
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=770 records=20
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=890 records=20
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=26714 records=139
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=28192 records=144
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=3022 records=27
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=3828 records=32
+[STATS] hal engine=aes backend=software calls=822 bytes=140745 p50_us=1.4 p95_us=4.4 fallback=0
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-01 -> server-a over the PQ connection (device hop classical; upgraded to PQ)
+  [ROUTER] device-01 -> server-a over the PQ connection (device hop classical; upgraded to PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-01 (arrived on the PQ connection; device hop classical)
+  [ROUTER] server-a -> device-01 (arrived on the PQ connection; device hop classical)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=848 records=22
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=980 records=22
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=28708 records=149
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=30246 records=154
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=3248 records=29
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=rx bytes=738 records=6
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=4196 records=35
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=rx bytes=738 records=6
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=tx bytes=886 records=7
+[STATS] traffic sess=2 stream=2 type=time-sync dir=rx bytes=106 records=1
+[STATS] hal engine=aes backend=software calls=890 bytes=152271 p50_us=1.5 p95_us=4.4 fallback=0
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] keep-alive -> server-a (classical connection)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=887 records=23
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=1025 records=23
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=30605 records=159
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=rx bytes=738 records=6
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=32333 records=165
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=3474 records=31
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=4434 records=37
+[STATS] hal engine=aes backend=software calls=947 bytes=162177 p50_us=1.5 p95_us=4.3 fallback=0
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=965 records=25
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=1115 records=25
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=32508 records=169
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=34296 records=175
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=3700 records=33
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=4672 records=39
+[STATS] hal engine=aes backend=software calls=1003 bytes=171761 p50_us=1.7 p95_us=4.3 fallback=0
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-01 -> server-a over the PQ connection (device hop classical; upgraded to PQ)
+  [ROUTER] server-a -> device-01 (arrived on the PQ connection; device hop classical)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=1004 records=26
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=1160 records=26
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=34409 records=179
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=rx bytes=862 records=7
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=36387 records=186
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=3926 records=35
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=rx bytes=862 records=7
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=5040 records=42
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=rx bytes=862 records=7
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=tx bytes=1016 records=8
+[STATS] hal engine=aes backend=software calls=1067 bytes=182777 p50_us=1.7 p95_us=4.7 fallback=0
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=1082 records=28
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=1250 records=28
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=36425 records=189
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=38463 records=196
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=4152 records=37
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=5278 records=44
+[STATS] hal engine=aes backend=software calls=1123 bytes=192813 p50_us=1.8 p95_us=5.2 fallback=0
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-01 -> server-a over the PQ connection (device hop classical; upgraded to PQ)
+  [ROUTER] server-a -> device-01 (arrived on the PQ connection; device hop classical)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=1121 records=29
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=1295 records=29
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=38430 records=199
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=40528 records=206
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=4378 records=39
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=rx bytes=986 records=8
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=5646 records=47
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=rx bytes=986 records=8
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=tx bytes=1146 records=9
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] hal engine=aes backend=software calls=1187 bytes=204245 p50_us=1.9 p95_us=5.3 fallback=0
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] keep-alive -> server-a (classical connection)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=1160 records=30
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=1340 records=30
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=40305 records=209
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=rx bytes=986 records=8
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=42593 records=217
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=4604 records=41
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=5884 records=49
+[STATS] hal engine=aes backend=software calls=1240 bytes=213513 p50_us=1.9 p95_us=5.4 fallback=0
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=1238 records=32
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=1430 records=32
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=42189 records=219
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=44537 records=227
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=4830 records=43
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=6122 records=51
+[STATS] hal engine=aes backend=software calls=1296 bytes=223021 p50_us=2.0 p95_us=5.8 fallback=0
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-01 -> server-a over the PQ connection (device hop classical; upgraded to PQ)
+  [ROUTER] server-a -> device-01 (arrived on the PQ connection; device hop classical)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=1277 records=33
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=1475 records=33
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=44079 records=229
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=rx bytes=1110 records=9
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=46617 records=238
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=5056 records=45
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=rx bytes=1110 records=9
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=6490 records=54
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=rx bytes=1110 records=9
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=tx bytes=1276 records=10
+[STATS] hal engine=aes backend=software calls=1360 bytes=233993 p50_us=2.1 p95_us=5.5 fallback=0
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=1355 records=35
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=1565 records=35
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=46109 records=239
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=48707 records=248
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=5282 records=47
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=6728 records=56
+[STATS] hal engine=aes backend=software calls=1416 bytes=244085 p50_us=2.1 p95_us=5.7 fallback=0
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-01 -> server-a over the PQ connection (device hop classical; upgraded to PQ)
+  [ROUTER] server-a -> device-01 (arrived on the PQ connection; device hop classical)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=1394 records=36
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=1610 records=36
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=48103 records=249
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=rx bytes=1235 records=10
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=50892 records=259
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=5508 records=49
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=rx bytes=1235 records=10
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=7097 records=59
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=rx bytes=1235 records=10
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=tx bytes=1407 records=11
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] hal engine=aes backend=software calls=1484 bytes=256287 p50_us=2.2 p95_us=6.1 fallback=0
+  [ROUTER] keep-alive -> server-a (classical connection)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=1472 records=38
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=1700 records=38
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=49987 records=259
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=52836 records=269
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=5734 records=51
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=7335 records=61
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] hal engine=aes backend=software calls=1539 bytes=265829 p50_us=2.3 p95_us=6.3 fallback=0
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=1511 records=39
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=1745 records=39
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=51894 records=269
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=54803 records=279
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=5960 records=53
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=7573 records=63
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] hal engine=aes backend=software calls=1593 bytes=275199 p50_us=2.3 p95_us=6.3 fallback=0
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-01 -> server-a over the PQ connection (device hop classical; upgraded to PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-01 (arrived on the PQ connection; device hop classical)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=1550 records=40
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=1790 records=40
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=53781 records=279
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=rx bytes=1360 records=11
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=56881 records=290
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=6186 records=55
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=rx bytes=1360 records=11
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=7942 records=66
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=rx bytes=1360 records=11
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=tx bytes=1538 records=12
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] hal engine=aes backend=software calls=1657 bytes=286215 p50_us=2.3 p95_us=6.3 fallback=0
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=1628 records=42
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=1880 records=42
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=56017 records=290
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=58969 records=300
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=6412 records=57
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=8180 records=68
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] hal engine=aes backend=software calls=1713 bytes=296331 p50_us=2.3 p95_us=6.3 fallback=0
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-04 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-04 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-01 -> server-a over the PQ connection (device hop classical; upgraded to PQ)
+  [ROUTER] device-01 -> server-a over the PQ connection (device hop classical; upgraded to PQ)
+  [ROUTER] server-a -> device-01 (arrived on the PQ connection; device hop classical)
+  [ROUTER] server-a -> device-01 (arrived on the PQ connection; device hop classical)
+  [ROUTER] device-03 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-03 (arrived on the PQ connection; device hop PQ)
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=rx bytes=1667 records=43
+[STATS] traffic sess=1 stream=1 type=device-heartbeat dir=tx bytes=1925 records=43
+[STATS] traffic sess=4 stream=2 type=ecg-waveform-stream dir=rx bytes=57816 records=299
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=rx bytes=1485 records=12
+[STATS] traffic sess=4 stream=1 type=device-heartbeat dir=tx bytes=61167 records=311
+[STATS] traffic sess=3 stream=2 type=oxygen-saturation-trend dir=rx bytes=6638 records=59
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=rx bytes=1485 records=12
+[STATS] traffic sess=3 stream=1 type=device-heartbeat dir=tx bytes=8549 records=71
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=rx bytes=1485 records=12
+[STATS] traffic sess=2 stream=1 type=device-heartbeat dir=tx bytes=1780 records=14
+[STATS] traffic sess=2 stream=2 type=time-sync dir=rx bytes=211 records=2
+  [ROUTER] device-02 -> server-a over the PQ connection (device hop PQ)
+  [ROUTER] server-a -> device-02 (arrived on the PQ connection; device hop PQ)
+[STATS] hal engine=aes backend=software calls=1781 bytes=308193 p50_us=2.3 p95_us=6.3 fallback=0
+  [ROUTER] server-a classical connection idle 30.0 s >= timeout 30.0 s -- closing (idle timeout; 5 keep-alive(s) sent meanwhile did not count as use)
+[NET] Connection closed by peer
