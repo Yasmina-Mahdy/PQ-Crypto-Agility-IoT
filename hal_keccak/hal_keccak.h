@@ -96,6 +96,7 @@ typedef struct hal_keccak_job {
     uint8_t       *out;
     size_t         outlen;
     int            hw;                               /* 1 = FPGA transfer in flight */
+    uint64_t       gen;                              /* which hold of the engine this job is (a lease that ran out invalidates it) */
     uint8_t        tmp[KECCAK_MAX_OUT_BYTES];
 } hal_keccak_job;
 
@@ -103,6 +104,13 @@ int hal_keccak_submit(hal_keccak_job *j, int mode, const uint8_t *in, size_t inl
                       uint8_t *out, size_t outlen);
 int hal_keccak_poll(hal_keccak_job *j);   /* 1 = result ready, 0 = still running */
 int hal_keccak_wait(hal_keccak_job *j);   /* 0 = ok, -1 = bad arguments at submit */
+/* Abandon a submitted job instead of waiting for it: the engine is released (after the transfer in flight ends, bounded by the driver
+ * timeout), `out` is NOT written. Use it on an error path; a job must be waited on OR cancelled, exactly once. 0 = done. */
+int hal_keccak_cancel(hal_keccak_job *j);
+/* Lease: a job that is neither waited on nor cancelled within KECCAK_ASYNC_LEASE_US (default 10000 us, 0 = no lease) releases the
+ * engine anyway the next time another caller needs it; its later hal_keccak_wait then redoes the hash in software from the kept input,
+ * so the result is still right. Reclaimed leases since the process started: */
+unsigned long hal_keccak_async_reclaims(void);
 
 /* Incremental. Absorb is buffered; the FPGA runs at the first squeeze. */
 typedef struct hal_keccak_ctx hal_keccak_ctx;
@@ -115,12 +123,13 @@ void            hal_keccak_absorb(hal_keccak_ctx *c, const uint8_t *in, size_t l
 void            hal_keccak_finalize(hal_keccak_ctx *c);
 void            hal_keccak_squeeze(hal_keccak_ctx *c, uint8_t *out, size_t len);
 
-/* Bounded-wait hardware queue for the one-shot and incremental paths (hal/hw_queue.h; thresholds and timings in hal/board_config.h
+/* Bounded-wait hardware queue for the one-shot, incremental and asynchronous paths (hal/hw_queue.h; thresholds and timings in hal/board_config.h
  * PQ_HWQ_*_KECCAK_*, written by tools/calibrate_thresholds.py): below the size threshold -> software; engine free -> FPGA; engine
  * busy -> waits only if (expected queue wait + FPGA time) < software time for that size, with a hard cap, else software.
- * PQ_HW_QUEUE=0 or an uncalibrated preset = the old rule (busy -> software at once). The asynchronous submit/wait pair is NOT
- * queued (a job stays on the FPGA between the two calls): busy there still means software at once. Counters since the last reset
- * (average wait = wait_ns_total / waited_calls). */
+ * PQ_HW_QUEUE=0 or an uncalibrated preset = the old rule (busy -> software at once). The asynchronous
+ * submit/wait pair goes through the same gate (a job holds the engine between submit and wait/cancel/lease expiry): a second caller waits under
+ * the same rules instead of falling to software at once; a caller that already holds a job itself goes to software at once (waiting for
+ * itself could never succeed). Counters since the last reset (average wait = wait_ns_total / waited_calls). */
 void hal_keccak_hwq_get_stats(pq_hwq_stats_t *out);
 void hal_keccak_hwq_reset_stats(void);
 void hal_keccak_hwq_set_cfg_for_test(const pq_hwq_cfg_t *cfg);   /* NULL = old behaviour; ignores board and environment */

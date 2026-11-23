@@ -135,6 +135,12 @@ static inline int hwq_enter(pq_hwq_t *q, const pq_hwq_cfg_t *board_cfg, size_t s
     return HWQ_GO;
 }
 
+/* A call that never reached hwq_enter's decision because it can only be served in software (e.g. the engine is held by a job of the
+ * SAME thread, which can never finish while this thread waits): counted as a fallback, like a busy engine that is not worth waiting for. */
+static inline void hwq_note_fallback(pq_hwq_t *q, const pq_hwq_cfg_t *board_cfg) {
+    if (hwq_mode(q, board_cfg) == 1) atomic_fetch_add_explicit(&q->st[2], 1, memory_order_relaxed);
+}
+
 /* After a HWQ_GO: release the engine. served = the hardware really did the work (counted in hw_calls). A call that took the
  * engine through the queue but then could not use it (lock held by another process, unsupported request, hardware failure) passes 0. */
 static inline void hwq_leave(pq_hwq_t *q, const pq_hwq_cfg_t *board_cfg, size_t size, int served) {
