@@ -17,6 +17,8 @@ Tests (see each t_*.py for details):
               rekey to PQ under loss
     attacks   #4 every attack case repeated; attack-position sweep; flood ramp to the breaking point
     scale     #5 device ramp to the breaking point; reconnect storm; mixed fleet; soak (memory)
+    resources #6 power (board sensor), energy per handshake/record, CPU time of gateway and devices,
+              memory and temperature
     esp32     #7 the real ESP32 over Wi-Fi: repeated handshakes, RTT, heap and stack (serial port)
 
 Results: build/l2stats/<test>-<date>/ (CSV, summary.json, LaTeX tables, logs/).

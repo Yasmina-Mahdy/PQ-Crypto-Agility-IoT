@@ -255,9 +255,17 @@ def main():
     pend_n = [0]
     impairing = a.loss > 0 or a.dup > 0 or a.delay_ms > 0 or a.jitter_ms > 0
 
+    trace = bool(os.environ.get("L2_MITM_TRACE"))
+
     def emit(dname, frame):
         # An endpoint that is gone (a device process that exited) or full: the frame is lost, as on a
         # real link -- never a reason for the relay itself to stop.
+        if trace:                # debugging: every frame delivered, one line each (env L2_MITM_TRACE=1)
+            h = parse(frame)
+            if h:
+                log("FRAME %s %s%s ep=0x%08x dst=0x%08x seq=%d len=%d" % (
+                    dname, L2_NAMES.get(h["type"], h["type"]), "+tag" if h["tagged"] else "",
+                    h["epoch"], h["dst"], h["seq"], h["len"]))
         try:
             if dname == "d2g":
                 B.sendto(frame, a.gw_sock)

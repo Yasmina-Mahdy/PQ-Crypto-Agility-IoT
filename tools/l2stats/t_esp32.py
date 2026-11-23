@@ -61,6 +61,12 @@ def parse(ev, text):
     mem = [m for m in mem if m]
     if mem:
         r["heap_free_b"], r["heap_min_b"], r["stack_free_b"] = (int(x) for x in mem[0].groups())
+    # time per handshake step (device_session.c, "timing:" line), microseconds
+    m = re.search(r"timing: ((?:\w+ -?\d+ )+)us", text)
+    if m:
+        kv = m.group(1).split()
+        for name, val in zip(kv[0::2], kv[1::2]):
+            r["us_" + name] = int(val)
     later = [re.search(r"mem in session: free heap (\d+) B, min free heap (\d+) B", l) for _, l in ev]
     later = [m for m in later if m]
     if later:
@@ -115,6 +121,20 @@ def run(a):
            ["Lowest free heap (B)", summ["heap_min_b"].get("n"), summ["heap_min_b"].get("p50"), None, summ["heap_min_b"].get("min")],
            ["Unused task stack (B)", summ["stack_free_b"].get("n"), summ["stack_free_b"].get("p50"), None,
             summ["stack_free_b"].get("min")]], label="tab:l2-esp32")
+    steps = ["identity", "kem_keygen", "kem_decap", "kdf", "cert_verify", "sign", "verify", "finished", "crypto",
+             "other", "total"]
+    step_rows = []
+    for st in steps:
+        v = summarize([r["us_" + st] / 1000.0 for r in rows if r.get("us_" + st) is not None])
+        if v.get("n"):
+            step_rows.append({"step": st, "n": v["n"], "p50_ms": v.get("p50"), "p95_ms": v.get("p95"), "max_ms": v.get("max")})
+    if step_rows:
+        R.csv("steps.csv", step_rows)
+        R.tex("steps.tex", "ESP32: time per handshake step (%s)." % (", ".join(modes) or "?"),
+              ["Step", "n", "p50 (ms)", "p95 (ms)", "Max (ms)"],
+              [[x["step"], x["n"], x["p50_ms"], x["p95_ms"], x["max_ms"]] for x in step_rows], label="tab:l2-esp32-steps")
+        summ["steps"] = step_rows
+        log("ESP32 steps (p50 ms): " + ", ".join("%s %.1f" % (x["step"], x["p50_ms"]) for x in step_rows))
     R.summary.update(summ)
     log("ESP32: %d/%d handshakes, p50 %s ms, p95 %s ms; RTT p50 %s ms" % (ok, reps, hs.get("p50"), hs.get("p95"), rtt.get("p50")))
     R.finish()
