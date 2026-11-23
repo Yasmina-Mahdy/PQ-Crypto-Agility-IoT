@@ -38,6 +38,7 @@
 #include <oqs/oqs.h>
 #endif
 #include "hal.h"
+#include "sw_baseline.h"
 #include "aes_gcm_dma.h"
 #include "board_config.h"
 #include "fpga_state.h"
@@ -107,7 +108,7 @@ static void build_iv(const uint8_t seed[12], uint64_t ctr, uint8_t iv[12]) {   /
 
 /* ---- libsodium: key schedule done once (beforenm), then afternm per call */
 static int sod_avail(char *why, size_t n, char *d, size_t dn) {
-    snprintf(d, dn, "libsodium %s beforenm/afternm", sodium_version_string());
+    snprintf(d, dn, "ACCELERATED (secondary): libsodium %s beforenm/afternm, uses the CPU AES/PMULL instructions where present", sodium_version_string());
     if (sodium_init() < 0) { snprintf(why, n, "sodium_init() failed"); return 0; }
     if (!crypto_aead_aes256gcm_is_available()) { snprintf(why, n, "crypto_aead_aes256gcm_is_available()==0: this CPU has no AES/PCLMUL instructions"); return 0; }
     return 1;
@@ -146,7 +147,18 @@ static int wc_op(Sess *s, int dec, const uint8_t iv[12], const uint8_t *aad, siz
 #endif
 
 /* ---- OpenSSL EVP in the harness: context and key set once, only the IV changes per call */
-static int ossl_avail(char *why, size_t n, char *d, size_t dn) { (void)why; (void)n; snprintf(d, dn, "%s EVP context reused", OpenSSL_version(OPENSSL_VERSION)); return 1; }
+/* "openssl" = the unaccelerated BASELINE row (CPU AES/PMULL/SHA instructions masked by hal/sw_baseline.c, NEON on);
+ * "openssl_accel" = the same code with OpenSSL's default CPU detection (the process runs with PQ_ACCEL=1): secondary row. */
+static int ossl_avail(char *why, size_t n, char *d, size_t dn) {
+    (void)why; (void)n;
+    snprintf(d, dn, "BASELINE (%s EVP context reused; %s)", OpenSSL_version(OPENSSL_VERSION), pq_sw_baseline_describe());
+    return 1;
+}
+static int ossl_accel_avail(char *why, size_t n, char *d, size_t dn) {
+    (void)why; (void)n;
+    snprintf(d, dn, "ACCELERATED (secondary): %s EVP, default CPU detection (PQ_ACCEL=1)", OpenSSL_version(OPENSSL_VERSION));
+    return 1;
+}
 static int ossl_open(Sess *s, int dec) {
     EVP_CIPHER_CTX *c = EVP_CIPHER_CTX_new(); if (!c) return -1;
     int ok = dec ? EVP_DecryptInit_ex(c, EVP_aes_256_gcm(), NULL, s->key, NULL)
@@ -171,7 +183,7 @@ static int ossl_op(Sess *s, int dec, const uint8_t iv[12], const uint8_t *aad, s
     return EVP_DecryptFinal_ex(c, out + n, &l) > 0 ? 0 : -1;
 }
 static int ossl_scalar_avail(char *why, size_t n, char *d, size_t dn) {
-    snprintf(d, dn, "%s EVP, OPENSSL_armcap=0 (ARM CPU features off)", OpenSSL_version(OPENSSL_VERSION));
+    snprintf(d, dn, "%s EVP, OPENSSL_armcap=0 (ALL ARM CPU features off, NEON too; not the baseline)", OpenSSL_version(OPENSSL_VERSION));
     if (!is_arm()) { struct utsname u; uname(&u); snprintf(why, n, "not an ARM CPU (%s): OPENSSL_armcap only applies to ARM", u.machine); return 0; }
     return 1;
 }
@@ -230,7 +242,7 @@ static int uio_count(char *names, size_t nn) {
     closedir(d); return c;
 }
 static int dmai_avail(char *why, size_t n, char *d, size_t dn) {
-    snprintf(d, dn, "HAL DMA with UIO interrupt wait (hal_aes_gcm_dma_irq_*), board %s", G.board);
+    snprintf(d, dn, "HAL DMA with UIO interrupt wait (hal_aes_gcm_dma_irq_*), board %s, poll mode %s", G.board, getenv("PQ_POLL_MODE") && *getenv("PQ_POLL_MODE") ? getenv("PQ_POLL_MODE") : "fixed");
     if (!strcmp(G.board, "pc")) {
         snprintf(why, n, "board=pc: dry run, hardware and /dev/uio* are never opened (the interrupt path itself runs against a fake UIO device in ctest: test_dma_irq, test_aes_dma_irq, test_keccak_irq)");
         return 0;
@@ -276,8 +288,8 @@ static void dmai_close(Sess *s) {
     hal_aes_gcm_dma_irq_get_stats(&st);
     if (st.jobs == last_jobs) return;
     last_jobs = st.jobs;
-    fprintf(stderr, "dma_irq stats (cumulative): jobs=%lu fast=%lu slept=%lu irq=%lu missed_irq=%lu timeouts=%lu spurious=%lu rearms=%lu\n",
-            st.jobs, st.fast, st.slept, st.irq, st.missed, st.timeouts, st.spurious, st.rearms);
+    fprintf(stderr, "dma_irq stats (cumulative): jobs=%lu fast=%lu slept=%lu irq=%lu missed_irq=%lu timeouts=%lu spurious=%lu rearms=%lu presleep=%lu poll_us=%lu\n",
+            st.jobs, st.fast, st.slept, st.irq, st.missed, st.timeouts, st.spurious, st.rearms, st.presleep, st.poll_us);
 }
 static int dmai_op(Sess *s, int dec, const uint8_t iv[12], const uint8_t *aad, size_t aadn, const uint8_t *in, size_t n, uint8_t *out) {
     if (!hal_aes_gcm_dma_irq_encrypt || !hal_aes_gcm_dma_irq_decrypt) return -1;
@@ -288,6 +300,7 @@ static const AesBackend AES_BACKENDS[] = {
     { "libsodium",       0, sod_avail,  sod_open,  sod_close,  sod_op },
     { "wolfcrypt",       0, wc_avail,   wc_open,   wc_close,   wc_op },
     { "openssl",         0, ossl_avail, ossl_open, ossl_close, ossl_op },
+    { "openssl_accel",   0, ossl_accel_avail, ossl_open, ossl_close, ossl_op },
     { "openssl_scalar",  0, ossl_scalar_avail, ossl_open, ossl_close, ossl_op },
     { "axi_lite",        1, axi_avail,  hw_open,   hw_close,   axi_op },
     { "dma_poll",        1, dmap_avail, hw_open,   hw_close,   dmap_op },
@@ -348,7 +361,7 @@ static const KecBackend KEC_BACKENDS[] = {
 static int pq_avail(const char *name, char *why, size_t n, char *d, size_t dn) {
 #ifdef HAVE_OQS
     snprintf(d, dn, "liboqs %s", OQS_VERSION_TEXT);
-    if (!strcmp(name, "liboqs_sw")) return 1;
+    if (!strcmp(name, "liboqs_sw") || !strcmp(name, "liboqs_sw_accel")) return 1;   /* _accel: run from the second binary built with the default liboqs */
     /* hardware on: liboqs SHA-3 callbacks routed to the Keccak HAL (hal_keccak/oqs_sha3_hw.c) */
     snprintf(d, dn, "liboqs %s + Keccak HAL SHA-3 callbacks", OQS_VERSION_TEXT);
 #ifdef HAVE_OQS_SHA3_CB
@@ -476,6 +489,7 @@ static void aes_cell(const AesBackend *b, const char *detail, int dec, size_t n,
     AesThr *at = calloc((size_t)sessions, sizeof *at); Thr *th = calloc((size_t)sessions, sizeof *th);
     size_t cap = 2000000 / (size_t)sessions; if (cap < 1024) cap = 1024;
     char why[300] = ""; int bad = 0, opened = 0;
+    if (!strncmp(b->name, "dma_", 4) && hal_aes_gcm_dma_profile_enabled()) hal_aes_gcm_dma_profile_reset();
     for (int i = 0; i < sessions; i++) {
         AesThr *a = &at[i]; a->b = b; a->dec = dec; a->n = n; a->aadn = aadn;
         for (int j = 0; j < 32; j++) a->s.key[j] = (uint8_t)(i * 37 + j * 11 + 1);
@@ -515,6 +529,12 @@ static void aes_cell(const AesBackend *b, const char *detail, int dec, size_t n,
             if (r.err) { emit_skip("aes", label, "AES-256-GCM", (long)n, sessions, "a call failed during the timed run (hardware error?); cell discarded"); break; }
             emit_row("aes", label, detail, "AES-256-GCM", dir, n, aadn, sessions, align, rep, (double)r.bytes / r.wall / 1e6, "MB/s", &r, "pass", "");
         }
+    }
+    if (!bad && !strncmp(b->name, "dma_", 4) && hal_aes_gcm_dma_profile_enabled()) {   /* PQ_DMA_PROFILE=1: where one call's time goes in this cell */
+        pq_dma_prof_t pr; char tag[96];
+        hal_aes_gcm_dma_profile_get(&pr);
+        snprintf(tag, sizeof tag, "%s %s %zu B x%d", label, dir, n, sessions);
+        pq_prof_print(stderr, tag, &pr);
     }
     for (int i = 0; i < sessions; i++) {
         if (i < opened) b->close(&at[i].s);
@@ -637,6 +657,54 @@ static void pq_cells(const char *op, const char *backend, const char *detail) {
 /* ------------------------------------------------------------------ CLI */
 static int csv_sizes(const char *s, size_t *out, int max) { int n = 0; char *c = strdup(s), *sv, *t; for (t = strtok_r(c, ",", &sv); t && n < max; t = strtok_r(NULL, ",", &sv)) out[n++] = (size_t)strtoull(t, NULL, 10); free(c); return n; }
 
+/* liboqs build flags as compiled into the oqsconfig.h this binary saw (the liboqs that is linked) */
+#ifdef HAVE_OQS
+#define BF(m) (OQS_IS_SET_##m ? "ON" : "off")
+#ifdef OQS_DIST_BUILD
+#define OQS_IS_SET_OQS_DIST_BUILD 1
+#else
+#define OQS_IS_SET_OQS_DIST_BUILD 0
+#endif
+#ifdef OQS_USE_OPENSSL
+#define OQS_IS_SET_OQS_USE_OPENSSL 1
+#else
+#define OQS_IS_SET_OQS_USE_OPENSSL 0
+#endif
+#ifdef OQS_USE_ARM_NEON_INSTRUCTIONS
+#define OQS_IS_SET_OQS_USE_ARM_NEON_INSTRUCTIONS 1
+#else
+#define OQS_IS_SET_OQS_USE_ARM_NEON_INSTRUCTIONS 0
+#endif
+#ifdef OQS_USE_ARM_AES_INSTRUCTIONS
+#define OQS_IS_SET_OQS_USE_ARM_AES_INSTRUCTIONS 1
+#else
+#define OQS_IS_SET_OQS_USE_ARM_AES_INSTRUCTIONS 0
+#endif
+#ifdef OQS_USE_ARM_SHA2_INSTRUCTIONS
+#define OQS_IS_SET_OQS_USE_ARM_SHA2_INSTRUCTIONS 1
+#else
+#define OQS_IS_SET_OQS_USE_ARM_SHA2_INSTRUCTIONS 0
+#endif
+#ifdef OQS_USE_ARM_SHA3_INSTRUCTIONS
+#define OQS_IS_SET_OQS_USE_ARM_SHA3_INSTRUCTIONS 1
+#else
+#define OQS_IS_SET_OQS_USE_ARM_SHA3_INSTRUCTIONS 0
+#endif
+#ifdef OQS_USE_AES_INSTRUCTIONS
+#define OQS_IS_SET_OQS_USE_AES_INSTRUCTIONS 1
+#else
+#define OQS_IS_SET_OQS_USE_AES_INSTRUCTIONS 0
+#endif
+#ifdef OQS_USE_SHA2_INSTRUCTIONS
+#define OQS_IS_SET_OQS_USE_SHA2_INSTRUCTIONS 1
+#else
+#define OQS_IS_SET_OQS_USE_SHA2_INSTRUCTIONS 0
+#endif
+/* the unaccelerated liboqs of tools/build_liboqs.sh: a native (not dist) build, no OpenSSL, none of the dedicated AES/SHA-2/SHA-3 instruction paths compiled in */
+#define OQS_BASELINE_BUILD (!OQS_IS_SET_OQS_DIST_BUILD && !OQS_IS_SET_OQS_USE_OPENSSL && !OQS_IS_SET_OQS_USE_ARM_AES_INSTRUCTIONS && !OQS_IS_SET_OQS_USE_ARM_SHA2_INSTRUCTIONS && \
+                            !OQS_IS_SET_OQS_USE_ARM_SHA3_INSTRUCTIONS && !OQS_IS_SET_OQS_USE_AES_INSTRUCTIONS && !OQS_IS_SET_OQS_USE_SHA2_INSTRUCTIONS)
+#endif
+
 static void do_list(void) {
     char why[500], det[400]; struct utsname u; uname(&u);
     int ok = sodium_init() >= 0; (void)ok;
@@ -648,8 +716,13 @@ static void do_list(void) {
 #else
     printf("INFO,wolfssl,not built in\n");
 #endif
+    printf("INFO,baseline,%s\n", pq_sw_baseline_describe());
 #ifdef HAVE_OQS
     printf("INFO,liboqs,%s\n", OQS_VERSION_TEXT);
+    printf("INFO,liboqs_build,DIST_BUILD=%s OPENSSL=%s ARM_NEON=%s ARM_AES=%s ARM_SHA2=%s ARM_SHA3=%s X86_AES=%s X86_SHA2=%s\n",
+           BF(OQS_DIST_BUILD), BF(OQS_USE_OPENSSL), BF(OQS_USE_ARM_NEON_INSTRUCTIONS), BF(OQS_USE_ARM_AES_INSTRUCTIONS),
+           BF(OQS_USE_ARM_SHA2_INSTRUCTIONS), BF(OQS_USE_ARM_SHA3_INSTRUCTIONS), BF(OQS_USE_AES_INSTRUCTIONS), BF(OQS_USE_SHA2_INSTRUCTIONS));
+    printf("INFO,liboqs_baseline,%s\n", OQS_BASELINE_BUILD ? "yes" : "no");
 #else
     printf("INFO,liboqs,not built in\n");
 #endif
@@ -662,8 +735,8 @@ static void do_list(void) {
         why[0] = 0; det[0] = 0; int a = KEC_BACKENDS[i].avail(why, sizeof why, det, sizeof det); clean(why); clean(det);
         printf("BACKEND,keccak,%s,%d,%s,%s\n", KEC_BACKENDS[i].name, a, why, det);
     }
-    const char *pqb[] = { "liboqs_sw", "liboqs_keccak_hw" };
-    for (int i = 0; i < 2; i++) for (int o = 0; o < 2; o++) {
+    const char *pqb[] = { "liboqs_sw", "liboqs_keccak_hw", "liboqs_sw_accel" };
+    for (int i = 0; i < 3; i++) for (int o = 0; o < 2; o++) {
         why[0] = 0; det[0] = 0; int a = pq_avail(pqb[i], why, sizeof why, det, sizeof det); clean(why); clean(det);
         printf("BACKEND,%s,%s,%d,%s,%s\n", o ? "sig" : "kem", pqb[i], a, why, det);
     }
@@ -703,6 +776,8 @@ int main(int argc, char **argv) {
         const AesBackend *b = NULL; for (size_t i = 0; i < N_AES; i++) if (!strcmp(AES_BACKENDS[i].name, backend)) b = &AES_BACKENDS[i];
         if (!b) { fprintf(stderr, "pqbench: unknown aes backend %s\n", backend); return 2; }
         if (!b->avail(why, sizeof why, det, sizeof det)) { emit_skip("aes", backend, "AES-256-GCM", -1, 0, why); return 0; }
+        if (!strcmp(backend, "openssl") && !pq_sw_baseline_mode()) { fprintf(stderr, "pqbench: the baseline row \"openssl\" must not run with PQ_ACCEL=1\n"); return 2; }
+        if ((!strcmp(backend, "openssl_accel") || !strcmp(backend, "openssl_scalar")) && pq_sw_baseline_mode()) { fprintf(stderr, "pqbench: %s needs PQ_ACCEL=1 in the environment (otherwise the baseline mask applies)\n", backend); return 2; }
         if (!strcmp(backend, "openssl_scalar")) { const char *e = getenv("OPENSSL_armcap"); if (!e || strcmp(e, "0")) { fprintf(stderr, "pqbench: openssl_scalar needs OPENSSL_armcap=0 in the environment\n"); return 2; } }
         char *vs = strdup(variants), *sv, *tok;
         for (tok = strtok_r(vs, ",", &sv); tok; tok = strtok_r(NULL, ",", &sv)) {

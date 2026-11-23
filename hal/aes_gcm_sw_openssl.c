@@ -4,6 +4,14 @@
 #include <openssl/evp.h>
 #include <openssl/crypto.h>
 #include "aes_gcm_sw_openssl.h"
+#include "sw_baseline.h"
+
+/* The baseline enforcement (constructor, see sw_baseline.h) is compiled INTO this translation unit, so every program that
+ * links this OpenSSL backend gets it, whatever hand-written source list it is built from (Makefile, CMake, risk_v2/Makefile,
+ * the board build commands in the docs). sw_baseline.c is a separate file only so that tests can compile it on its own. */
+#include "sw_baseline.c"
+
+int hal_ossl_baseline_mode(void) { return pq_sw_baseline_mode(); }
 
 #define TAG 16
 #define CHUNK ((size_t)1 << 30)      /* EVP_*Update take an int length: feed large inputs in pieces */
