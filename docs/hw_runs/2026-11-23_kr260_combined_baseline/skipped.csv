@@ -1,0 +1,29 @@
+section,op,backend,algorithm,size_bytes,sessions,reason
+aes_grid,aes,wolfcrypt,AES-256-GCM,all,all,wolfSSL not found at build time (no libwolfssl.a / headers)
+aes_sweeps,aes,wolfcrypt,AES-256-GCM,all,all,wolfSSL not found at build time (no libwolfssl.a / headers)
+keccak,keccak,keccak_hw,SHA3-256,16,1,not all calls ran on the FPGA (hw_calls=0 sw_calls=145450 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw,SHA3-256,16,4,not all calls ran on the FPGA (hw_calls=0 sw_calls=77657 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw,SHA3-256,64,1,not all calls ran on the FPGA (hw_calls=0 sw_calls=142329 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw,SHA3-256,64,4,not all calls ran on the FPGA (hw_calls=0 sw_calls=74040 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw,SHA3-256,256,1,not all calls ran on the FPGA (hw_calls=0 sw_calls=76823 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw,SHA3-256,256,4,not all calls ran on the FPGA (hw_calls=0 sw_calls=52276 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw,SHAKE128,16,1,not all calls ran on the FPGA (hw_calls=0 sw_calls=146308 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw,SHAKE128,16,4,not all calls ran on the FPGA (hw_calls=0 sw_calls=78012 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw,SHAKE128,64,1,not all calls ran on the FPGA (hw_calls=0 sw_calls=141967 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw,SHAKE128,64,4,not all calls ran on the FPGA (hw_calls=0 sw_calls=75417 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw,SHAKE128,256,1,not all calls ran on the FPGA (hw_calls=0 sw_calls=76738 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw,SHAKE128,256,4,not all calls ran on the FPGA (hw_calls=0 sw_calls=51738 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw_async,SHA3-256,16,1,not all calls ran on the FPGA (hw_calls=0 sw_calls=147553 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw_async,SHA3-256,16,4,not all calls ran on the FPGA (hw_calls=0 sw_calls=79021 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw_async,SHA3-256,64,1,not all calls ran on the FPGA (hw_calls=0 sw_calls=143738 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw_async,SHA3-256,64,4,not all calls ran on the FPGA (hw_calls=0 sw_calls=76745 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw_async,SHA3-256,256,1,not all calls ran on the FPGA (hw_calls=0 sw_calls=76711 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw_async,SHA3-256,256,4,not all calls ran on the FPGA (hw_calls=0 sw_calls=51520 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw_async,SHAKE128,16,1,not all calls ran on the FPGA (hw_calls=0 sw_calls=148049 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw_async,SHAKE128,16,4,not all calls ran on the FPGA (hw_calls=0 sw_calls=79689 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw_async,SHAKE128,64,1,not all calls ran on the FPGA (hw_calls=0 sw_calls=143428 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw_async,SHAKE128,64,4,not all calls ran on the FPGA (hw_calls=0 sw_calls=75995 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw_async,SHAKE128,256,1,not all calls ran on the FPGA (hw_calls=0 sw_calls=76889 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+keccak,keccak,keccak_hw_async,SHAKE128,256,4,not all calls ran on the FPGA (hw_calls=0 sw_calls=51457 hw_fail=0 hw_busy=0); numbers would not be hardware numbers; cell discarded
+pq,kem,liboqs_sw_accel,ML-KEM-768,all,all,no second binary: the default liboqs was not found or the baseline liboqs is missing (then liboqs_sw is already the default build)
+pq,sig,liboqs_sw_accel,ML-DSA-65,all,all,no second binary: the default liboqs was not found or the baseline liboqs is missing (then liboqs_sw is already the default build)

@@ -1,0 +1,162 @@
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench list --board kr260_combined
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend libsodium --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=libsodium HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=openssl HAL software AES backend: openssl
+
+$ PQ_ACCEL=1 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_accel --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=openssl_accel HAL software AES backend: openssl
+
+$ OPENSSL_armcap=0 PQ_ACCEL=1 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_scalar --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=openssl_scalar HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend axi_lite --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=axi_lite HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_poll --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=dma_poll HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2,4,8,16,32 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_irq stats (cumulative): jobs=78055 fast=78055 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=78055 presleep=0 poll_us=175757
+dma_irq stats (cumulative): jobs=127910 fast=127910 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=127910 presleep=0 poll_us=432008
+dma_irq stats (cumulative): jobs=177760 fast=177760 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=177760 presleep=0 poll_us=689945
+dma_irq stats (cumulative): jobs=227854 fast=227854 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=227854 presleep=0 poll_us=949850
+dma_irq stats (cumulative): jobs=278415 fast=278415 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=278415 presleep=0 poll_us=1208448
+dma_irq stats (cumulative): jobs=329734 fast=329734 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=329734 presleep=0 poll_us=1465504
+dma_irq stats (cumulative): jobs=405577 fast=405577 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=405577 presleep=0 poll_us=1637478
+dma_irq stats (cumulative): jobs=465826 fast=465826 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=465826 presleep=0 poll_us=1808895
+dma_irq stats (cumulative): jobs=515426 fast=515426 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=515426 presleep=0 poll_us=2036664
+dma_irq stats (cumulative): jobs=563306 fast=563306 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=563306 presleep=0 poll_us=2279310
+dma_irq stats (cumulative): jobs=611328 fast=611328 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=611328 presleep=0 poll_us=2524138
+dma_irq stats (cumulative): jobs=660111 fast=660111 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=660111 presleep=0 poll_us=2768728
+dma_irq stats (cumulative): jobs=714181 fast=714181 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=714181 presleep=0 poll_us=2915069
+dma_irq stats (cumulative): jobs=759960 fast=759960 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=759960 presleep=0 poll_us=3056054
+dma_irq stats (cumulative): jobs=805021 fast=805021 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=805021 presleep=0 poll_us=3204614
+dma_irq stats (cumulative): jobs=853114 fast=853114 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=853114 presleep=0 poll_us=3323950
+dma_irq stats (cumulative): jobs=897349 fast=897349 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=897349 presleep=0 poll_us=3480754
+dma_irq stats (cumulative): jobs=946062 fast=946062 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=946062 presleep=0 poll_us=3600940
+dma_irq stats (cumulative): jobs=972733 fast=972733 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=972733 presleep=0 poll_us=3692558
+dma_irq stats (cumulative): jobs=998335 fast=998335 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=998335 presleep=0 poll_us=3770041
+dma_irq stats (cumulative): jobs=1023510 fast=1023510 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1023510 presleep=0 poll_us=3855531
+dma_irq stats (cumulative): jobs=1048862 fast=1048862 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1048862 presleep=0 poll_us=3938888
+dma_irq stats (cumulative): jobs=1074428 fast=1074428 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1074428 presleep=0 poll_us=4017980
+dma_irq stats (cumulative): jobs=1100120 fast=1100120 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1100120 presleep=0 poll_us=4098906
+dma_irq stats (cumulative): jobs=1162048 fast=1162048 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1162048 presleep=0 poll_us=4404260
+dma_irq stats (cumulative): jobs=1212407 fast=1212407 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1212407 presleep=0 poll_us=4676704
+dma_irq stats (cumulative): jobs=1263634 fast=1263634 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1263634 presleep=0 poll_us=4953655
+dma_irq stats (cumulative): jobs=1313519 fast=1313519 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1313519 presleep=0 poll_us=5234603
+dma_irq stats (cumulative): jobs=1360095 fast=1360095 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1360095 presleep=0 poll_us=5533094
+dma_irq stats (cumulative): jobs=1411004 fast=1411004 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1411004 presleep=0 poll_us=5811931
+dma_irq stats (cumulative): jobs=1444176 fast=1444176 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1444176 presleep=0 poll_us=6244278
+dma_irq stats (cumulative): jobs=1475692 fast=1475692 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1475692 presleep=0 poll_us=6644888
+dma_irq stats (cumulative): jobs=1506729 fast=1506729 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1506729 presleep=0 poll_us=7045931
+dma_irq stats (cumulative): jobs=1536379 fast=1536379 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1536379 presleep=0 poll_us=7451548
+dma_irq stats (cumulative): jobs=1566159 fast=1566159 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1566159 presleep=0 poll_us=7858227
+dma_irq stats (cumulative): jobs=1597073 fast=1597073 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1597073 presleep=0 poll_us=8264622
+dma_irq stats (cumulative): jobs=1609365 fast=1609365 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1609365 presleep=0 poll_us=8806893
+dma_irq stats (cumulative): jobs=1621070 fast=1621070 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1621070 presleep=0 poll_us=9333242
+dma_irq stats (cumulative): jobs=1632882 fast=1632882 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1632882 presleep=0 poll_us=9858348
+dma_irq stats (cumulative): jobs=1644759 fast=1644759 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1644759 presleep=0 poll_us=10384750
+dma_irq stats (cumulative): jobs=1656806 fast=1656806 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1656806 presleep=0 poll_us=10912611
+dma_irq stats (cumulative): jobs=1668643 fast=1668643 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1668643 presleep=0 poll_us=11444230
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend libsodium --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=libsodium HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=openssl HAL software AES backend: openssl
+
+$ PQ_ACCEL=1 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_accel --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=openssl_accel HAL software AES backend: openssl
+
+$ OPENSSL_armcap=0 PQ_ACCEL=1 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_scalar --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=openssl_scalar HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend axi_lite --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=axi_lite HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_poll --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=dma_poll HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_irq stats (cumulative): jobs=27460 fast=27460 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=27460 presleep=0 poll_us=80246
+dma_irq stats (cumulative): jobs=39901 fast=39901 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=39901 presleep=0 poll_us=621657
+dma_irq stats (cumulative): jobs=66623 fast=66623 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=66623 presleep=0 poll_us=699948
+dma_irq stats (cumulative): jobs=77807 fast=77807 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=77807 presleep=0 poll_us=1186832
+dma_irq stats (cumulative): jobs=105108 fast=105108 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=105108 presleep=0 poll_us=1266771
+dma_irq stats (cumulative): jobs=117539 fast=117539 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=117539 presleep=0 poll_us=1807627
+dma_irq stats (cumulative): jobs=144809 fast=144809 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=144809 presleep=0 poll_us=1887714
+dma_irq stats (cumulative): jobs=157229 fast=157229 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=157229 presleep=0 poll_us=2428065
+dma_irq stats (cumulative): jobs=184492 fast=184492 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=184492 presleep=0 poll_us=2507957
+dma_irq stats (cumulative): jobs=196598 fast=196598 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=196598 presleep=0 poll_us=3035167
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_sw --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=keccak backend=keccak_sw HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_openssl --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=keccak backend=keccak_openssl HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_hw --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=keccak backend=keccak_hw HAL software AES backend: openssl
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_hw_async --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=keccak backend=keccak_hw_async HAL software AES backend: openssl
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op kem --backend liboqs_sw --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=kem backend=liboqs_sw HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op kem --backend liboqs_keccak_hw --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=kem backend=liboqs_keccak_hw HAL software AES backend: openssl
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op sig --backend liboqs_sw --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=sig backend=liboqs_sw HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op sig --backend liboqs_keccak_hw --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=sig backend=liboqs_keccak_hw HAL software AES backend: openssl
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
