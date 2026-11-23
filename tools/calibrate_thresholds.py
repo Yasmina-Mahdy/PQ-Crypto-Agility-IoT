@@ -21,7 +21,7 @@ picks AXI-Lite for small and DMA for large messages; Keccak: keccak_hw). Overrid
 
 PRIMARY software row = the unaccelerated software baseline, NOT the best software (libsodium with the CPU's AES instructions
 is never used as the reference: the thesis claim is "hardware vs. no acceleration"). It is found, in this order, as: the rows
-flagged in a `primary` column (if the CSV has one), else the first backend of PRIMARY_PREFS present. There is no silent
+flagged in a `primary` column (if the CSV has one), else the rows with tier == "baseline" (the benchmark's `tier` column; PRIMARY_PREFS order breaks a tie between several), else the first backend of PRIMARY_PREFS present. There is no silent
 fallback to another software row: when none is found the tool stops and lists the backends it saw (name one with --primary-aes /
 --primary-keccak). The default AES list ends with openssl_scalar (OpenSSL with the ARM CPU features switched off), the
 unaccelerated row older runs already contain; Keccak's keccak_sw is the portable C sponge, unaccelerated by construction.
@@ -62,7 +62,7 @@ def read_rows(path):
     return rows
 
 
-def times_us(rows, eng, board, backend_set, args, primary_flag=False):
+def times_us(rows, eng, board, backend_set, args, primary_flag=False, tier=None):
     """{backend: {size: us per call}} from the single-session throughput rows."""
     e = ENGINES[eng]
     out = collections.defaultdict(dict)
@@ -75,6 +75,9 @@ def times_us(rows, eng, board, backend_set, args, primary_flag=False):
             continue
         if primary_flag:
             if str(r.get("primary", "")).strip().lower() not in ("1", "yes", "true", "y"):
+                continue
+        elif tier is not None:
+            if str(r.get("tier", "")).strip().lower() != tier:
                 continue
         elif r["backend"] not in backend_set:
             continue
@@ -101,6 +104,11 @@ def find_primary(rows, eng, board, args):
         name = sorted(flagged)[0]
         return name, flagged[name]
     names = ENGINES[eng]["prefs"]
+    if "tier" in rows[0]:                       # the benchmark's own tier column (tier == "baseline") beats any name-based guess
+        base = times_us(rows, eng, board, None, args, tier="baseline")
+        if base:
+            name = next((n for n in names if n in base), sorted(base)[0])
+            return name, base[name]
     t = times_us(rows, eng, board, set(names), args)
     for n in names:
         if n in t:
