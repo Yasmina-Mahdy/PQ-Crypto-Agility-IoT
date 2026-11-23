@@ -132,5 +132,6 @@ void aes_gcm_sim_dma_write(uint32_t off, uint32_t v) {
     if (off == 0x30) atomic_store(&fk_s2mm_dmacr, v);
     if (off == 0x34 && (v & (1u << 12))) { atomic_store(&fk_done, 0); atomic_fetch_add(&fk_ioc_clears, 1); }
 }
-int aes_gcm_sim_dma_buffer(uint8_t **virt, uint64_t *phys, size_t *size) { *virt = fk_buf; *phys = 0x10000000u; *size = sizeof fk_buf; return 0; }
+static uint8_t *fk_cpu_view;                 /* optional: the CPU's (cacheable) view of the buffer; the engine always uses fk_buf (DRAM) */
+int aes_gcm_sim_dma_buffer(uint8_t **virt, uint64_t *phys, size_t *size) { *virt = fk_cpu_view ? fk_cpu_view : fk_buf; *phys = 0x10000000u; *size = sizeof fk_buf; return 0; }
 #endif

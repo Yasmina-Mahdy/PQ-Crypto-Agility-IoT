@@ -45,6 +45,7 @@ static void engine_end(void) { fk_join(); hal_aes_gcm_dma_irq_reset_for_test(-1,
 static void scenario(unsigned delay_us) { atomic_store(&fk_scn.delay_us, (int)delay_us); atomic_store(&fk_scn.stuck, 0); atomic_store(&fk_scn.fire, 1); fk_scn.uio = &U; }
 
 int main(void) {
+    setenv("PQ_PERCALL", "old", 1);       /* this test pins the register counts of the BASELINE path (28 writes, MM2S status read); the new counts are tested in test_percall_aes */
     printf("=== test_pollwin ===\n");
     if (sodium_init() < 0) return 1;
     unsetenv("PQ_BOARD"); unsetenv("PQ_POLL_MODE"); unsetenv("PQ_DMA_OPT"); unsetenv("PQ_DMA_PROFILE"); unsetenv("AES_GCM_DMA_CACHED"); unsetenv("AES_GCM_DMA_IRQ");
