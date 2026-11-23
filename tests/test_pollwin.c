@@ -54,16 +54,20 @@ int main(void) {
     pq_model_t ka = pq_model_aes(&PQ_BOARD_KR260_COMBINED), kk = pq_model_keccak(&PQ_BOARD_KR260_COMBINED), pa = pq_model_aes(&PQ_BOARD_PYNQZ2);
     double t64 = pq_model_expected_us(&ka, 65536, 65552);
     printf("        KR260 AES 64 KB: %.1f us\n", t64);
-    CHECK("KR260 AES 64 KB is about 126 us (3 cycles/block at 100 MHz)", near(t64, 126.0, 0.03));
+    CHECK("KR260 combined AES 64 KB is about 64 us (fitted 1.5 cycles/block at 100 MHz + 2.2 us setup, docs/KR260_TUNING_20261123.md)", near(t64, 63.7, 0.03));
     double kblk = pq_model_expected_us(&kk, 136 * 11, 32) - pq_model_expected_us(&kk, 136 * 10, 32);
     printf("        Keccak: %.4f us per 136 B block\n", kblk);
-    CHECK("Keccak is about 0.18 us per 136-byte block at 250 MHz (45 cycles)", near(kblk, 0.18, 0.01));
+    CHECK("KR260 combined Keccak is about 0.112 us per 136-byte block at 250 MHz (fitted 28 cycles)", near(kblk, 0.112, 0.01));
+    { pq_model_t kd = pq_model_keccak(&PQ_BOARD_PYNQZ2); double d = pq_model_expected_us(&kd, 136 * 11, 32) - pq_model_expected_us(&kd, 136 * 10, 32);
+      CHECK("the other presets keep the unfitted model (PYNQ-Z2 Keccak 45 cycles per block)", near(d, 45.0 / (kd.fclk_hz / 1e6), 0.01)); }
+    pq_model_t ka_fit = ka;
+    ka.cycles_per_unit = 3.0; ka.setup_us = 3.0;     /* section [b] below checks the strategies against the original 126 us model of a 64 KB job */
     CHECK("the model grows with the size and never goes below the AXI-width bound", pq_model_expected_us(&ka, 16, 32) < pq_model_expected_us(&ka, 4096, 4112) &&
           pq_model_expected_us(&ka, 4096, 4112) < t64);
     pq_model_t fast = ka; fast.cycles_per_unit = 0.1;
     CHECK("when the core would be faster than the link, the link bound wins (65552 B / 16 B per cycle / 100 MHz = 41 us)", near(pq_model_expected_us(&fast, 65536, 65552), 41.0, 0.02));
     CHECK("PYNQ-Z2's 64-bit HP port gives a bound twice as long (82 us), still under the 123 us the cycles need", near(pq_model_expected_us(&pa, 65536, 65552), 126.0, 0.03) && pa.axi_bytes == 8.0);
-    pq_model_t none = pq_model_aes(NULL);
+    (void)ka_fit; pq_model_t none = pq_model_aes(NULL);
     CHECK("no board: no model (valid 0, prediction 0)", !none.valid && pq_model_expected_us(&none, 100, 100) == 0.0);
 
     printf("\n[b] pq_pw_plan: the decision of every strategy (wake cost 50 us, slack 1.25)\n");

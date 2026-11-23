@@ -1,0 +1,296 @@
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench list --board kr260_combined
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+dma_profile[aes]: calls=1 per call: total=52.23 us setup=8.44 us (16%) copy_in=25.04 us (48%) sync=0.85 us (2%) wait=4.80 us (9%) copy_out=7.01 us (13%) wipe=1.39 us (3%) book=4.69 us (9%) | reg_wr=27.0 reg_rd=3.0 reg_rd_in_wait=1.0 sync_calls=0.0 sync_bytes=0
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend libsodium --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=libsodium HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=openssl HAL software AES backend: openssl
+
+$ PQ_ACCEL=1 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_accel --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=openssl_accel HAL software AES backend: openssl
+
+$ OPENSSL_armcap=0 PQ_ACCEL=1 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_scalar --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=openssl_scalar HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend axi_lite --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=axi_lite HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_profile[aes]: calls=1 per call: total=53.99 us setup=9.07 us (17%) copy_in=25.98 us (48%) sync=0.95 us (2%) wait=5.19 us (10%) copy_out=7.45 us (14%) wipe=1.01 us (2%) book=4.34 us (8%) | reg_wr=27.0 reg_rd=3.0 reg_rd_in_wait=1.0 sync_calls=0.0 sync_bytes=0
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_poll --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=dma_poll HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_profile[dma_poll enc 16 B x1]: calls=110819 per call: total=8.61 us setup=3.56 us (41%) copy_in=0.30 us (3%) sync=0.20 us (2%) wait=2.82 us (33%) copy_out=1.14 us (13%) wipe=0.20 us (2%) book=0.38 us (4%) | reg_wr=27.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=0.0 sync_bytes=0
+dma_profile[dma_poll enc 16 B x4]: calls=89281 per call: total=9.02 us setup=3.62 us (40%) copy_in=0.36 us (4%) sync=0.24 us (3%) wait=2.84 us (32%) copy_out=1.18 us (13%) wipe=0.27 us (3%) book=0.51 us (6%) | reg_wr=27.0 reg_rd=3.0 reg_rd_in_wait=2.9 sync_calls=0.0 sync_bytes=0
+dma_profile[dma_poll enc 64 B x1]: calls=98058 per call: total=10.37 us setup=3.57 us (34%) copy_in=0.46 us (4%) sync=0.21 us (2%) wait=2.82 us (27%) copy_out=2.67 us (26%) wipe=0.26 us (3%) book=0.38 us (4%) | reg_wr=27.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=0.0 sync_bytes=0
+dma_profile[dma_poll enc 64 B x4]: calls=81854 per call: total=10.52 us setup=3.58 us (34%) copy_in=0.47 us (4%) sync=0.23 us (2%) wait=2.85 us (27%) copy_out=2.66 us (25%) wipe=0.30 us (3%) book=0.44 us (4%) | reg_wr=27.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=0.0 sync_bytes=0
+dma_profile[dma_poll enc 256 B x1]: calls=66804 per call: total=17.51 us setup=3.55 us (20%) copy_in=1.22 us (7%) sync=0.21 us (1%) wait=3.10 us (18%) copy_out=8.52 us (49%) wipe=0.53 us (3%) book=0.38 us (2%) | reg_wr=27.0 reg_rd=3.0 reg_rd_in_wait=4.0 sync_calls=0.0 sync_bytes=0
+dma_profile[dma_poll enc 256 B x4]: calls=58887 per call: total=17.67 us setup=3.57 us (20%) copy_in=1.22 us (7%) sync=0.22 us (1%) wait=3.11 us (18%) copy_out=8.56 us (48%) wipe=0.57 us (3%) book=0.42 us (2%) | reg_wr=27.0 reg_rd=3.0 reg_rd_in_wait=4.0 sync_calls=0.0 sync_bytes=0
+dma_profile[dma_poll enc 1024 B x1]: calls=29763 per call: total=45.42 us setup=3.56 us (8%) copy_in=4.12 us (9%) sync=0.21 us (0%) wait=3.52 us (8%) copy_out=32.07 us (71%) wipe=1.55 us (3%) book=0.39 us (1%) | reg_wr=27.0 reg_rd=3.0 reg_rd_in_wait=2.0 sync_calls=0.0 sync_bytes=0
+dma_profile[dma_poll enc 1024 B x4]: calls=28078 per call: total=45.61 us setup=3.57 us (8%) copy_in=4.14 us (9%) sync=0.23 us (0%) wait=3.56 us (8%) copy_out=32.11 us (70%) wipe=1.59 us (3%) book=0.43 us (1%) | reg_wr=27.0 reg_rd=3.0 reg_rd_in_wait=2.0 sync_calls=0.0 sync_bytes=0
+dma_profile[dma_poll enc 4096 B x1]: calls=72785 per call: total=15.55 us setup=3.58 us (23%) copy_in=0.91 us (6%) sync=1.71 us (11%) wait=6.28 us (40%) copy_out=2.03 us (13%) wipe=0.65 us (4%) book=0.39 us (2%) | reg_wr=27.0 reg_rd=3.0 reg_rd_in_wait=1.0 sync_calls=3.0 sync_bytes=16512
+dma_profile[dma_poll enc 4096 B x4]: calls=62929 per call: total=15.77 us setup=3.57 us (23%) copy_in=0.97 us (6%) sync=1.77 us (11%) wait=6.33 us (40%) copy_out=2.02 us (13%) wipe=0.69 us (4%) book=0.41 us (3%) | reg_wr=27.0 reg_rd=3.0 reg_rd_in_wait=1.0 sync_calls=3.0 sync_bytes=16512
+dma_profile[dma_poll enc 16384 B x1]: calls=34470 per call: total=38.25 us setup=3.53 us (9%) copy_in=3.25 us (8%) sync=4.85 us (13%) wait=17.47 us (46%) copy_out=6.63 us (17%) wipe=2.13 us (6%) book=0.39 us (1%) | reg_wr=27.0 reg_rd=3.0 reg_rd_in_wait=1.0 sync_calls=3.0 sync_bytes=65664
+dma_profile[dma_poll enc 16384 B x4]: calls=31997 per call: total=38.56 us setup=3.59 us (9%) copy_in=3.32 us (9%) sync=4.99 us (13%) wait=17.34 us (45%) copy_out=6.71 us (17%) wipe=2.20 us (6%) book=0.41 us (1%) | reg_wr=27.0 reg_rd=3.0 reg_rd_in_wait=1.0 sync_calls=3.0 sync_bytes=65664
+dma_profile[dma_poll enc 65536 B x1]: calls=11061 per call: total=129.99 us setup=3.58 us (3%) copy_in=12.38 us (10%) sync=16.71 us (13%) wait=63.33 us (49%) copy_out=25.46 us (20%) wipe=8.12 us (6%) book=0.40 us (0%) | reg_wr=27.0 reg_rd=3.0 reg_rd_in_wait=1.0 sync_calls=3.0 sync_bytes=262272
+dma_profile[dma_poll enc 65536 B x4]: calls=10790 per call: total=130.69 us setup=3.59 us (3%) copy_in=12.52 us (10%) sync=16.84 us (13%) wait=63.43 us (49%) copy_out=25.73 us (20%) wipe=8.15 us (6%) book=0.43 us (0%) | reg_wr=27.0 reg_rd=3.0 reg_rd_in_wait=1.0 sync_calls=3.0 sync_bytes=262272
+dma_profile[aes]: calls=10790 per call: total=130.69 us setup=3.59 us (3%) copy_in=12.52 us (10%) sync=16.84 us (13%) wait=63.43 us (49%) copy_out=25.73 us (20%) wipe=8.15 us (6%) book=0.43 us (0%) | reg_wr=27.0 reg_rd=3.0 reg_rd_in_wait=1.0 sync_calls=3.0 sync_bytes=262272
+
+$ PQ_POLL_MODE=fixed PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_profile[dma_irq enc 16 B x1]: calls=55021 per call: total=21.28 us setup=13.07 us (61%) copy_in=0.31 us (1%) sync=0.22 us (1%) wait=5.79 us (27%) copy_out=1.18 us (6%) wipe=0.25 us (1%) book=0.45 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=4.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=55021 fast=55021 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=55021 presleep=0 poll_us=262251
+dma_profile[dma_irq enc 16 B x4]: calls=48997 per call: total=21.36 us setup=13.16 us (62%) copy_in=0.33 us (2%) sync=0.24 us (1%) wait=5.69 us (27%) copy_out=1.21 us (6%) wipe=0.27 us (1%) book=0.47 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=4.1 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=104018 fast=104018 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=104018 presleep=0 poll_us=489514
+dma_profile[dma_irq enc 64 B x1]: calls=66435 per call: total=16.84 us setup=9.13 us (54%) copy_in=0.46 us (3%) sync=0.22 us (1%) wait=3.68 us (22%) copy_out=2.64 us (16%) wipe=0.28 us (2%) book=0.44 us (3%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=170453 fast=170453 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=170453 presleep=0 poll_us=667930
+dma_profile[dma_irq enc 64 B x4]: calls=53928 per call: total=18.82 us setup=10.75 us (57%) copy_in=0.46 us (2%) sync=0.24 us (1%) wait=3.94 us (21%) copy_out=2.65 us (14%) wipe=0.31 us (2%) book=0.46 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=224381 fast=224381 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=224381 presleep=0 poll_us=826008
+dma_profile[dma_irq enc 256 B x1]: calls=54023 per call: total=22.11 us setup=7.95 us (36%) copy_in=1.21 us (5%) sync=0.22 us (1%) wait=3.25 us (15%) copy_out=8.51 us (38%) wipe=0.55 us (2%) book=0.43 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=278404 fast=278404 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=278404 presleep=0 poll_us=947897
+dma_profile[dma_irq enc 256 B x4]: calls=46556 per call: total=23.47 us setup=9.05 us (39%) copy_in=1.22 us (5%) sync=0.24 us (1%) wait=3.33 us (14%) copy_out=8.59 us (37%) wipe=0.58 us (2%) book=0.46 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=324960 fast=324960 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=324960 presleep=0 poll_us=1056499
+dma_profile[dma_irq enc 1024 B x1]: calls=26579 per call: total=50.73 us setup=8.34 us (16%) copy_in=4.13 us (8%) sync=0.22 us (0%) wait=3.95 us (8%) copy_out=32.08 us (63%) wipe=1.58 us (3%) book=0.44 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=7.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=351539 fast=351539 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=351539 presleep=0 poll_us=1134853
+dma_profile[dma_irq enc 1024 B x4]: calls=24910 per call: total=51.49 us setup=8.92 us (17%) copy_in=4.13 us (8%) sync=0.24 us (0%) wait=4.00 us (8%) copy_out=32.13 us (62%) wipe=1.61 us (3%) book=0.46 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=7.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=376449 fast=376449 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=376449 presleep=0 poll_us=1209419
+dma_profile[dma_irq enc 4096 B x1]: calls=59018 per call: total=19.58 us setup=8.01 us (41%) copy_in=0.99 us (5%) sync=1.73 us (9%) wait=5.72 us (29%) copy_out=2.04 us (10%) wipe=0.67 us (3%) book=0.43 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=12.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=435467 fast=435467 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=435467 presleep=0 poll_us=1487910
+dma_profile[dma_irq enc 4096 B x4]: calls=50694 per call: total=20.59 us setup=8.65 us (42%) copy_in=0.99 us (5%) sync=1.80 us (9%) wait=5.93 us (29%) copy_out=2.07 us (10%) wipe=0.70 us (3%) book=0.45 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=12.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=486161 fast=486161 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=486161 presleep=0 poll_us=1737407
+dma_profile[dma_irq enc 16384 B x1]: calls=32063 per call: total=40.71 us setup=9.12 us (22%) copy_in=3.29 us (8%) sync=4.95 us (12%) wait=14.00 us (34%) copy_out=6.74 us (17%) wipe=2.17 us (5%) book=0.44 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=33.8 sync_calls=3.0 sync_bytes=65664
+dma_irq stats (cumulative): jobs=518224 fast=518224 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=518224 presleep=0 poll_us=2153471
+dma_profile[dma_irq enc 16384 B x4]: calls=28990 per call: total=42.33 us setup=10.17 us (24%) copy_in=3.32 us (8%) sync=5.01 us (12%) wait=14.47 us (34%) copy_out=6.72 us (16%) wipe=2.20 us (5%) book=0.46 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=33.8 sync_calls=3.0 sync_bytes=65664
+dma_irq stats (cumulative): jobs=547214 fast=547214 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=547214 presleep=0 poll_us=2543558
+dma_profile[dma_irq enc 65536 B x1]: calls=12096 per call: total=117.82 us setup=9.45 us (8%) copy_in=12.36 us (10%) sync=16.73 us (14%) wait=45.15 us (38%) copy_out=25.52 us (22%) wipe=8.16 us (7%) book=0.45 us (0%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=122.0 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=559310 fast=559310 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=559310 presleep=0 poll_us=3077380
+dma_profile[dma_irq enc 65536 B x4]: calls=11620 per call: total=119.90 us setup=10.63 us (9%) copy_in=12.43 us (10%) sync=16.74 us (14%) wait=45.75 us (38%) copy_out=25.77 us (21%) wipe=8.13 us (7%) book=0.46 us (0%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=120.4 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=570930 fast=570930 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=570930 presleep=0 poll_us=3597049
+dma_profile[aes]: calls=11620 per call: total=119.90 us setup=10.63 us (9%) copy_in=12.43 us (10%) sync=16.74 us (14%) wait=45.75 us (38%) copy_out=25.77 us (21%) wipe=8.13 us (7%) book=0.46 us (0%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=120.4 sync_calls=3.0 sync_bytes=262272
+
+$ PQ_POLL_MODE=wakecost PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_profile[dma_irq enc 16 B x1]: calls=80666 per call: total=13.10 us setup=7.90 us (60%) copy_in=0.29 us (2%) sync=0.21 us (2%) wait=2.89 us (22%) copy_out=1.14 us (9%) wipe=0.23 us (2%) book=0.42 us (3%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=4.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=80666 fast=80666 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=80666 presleep=0 poll_us=152290
+dma_profile[dma_irq enc 16 B x4]: calls=48481 per call: total=21.76 us setup=13.38 us (61%) copy_in=0.32 us (1%) sync=0.24 us (1%) wait=5.90 us (27%) copy_out=1.20 us (5%) wipe=0.27 us (1%) book=0.47 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=4.1 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=129147 fast=129147 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=129147 presleep=0 poll_us=385619
+dma_profile[dma_irq enc 64 B x1]: calls=70718 per call: total=15.66 us setup=8.43 us (54%) copy_in=0.46 us (3%) sync=0.22 us (1%) wait=3.24 us (21%) copy_out=2.62 us (17%) wipe=0.28 us (2%) book=0.42 us (3%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=199865 fast=199865 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=199865 presleep=0 poll_us=543060
+dma_profile[dma_irq enc 64 B x4]: calls=52449 per call: total=19.68 us setup=11.11 us (56%) copy_in=0.47 us (2%) sync=0.24 us (1%) wait=4.43 us (22%) copy_out=2.67 us (14%) wipe=0.31 us (2%) book=0.46 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=252314 fast=252314 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=252314 presleep=0 poll_us=715373
+dma_profile[dma_irq enc 256 B x1]: calls=51791 per call: total=23.38 us setup=8.70 us (37%) copy_in=1.21 us (5%) sync=0.22 us (1%) wait=3.71 us (16%) copy_out=8.55 us (37%) wipe=0.56 us (2%) book=0.43 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=304105 fast=304105 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=304105 presleep=0 poll_us=855333
+dma_profile[dma_irq enc 256 B x4]: calls=42635 per call: total=26.30 us setup=10.75 us (41%) copy_in=1.23 us (5%) sync=0.24 us (1%) wait=4.45 us (17%) copy_out=8.60 us (33%) wipe=0.59 us (2%) book=0.46 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=346740 fast=346740 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=346740 presleep=0 poll_us=1000507
+dma_profile[dma_irq enc 1024 B x1]: calls=26621 per call: total=50.77 us setup=8.40 us (17%) copy_in=4.12 us (8%) sync=0.22 us (0%) wait=3.94 us (8%) copy_out=32.08 us (63%) wipe=1.58 us (3%) book=0.43 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=7.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=373361 fast=373361 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=373361 presleep=0 poll_us=1078502
+dma_profile[dma_irq enc 1024 B x4]: calls=25037 per call: total=51.27 us setup=8.72 us (17%) copy_in=4.15 us (8%) sync=0.24 us (0%) wait=3.96 us (8%) copy_out=32.14 us (63%) wipe=1.60 us (3%) book=0.45 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=7.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=398398 fast=398398 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=398398 presleep=0 poll_us=1152087
+dma_profile[dma_irq enc 4096 B x1]: calls=59417 per call: total=19.54 us setup=7.97 us (41%) copy_in=0.98 us (5%) sync=1.73 us (9%) wait=5.72 us (29%) copy_out=2.04 us (10%) wipe=0.67 us (3%) book=0.42 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=12.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=457815 fast=457815 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=457815 presleep=0 poll_us=1431638
+dma_profile[dma_irq enc 4096 B x4]: calls=49981 per call: total=21.03 us setup=8.90 us (42%) copy_in=1.01 us (5%) sync=1.81 us (9%) wait=6.09 us (29%) copy_out=2.07 us (10%) wipe=0.70 us (3%) book=0.44 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=12.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=507796 fast=507796 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=507796 presleep=0 poll_us=1684587
+dma_profile[dma_irq enc 16384 B x1]: calls=33271 per call: total=39.17 us setup=8.15 us (21%) copy_in=3.31 us (8%) sync=4.95 us (13%) wait=13.42 us (34%) copy_out=6.73 us (17%) wipe=2.18 us (6%) book=0.43 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=33.8 sync_calls=3.0 sync_bytes=65664
+dma_irq stats (cumulative): jobs=541067 fast=541067 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=541067 presleep=0 poll_us=2097231
+dma_profile[dma_irq enc 16384 B x4]: calls=30028 per call: total=40.77 us setup=9.10 us (22%) copy_in=3.35 us (8%) sync=5.02 us (12%) wait=13.89 us (34%) copy_out=6.75 us (17%) wipe=2.20 us (5%) book=0.45 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=33.8 sync_calls=3.0 sync_bytes=65664
+dma_irq stats (cumulative): jobs=571095 fast=571095 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=571095 presleep=0 poll_us=2483325
+dma_profile[dma_irq enc 65536 B x1]: calls=9812 per call: total=145.75 us setup=8.70 us (6%) copy_in=12.36 us (8%) sync=16.82 us (12%) wait=73.67 us (51%) copy_out=25.50 us (17%) wipe=8.20 us (6%) book=0.51 us (0%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=580907 fast=571095 slept=9812 irq=9812 missed_irq=0 timeouts=0 spurious=0 rearms=590719 presleep=0 poll_us=2491337
+dma_profile[dma_irq enc 65536 B x4]: calls=9597 per call: total=146.03 us setup=8.73 us (6%) copy_in=12.89 us (9%) sync=16.86 us (12%) wait=73.30 us (50%) copy_out=25.53 us (17%) wipe=8.19 us (6%) book=0.53 us (0%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=590504 fast=571095 slept=19409 irq=19409 missed_irq=0 timeouts=0 spurious=0 rearms=609913 presleep=0 poll_us=2498960
+dma_profile[aes]: calls=9597 per call: total=146.03 us setup=8.73 us (6%) copy_in=12.89 us (9%) sync=16.86 us (12%) wait=73.30 us (50%) copy_out=25.53 us (17%) wipe=8.19 us (6%) book=0.53 us (0%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=3.0 sync_bytes=262272
+
+$ PQ_POLL_MODE=predict PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_profile[dma_irq enc 16 B x1]: calls=80471 per call: total=13.14 us setup=7.93 us (60%) copy_in=0.29 us (2%) sync=0.22 us (2%) wait=2.90 us (22%) copy_out=1.15 us (9%) wipe=0.23 us (2%) book=0.42 us (3%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=4.1 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=80471 fast=80471 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=80471 presleep=0 poll_us=152365
+dma_profile[dma_irq enc 16 B x4]: calls=48789 per call: total=21.63 us setup=13.30 us (61%) copy_in=0.32 us (1%) sync=0.24 us (1%) wait=5.84 us (27%) copy_out=1.19 us (6%) wipe=0.27 us (1%) book=0.47 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=4.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=129260 fast=129260 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=129260 presleep=0 poll_us=385146
+dma_profile[dma_irq enc 64 B x1]: calls=71071 per call: total=15.57 us setup=8.33 us (53%) copy_in=0.46 us (3%) sync=0.22 us (1%) wait=3.23 us (21%) copy_out=2.63 us (17%) wipe=0.28 us (2%) book=0.43 us (3%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=200331 fast=200331 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=200331 presleep=0 poll_us=543730
+dma_profile[dma_irq enc 64 B x4]: calls=53697 per call: total=19.05 us setup=10.80 us (57%) copy_in=0.46 us (2%) sync=0.24 us (1%) wait=4.11 us (22%) copy_out=2.67 us (14%) wipe=0.31 us (2%) book=0.46 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=254028 fast=254028 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=254028 presleep=0 poll_us=707090
+dma_profile[dma_irq enc 256 B x1]: calls=54415 per call: total=22.05 us setup=7.87 us (36%) copy_in=1.21 us (5%) sync=0.22 us (1%) wait=3.25 us (15%) copy_out=8.54 us (39%) wipe=0.55 us (3%) book=0.42 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=308443 fast=308443 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=308443 presleep=0 poll_us=829054
+dma_profile[dma_irq enc 256 B x4]: calls=41628 per call: total=27.15 us setup=11.38 us (42%) copy_in=1.22 us (4%) sync=0.24 us (1%) wait=4.67 us (17%) copy_out=8.59 us (32%) wipe=0.59 us (2%) book=0.46 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=350071 fast=350071 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=350071 presleep=0 poll_us=980259
+dma_profile[dma_irq enc 1024 B x1]: calls=25915 per call: total=52.24 us setup=9.29 us (18%) copy_in=4.13 us (8%) sync=0.22 us (0%) wait=4.48 us (9%) copy_out=32.10 us (61%) wipe=1.59 us (3%) book=0.43 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=7.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=375986 fast=375986 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=375986 presleep=0 poll_us=1069850
+dma_profile[dma_irq enc 1024 B x4]: calls=24776 per call: total=51.86 us setup=9.05 us (17%) copy_in=4.15 us (8%) sync=0.24 us (0%) wait=4.18 us (8%) copy_out=32.18 us (62%) wipe=1.61 us (3%) book=0.45 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=7.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=400762 fast=400762 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=400762 presleep=0 poll_us=1148323
+dma_profile[dma_irq enc 4096 B x1]: calls=44067 per call: total=27.97 us setup=13.22 us (47%) copy_in=1.03 us (4%) sync=1.78 us (6%) wait=8.69 us (31%) copy_out=2.09 us (7%) wipe=0.70 us (2%) book=0.45 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=12.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=444829 fast=444829 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=444829 presleep=0 poll_us=1484368
+dma_profile[dma_irq enc 4096 B x4]: calls=51344 per call: total=20.31 us setup=8.44 us (42%) copy_in=0.98 us (5%) sync=1.81 us (9%) wait=5.84 us (29%) copy_out=2.08 us (10%) wipe=0.70 us (3%) book=0.45 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=12.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=496173 fast=496173 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=496173 presleep=0 poll_us=1731790
+dma_profile[dma_irq enc 16384 B x1]: calls=31911 per call: total=40.92 us setup=9.14 us (22%) copy_in=3.36 us (8%) sync=4.98 us (12%) wait=14.00 us (34%) copy_out=6.77 us (17%) wipe=2.21 us (5%) book=0.45 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=33.8 sync_calls=3.0 sync_bytes=65664
+dma_irq stats (cumulative): jobs=528084 fast=528084 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=528084 presleep=0 poll_us=2145546
+dma_profile[dma_irq enc 16384 B x4]: calls=30596 per call: total=39.96 us setup=8.62 us (22%) copy_in=3.35 us (8%) sync=5.00 us (13%) wait=13.59 us (34%) copy_out=6.75 us (17%) wipe=2.20 us (5%) book=0.46 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=33.8 sync_calls=3.0 sync_bytes=65664
+dma_irq stats (cumulative): jobs=558680 fast=558680 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=558680 presleep=0 poll_us=2529908
+dma_profile[dma_irq enc 65536 B x1]: calls=11639 per call: total=122.48 us setup=12.31 us (10%) copy_in=12.38 us (10%) sync=16.77 us (14%) wait=46.96 us (38%) copy_out=25.42 us (21%) wipe=8.17 us (7%) book=0.46 us (0%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=121.6 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=570319 fast=570319 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=570319 presleep=0 poll_us=3064178
+dma_profile[dma_irq enc 65536 B x4]: calls=11771 per call: total=118.44 us setup=9.67 us (8%) copy_in=12.45 us (11%) sync=16.69 us (14%) wait=45.21 us (38%) copy_out=25.83 us (22%) wipe=8.13 us (7%) book=0.47 us (0%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=120.0 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=582090 fast=582090 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=582090 presleep=0 poll_us=3584163
+dma_profile[aes]: calls=11771 per call: total=118.44 us setup=9.67 us (8%) copy_in=12.45 us (11%) sync=16.69 us (14%) wait=45.21 us (38%) copy_out=25.83 us (22%) wipe=8.13 us (7%) book=0.47 us (0%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=120.0 sync_calls=3.0 sync_bytes=262272
+
+$ PQ_POLL_MODE=sleeppoll PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_profile[dma_irq enc 16 B x1]: calls=70107 per call: total=15.70 us setup=9.53 us (61%) copy_in=0.30 us (2%) sync=0.22 us (1%) wait=3.82 us (24%) copy_out=1.15 us (7%) wipe=0.24 us (2%) book=0.44 us (3%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=4.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=70107 fast=70107 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=70107 presleep=0 poll_us=195460
+dma_profile[dma_irq enc 16 B x4]: calls=48760 per call: total=21.56 us setup=13.26 us (62%) copy_in=0.32 us (1%) sync=0.24 us (1%) wait=5.80 us (27%) copy_out=1.19 us (6%) wipe=0.27 us (1%) book=0.48 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=4.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=118867 fast=118867 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=118867 presleep=0 poll_us=426504
+dma_profile[dma_irq enc 64 B x1]: calls=66419 per call: total=16.92 us setup=9.21 us (54%) copy_in=0.46 us (3%) sync=0.22 us (1%) wait=3.68 us (22%) copy_out=2.63 us (16%) wipe=0.28 us (2%) book=0.44 us (3%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=185286 fast=185286 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=185286 presleep=0 poll_us=600872
+dma_profile[dma_irq enc 64 B x4]: calls=52640 per call: total=19.52 us setup=11.05 us (57%) copy_in=0.47 us (2%) sync=0.24 us (1%) wait=4.33 us (22%) copy_out=2.67 us (14%) wipe=0.31 us (2%) book=0.47 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=237926 fast=237926 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=237926 presleep=0 poll_us=769484
+dma_profile[dma_irq enc 256 B x1]: calls=54187 per call: total=22.10 us setup=7.92 us (36%) copy_in=1.21 us (5%) sync=0.22 us (1%) wait=3.26 us (15%) copy_out=8.52 us (39%) wipe=0.55 us (2%) book=0.43 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=292113 fast=292113 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=292113 presleep=0 poll_us=891101
+dma_profile[dma_irq enc 256 B x4]: calls=45881 per call: total=23.98 us setup=9.30 us (39%) copy_in=1.22 us (5%) sync=0.24 us (1%) wait=3.58 us (15%) copy_out=8.59 us (36%) wipe=0.59 us (2%) book=0.46 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=337994 fast=337994 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=337994 presleep=0 poll_us=1008612
+dma_profile[dma_irq enc 1024 B x1]: calls=25207 per call: total=53.69 us setup=10.14 us (19%) copy_in=4.13 us (8%) sync=0.22 us (0%) wait=5.02 us (9%) copy_out=32.15 us (60%) wipe=1.59 us (3%) book=0.45 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=7.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=363201 fast=363201 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=363201 presleep=0 poll_us=1109306
+dma_profile[dma_irq enc 1024 B x4]: calls=25002 per call: total=51.35 us setup=8.81 us (17%) copy_in=4.14 us (8%) sync=0.24 us (0%) wait=3.96 us (8%) copy_out=32.14 us (63%) wipe=1.60 us (3%) book=0.46 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=7.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=388203 fast=388203 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=388203 presleep=0 poll_us=1182934
+dma_profile[dma_irq enc 4096 B x1]: calls=56283 per call: total=20.81 us setup=8.75 us (42%) copy_in=0.95 us (5%) sync=1.75 us (8%) wait=6.18 us (30%) copy_out=2.06 us (10%) wipe=0.68 us (3%) book=0.44 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=12.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=444486 fast=444486 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=444486 presleep=0 poll_us=1473776
+dma_profile[dma_irq enc 4096 B x4]: calls=49103 per call: total=21.60 us setup=9.25 us (43%) copy_in=0.99 us (5%) sync=1.82 us (8%) wait=6.30 us (29%) copy_out=2.09 us (10%) wipe=0.71 us (3%) book=0.45 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=12.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=493589 fast=493589 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=493589 presleep=0 poll_us=1732141
+dma_profile[dma_irq enc 16384 B x1]: calls=33174 per call: total=39.29 us setup=8.15 us (21%) copy_in=3.36 us (9%) sync=4.94 us (13%) wait=13.47 us (34%) copy_out=6.75 us (17%) wipe=2.18 us (6%) book=0.45 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=33.8 sync_calls=3.0 sync_bytes=65664
+dma_irq stats (cumulative): jobs=526763 fast=526763 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=526763 presleep=0 poll_us=2144685
+dma_profile[dma_irq enc 16384 B x4]: calls=29736 per call: total=41.18 us setup=9.42 us (23%) copy_in=3.30 us (8%) sync=5.01 us (12%) wait=14.03 us (34%) copy_out=6.76 us (16%) wipe=2.20 us (5%) book=0.46 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=33.8 sync_calls=3.0 sync_bytes=65664
+dma_irq stats (cumulative): jobs=556499 fast=556499 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=556499 presleep=0 poll_us=2531120
+dma_profile[dma_irq enc 65536 B x1]: calls=9805 per call: total=145.73 us setup=8.81 us (6%) copy_in=12.28 us (8%) sync=16.96 us (12%) wait=73.35 us (50%) copy_out=25.55 us (18%) wipe=8.25 us (6%) book=0.52 us (0%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=1.0 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=566304 fast=556499 slept=0 irq=9805 missed_irq=0 timeouts=0 spurious=0 rearms=576109 presleep=9805 poll_us=2531120
+dma_profile[dma_irq enc 65536 B x4]: calls=9628 per call: total=145.43 us setup=8.85 us (6%) copy_in=12.57 us (9%) sync=16.88 us (12%) wait=72.50 us (50%) copy_out=25.85 us (18%) wipe=8.25 us (6%) book=0.53 us (0%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=1.0 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=575932 fast=556499 slept=0 irq=19433 missed_irq=0 timeouts=0 spurious=0 rearms=595365 presleep=19433 poll_us=2531120
+dma_profile[aes]: calls=9628 per call: total=145.43 us setup=8.85 us (6%) copy_in=12.57 us (9%) sync=16.88 us (12%) wait=72.50 us (50%) copy_out=25.85 us (18%) wipe=8.25 us (6%) book=0.53 us (0%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=1.0 sync_calls=3.0 sync_bytes=262272
+
+$ PQ_POLL_MODE=adaptive PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_profile[dma_irq enc 16 B x1]: calls=74379 per call: total=14.46 us setup=7.97 us (55%) copy_in=0.30 us (2%) sync=0.22 us (1%) wait=4.15 us (29%) copy_out=1.17 us (8%) wipe=0.24 us (2%) book=0.42 us (3%) | reg_wr=28.1 reg_rd=3.0 reg_rd_in_wait=4.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=74379 fast=64421 slept=9958 irq=9958 missed_irq=0 timeouts=0 spurious=0 rearms=84337 presleep=0 poll_us=136736
+dma_profile[dma_irq enc 16 B x4]: calls=48451 per call: total=21.68 us setup=13.25 us (61%) copy_in=0.32 us (1%) sync=0.24 us (1%) wait=5.92 us (27%) copy_out=1.21 us (6%) wipe=0.27 us (1%) book=0.48 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=4.1 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=122830 fast=112662 slept=10168 irq=10168 missed_irq=0 timeouts=0 spurious=0 rearms=132998 presleep=0 poll_us=362482
+dma_profile[dma_irq enc 64 B x1]: calls=64079 per call: total=17.66 us setup=9.53 us (54%) copy_in=0.46 us (3%) sync=0.22 us (1%) wait=4.09 us (23%) copy_out=2.65 us (15%) wipe=0.29 us (2%) book=0.42 us (2%) | reg_wr=28.1 reg_rd=3.0 reg_rd_in_wait=4.6 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=186909 fast=170651 slept=16258 irq=16258 missed_irq=0 timeouts=0 spurious=0 rearms=203167 presleep=0 poll_us=492313
+dma_profile[dma_irq enc 64 B x4]: calls=50629 per call: total=20.55 us setup=11.34 us (55%) copy_in=0.47 us (2%) sync=0.24 us (1%) wait=5.08 us (25%) copy_out=2.66 us (13%) wipe=0.31 us (2%) book=0.46 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=4.8 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=237538 fast=219140 slept=18398 irq=18398 missed_irq=0 timeouts=0 spurious=0 rearms=255936 presleep=0 poll_us=656181
+dma_profile[dma_irq enc 256 B x1]: calls=44889 per call: total=27.48 us setup=8.47 us (31%) copy_in=1.22 us (4%) sync=0.22 us (1%) wait=7.99 us (29%) copy_out=8.57 us (31%) wipe=0.57 us (2%) book=0.43 us (2%) | reg_wr=28.5 reg_rd=3.0 reg_rd_in_wait=4.9 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=282427 fast=242146 slept=40281 irq=40281 missed_irq=0 timeouts=0 spurious=0 rearms=322708 presleep=0 poll_us=758739
+dma_profile[dma_irq enc 256 B x4]: calls=39518 per call: total=28.82 us setup=10.28 us (36%) copy_in=1.23 us (4%) sync=0.24 us (1%) wait=7.41 us (26%) copy_out=8.60 us (30%) wipe=0.59 us (2%) book=0.47 us (2%) | reg_wr=28.3 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=321945 fast=271700 slept=50245 irq=50245 missed_irq=0 timeouts=0 spurious=0 rearms=372190 presleep=0 poll_us=875269
+dma_profile[dma_irq enc 1024 B x1]: calls=25412 per call: total=53.19 us setup=10.62 us (20%) copy_in=4.14 us (8%) sync=0.22 us (0%) wait=4.10 us (8%) copy_out=32.09 us (60%) wipe=1.59 us (3%) book=0.43 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=6.9 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=347357 fast=296972 slept=50385 irq=50385 missed_irq=0 timeouts=0 spurious=0 rearms=397742 presleep=0 poll_us=947596
+dma_profile[dma_irq enc 1024 B x4]: calls=24073 per call: total=53.40 us setup=10.47 us (20%) copy_in=4.14 us (8%) sync=0.24 us (0%) wait=4.32 us (8%) copy_out=32.17 us (60%) wipe=1.61 us (3%) book=0.46 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=6.9 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=371430 fast=320814 slept=50616 irq=50616 missed_irq=0 timeouts=0 spurious=0 rearms=422046 presleep=0 poll_us=1018428
+dma_profile[dma_irq enc 4096 B x1]: calls=57838 per call: total=20.05 us setup=8.29 us (41%) copy_in=0.95 us (5%) sync=1.74 us (9%) wait=5.92 us (30%) copy_out=2.05 us (10%) wipe=0.67 us (3%) book=0.43 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=12.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=429268 fast=378299 slept=50969 irq=50969 missed_irq=0 timeouts=0 spurious=0 rearms=480237 presleep=0 poll_us=1285928
+dma_profile[dma_irq enc 4096 B x4]: calls=49318 per call: total=21.33 us setup=9.09 us (43%) copy_in=0.98 us (5%) sync=1.83 us (9%) wait=6.17 us (29%) copy_out=2.11 us (10%) wipe=0.71 us (3%) book=0.45 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=12.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=478586 fast=427370 slept=51216 irq=51216 missed_irq=0 timeouts=0 spurious=0 rearms=529802 presleep=0 poll_us=1523814
+dma_profile[dma_irq enc 16384 B x1]: calls=31811 per call: total=41.09 us setup=9.35 us (23%) copy_in=3.30 us (8%) sync=4.97 us (12%) wait=14.13 us (34%) copy_out=6.72 us (16%) wipe=2.17 us (5%) book=0.44 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=33.8 sync_calls=3.0 sync_bytes=65664
+dma_irq stats (cumulative): jobs=510397 fast=459169 slept=51228 irq=51228 missed_irq=0 timeouts=0 spurious=0 rearms=561625 presleep=0 poll_us=1932792
+dma_profile[dma_irq enc 16384 B x4]: calls=29420 per call: total=41.63 us setup=9.69 us (23%) copy_in=3.33 us (8%) sync=5.03 us (12%) wait=14.16 us (34%) copy_out=6.75 us (16%) wipe=2.21 us (5%) book=0.45 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=33.8 sync_calls=3.0 sync_bytes=65664
+dma_irq stats (cumulative): jobs=539817 fast=488580 slept=51237 irq=51237 missed_irq=0 timeouts=0 spurious=0 rearms=591054 presleep=0 poll_us=2310936
+dma_profile[dma_irq enc 65536 B x1]: calls=12055 per call: total=118.19 us setup=10.11 us (9%) copy_in=12.36 us (10%) sync=16.73 us (14%) wait=44.83 us (38%) copy_out=25.58 us (22%) wipe=8.14 us (7%) book=0.44 us (0%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=121.7 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=551872 fast=500635 slept=51237 irq=51237 missed_irq=0 timeouts=0 spurious=0 rearms=603109 presleep=0 poll_us=2835921
+dma_profile[dma_irq enc 65536 B x4]: calls=11556 per call: total=120.44 us setup=11.12 us (9%) copy_in=12.55 us (10%) sync=16.83 us (14%) wait=45.27 us (38%) copy_out=26.05 us (22%) wipe=8.15 us (7%) book=0.47 us (0%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=121.4 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=563428 fast=512191 slept=51237 irq=51237 missed_irq=0 timeouts=0 spurious=0 rearms=614665 presleep=0 poll_us=3343702
+dma_profile[aes]: calls=11556 per call: total=120.44 us setup=11.12 us (9%) copy_in=12.55 us (10%) sync=16.83 us (14%) wait=45.27 us (38%) copy_out=26.05 us (22%) wipe=8.15 us (7%) book=0.47 us (0%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=121.4 sync_calls=3.0 sync_bytes=262272
+
+$ PQ_POLL_MODE=poll PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_profile[dma_irq enc 16 B x1]: calls=70508 per call: total=15.59 us setup=9.43 us (60%) copy_in=0.30 us (2%) sync=0.22 us (1%) wait=3.83 us (25%) copy_out=1.15 us (7%) wipe=0.24 us (2%) book=0.43 us (3%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=4.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=70508 fast=70508 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=70508 presleep=0 poll_us=197922
+dma_profile[dma_irq enc 16 B x4]: calls=48666 per call: total=21.69 us setup=13.33 us (61%) copy_in=0.32 us (1%) sync=0.24 us (1%) wait=5.88 us (27%) copy_out=1.19 us (5%) wipe=0.27 us (1%) book=0.47 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=4.1 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=119174 fast=119174 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=119174 presleep=0 poll_us=432531
+dma_profile[dma_irq enc 64 B x1]: calls=66517 per call: total=16.96 us setup=9.24 us (54%) copy_in=0.46 us (3%) sync=0.22 us (1%) wait=3.70 us (22%) copy_out=2.63 us (16%) wipe=0.28 us (2%) book=0.43 us (3%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=185691 fast=185691 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=185691 presleep=0 poll_us=610992
+dma_profile[dma_irq enc 64 B x4]: calls=50970 per call: total=20.48 us setup=11.61 us (57%) copy_in=0.47 us (2%) sync=0.24 us (1%) wait=4.73 us (23%) copy_out=2.67 us (13%) wipe=0.31 us (2%) book=0.46 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=236661 fast=236661 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=236661 presleep=0 poll_us=799861
+dma_profile[dma_irq enc 256 B x1]: calls=54134 per call: total=22.16 us setup=7.96 us (36%) copy_in=1.21 us (5%) sync=0.22 us (1%) wait=3.26 us (15%) copy_out=8.54 us (39%) wipe=0.55 us (2%) book=0.42 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=290795 fast=290795 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=290795 presleep=0 poll_us=921852
+dma_profile[dma_irq enc 256 B x4]: calls=44630 per call: total=24.89 us setup=9.96 us (40%) copy_in=1.21 us (5%) sync=0.24 us (1%) wait=3.85 us (15%) copy_out=8.59 us (35%) wipe=0.59 us (2%) book=0.45 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=5.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=335425 fast=335425 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=335425 presleep=0 poll_us=1048184
+dma_profile[dma_irq enc 1024 B x1]: calls=26517 per call: total=50.99 us setup=8.61 us (17%) copy_in=4.14 us (8%) sync=0.22 us (0%) wait=3.95 us (8%) copy_out=32.07 us (63%) wipe=1.58 us (3%) book=0.43 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=7.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=361942 fast=361942 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=361942 presleep=0 poll_us=1126100
+dma_profile[dma_irq enc 1024 B x4]: calls=25011 per call: total=51.39 us setup=8.86 us (17%) copy_in=4.14 us (8%) sync=0.24 us (0%) wait=3.95 us (8%) copy_out=32.14 us (63%) wipe=1.61 us (3%) book=0.45 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=7.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=386953 fast=386953 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=386953 presleep=0 poll_us=1199767
+dma_profile[dma_irq enc 4096 B x1]: calls=59390 per call: total=19.54 us setup=7.98 us (41%) copy_in=0.95 us (5%) sync=1.74 us (9%) wait=5.73 us (29%) copy_out=2.05 us (10%) wipe=0.67 us (3%) book=0.42 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=12.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=446343 fast=446343 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=446343 presleep=0 poll_us=1480125
+dma_profile[dma_irq enc 4096 B x4]: calls=49640 per call: total=21.24 us setup=9.01 us (42%) copy_in=1.01 us (5%) sync=1.83 us (9%) wait=6.16 us (29%) copy_out=2.09 us (10%) wipe=0.71 us (3%) book=0.44 us (2%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=12.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=495983 fast=495983 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=495983 presleep=0 poll_us=1735081
+dma_profile[dma_irq enc 16384 B x1]: calls=33285 per call: total=39.15 us setup=8.15 us (21%) copy_in=3.30 us (8%) sync=4.95 us (13%) wait=13.42 us (34%) copy_out=6.73 us (17%) wipe=2.17 us (6%) book=0.43 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=33.8 sync_calls=3.0 sync_bytes=65664
+dma_irq stats (cumulative): jobs=529268 fast=529268 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=529268 presleep=0 poll_us=2148282
+dma_profile[dma_irq enc 16384 B x4]: calls=30403 per call: total=40.19 us setup=8.76 us (22%) copy_in=3.35 us (8%) sync=5.01 us (12%) wait=13.67 us (34%) copy_out=6.77 us (17%) wipe=2.19 us (5%) book=0.45 us (1%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=33.8 sync_calls=3.0 sync_bytes=65664
+dma_irq stats (cumulative): jobs=559671 fast=559671 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=559671 presleep=0 poll_us=2533057
+dma_profile[dma_irq enc 65536 B x1]: calls=12273 per call: total=116.20 us setup=8.51 us (7%) copy_in=12.34 us (11%) sync=16.75 us (14%) wait=44.58 us (38%) copy_out=25.45 us (22%) wipe=8.13 us (7%) book=0.44 us (0%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=122.0 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=571944 fast=571944 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=571944 presleep=0 poll_us=3067712
+dma_profile[dma_irq enc 65536 B x4]: calls=11280 per call: total=123.52 us setup=12.71 us (10%) copy_in=12.59 us (10%) sync=16.83 us (14%) wait=47.04 us (38%) copy_out=25.70 us (21%) wipe=8.19 us (7%) book=0.47 us (0%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=121.1 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=583224 fast=583224 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=583224 presleep=0 poll_us=3586552
+dma_profile[aes]: calls=11280 per call: total=123.52 us setup=12.71 us (10%) copy_in=12.59 us (10%) sync=16.83 us (14%) wait=47.04 us (38%) copy_out=25.70 us (21%) wipe=8.19 us (7%) book=0.47 us (0%) | reg_wr=28.0 reg_rd=3.0 reg_rd_in_wait=121.1 sync_calls=3.0 sync_bytes=262272
+
+$ PQ_POLL_MODE=irq PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_profile[dma_irq enc 16 B x1]: calls=47453 per call: total=25.43 us setup=8.13 us (32%) copy_in=0.32 us (1%) sync=0.23 us (1%) wait=14.83 us (58%) copy_out=1.18 us (5%) wipe=0.27 us (1%) book=0.46 us (2%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=47453 fast=80 slept=47373 irq=47373 missed_irq=0 timeouts=0 spurious=0 rearms=94826 presleep=0 poll_us=40996
+dma_profile[dma_irq enc 16 B x4]: calls=42037 per call: total=26.25 us setup=8.39 us (32%) copy_in=0.33 us (1%) sync=0.24 us (1%) wait=15.34 us (58%) copy_out=1.19 us (5%) wipe=0.27 us (1%) book=0.48 us (2%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=89490 fast=155 slept=89335 irq=89335 missed_irq=0 timeouts=0 spurious=0 rearms=178825 presleep=0 poll_us=77272
+dma_profile[dma_irq enc 64 B x1]: calls=43828 per call: total=28.05 us setup=8.13 us (29%) copy_in=0.48 us (2%) sync=0.23 us (1%) wait=15.76 us (56%) copy_out=2.67 us (10%) wipe=0.31 us (1%) book=0.46 us (2%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=133318 fast=198 slept=133120 irq=133120 missed_irq=0 timeouts=0 spurious=0 rearms=266438 presleep=0 poll_us=114732
+dma_profile[dma_irq enc 64 B x4]: calls=39943 per call: total=28.13 us setup=8.38 us (30%) copy_in=0.48 us (2%) sync=0.24 us (1%) wait=15.53 us (55%) copy_out=2.70 us (10%) wipe=0.32 us (1%) book=0.48 us (2%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=173261 fast=255 slept=173006 irq=173006 missed_irq=0 timeouts=0 spurious=0 rearms=346267 presleep=0 poll_us=149381
+dma_profile[dma_irq enc 256 B x1]: calls=37045 per call: total=34.30 us setup=8.14 us (24%) copy_in=1.24 us (4%) sync=0.23 us (1%) wait=15.04 us (44%) copy_out=8.58 us (25%) wipe=0.60 us (2%) book=0.46 us (1%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=210306 fast=305 slept=210001 irq=210001 missed_irq=0 timeouts=0 spurious=0 rearms=420307 presleep=0 poll_us=181265
+dma_profile[dma_irq enc 256 B x4]: calls=31037 per call: total=38.68 us setup=8.46 us (22%) copy_in=1.25 us (3%) sync=0.25 us (1%) wait=19.01 us (49%) copy_out=8.62 us (22%) wipe=0.60 us (2%) book=0.49 us (1%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=241343 fast=351 slept=240992 irq=240992 missed_irq=0 timeouts=0 spurious=0 rearms=482335 presleep=0 poll_us=207681
+dma_profile[dma_irq enc 1024 B x1]: calls=20329 per call: total=67.46 us setup=8.22 us (12%) copy_in=4.17 us (6%) sync=0.24 us (0%) wait=20.60 us (31%) copy_out=32.15 us (48%) wipe=1.62 us (2%) book=0.47 us (1%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=261672 fast=386 slept=261286 irq=261286 missed_irq=0 timeouts=0 spurious=0 rearms=522958 presleep=0 poll_us=225081
+dma_profile[dma_irq enc 1024 B x4]: calls=18245 per call: total=72.37 us setup=8.60 us (12%) copy_in=4.22 us (6%) sync=0.26 us (0%) wait=24.92 us (34%) copy_out=32.24 us (45%) wipe=1.62 us (2%) book=0.50 us (1%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=0.0 sync_bytes=0
+dma_irq stats (cumulative): jobs=279917 fast=408 slept=279509 irq=279509 missed_irq=0 timeouts=0 spurious=0 rearms=559426 presleep=0 poll_us=240291
+dma_profile[dma_irq enc 4096 B x1]: calls=28178 per call: total=46.38 us setup=8.51 us (18%) copy_in=1.07 us (2%) sync=1.86 us (4%) wait=31.59 us (68%) copy_out=2.11 us (5%) wipe=0.75 us (2%) book=0.50 us (1%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=308095 fast=458 slept=307637 irq=307637 missed_irq=0 timeouts=0 spurious=0 rearms=615732 presleep=0 poll_us=264001
+dma_profile[dma_irq enc 4096 B x4]: calls=28638 per call: total=42.31 us setup=8.60 us (20%) copy_in=1.05 us (2%) sync=1.88 us (4%) wait=27.42 us (65%) copy_out=2.12 us (5%) wipe=0.74 us (2%) book=0.50 us (1%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=336733 fast=505 slept=336228 irq=336228 missed_irq=0 timeouts=0 spurious=0 rearms=672961 presleep=0 poll_us=288061
+dma_profile[dma_irq enc 16384 B x1]: calls=19721 per call: total=68.99 us setup=8.60 us (12%) copy_in=3.28 us (5%) sync=5.07 us (7%) wait=42.49 us (62%) copy_out=6.79 us (10%) wipe=2.25 us (3%) book=0.50 us (1%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=3.0 sync_bytes=65664
+dma_irq stats (cumulative): jobs=356454 fast=515 slept=355939 irq=355939 missed_irq=0 timeouts=0 spurious=0 rearms=712393 presleep=0 poll_us=304160
+dma_profile[dma_irq enc 16384 B x4]: calls=19681 per call: total=65.65 us setup=8.77 us (13%) copy_in=3.37 us (5%) sync=5.07 us (8%) wait=38.84 us (59%) copy_out=6.83 us (10%) wipe=2.26 us (3%) book=0.51 us (1%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=3.0 sync_bytes=65664
+dma_irq stats (cumulative): jobs=376135 fast=534 slept=375601 irq=375601 missed_irq=0 timeouts=0 spurious=0 rearms=751736 presleep=0 poll_us=320294
+dma_profile[dma_irq enc 65536 B x1]: calls=9918 per call: total=144.16 us setup=8.71 us (6%) copy_in=12.30 us (9%) sync=16.79 us (12%) wait=72.21 us (50%) copy_out=25.43 us (18%) wipe=8.20 us (6%) book=0.51 us (0%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=386053 fast=534 slept=385519 irq=385519 missed_irq=0 timeouts=0 spurious=0 rearms=771572 presleep=0 poll_us=328403
+dma_profile[dma_irq enc 65536 B x4]: calls=9650 per call: total=145.15 us setup=8.89 us (6%) copy_in=12.55 us (9%) sync=16.90 us (12%) wait=72.15 us (50%) copy_out=25.94 us (18%) wipe=8.18 us (6%) book=0.52 us (0%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=395703 fast=534 slept=395169 irq=395169 missed_irq=0 timeouts=0 spurious=0 rearms=790872 presleep=0 poll_us=336169
+dma_profile[aes]: calls=9650 per call: total=145.15 us setup=8.89 us (6%) copy_in=12.55 us (9%) sync=16.90 us (12%) wait=72.15 us (50%) copy_out=25.94 us (18%) wipe=8.18 us (6%) book=0.52 us (0%) | reg_wr=29.0 reg_rd=3.0 reg_rd_in_wait=3.0 sync_calls=3.0 sync_bytes=262272

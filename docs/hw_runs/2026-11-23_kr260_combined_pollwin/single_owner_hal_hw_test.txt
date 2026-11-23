@@ -1,0 +1,6 @@
+RESULT [AXI-Lite]: 808 pass, 0 fail
+RESULT [DMA]: 808 pass, 0 fail
+RESULT [AXI-Lite]: 808 pass, 0 fail
+RESULT [DMA]: 808 pass, 0 fail
+RESULT [AXI-Lite]: 808 pass, 0 fail
+RESULT [DMA]: 808 pass, 0 fail
