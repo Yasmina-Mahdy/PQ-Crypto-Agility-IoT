@@ -23,6 +23,8 @@
 #include "keccak_hw.h"
 #include "keccak_sw.h"
 #include "../hal/fpga_state.h"
+#include "../hal/board_config.h"
+#include "../hal/hw_queue.h"
 
 #define MAX_FAILS_BEFORE_DISABLE 3
 #define E_VERIFY (-100)              /* FPGA result differed from software (KECCAK_VERIFY=1) */
@@ -47,6 +49,12 @@ static int  g_fail_run;
 static int  g_warned;
 static int  g_suspended;             /* the Keccak bitstream is not loaded (bitstream switching): never touch the FPGA */
 static hal_keccak_stats g_stats;
+static pq_hwq_t g_kq = PQ_HWQ_INIT;     /* bounded-wait queue in front of the FPGA (hal/hw_queue.h) */
+static const pq_hwq_cfg_t *kq_board_cfg(void) { const pq_board_t *b = pq_board_get(); return b ? &b->keccak_q : NULL; }
+void hal_keccak_hwq_get_stats(pq_hwq_stats_t *s) { hwq_get_stats(&g_kq, s); }
+void hal_keccak_hwq_reset_stats(void) { hwq_reset_stats(&g_kq); }
+void hal_keccak_hwq_set_cfg_for_test(const pq_hwq_cfg_t *cfg) { hwq_set_cfg(&g_kq, cfg); }
+void hal_keccak_hwq_unresolve_for_test(void) { hwq_unresolve(&g_kq); }
 
 #define STAT_INC(f, n) __atomic_add_fetch(&g_stats.f, (n), __ATOMIC_RELAXED)
 
@@ -253,8 +261,12 @@ static int hw_try(int mode, const uint8_t *in, size_t inlen, uint8_t *out, unsig
     if (!HW_OK() || inlen == 0 || inlen < g_min_hw || inlen > keccak_hw_max_input() ||
         lanes < 1 || lanes > KECCAK_MAX_OUT_LANES)
         return -1;
+    int gate = hwq_enter(&g_kq, kq_board_cfg(), inlen);   /* small, or busy and not worth waiting: software (-1) */
+    if (gate == HWQ_SW_SMALL) return -1;
+    if (gate == HWQ_SW_BUSY) { STAT_INC(hw_busy, 1); return -1; }
     int rc = keccak_hw_run(mode, in, inlen, out, lanes);
-    if (rc == KECCAK_E_BUSY) { STAT_INC(hw_busy, 1); return -1; }   /* FPGA in use by another thread/process: not a failure */
+    hwq_leave(&g_kq, kq_board_cfg(), inlen, rc == KECCAK_OK);
+    if (rc == KECCAK_E_BUSY) { STAT_INC(hw_busy, 1); return -1; }   /* FPGA in use by another process: not a failure */
     if (rc == KECCAK_OK && g_verify) {        /* KECCAK_VERIFY=1: never hand out an unchecked result */
         uint8_t ref[KECCAK_MAX_OUT_BYTES];
         keccak_sw_hash(mode, in, inlen, ref, (size_t)lanes * 8);

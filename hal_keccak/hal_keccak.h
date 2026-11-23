@@ -37,6 +37,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "keccak_regs.h"
+#include "../hal/hw_queue_types.h"
 
 typedef enum {
     KECCAK_BACKEND_AUTO = 0,
@@ -110,5 +111,16 @@ void            hal_keccak_ctx_reset(hal_keccak_ctx *c);
 void            hal_keccak_absorb(hal_keccak_ctx *c, const uint8_t *in, size_t len);
 void            hal_keccak_finalize(hal_keccak_ctx *c);
 void            hal_keccak_squeeze(hal_keccak_ctx *c, uint8_t *out, size_t len);
+
+/* Bounded-wait hardware queue for the one-shot and incremental paths (hal/hw_queue.h; thresholds and timings in hal/board_config.h
+ * PQ_HWQ_*_KECCAK_*, written by tools/calibrate_thresholds.py): below the size threshold -> software; engine free -> FPGA; engine
+ * busy -> waits only if (expected queue wait + FPGA time) < software time for that size, with a hard cap, else software.
+ * PQ_HW_QUEUE=0 or an uncalibrated preset = the old rule (busy -> software at once). The asynchronous submit/wait pair is NOT
+ * queued (a job stays on the FPGA between the two calls): busy there still means software at once. Counters since the last reset
+ * (average wait = wait_ns_total / waited_calls). */
+void hal_keccak_hwq_get_stats(pq_hwq_stats_t *out);
+void hal_keccak_hwq_reset_stats(void);
+void hal_keccak_hwq_set_cfg_for_test(const pq_hwq_cfg_t *cfg);   /* NULL = old behaviour; ignores board and environment */
+void hal_keccak_hwq_unresolve_for_test(void);
 
 #endif
