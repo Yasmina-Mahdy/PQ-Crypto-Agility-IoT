@@ -19,4 +19,7 @@ int hal_ossl_gcm_encrypt(const uint8_t key[32], const uint8_t iv[12],
 int hal_ossl_gcm_decrypt(const uint8_t key[32], const uint8_t iv[12],
                          const uint8_t *ad, size_t ad_len,
                          const uint8_t *ct, size_t ct_len, uint8_t *pt_out);
+
+/* 1 = baseline mode (see sw_baseline.h), 0 = ACCELERATED (PQ_ACCEL=1). Also keeps sw_baseline.o linked. */
+int hal_ossl_baseline_mode(void);
 #endif

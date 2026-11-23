@@ -8,6 +8,7 @@
  * so from hal/ the path is:
  */
 #include "../session-management/session_ctx.h"
+#include "hw_queue_types.h"
 
 /* Return codes — must match crypto_api.h */
 #ifndef CRYPTO_OK
@@ -51,13 +52,14 @@ int hal_aes_gcm_sw_decrypt(session_ctx_t *ctx,
                              const uint8_t *ad,  size_t ad_len,
                              uint8_t *pt_out,   size_t *pt_len_out);
 
-/* Software AES-GCM chooser (aes_gcm_sw.c): libsodium wherever its AES works, else OpenSSL if built in
- * (-DHAL_SW_AES_OPENSSL). hal_sw_aes_backend_name(): "libsodium", "openssl" or "none" (neither usable).
- * hal_sw_aes_force_openssl_for_test(1): unit tests only, use OpenSSL although libsodium's AES works
- * (no-op when OpenSSL is not compiled in: check hal_sw_aes_openssl_compiled()). Not thread-safe. */
+/* Software AES-GCM (aes_gcm_sw.c): OpenSSL whenever it is compiled in (-DHAL_SW_AES_OPENSSL), run with the CPU
+ * AES/PMULL/SHA instructions masked (sw_baseline.h); libsodium only in a build without OpenSSL.
+ * hal_sw_aes_backend_name(): "openssl", "libsodium" or "none" (neither usable).
+ * hal_sw_aes_force_libsodium_for_test(1): unit tests only, use libsodium's AES-GCM (the reference) instead of
+ * OpenSSL (no-op when OpenSSL is not compiled in or libsodium's AES is unavailable). Not thread-safe. */
 const char *hal_sw_aes_backend_name(void);
 int  hal_sw_aes_openssl_compiled(void);
-void hal_sw_aes_force_openssl_for_test(int on);
+void hal_sw_aes_force_libsodium_for_test(int on);
 
 int hal_aes_gcm_hw_encrypt(session_ctx_t *ctx,
                              const uint8_t *pt,  size_t pt_len,
@@ -154,3 +156,18 @@ typedef struct {
 enum { HAL_STAT_COUNT_ = 10 };
 void hal_get_stats(hal_stats_t *out);
 void hal_reset_stats(void);
+
+/* ================================================================
+ * Bounded-wait hardware queue (hal/hw_queue.h; thresholds and timings in hal/board_config.h PQ_HWQ_*_AES_*, written by
+ * tools/calibrate_thresholds.py). A BACKEND_HW call: below the size threshold -> SW; engine free -> hardware; engine busy -> waits
+ * only if (expected queue wait + hardware time) < SW time for its size, with a hard cap on the wait, else SW. PQ_HW_QUEUE=0 or an
+ * uncalibrated board preset = the old rule (busy -> SW at once). Counters since the last reset: hardware calls, waited calls,
+ * fallbacks (busy and not worth waiting / cap ran out), calls below the threshold, total and maximum wait; average wait =
+ * wait_ns_total / waited_calls. A call served by SW because the queue said so is also counted in sw_fallback_* (and, when it
+ * was busy, hw_busy_fallbacks); a call below the threshold only in sw_fallback_*.
+ * ================================================================ */
+void hal_hwq_get_stats(pq_hwq_stats_t *out);
+void hal_hwq_reset_stats(void);
+/* Tests: use these settings (NULL = old behaviour) regardless of board and environment / forget that decision. */
+void hal_hwq_set_cfg_for_test(const pq_hwq_cfg_t *cfg);
+void hal_hwq_unresolve_for_test(void);
