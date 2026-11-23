@@ -67,6 +67,16 @@ echo "[checks] OK: $ran tests passed (required: $(echo $REQUIRED_TESTS | wc -w))
 echo "[checks] benchmark tool smoke (pc, schema)"
 python3 "$SCRATCH/tools/pq_benchmark.py" --smoke >"$SCRATCH/bench_smoke.log" 2>&1 || { tail -40 "$SCRATCH/bench_smoke.log"; echo "[checks] FAIL: benchmark smoke"; exit 1; }
 tail -1 "$SCRATCH/bench_smoke.log"
+# --queue (bounded-wait queue ON, stand-in engine on pc): valid CSV, every row tier=hardware + mode=queue, counters present
+echo "[checks] benchmark --queue smoke (pc stand-in, schema, labels)"
+python3 "$SCRATCH/tools/pq_benchmark.py" --smoke --queue --out "$SCRATCH/bench_queue" >"$SCRATCH/bench_queue.log" 2>&1 || { tail -40 "$SCRATCH/bench_queue.log"; echo "[checks] FAIL: benchmark --queue smoke"; exit 1; }
+python3 - "$SCRATCH/bench_queue/raw.csv" <<'PY' || { echo "[checks] FAIL: --queue rows not labelled / no counters"; exit 1; }
+import csv, sys
+rows = list(csv.DictReader(open(sys.argv[1])))
+assert rows and all(r["tier"] == "hardware" and r["mode"] == "queue" and r["backend"] == "hw_queue" for r in rows), "labels"
+assert all(int(r["hw_calls"]) + int(r["fallbacks"]) + int(r["below_threshold_calls"]) > 0 and int(r["thr_max_wait_us"]) > 0 for r in rows), "counters/thresholds"
+PY
+python3 "$SCRATCH/tools/pq_benchmark.py" --queue --only pq --board pc --no-build >/dev/null 2>&1 && { echo "[checks] FAIL: --queue accepted --only pq"; exit 1; }
 # --board names: every PQ_BOARD preset is accepted by both benchmark front ends, anything else is refused (no hardware: the
 # hardware backends are skipped on a PC host whatever the board name).
 echo "[checks] benchmark --board names (pqbench + pq_benchmark.py)"
