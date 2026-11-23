@@ -71,7 +71,7 @@ board run (a 32-session AXI-Lite cell at 64 KiB needs 32 x 16 ms = 0.5 s per rep
 
 How one measurement works: see tools/pqbench/pqbench.c (header comment) and the README.md written into every run folder.
 """
-import argparse, csv, datetime, glob, hashlib, json, os, platform, re, shutil, statistics, subprocess, sys, time
+import argparse, resource, csv, datetime, glob, hashlib, json, os, platform, re, shutil, statistics, subprocess, sys, time
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 BUILD_DIR = os.path.join(REPO, "build", "pqbench")
@@ -349,6 +349,13 @@ def section_aes(ctx, section, sizes, sessions, variants):
             continue
         args = ["run", "--board", ctx.board, "--op", "aes", "--backend", b, "--sizes", ",".join(map(str, sizes)), "--sessions",
                 ",".join(map(str, sessions)), "--variants", variants, "--seconds", str(ctx.seconds), "--repeats", str(ctx.repeats)]
+        if b == "dma_irq" and getattr(ctx.args, "poll_mode", None):
+            for mode in ctx.args.poll_mode:                  # --poll-mode: one pass per poll-window strategy, rows named dma_irq:<mode>
+                n0 = len(ctx.raw)
+                run_backend(ctx, section, "aes", b, args, {"PQ_POLL_MODE": mode}, label="dma_irq:" + mode)
+                for r in ctx.raw[n0:]:
+                    r["backend"] = "dma_irq:" + mode
+            continue
         run_backend(ctx, section, "aes", b, args, AES_ENV.get(b))
 
 
@@ -390,7 +397,10 @@ def section_speed(ctx, sizes):
                     ctx.commands.append(("OPENSSL_armcap=0 " if scalar is True else "") + ("OPENSSL_armcap=0x1 " if scalar is False and arm_cpu() else "") + ("OPENSSL_ia32cap=%s " % X86_BASELINE_ENV["OPENSSL_ia32cap"] if scalar is False and not arm_cpu() else "") + " ".join(cmd) + (" (x%d repeats)" % ctx.repeats if rep == 1 else ""))
                     if rep > 1:
                         ctx.commands.pop()
+                    ru0, w0 = resource.getrusage(resource.RUSAGE_CHILDREN), time.monotonic()
                     p = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=300)
+                    ru1, w1 = resource.getrusage(resource.RUSAGE_CHILDREN), time.monotonic()
+                    cpu_frac = ((ru1.ru_utime - ru0.ru_utime) + (ru1.ru_stime - ru0.ru_stime)) / max(w1 - w0, 1e-9)   # children's CPU / wall (-multi 2: up to 2)
                     v = parse_speed(p.stdout)
                     if p.returncode != 0 or v is None:
                         add_skip(ctx, "openssl_speed", "aes", name, "AES-256-GCM", size, sess, "openssl speed failed or output not parsed (rc=%s)" % p.returncode)
@@ -399,7 +409,7 @@ def section_speed(ctx, sizes):
                                         backend_detail=ver + (" OPENSSL_armcap=0" if scalar is True else " (default CPU detection: ACCELERATED, secondary)" if scalar == "accel" else " (baseline mask)") + (" -multi 2" if sess == 2 else ""),
                                         algorithm="AES-256-GCM", direction="enc", size_bytes=size, aad_bytes=0, sessions=sess,
                                         alignment="n/a", window_s=1.0, repeat=rep, repeats=ctx.repeats, value="%.6g" % (v / 1e6), unit="MB/s",
-                                        lat_p50_us="n/a", lat_p99_us="n/a", cpu_fraction="n/a", ops="n/a", wall_s=1.0,
+                                        lat_p50_us="n/a", lat_p99_us="n/a", cpu_fraction="%.3f" % cpu_frac, ops="n/a", wall_s=1.0,
                                         check="n/a (external tool)", sw_backend=ctx.info.get("hal_sw_aes_backend", "?"), note="openssl speed -mr",
                                         dry_run="yes" if ctx.dry else "no"))
                     ctx.raw[-1] = {k: str(v) for k, v in ctx.raw[-1].items()}
@@ -694,6 +704,7 @@ def main():
     ap.add_argument("--baseline-tolerance", type=float, default=5.0, help="percent: harness OpenSSL vs `openssl speed` (default 5)")
     ap.add_argument("--keccak-dma-base", help="Keccak AXI DMA base address (hex); sets KECCAK_DMA_BASE")
     ap.add_argument("--keccak-ip-base", help="Keccak core base address (hex); sets KECCAK_IP_BASE")
+    ap.add_argument("--poll-mode", help="dma_irq rows once per poll-window strategy (hal/pollwin.h): comma list of fixed,wakecost,predict,sleeppoll,adaptive,poll,irq or 'all'; rows are named dma_irq:<mode>")
     ap.add_argument("--sizes", help="override the message sizes (comma list, bytes) of the AES grid, speed anchor and Keccak")
     ap.add_argument("--sessions", help="session counts of the AES grid, comma list of positive integers up to %d, sorted and de-duplicated; default (full run) %s, --quick 1,4" % (MAX_SESSIONS, ",".join(map(str, FULL_SESSIONS))))
     ap.add_argument("--out", help="output folder (default docs/hw_runs/<date>_<board>, pc: <date>_pc_dryrun)")
@@ -701,6 +712,12 @@ def main():
     ap.add_argument("--smoke", action="store_true", help="tiny pc run into a temp folder + validation (used by run_all_checks.sh)")
     ap.add_argument("--no-build", action="store_true")
     args = ap.parse_args()
+    if args.poll_mode:                                        # validated here, so a typo stops the run before any hardware is touched
+        known = ["fixed", "wakecost", "predict", "sleeppoll", "adaptive", "poll", "irq"]
+        args.poll_mode = known if args.poll_mode == "all" else [m.strip() for m in args.poll_mode.split(",") if m.strip()]
+        bad = [m for m in args.poll_mode if m not in known]
+        if bad or not args.poll_mode:
+            ap.error("--poll-mode: unknown strategy %s (known: %s, or all)" % (",".join(bad) or "(empty)", ",".join(known)))
 
     if args.validate:
         e = validate(args.validate)
@@ -826,7 +843,7 @@ def main():
         backends={"%s/%s" % k: {"available": v["available"], "reason": v["reason"] or "n/a", "detail": v["detail"]} for k, v in ctx.back.items()},
         baseline_tolerance_pct=args.baseline_tolerance, sections=only, elapsed_s=round(time.time() - t0, 1),
         measurement_notes=["latency = time between two consecutive clock reads (one read per call), p50/p99 over all calls of all sessions",
-                           "cpu_fraction = process CPU time / wall time over the timed window (can exceed 1 with several sessions)",
+                           "cpu_fraction = process CPU time / wall time over the timed window (can exceed 1 with several sessions); for the openssl_speed rows: CPU time of the `openssl speed` child process(es) / wall time of that run",
                            "decrypt rows decrypt one fixed valid packet (a fixed IV does not change the cost); encrypt rows use a fresh IV per call",
                            "libsodium row uses beforenm/afternm (key schedule once), the HAL software path does not",
                            "n/a = not applicable (e.g. no latency from `openssl speed`)"])
