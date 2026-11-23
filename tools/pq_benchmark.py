@@ -3,6 +3,15 @@
 W10 benchmark: AES-256-GCM (libsodium, wolfCrypt, OpenSSL, AXI-Lite, DMA poll, DMA IRQ), Keccak, ML-KEM-768 / ML-DSA-65.
 
 ======================================================================================================================
+QUEUE MODE (--queue): the multi-session run with the bounded-wait hardware queue ON (docs/hw_queue.md). The normal benchmark forces
+PQ_HW_QUEUE=0 so its rows are the raw hardware; `--queue` is the explicit opt-in. It runs only the session sweep (sections aes_grid and
+keccak) with the backends hw_queue / keccak_hw_queue, which call the HAL entry points directly (no benchmark mutex in front) so the HAL
+queue decides, with the thresholds of the board config (hal/board_config.h PQ_HWQ_*, written by tools/calibrate_thresholds.py). A board
+whose engine is not calibrated is skipped with that reason (the queue would stay off). Rows: tier=hardware, mode=queue, plus the counters
+of the timed window (hardware share, waited calls, fallbacks, below-threshold calls, average / max wait, ops/s) and the thresholds used.
+    sudo python3 tools/pq_benchmark.py --board kr260 --queue --bitstream path/to/the_loaded.bit
+PC dry run (AES only, stand-in engine, made-up thresholds, not a result):  python3 tools/pq_benchmark.py --board pc --queue --quick
+
 HOW TO RUN IT (written for B, who runs the full matrix on the KR260 on Sunday)
 ======================================================================================================================
 What it needs (on the board you measure, or on the PC for a dry run):
@@ -97,6 +106,8 @@ def parse_sessions(text):
         out.add(v)
     return sorted(out)
 AES_BACKENDS = ["libsodium", "wolfcrypt", "openssl", "openssl_accel", "openssl_scalar", "axi_lite", "dma_poll", "dma_irq"]
+QUEUE_AES, QUEUE_KECCAK = "hw_queue", "keccak_hw_queue"      # --queue only: HAL entry points with the bounded-wait queue ON
+QUEUE_SECTIONS = ["aes_grid", "keccak"]
 # ---- software baseline (docs/SW_BASELINE.md): the results LEAD with the UNACCELERATED software rows (no dedicated CPU AES/PMULL/SHA
 # instructions, NEON on); accelerated software rows are secondary. `tier` says which a row is.
 AES_ENV = {"openssl_accel": {"PQ_ACCEL": "1"}, "openssl_scalar": {"OPENSSL_armcap": "0", "PQ_ACCEL": "1"}}   # everything else runs in baseline mode
@@ -105,7 +116,7 @@ X86_BASELINE_ENV = {"OPENSSL_ia32cap": "~0x200000200000000:~0x60020000000:~0x100
 TIERS = {"openssl": "baseline", "keccak_sw": "baseline", "openssl_speed": "baseline", "liboqs_sw": "baseline",
          "libsodium": "accelerated", "openssl_accel": "accelerated", "openssl_speed_accel": "accelerated", "liboqs_sw_accel": "accelerated",
          "axi_lite": "hardware", "dma_poll": "hardware", "dma_irq": "hardware", "keccak_hw": "hardware", "keccak_hw_async": "hardware",
-         "liboqs_keccak_hw": "hardware"}                  # anything else (wolfcrypt, openssl_scalar, keccak_openssl, ...) = "other"
+         "liboqs_keccak_hw": "hardware", "hw_queue": "hardware", "keccak_hw_queue": "hardware"}                  # anything else (wolfcrypt, openssl_scalar, keccak_openssl, ...) = "other"
 SWEEP_VARIANTS = "enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u"      # dir:aad_bytes:alignment (a = 64-byte aligned, u = +1 byte)
 RAW_COLS = ["board", "section", "op", "tier", "backend", "backend_detail", "algorithm", "direction", "size_bytes", "aad_bytes", "sessions",
             "alignment", "window_s", "repeat", "repeats", "value", "unit", "lat_p50_us", "lat_p99_us", "cpu_fraction", "ops",
@@ -115,6 +126,11 @@ C_COLS = ["op", "backend", "backend_detail", "algorithm", "direction", "size_byt
 SUMMARY_COLS = ["board", "section", "op", "tier", "backend", "backend_detail", "algorithm", "direction", "size_bytes", "aad_bytes", "sessions",
                 "alignment", "window_s", "unit", "median", "min", "max", "n", "lat_p50_us", "lat_p99_us", "cpu_fraction",
                 "baseline_source", "baseline_value", "speedup_vs_baseline", "sw_backend", "dry_run"]
+# --queue runs add these columns (after the normal ones) to raw.csv / summary.csv; the default schema is unchanged.
+Q_COLS = ["mode", "hw_share", "hw_calls", "waited_calls", "fallbacks", "below_threshold_calls", "avg_wait_us", "max_wait_us", "ops_per_s",
+          "thr_min_bytes", "thr_hw_fixed_ns", "thr_hw_ns_per_kib", "thr_sw_fixed_ns", "thr_sw_ns_per_kib", "thr_max_wait_us"]
+Q_MAX = ("max_wait_us",)                                    # summarised as the maximum over the repeats, everything else as the median
+Q_CONST = ("mode", "thr_min_bytes", "thr_hw_fixed_ns", "thr_hw_ns_per_kib", "thr_sw_fixed_ns", "thr_sw_ns_per_kib", "thr_max_wait_us")
 SKIP_COLS = ["section", "op", "backend", "algorithm", "size_bytes", "sessions", "reason"]
 BASE_COLS = ["variant", "size_bytes", "sessions", "harness_openssl_MBps", "openssl_speed_MBps", "gap_pct", "tolerance_pct",
              "baseline_used", "baseline_MBps"]
@@ -243,6 +259,8 @@ def child_env(ctx, extra=None):
     for k, v in (("KECCAK_DMA_BASE", ctx.args.keccak_dma_base), ("KECCAK_IP_BASE", ctx.args.keccak_ip_base)):
         if v:
             env[k] = v
+    if ctx.queue:
+        env.pop("PQ_HW_QUEUE", None)                      # the queue run must not inherit a PQ_HW_QUEUE=0 from the shell
     if extra:
         env.update(extra)
     return env
@@ -261,8 +279,8 @@ def run_child(ctx, args, extra_env=None, timeout=7200, binary=None):
     for line in p.stdout.splitlines():
         if line.startswith("ROW,"):
             f = line.split(",")[1:]
-            if len(f) == len(C_COLS):
-                rows.append(dict(zip(C_COLS, f)))
+            if len(f) == len(C_COLS) + (len(Q_COLS) if ctx.queue else 0):
+                rows.append(dict(zip(C_COLS + (Q_COLS if ctx.queue else []), f)))
         elif line.startswith("SKIP,"):
             f = line.split(",", 6)[1:]
             if len(f) == 6:
@@ -271,8 +289,8 @@ def run_child(ctx, args, extra_env=None, timeout=7200, binary=None):
 
 
 def list_backends(ctx):
-    p = subprocess.run([BIN, "list", "--board", ctx.board], env=child_env(ctx), capture_output=True, text=True, timeout=600)
-    ctx.commands.append(("PQ_BOARD=%s " % ctx.board if ctx.board != "pc" else "") + os.path.relpath(BIN, REPO) + " list --board " + ctx.board)
+    p = subprocess.run([BIN, "list", "--board", ctx.board] + (["--queue"] if ctx.queue else []), env=child_env(ctx), capture_output=True, text=True, timeout=600)
+    ctx.commands.append(("PQ_BOARD=%s " % ctx.board if ctx.board != "pc" else "") + os.path.relpath(BIN, REPO) + " list --board " + ctx.board + (" --queue" if ctx.queue else ""))
     if p.returncode != 0:
         sys.exit("pq_benchmark: `pqbench list` failed:\n" + p.stderr)
     ctx.log.write("\n$ " + ctx.commands[-1] + "\n" + p.stderr); ctx.log.flush()
@@ -340,8 +358,8 @@ def avail(ctx, op, name):
 
 
 def section_aes(ctx, section, sizes, sessions, variants):
-    say("== %s: AES-256-GCM, sizes %s, sessions %s, variants %s" % (section, sizes, sessions, variants))
-    for b in AES_BACKENDS:
+    say("== %s: AES-256-GCM, sizes %s, sessions %s, variants %s%s" % (section, sizes, sessions, variants, ", QUEUE ON" if ctx.queue else ""))
+    for b in ([QUEUE_AES] if ctx.queue else AES_BACKENDS):
         a = avail(ctx, "aes", b)
         if not a["available"]:
             add_skip(ctx, section, "aes", b, "AES-256-GCM", "all", "all", a["reason"])
@@ -349,6 +367,8 @@ def section_aes(ctx, section, sizes, sessions, variants):
             continue
         args = ["run", "--board", ctx.board, "--op", "aes", "--backend", b, "--sizes", ",".join(map(str, sizes)), "--sessions",
                 ",".join(map(str, sessions)), "--variants", variants, "--seconds", str(ctx.seconds), "--repeats", str(ctx.repeats)]
+        if ctx.queue:
+            args.append("--queue")
         if b == "dma_irq" and getattr(ctx.args, "poll_mode", None):
             for mode in ctx.args.poll_mode:                  # --poll-mode: one pass per poll-window strategy, rows named dma_irq:<mode>
                 n0 = len(ctx.raw)
@@ -418,14 +438,14 @@ def section_speed(ctx, sizes):
 
 def section_keccak(ctx, sizes, sessions):
     say("== keccak: SHA3-256 and SHAKE128 raw hashes (32-byte output), sizes %s, sessions %s" % (sizes, sessions))
-    for b in ("keccak_sw", "keccak_openssl", "keccak_hw", "keccak_hw_async"):
+    for b in ((QUEUE_KECCAK,) if ctx.queue else ("keccak_sw", "keccak_openssl", "keccak_hw", "keccak_hw_async")):
         a = avail(ctx, "keccak", b)
         if not a["available"]:
             add_skip(ctx, "keccak", "keccak", b, "SHA3-256+SHAKE128", "all", "all", a["reason"])
             say("   %-16s skipped: %s" % (b, a["reason"]))
             continue
         run_backend(ctx, "keccak", "keccak", b, ["run", "--board", ctx.board, "--op", "keccak", "--backend", b, "--sizes", ",".join(map(str, sizes)),
-                    "--sessions", ",".join(map(str, sessions)), "--seconds", str(ctx.seconds), "--repeats", str(ctx.repeats)])
+                    "--sessions", ",".join(map(str, sessions)), "--seconds", str(ctx.seconds), "--repeats", str(ctx.repeats)] + (["--queue"] if ctx.queue else []))
 
 
 def section_pq(ctx):
@@ -500,6 +520,13 @@ def aggregate(ctx):
                        median="%.6g" % statistics.median(v), min="%.6g" % min(v), max="%.6g" % max(v), n=len(v), lat_p50_us=med("lat_p50_us"),
                        lat_p99_us=med("lat_p99_us"), cpu_fraction=med("cpu_fraction"), baseline_source="n/a", baseline_value="n/a",
                        speedup_vs_baseline="n/a", sw_backend=r0["sw_backend"], dry_run=r0["dry_run"])
+        if ctx.queue:
+            for c in Q_COLS:
+                if c in Q_CONST:
+                    summ[k][c] = r0[c]
+                else:
+                    xs = [fnum(r[c]) for r in rs]
+                    summ[k][c] = "%.6g" % (max(xs) if c in Q_MAX else statistics.median(xs))
     return summ
 
 
@@ -627,6 +654,12 @@ def make_readme(ctx, outdir, summ, meta):
           "  (libsodium AES, default OpenSSL = `openssl_accel`, default liboqs = `liboqs_sw_accel`) are SECONDARY. `tier=hardware` = the FPGA paths.",
           "  Speedups are against the baseline rows. Baseline in this run: `%s`" % (meta["baseline"].get("process", "?")),
           "  (OpenSSL baseline prefix: %s; liboqs baseline prefix: %s; liboqs build: %s)." % (meta["baseline"].get("openssl_prefix"), meta["baseline"].get("liboqs_prefix"), meta["baseline"].get("liboqs_build")), ""]
+    if ctx.queue:
+        L += ["- **QUEUE RUN (`--queue`)**: the bounded-wait hardware queue was ON (hal/hw_queue.h), with the thresholds of the board config",
+              "  (`thr_*` columns; docs/hw_queue.md). All rows are `tier=hardware, mode=queue`. Per row: `hw_share` = calls the hardware served /",
+              "  (served + fallbacks + below threshold), `waited_calls`, `fallbacks` (busy and not worth waiting, or the cap ran out),",
+              "  `below_threshold_calls` (software by size), `avg_wait_us` / `max_wait_us`, `ops_per_s`; `value` = MB/s; `cpu_fraction` as usual.",
+              "  These are NOT raw-hardware calibration rows: never feed this folder to tools/calibrate_thresholds.py.", ""]
     base = [r for r in summ.values() if r["section"] == "aes_grid" and r["sessions"] == "1" and r["size_bytes"] in ("1024", "4096", "65536")]
     if base:
         L += ["## AES-256-GCM encrypt, 1 session (MB/s, median); baseline rows first", "", "| tier | backend | size | MB/s | min..max | speedup vs baseline |", "|---|---|---|---|---|---|"]
@@ -655,6 +688,11 @@ def validate(d):
             return r.fieldnames or [], list(r)
     for name, cols in (("raw.csv", RAW_COLS), ("summary.csv", SUMMARY_COLS), ("skipped.csv", SKIP_COLS), ("baseline_check.csv", BASE_COLS)):
         hdr, rows = rd(name)
+        if name in ("raw.csv", "summary.csv") and hdr == cols + Q_COLS:      # a --queue run: extra columns, and every row must say mode=queue, tier=hardware
+            cols = cols + Q_COLS
+            for i, r in enumerate(rows):
+                if r.get("mode") != "queue" or r.get("tier") != "hardware":
+                    errs.append("%s row %d: a --queue row must have mode=queue and tier=hardware" % (name, i + 2))
         if hdr != cols:
             errs.append("%s: columns %s != expected" % (name, hdr))
         for i, r in enumerate(rows):
@@ -710,6 +748,7 @@ def main():
     ap.add_argument("--out", help="output folder (default docs/hw_runs/<date>_<board>, pc: <date>_pc_dryrun)")
     ap.add_argument("--validate", metavar="DIR", help="check an existing run folder and exit")
     ap.add_argument("--smoke", action="store_true", help="tiny pc run into a temp folder + validation (used by run_all_checks.sh)")
+    ap.add_argument("--queue", action="store_true", help="session sweep with the bounded-wait hardware queue ON (board-config thresholds); rows tier=hardware, mode=queue with queue counters. Default: queue off. See docs/hw_queue.md")
     ap.add_argument("--no-build", action="store_true")
     args = ap.parse_args()
     if args.poll_mode:                                        # validated here, so a typo stops the run before any hardware is touched
@@ -730,6 +769,7 @@ def main():
 
     ctx = Ctx()
     ctx.args, ctx.board, ctx.dry = args, args.board, args.board == "pc"
+    ctx.queue = bool(args.queue)
     ctx.repeats, ctx.seconds = args.repeats, args.seconds
     sizes, sessions, ksizes, ksess, sweep_sizes, speed_sizes = FULL_SIZES, FULL_SESSIONS, FULL_SIZES, [1, 4], [1024, 65536], FULL_SIZES
     if args.quick or args.smoke:
@@ -755,10 +795,14 @@ def main():
             sessions = parse_sessions(args.sessions)
         except ValueError as e:
             ap.error("--sessions: %s" % e)
-    only = SECTIONS if not args.only else [s.strip() for s in args.only.split(",")]
+    if ctx.queue:
+        ksess = sessions                                      # the queue sweep uses the same session counts for AES and Keccak
+    only = (QUEUE_SECTIONS if ctx.queue else SECTIONS) if not args.only else [s.strip() for s in args.only.split(",")]
     for s in only:
         if s not in SECTIONS:
             ap.error("unknown section %s (choose from %s)" % (s, ",".join(SECTIONS)))
+        if ctx.queue and s not in QUEUE_SECTIONS:
+            ap.error("--queue only runs the session sweep: --only may name %s" % ",".join(QUEUE_SECTIONS))
 
     date = datetime.date.today().isoformat()
     if args.smoke:
@@ -815,8 +859,9 @@ def main():
         r["tier"] = tier_of(ctx, r["backend"])
     summ = aggregate(ctx)
     base_rows = baselines(ctx, summ)
-    write_csv(os.path.join(outdir, "raw.csv"), RAW_COLS, ctx.raw)
-    write_csv(os.path.join(outdir, "summary.csv"), SUMMARY_COLS, list(summ.values()))
+    qc = Q_COLS if ctx.queue else []
+    write_csv(os.path.join(outdir, "raw.csv"), RAW_COLS + qc, ctx.raw)
+    write_csv(os.path.join(outdir, "summary.csv"), SUMMARY_COLS + qc, list(summ.values()))
     write_csv(os.path.join(outdir, "skipped.csv"), SKIP_COLS, ctx.skips)
     write_csv(os.path.join(outdir, "baseline_check.csv"), BASE_COLS, base_rows)
     envkeys = ["PQ_BOARD", "OPENSSL_armcap", "KECCAK_DMA_BASE", "KECCAK_IP_BASE", "KECCAK_UDMABUF", "AES_GCM_UDMABUF", "AES_GCM_DMA_CACHED",
@@ -837,9 +882,11 @@ def main():
         compiler="gcc (pqbench built with): " + str(ctx.info.get("compiler")) + " | " + (sh(["gcc", "--version"]).splitlines() or ["?"])[0],
         repeats=ctx.repeats, window_s=ctx.seconds, env=envrec, commands=ctx.commands, fclk0=fclk, fclk1=fclk1,
         hal_sw_aes_backend=ctx.info.get("hal_sw_aes_backend"),
-        hw_lock_note="Hardware calls (AES AXI-Lite/DMA, Keccak) from several session threads are serialised: a blocking mutex in the benchmark "
+        hw_lock_note=("--queue run: the benchmark takes NO lock of its own; session threads call the HAL entry points and the HAL's bounded-wait queue "
+                      "(hal/hw_queue.h) decides who waits, who goes to software; PQ_HW_QUEUE is not set to 0. Thresholds are the board config's (columns thr_*)."
+                      if ctx.queue else "Hardware calls (AES AXI-Lite/DMA, Keccak) from several session threads are serialised: a blocking mutex in the benchmark "
                      "in front of the HAL's own non-blocking lock (hal_hw_lock_try: in-process mutex + flock /run/aes_gcm_hw.lock). The HAL itself "
-                     "never sees contention, so it never falls back to software; waiting time is part of the per-op latency.",
+                     "never sees contention, so it never falls back to software; waiting time is part of the per-op latency."),
         backends={"%s/%s" % k: {"available": v["available"], "reason": v["reason"] or "n/a", "detail": v["detail"]} for k, v in ctx.back.items()},
         baseline_tolerance_pct=args.baseline_tolerance, sections=only, elapsed_s=round(time.time() - t0, 1),
         measurement_notes=["latency = time between two consecutive clock reads (one read per call), p50/p99 over all calls of all sessions",
