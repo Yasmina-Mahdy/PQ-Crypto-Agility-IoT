@@ -115,6 +115,15 @@ target_include_directories(test_keccak_sreset PRIVATE ${CMAKE_SOURCE_DIR}/hal ${
 target_link_libraries(test_keccak_sreset PRIVATE Threads::Threads)
 add_test(NAME test_keccak_sreset COMMAND test_keccak_sreset)
 
+# Keccak cached DMA buffer mode (cache clean/invalidate, memcpy, board default, fallbacks) and the board-config size threshold: the REAL
+# keccak_hw.c / hal_keccak.c #included against a fake engine, a fake cache (CPU view vs DRAM) and a fake /sys/class/u-dma-buf tree; hashes
+# for every size 0..5000 and all six modes against OpenSSL.
+add_executable(test_keccak_dma_cached test_keccak_dma_cached.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_sw.c)
+target_compile_options(test_keccak_dma_cached PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
+target_include_directories(test_keccak_dma_cached PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak)
+target_link_libraries(test_keccak_dma_cached PRIVATE OpenSSL::Crypto Threads::Threads)
+add_test(NAME test_keccak_dma_cached COMMAND test_keccak_dma_cached)
+
 # Interrupt-driven DMA completion (hal/dma_irq.h), OFF by default in the HAL. Fake UIO device (socketpair modelling the
 # kernel's uio_pdrv_genirq re-arm rule) and fake DMA/engine registers; no board. test_dma_irq: the wait logic alone;
 # test_aes_dma_irq: aes_gcm_dma.c in simulation + hal.c failure/re-probe; test_keccak_irq: the real Keccak driver on a
