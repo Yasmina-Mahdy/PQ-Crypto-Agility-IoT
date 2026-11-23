@@ -48,6 +48,8 @@ static inline pq_model_t pq_model_aes(const pq_board_t *b) {
     m.cycles_extra = 0.0;
     m.setup_us = 3.0;                        /* fitted with the line above; the RTL's own part (key schedule 19 + pipe 15 + J0) is ~0.4 us */
     m.axi_bytes = strcmp(b->name, "pynqz2") == 0 ? 8.0 : 16.0;
+    if (b->model_aes_cycles > 0) m.cycles_per_unit = b->model_aes_cycles;      /* board's measured fit (board_config.h) */
+    if (b->model_aes_setup_us > 0) m.setup_us = b->model_aes_setup_us;
     return m;
 }
 
@@ -65,6 +67,7 @@ static inline pq_model_t pq_model_keccak(const pq_board_t *b) {
     m.cycles_extra = 27.0;                   /* one squeeze permutation */
     m.setup_us = 1.0;                        /* ESTIMATE: DMA channel start-up, nothing measured yet */
     m.axi_bytes = 8.0;
+    if (b->model_keccak_cycles > 0) m.cycles_per_unit = b->model_keccak_cycles;  /* board's measured fit (board_config.h) */
     return m;
 }
 

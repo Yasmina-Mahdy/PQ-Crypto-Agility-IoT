@@ -1,0 +1,18 @@
+/home/ubuntu/pq-stg/hal/hal.c:68:49: warning: "/*" within comment [-Wcomment]
+   68 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+/home/ubuntu/pq-stg/hal_keccak/keccak_hw.c: In function ‘start_core’:
+/home/ubuntu/pq-stg/hal_keccak/keccak_hw.c:964:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+  964 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+In file included from /usr/include/stdio.h:980,
+                 from /home/ubuntu/pq-stg/hal_keccak/keccak_hw.c:48:
+In function ‘snprintf’,
+    inlined from ‘start_core’ at /home/ubuntu/pq-stg/hal_keccak/keccak_hw.c:964:9:
+/usr/include/aarch64-linux-gnu/bits/stdio2.h:54:10: note: ‘__builtin___snprintf_chk’ output between 32 and 287 bytes into a destination of size 256
+   54 |   return __builtin___snprintf_chk (__s, __n, __USE_FORTIFY_LEVEL - 1,
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   55 |                                    __glibc_objsize (__s), __fmt,
+      |                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   56 |                                    __va_arg_pack ());
+      |                                    ~~~~~~~~~~~~~~~~~
