@@ -17,7 +17,7 @@ extern unsigned int OPENSSL_armcap_P __attribute__((weak));
 #endif
 
 static int  g_accel;
-static int  g_verified;          /* 1 = the capability word was read and is clean */
+static int  g_verified __attribute__((unused));          /* 1 = the capability word was read and is clean */
 static char g_desc[320];
 
 #ifdef BL_ARM
