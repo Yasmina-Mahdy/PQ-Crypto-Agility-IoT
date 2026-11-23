@@ -56,7 +56,7 @@ static int tests_run, tests_passed;
 static uint8_t *dram, *cpu_view;
 static unsigned long DMA_PHYS, IP_PHYS;
 static volatile uint32_t *W_DMA, *W_IP;
-static int buf_open_sync = -1, n_buf_open;                /* the last open of /dev/udmabuf*: with O_SYNC? */
+static int buf_open_sync = -1, n_buf_open, last_open_sync;   /* the FIRST open of /dev/udmabuf* (the main mapping): with O_SYNC? / the latest one */
 static int cpu_fd = -1, dev_fd = -1;                      /* the real descriptors of the two sync attribute files */
 static int drop_syncs, fail_sync;                         /* syncs ignored / 1: sync_for_device fails, 2: sync_for_cpu fails */
 typedef struct { int dev; size_t off, size; unsigned dir, trig; } sync_ev_t;
@@ -70,7 +70,7 @@ int open(const char *path, int flags, ...) {
     mode_t mode = 0;
     if (flags & (O_CREAT | O_TMPFILE)) { va_list ap; va_start(ap, flags); mode = va_arg(ap, mode_t); va_end(ap); }
     if (strcmp(path, "/dev/mem") == 0) return FAKE_FD;
-    if (strncmp(path, "/dev/udmabuf", 12) == 0) { buf_open_sync = (flags & O_SYNC) == O_SYNC; n_buf_open++; return FAKE_BUF_FD; }
+    if (strncmp(path, "/dev/udmabuf", 12) == 0) { last_open_sync = (flags & O_SYNC) == O_SYNC; if (!n_buf_open) buf_open_sync = last_open_sync; n_buf_open++; return FAKE_BUF_FD; }
     int fd = (int)syscall(SYS_openat, AT_FDCWD, path, flags, mode);
     if (fd >= 0) {
         if (ends_with(path, "/sync_for_cpu")) cpu_fd = fd;
@@ -94,7 +94,7 @@ void *mmap(void *addr, size_t len, int prot, int flags, int fd, off_t off) {
         if (n_fake < 16) fake_ptrs[n_fake++] = p;
         return p;
     }
-    if (fd == FAKE_BUF_FD) return buf_open_sync ? (void *)dram : (void *)cpu_view;
+    if (fd == FAKE_BUF_FD) return last_open_sync ? (void *)dram : (void *)cpu_view;
     return (void *)syscall(SYS_mmap, addr, len, prot, flags, fd, off);
 }
 int munmap(void *addr, size_t len) {
@@ -182,6 +182,9 @@ static void world(const char *board, const char *cached_env, int smode, int sync
     setenv("PQ_BOARD", board, 1); pq_board_reset();
     { const pq_board_t *b = pq_board_find(board); DMA_PHYS = b->keccak_dma_base; IP_PHYS = b->keccak_ip_base; }
     setenv("PQ_ID_CHECK", "off", 1);
+    setenv("PQ_SMALL_UNCACHED_BYTES", "0", 1);        /* this test is about the cached path itself (the cut-off has its own test) */
+    setenv("PQ_CACHE_SYNC", "sysfs", 1);              /* the u-dma-buf attribute method, which this test's fake cache models */
+    setenv("PQ_WAIT_US", "0", 1); pq_wait_reset_for_test(); pq_cache_reset_for_test(); pq_percall_reset_for_test();
     setenv("KECCAK_TIMEOUT_MS", "200", 1);
     setenv("KECCAK_RETRY_SEC", "0", 1);
     setenv("KECCAK_LOCKFILE", "/tmp/test_keccak_dma_cached.lock", 1);
@@ -194,6 +197,13 @@ static const char *cap_stop(void) {
     fflush(stderr); dup2(cap_saved, 2); close(cap_saved); rewind(cap_f);
     size_t n = fread(cap_txt, 1, sizeof cap_txt - 1, cap_f); cap_txt[n] = 0; fclose(cap_f); return cap_txt;
 }
+
+/* the cache model for PQ_CACHE_SYNC=user (hal/pq_percall.h pq_cache_ops_test): the driver passes virtual addresses of the CACHED
+ * mapping (cpu_view); a clean copies that range to DRAM, an invalidate copies DRAM over it */
+static int fake_cleans, fake_flushes;
+static void fake_clean(const void *va, size_t len) { size_t o = (size_t)((const uint8_t *)va - cpu_view); if (o + len <= BUF_SIZE) memcpy(dram + o, cpu_view + o, len); fake_cleans++; }
+static void fake_flush(const void *va, size_t len) { size_t o = (size_t)((const uint8_t *)va - cpu_view); if (o + len <= BUF_SIZE) memcpy(cpu_view + o, dram + o, len); fake_flushes++; }
+static void fake_nop(const void *va, size_t len) { (void)va; (void)len; }
 
 /* ------------------------------------------------------------------------------------------------ references */
 static void ref_hash(int mode, const uint8_t *in, size_t n, uint8_t *out, size_t outlen) {
@@ -250,7 +260,7 @@ int main(void) {
         world(tab[i].board, tab[i].env, 1, 1);
         cap_start(); int rc = keccak_hw_open(); const char *err = cap_stop();
         snprintf(l, sizeof l, "%s, KECCAK_DMA_CACHED=%s -> %s, opens", tab[i].board, tab[i].env ? (*tab[i].env ? tab[i].env : "\"\"") : "unset", tab[i].cached ? "cached" : "uncached");
-        CHECK(l, rc == KECCAK_OK && n_buf_open == 1 && buf_open_sync == !tab[i].cached);
+        CHECK(l, rc == KECCAK_OK && n_buf_open >= 1 && buf_open_sync == !tab[i].cached);
         if (tab[i].cached) CHECK("  ...and says so on stderr", strstr(err, "DMA buffer mode cached") != NULL);
         else if (!tab[i].env || !*tab[i].env) CHECK("  ...default uncached stays silent", strstr(err, "DMA buffer mode") == NULL);
         if (tab[i].env && strlen(tab[i].env) > 0 && strcmp(tab[i].env, "0") && strcmp(tab[i].env, "1")) {
@@ -461,6 +471,95 @@ int main(void) {
     }
     keccak_hw_close();
     hal_keccak_shutdown();
+
+    printf("\n[i] per-call cost (docs/PERCALL_OVERHEAD.md): register accesses, flock and sync system calls per call, old vs new\n");
+    {
+        static const size_t sz[] = { 16, 64, 256, 1024 };
+        /* the limits the new path must stay under (steady state: same mode and lane count as the previous call) */
+        enum { NEW_WR = 3, NEW_RD = 3, NEW_FLOCK = 0, NEW_SYS = 0, OLD_WR = 4 };
+        keccak_counts_t c; int ok_old = 1, ok_new = 1, ok_ident = 1;
+        static const pq_cache_ops_t ops = { fake_clean, fake_flush };
+        static const char *const vname[4] = { "PQ_PERCALL=old", "new (alias < 2048 B)", "new + single owner", "new + owner, cut-off 0" };
+        for (unsigned i = 0; i < sizeof sz / sizeof *sz; i++) {
+            size_t n = sz[i];
+            for (int variant = 0; variant < 4; variant++) {
+                world("kr260_combined", NULL, 2, 1);
+                setenv("PQ_CACHE_SYNC", variant ? "user" : "sysfs", 1); pq_cache_reset_for_test();
+                pq_cache_ops_test = variant ? &ops : NULL;               /* x86: the fake cache stands in for DC CVAC / CIVAC */
+                if (variant == 0) setenv("PQ_PERCALL", "old", 1); else unsetenv("PQ_PERCALL");
+                if (variant >= 2) setenv("PQ_SINGLE_OWNER", "1", 1); else unsetenv("PQ_SINGLE_OWNER");
+                if (variant == 1 || variant == 2) setenv("PQ_SMALL_UNCACHED_BYTES", "2048", 1);   /* the board default */
+                pq_percall_reset_for_test();
+                keccak_hw_open();
+                keccak_hw_run(KECCAK_MODE_SHA3_256, base, n, out, 4);    /* warm: the first call writes the one-time registers */
+                keccak_hw_counts_reset();
+                int r = keccak_hw_run(KECCAK_MODE_SHA3_256, base, n, out, 4);
+                keccak_hw_counts_get(&c);
+                ref_hash(KECCAK_MODE_SHA3_256, base, n, ref, 32);
+                if (r != KECCAK_OK || memcmp(out, ref, 32)) ok_ident = 0;
+                printf("        %5zu B  %-24s writes %lu reads %lu flock %lu sync_sys %lu sync_user %lu\n", n, vname[variant],
+                       c.reg_wr, c.reg_rd, c.flock, c.sync_sys, c.sync_user);
+                if (variant == 0 && !(c.reg_wr == OLD_WR && c.flock == 2 && c.sync_sys == 2)) ok_old = 0;
+                if (variant >= 1 && !(c.reg_wr <= NEW_WR && c.reg_rd <= NEW_RD && c.sync_sys <= NEW_SYS)) ok_new = 0;
+                if (variant == 1 && c.flock != 2) ok_new = 0;
+                if (variant >= 2 && c.flock > NEW_FLOCK) ok_new = 0;
+                if (variant == 1 && c.sync_user != 0) ok_new = 0;                /* below the cut-off: no maintenance at all */
+                if (variant == 3 && c.sync_user != 2) ok_new = 0;                /* cached: exactly one clean + one invalidate */
+                keccak_hw_close();
+                pq_cache_ops_test = NULL;
+            }
+        }
+        CHECK("old path: 4 register writes, 2 flock, 2 sysfs sync calls per call at every size (baseline)", ok_old);
+        CHECK("new path: <= 3 writes, <= 3 reads, 0 sysfs sync calls, 0 flock in single-owner mode, 0 maintenance below the cut-off, 2 user-space ops above it (fails if any grows back)", ok_new);
+        CHECK("all three give the OpenSSL result", ok_ident);
+    }
+    printf("\n[j] user-space cache maintenance (fake cache ops) and the small-message uncached alias\n");
+    {
+        static const size_t sz[] = { 1, 16, 63, 64, 100, 1023, 1024, 2047, 2048, 2049, 4096, 5000 };
+        int ok_data = 1, ok_user = 1, ok_alias = 1;
+        static const pq_cache_ops_t ops = { fake_clean, fake_flush };
+        for (unsigned i = 0; i < sizeof sz / sizeof *sz; i++) {
+            size_t n = sz[i];
+            world("kr260_combined", NULL, 2, 1);
+            setenv("PQ_CACHE_SYNC", "user", 1); pq_cache_reset_for_test(); pq_percall_reset_for_test();
+            setenv("PQ_SMALL_UNCACHED_BYTES", "2048", 1);
+            pq_cache_ops_test = &ops;
+            keccak_hw_open();
+            nev = 0; keccak_counts_t c; keccak_hw_counts_reset(); fake_cleans = fake_flushes = 0;
+            int r = keccak_hw_run(KECCAK_MODE_SHAKE128, base + (i & 7), n, out, 9);
+            keccak_hw_counts_get(&c);
+            ref_hash(KECCAK_MODE_SHAKE128, base + (i & 7), n, ref, 72);
+            if (r != KECCAK_OK || memcmp(out, ref, 72)) ok_data = 0;
+            if (nev != 0 || c.sync_sys != 0) ok_user = 0;                            /* never a sysfs write in user mode */
+            if (n < 2048) { if (c.sync_user != 0 || fake_cleans || fake_flushes) ok_alias = 0; }   /* alias: no maintenance of any kind */
+            else          { if (c.sync_user != 2 || fake_cleans != 1 || fake_flushes != 1) ok_alias = 0; }
+            keccak_hw_close();
+            pq_cache_ops_test = NULL;
+        }
+        CHECK("12 sizes 1..5000 around the 2048 cut-off: results equal OpenSSL (SHAKE128, 9 lanes)", ok_data);
+        CHECK("  user mode never writes the sysfs attributes", ok_user);
+        CHECK("  below 2048 B: uncached alias, no clean, no invalidate at all; from 2048 B: one clean + one invalidate", ok_alias);
+        /* the fake cache has teeth: a driver that skipped the user-space clean would hash the stale DRAM */
+        world("kr260_combined", NULL, 2, 1); setenv("PQ_CACHE_SYNC", "user", 1); pq_cache_reset_for_test(); pq_percall_reset_for_test();
+        static const pq_cache_ops_t nop = { fake_nop, fake_nop };
+        pq_cache_ops_test = &nop; keccak_hw_open();
+        int r = keccak_hw_run(KECCAK_MODE_SHA3_256, base, 300, out, 4); ref_hash(KECCAK_MODE_SHA3_256, base, 300, ref, 32);
+        CHECK("fake cache with clean/invalidate doing nothing: result is WRONG (the model is not vacuous)", r == KECCAK_OK && memcmp(out, ref, 32) != 0);
+        keccak_hw_close(); pq_cache_ops_test = NULL;
+        /* no alias mapping when the cut-off is 0 or sync_mode is 0 */
+        world("kr260_combined", NULL, 0, 1); setenv("PQ_SMALL_UNCACHED_BYTES", "2048", 1); keccak_hw_open();
+        CHECK("sync_mode 0: no uncached alias is mapped (g_buf_uc NULL, cut-off 0)", g_buf_uc == NULL && g_cutoff == 0);
+        keccak_hw_close();
+        world("kr260_combined", NULL, 2, 1); keccak_hw_open();
+        CHECK("PQ_SMALL_UNCACHED_BYTES=0: no alias", g_buf_uc == NULL && g_cutoff == 0);
+        keccak_hw_close();
+        world("kr260_combined", NULL, 2, 1); unsetenv("PQ_SMALL_UNCACHED_BYTES"); keccak_hw_open();
+        CHECK("board default cut-off is 2048 (placeholder) with the alias mapped", g_buf_uc != NULL && g_cutoff == 2048 && PQ_SMALL_UNCACHED_BYTES_KR260_COMBINED == 2048UL);
+        keccak_hw_close();
+        world("pynqz2", "1", 2, 1); unsetenv("PQ_SMALL_UNCACHED_BYTES"); keccak_hw_open();
+        CHECK("pynqz2 (forced cached): no cut-off in its preset, no alias", g_buf_uc == NULL && g_cutoff == 0);
+        keccak_hw_close();
+    }
 
     printf("\n%d / %d checks passed\n", tests_passed, tests_run);
     return tests_passed == tests_run ? 0 : 1;

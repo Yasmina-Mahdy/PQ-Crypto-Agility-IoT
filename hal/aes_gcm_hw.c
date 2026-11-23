@@ -26,6 +26,7 @@
 #include "aes_gcm_regs.h"
 #include "board_config.h"
 #include "reg_guard.h"
+#include "pq_percall.h"
 
 /* Bits added by the RTL fix (STATUS never stale, decrypt). Pending the
  * aes_gcm_regs.h update (docs/aes_gcm_regs_h.patch); these guards become
@@ -71,7 +72,7 @@ static int  hw_open(hw_dev_t *dev)
     return CRYPTO_OK;
 }
 static void hw_close(hw_dev_t *dev) { (void)dev; }
-void hal_aes_gcm_hw_unmap(void) { }
+void hal_aes_gcm_hw_unmap(void) { pq_aes_shadow_invalidate(); }
 static void wr(hw_dev_t *dev, unsigned long reg, uint32_t v)
 { (void)dev; if (pq_regguard_ok(&g_hg_core, reg)) aes_gcm_sim_write((uint32_t)reg, v); }
 static uint32_t rd(hw_dev_t *dev, unsigned long reg)
@@ -133,6 +134,7 @@ static void hw_close(hw_dev_t *dev) { (void)dev; }   /* mapping is kept */
  * lock, so no call is using it; the next hw_open maps the window again. */
 void hal_aes_gcm_hw_unmap(void) {
     pthread_mutex_lock(&g_regs_lock);
+    pq_aes_shadow_invalidate();
     volatile uint32_t *r = atomic_exchange_explicit(&g_regs, NULL, memory_order_acq_rel);
     if (r) munmap((void *)r, 0x1000);
     pthread_mutex_unlock(&g_regs_lock);
@@ -150,6 +152,17 @@ static void write_words(hw_dev_t *dev, unsigned long reg0, const uint8_t *b, int
     for (int i = 0; i < n; i++, b += 4)
         wr(dev, reg0 + 4u * i, ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) |
                                ((uint32_t)b[2] << 8)  |  (uint32_t)b[3]);
+}
+/* KEY / NONCE words through the register shadow (single-owner mode, hal/pq_percall.h): a register that already holds the value is
+ * not written again. The shadow is shared with the DMA backend, so neither can leave the other with a wrong belief. */
+static void write_words_s(hw_dev_t *dev, unsigned long reg0, const uint8_t *b, int n, int shadow) {
+    for (int i = 0; i < n; i++, b += 4) {
+        uint32_t w = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | (uint32_t)b[3];
+        unsigned long r = reg0 + 4u * i;
+        if (shadow && pq_shadow_hit(&pq_aes_core_shadow, (unsigned)r, w)) continue;
+        wr(dev, r, w);
+        if (shadow) pq_shadow_set(&pq_aes_core_shadow, (unsigned)r, w);
+    }
 }
 
 static void read_words(hw_dev_t *dev, unsigned long reg0, uint8_t *b, int n) {
@@ -223,9 +236,11 @@ static int hw_gcm(const uint8_t key[32], const uint8_t iv[12], int decrypt,
     if (ret != CRYPTO_OK) return ret;
 
     /* INIT latches KEY, NONCE and the direction - write them first */
-    write_words(&dev, AES_REG_KEY0, key, 8);
-    write_words(&dev, AES_REG_NONCE0, iv, 3);
-    wr(&dev, AES_REG_NONCE3, 0x00000001);  /* J0 counter for a 96-bit IV */
+    const int shadow = pq_single_owner();
+    static const uint8_t j0_ctr[4] = { 0, 0, 0, 1 };
+    write_words_s(&dev, AES_REG_KEY0, key, 8, shadow);
+    write_words_s(&dev, AES_REG_NONCE0, iv, 3, shadow);
+    write_words_s(&dev, AES_REG_NONCE3, j0_ctr, 1, shadow);   /* J0 counter for a 96-bit IV */
 
     command(&dev, AES_CTRL_INIT | (decrypt ? AES_CTRL_DECRYPT : 0));
     ret = wait_status(&dev, AES_STATUS_BUSY, 0);           /* key schedule + H */
@@ -239,6 +254,7 @@ static int hw_gcm(const uint8_t key[32], const uint8_t iv[12], int decrypt,
     }
     if (ret == CRYPTO_OK)
         read_words(&dev, AES_REG_TAG0, tag, 4);
+    else pq_aes_shadow_invalidate();                       /* a failed job: believe nothing about the registers */
 
     hw_close(&dev);
     return ret;

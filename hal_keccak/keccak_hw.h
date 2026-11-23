@@ -30,6 +30,12 @@
 #define KECCAK_SRESET_TIMEOUT_MS 10u
 int      keccak_hw_core_reset(void);           /* 0 = reset done, 1 = skipped (not gated in), KECCAK_E_SRESET / KECCAK_E_NODEV */
 int      keccak_hw_soft_reset_supported(void); /* 1 = ID MATCH and VERSION bit 0 set */
+/* Per-call cost counters, always on (a few increments per register access): register writes / reads (the status polls included),
+ * flock() calls (lock + unlock), cache maintenance as system calls (u-dma-buf sync_for_*) and as user-space instructions. For the
+ * access-count test and the board script; docs/PERCALL_OVERHEAD.md. Zero in the simulation build. */
+typedef struct { unsigned long reg_wr, reg_rd, flock, sync_sys, sync_user; } keccak_counts_t;
+void keccak_hw_counts_get(keccak_counts_t *out);
+void keccak_hw_counts_reset(void);
 unsigned long keccak_hw_reg_bad_count(void);  /* register accesses refused by the offset check (bad offset: nothing read or written; hal/reg_guard.h) */
 uint32_t keccak_hw_version(void);              /* VERSION read once at open (0 if not read) */
 int      keccak_hw_id_class(void);             /* pq_id_class_t of the ID read at open (PQ_ID_ABSENT before open) */

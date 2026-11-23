@@ -48,6 +48,7 @@
 #define _GNU_SOURCE
 #include <pthread.h>
 #include "hal.h"
+#include "pq_percall.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -153,12 +154,14 @@ enum { LK_UNOPENED, LK_OPEN, LK_FAILED };
 static int g_lk_state = LK_UNOPENED;
 static int g_lk_fd = -1;
 static int g_lk_enabled = 1;
+static int g_lk_flocked;            /* the flock is held (not in single-owner mode); under g_hw_lock */
 static pthread_once_t g_atfork_once = PTHREAD_ONCE_INIT;
 
 static void lk_reset(void) {
     if (g_lk_fd >= 0) close(g_lk_fd);
     g_lk_fd = -1;
     g_lk_state = LK_UNOPENED;
+    g_lk_flocked = 0;
 }
 static void atfork_child(void) {
     /* only the forking thread survives: g_hw_lock may have been copied in a locked state */
@@ -174,6 +177,7 @@ static int xproc_lock(void) {
     return 0;                   /* test builds only: proves the cross-process test detects interleaving */
 #else
     if (!g_lk_enabled) return 0;
+    if (pq_single_owner()) return 0;     /* this process owns the accelerators: the in-process mutex is enough, no flock system calls */
     if (g_lk_state == LK_UNOPENED) {
         pthread_once(&g_atfork_once, atfork_register);
         const char *path = getenv("AES_GCM_LOCKFILE");
@@ -187,12 +191,13 @@ static int xproc_lock(void) {
     if (g_lk_state != LK_OPEN) return HAL_LOCK_UNAVAIL;
     int r;
     do r = flock(g_lk_fd, LOCK_EX | LOCK_NB); while (r < 0 && errno == EINTR);
+    if (r == 0) g_lk_flocked = 1;
     return r == 0 ? 0 : (errno == EWOULDBLOCK ? HAL_LOCK_BUSY_PROC : HAL_LOCK_UNAVAIL);
 #endif
 }
 static void xproc_unlock(void) {
 #ifndef HAL_NO_XPROC_LOCK
-    if (g_lk_enabled && g_lk_state == LK_OPEN) flock(g_lk_fd, LOCK_UN);
+    if (g_lk_flocked) { g_lk_flocked = 0; flock(g_lk_fd, LOCK_UN); }
 #endif
 }
 
@@ -275,6 +280,7 @@ void hal_set_hw_backends_for_test(hal_hw_encrypt_fn axi_enc, hal_hw_decrypt_fn a
  * accelerator may be wedged and there is no reset sequence, so stop using it in this process (F5, option 4). */
 static void hw_mark_failed(int code) {
     g_hw_failed = 1;
+    pq_aes_shadow_invalidate(); hal_aes_gcm_dma_shadow_invalidate();
     g_reprobe_interval_ms = HAL_REPROBE_FIRST_MS;
     g_reprobe_next_ms = g_now_ms() + g_reprobe_interval_ms;
     if (!g_cfg_loaded) load_config();
@@ -367,6 +373,7 @@ static int probe_one(const char *path, hal_hw_encrypt_fn hw, size_t pt_len) {
 /* The known-answer test proper. The caller holds the hardware lock (g_hw_lock + flock). */
 static int probe_locked(void) {
     if (!g_cfg_loaded) load_config();
+    pq_aes_shadow_invalidate(); hal_aes_gcm_dma_shadow_invalidate();     /* a re-probe: believe nothing about the registers */
     g_dma_state = DMA_UNPROBED;
     int rc = probe_one("AXI-Lite", g_hw_enc, 16);                   /* AXI-Lite: one block */
     int dma = rc == 0 && dma_init_call() == CRYPTO_OK;
