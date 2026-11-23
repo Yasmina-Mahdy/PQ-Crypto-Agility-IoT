@@ -16,6 +16,9 @@
  *   --interval MS     between messages (default 200)
  *   --stay S          keep receiving S seconds after the last message (default 0; 3 with --to)
  *   --text T          message text (default "hello from the device"); "#<n>" is appended
+ *   --size N          (statistics) each message is exactly N bytes: a filler that depends on the message number, then
+ *                     " #<n>". An echo ("echo: <message>") is checked byte for byte and shown as "[len=L ok|BAD]" instead
+ *                     of its text. Largest N that survives the echo round trip: 1478 (record limit 1500 on every hop)
  *   --spoof-from NAME also send one message labelled FROM NAME (the gateway must refuse it)
  *   --gw ADDR         with --listen: accept a session only from this gateway address
  *   --open-stream T   (P1-9) speak the risk-v2 stream layer and open stream T (a type in this device's manifest); repeatable, up to 4. Messages
@@ -79,7 +82,7 @@ static long now_ms(void)
 static const char *mode_name(int kem) { return kem == KEM_PQ ? "PQ" : "classical"; }
 
 static struct {
-    int         listen, loop, count, interval_ms, stay_s;
+    int         listen, loop, count, interval_ms, stay_s, size;
     const char *to, *text, *spoof;
     l2_addr_t   gw;
     int         gw_set;
@@ -87,12 +90,46 @@ static struct {
     int         stream_undef[4], nstreams;
 } o = { .count = 3, .interval_ms = 200, .stay_s = -1, .text = "hello from the device" };
 
+/* --size: message n = filler (depends on n) + " #<n>", exactly `size` bytes. Returns the length. */
+static size_t sized_msg(char *buf, size_t cap, int n, int size)
+{
+    char tail[24];
+    int tl = snprintf(tail, sizeof tail, " #%d", n);
+    if (size < tl) size = tl;
+    if ((size_t)size > cap) size = (int)cap;
+    int fl = size - tl;
+    for (int i = 0; i < fl; i++) buf[i] = (char)('a' + (i * 7 + n) % 26);
+    memcpy(buf + fl, tail, (size_t)tl);
+    return (size_t)size;
+}
+
+/* --size: is this "echo: <message n>" exactly what we sent? */
+static int echo_ok(const uint8_t *d, size_t len)
+{
+    if (len < 6 || memcmp(d, "echo: ", 6)) return 0;
+    d += 6; len -= 6;
+    size_t k = len;
+    while (k && d[k - 1] != '#') k--;
+    if (!k) return 0;
+    int n = 0;                                          /* digits up to the record's end (not NUL-terminated) */
+    for (size_t i = k; i < len; i++) { if (d[i] < '0' || d[i] > '9') return 0; n = n * 10 + (d[i] - '0'); }
+    char want[1500];
+    if (len > sizeof want) return 0;
+    size_t wl = sized_msg(want, sizeof want, n, (int)len);
+    return wl == len && !memcmp(want, d, len);
+}
+
 /* Print one received record. */
 static void show(const uint8_t *pt, int len)
 {
     route_msg_t m;
     if (route_decode(pt, (size_t)len, &m) == 0) {
-        if (m.kind == ROUTE_FROM)
+        if (m.kind == ROUTE_FROM && o.size > 0) {      /* don't print kilobytes; check them */
+            size_t k = m.data_len;
+            while (k && m.data[k - 1] != '#') k--;
+            printf("  [DEV] <- from %s (%s hop at the sender): echo: [len=%u %s] #%.*s\n", m.name, mode_name(m.kem),
+                   (unsigned)m.data_len, echo_ok(m.data, m.data_len) ? "ok" : "BAD", (int)(m.data_len - k), (const char *)m.data + k);
+        } else if (m.kind == ROUTE_FROM)
             printf("  [DEV] <- from %s (%s hop at the sender): %.*s\n", m.name, mode_name(m.kem),
                    (int)m.data_len, (const char *)m.data);
         else if (m.kind == ROUTE_ERR)
@@ -102,22 +139,23 @@ static void show(const uint8_t *pt, int len)
     printf("  [DEV] <- %.*s\n", len, (const char *)pt);
 }
 
-static int send_msg(dev_session_t *d, uint8_t kind, const char *name, const char *text)
+static int send_msg(dev_session_t *d, uint8_t kind, const char *name, const char *text, size_t tlen)
 {
     uint8_t buf[1500];
     size_t n;
     if (o.nstreams) {                                   /* stream layer: the message rides on the first accepted stream */
         uint32_t id = dev_stream_first_accepted(d);
         if (!id) return -1;
-        if (name) { n = route_encode(buf, sizeof buf - 4, kind, name, 0, 0, 0, text, strlen(text)); if (!n) return -1; }
-        else { n = strlen(text); if (n > sizeof buf - 4) return -1; memcpy(buf, text, n); }
+        if (name) { n = route_encode(buf, sizeof buf - 4, kind, name, 0, 0, 0, text, tlen); if (!n) return -1; }
+        else { n = tlen; if (n > sizeof buf - 4) return -1; memcpy(buf, text, n); }
         return dev_stream_send(d, id, buf, n);
     }
     if (name) {
-        n = route_encode(buf, sizeof buf, kind, name, 0, 0, 0, text, strlen(text));
+        n = route_encode(buf, sizeof buf, kind, name, 0, 0, 0, text, tlen);
         if (!n) return -1;
     } else {
-        n = strlen(text);
+        n = tlen;
+        if (n > sizeof buf) return -1;
         memcpy(buf, text, n);
     }
     return dev_send(d, buf, n);
@@ -154,7 +192,7 @@ static int run_session(int fd)
     if (o.spoof) {
         char t[96];
         snprintf(t, sizeof t, "spoofed message claiming to be %s", o.spoof);
-        if (send_msg(d, ROUTE_FROM, o.spoof, t) == 0) printf("  [DEV] sent a message labelled FROM %s\n", o.spoof);
+        if (send_msg(d, ROUTE_FROM, o.spoof, t, strlen(t)) == 0) printf("  [DEV] sent a message labelled FROM %s\n", o.spoof);
     }
 
     int stay = o.stay_s >= 0 ? o.stay_s : (o.to ? 3 : 0);
@@ -163,12 +201,15 @@ static int run_session(int fd)
     for (;;) {
         long now = now_ms();
         if (sent < o.count && now >= next_send && (!o.nstreams || dev_stream_first_accepted(d))) {
-            char msg[256];
-            snprintf(msg, sizeof msg, "%s #%d", o.text, sent);
+            char msg[1500];
+            size_t ml;
+            if (o.size > 0) ml = sized_msg(msg, sizeof msg, sent, o.size);
+            else { snprintf(msg, 256, "%s #%d", o.text, sent); ml = strlen(msg); }
             char dest[ROUTE_NAME_MAX + 1];
             const char *to = o.to ? route_pick_dest(o.to, (unsigned)sent, dest, sizeof dest) : NULL;
-            if (send_msg(d, ROUTE_TO, to, msg) != 0) { printf("  [DEV] send failed\n"); result = 1; break; }
-            if (to) printf("  [DEV] sent to %s: %s\n", to, msg);
+            if (send_msg(d, ROUTE_TO, to, msg, ml) != 0) { printf("  [DEV] send failed\n"); result = 1; break; }
+            if (o.size > 0) printf("  [DEV] sent to %s: [len=%u] #%d\n", to ? to : "(gateway)", (unsigned)ml, sent);
+            else if (to) printf("  [DEV] sent to %s: %s\n", to, msg);
             else      printf("  [DEV] sent encrypted record: %s\n", msg);
             sent++;
             next_send = now + o.interval_ms;
@@ -206,6 +247,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--interval") && v)   { o.interval_ms = atoi(v); i++; }
         else if (!strcmp(a, "--stay") && v)       { o.stay_s = atoi(v); i++; }
         else if (!strcmp(a, "--text") && v)       { o.text = v; i++; }
+        else if (!strcmp(a, "--size") && v)       { o.size = atoi(v); i++; }
         else if (!strcmp(a, "--spoof-from") && v) { o.spoof = v; i++; }
         else if ((!strcmp(a, "--open-stream") || !strcmp(a, "--open-undefined")) && v && o.nstreams < 4) {
             o.stream_undef[o.nstreams] = !strcmp(a, "--open-undefined"); o.stream_arg[o.nstreams++] = v; i++;

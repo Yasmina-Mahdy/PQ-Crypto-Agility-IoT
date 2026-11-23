@@ -17,6 +17,8 @@ Tests (see each t_*.py for details):
               rekey to PQ under loss
     attacks   #4 every attack case repeated; attack-position sweep; flood ramp to the breaking point
     scale     #5 device ramp to the breaking point; reconnect storm; mixed fleet; soak (memory)
+    e2e       #8 E1-E8 (23 Nov requests): record sizes vs the FPGA cut-off, handshake device/gateway split, SW vs FPGA,
+              session ramp, hardware queue, FPGA fault, soak / stress / churn; per-core CPU throughout
     resources #6 power (board sensor), energy per handshake/record, CPU time of gateway and devices,
               memory and temperature
     esp32     #7 the real ESP32 over Wi-Fi: repeated handshakes, RTT, heap and stack (serial port)
@@ -40,6 +42,9 @@ def main():
     ap.add_argument("--storm-devices", type=int, default=64)
     ap.add_argument("--soak-devices", type=int, default=16)
     ap.add_argument("--soak-min", type=float, default=10.0)
+    ap.add_argument("--e4-max", type=int, default=4096, help="e2e/e4: largest fleet tried in the session ramp")
+    ap.add_argument("--stress-min", type=float, default=30.0, help="e2e/e8: stress duration (minutes)")
+    ap.add_argument("--stress-devices", type=int, default=256, help="e2e/e8: stress fleet if no E4 result is at hand")
     ap.add_argument("--only", default="", help="comma list of sub-tests inside a test (e.g. ramp,storm)")
     ap.add_argument("--port", default="/dev/ttyUSB0", help="esp32: serial port")
     ap.add_argument("--secs", type=float, default=40.0, help="esp32: seconds per boot")

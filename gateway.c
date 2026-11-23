@@ -2449,9 +2449,22 @@ static void *rt_device_thread(void *arg)
     snprintf(g->device_ip, sizeof(g->device_ip), "l2");
 
     rt_set_timeouts(g->conn_fd, p->dialed ? R.dial_timeout_ms : 20000);
-    struct timespec hs_t0;
+    struct timespec hs_t0, hs_c0;
     clock_gettime(CLOCK_MONOTONIC, &hs_t0);
-    if (run_handshake(g) < 0 || !g->peer_name[0]) {
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &hs_c0);
+    int hs_ok = run_handshake(g) == 0 && g->peer_name[0];
+    {   /* the gateway's own share of this handshake: wall time on this thread (includes waiting for the device) and the
+         * CPU time this thread used (the gateway's crypto + protocol; the layer-2 pump's per-frame tags run elsewhere) */
+        struct timespec w1, c1;
+        clock_gettime(CLOCK_MONOTONIC, &w1);
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c1);
+        printf("  [TIMING] router handshake %s peer=%s kem=%s sig=%s wall=%.1f ms gateway-cpu=%.2f ms\n",
+               hs_ok ? "ok" : "FAILED", g->peer_name[0] ? g->peer_name : where,
+               g->kem_mode == KEM_PQ ? "pq" : "classical", g->sig_mode == SIG_PQ ? "pq" : "classical",
+               (w1.tv_sec - hs_t0.tv_sec) * 1e3 + (w1.tv_nsec - hs_t0.tv_nsec) / 1e6,
+               (c1.tv_sec - hs_c0.tv_sec) * 1e3 + (c1.tv_nsec - hs_c0.tv_nsec) / 1e6);
+    }
+    if (!hs_ok) {
         RLOG("%s %s", where, p->dialed ? "did not answer / handshake failed (not one of our devices?)"
                                        : "handshake failed");
         rv2_gw_end(g);
@@ -3208,11 +3221,29 @@ static void rt_stats(void)
            (unsigned long long)h.sw_fallback_enc, (unsigned long long)h.sw_fallback_dec,
            (unsigned long long)(h.sw_fallback_enc + h.sw_fallback_dec), (unsigned long long)h.hw_busy_fallbacks,
            (unsigned long long)h.xproc_busy_fallbacks, (unsigned long long)h.sw_enc, (unsigned long long)h.sw_dec);
+    {
+        pq_hwq_stats_t q;
+        hal_hwq_get_stats(&q);
+        printf("  │           software AES-GCM backend: %s; FPGA state file %s says \"%s\"\n", hal_sw_aes_backend_name(),
+               fpga_state_path(), fpga_state_is_combined() == 1 ? "combined" : fpga_state_is_combined() == 0 ? "not combined" : "(no file)");
+        printf("  │  AES queue: hw %llu (waited %llu, avg wait %.1f us, max %.1f us), busy->sw %llu, small->sw %llu\n",
+               (unsigned long long)q.hw_calls, (unsigned long long)q.waited_calls,
+               q.waited_calls ? q.wait_ns_total / 1e3 / (double)q.waited_calls : 0.0, q.wait_ns_max / 1e3,
+               (unsigned long long)q.fallbacks, (unsigned long long)q.small_sw);
+    }
 #ifdef USE_KECCAK_HW
     hal_keccak_stats k;
     hal_keccak_get_stats(&k);
     printf("  │  SHA-3    on the FPGA: %lu calls (%lu bytes), %lu failed; in software %lu (%lu accelerator busy)\n",
            k.hw_calls, k.hw_bytes_in, k.hw_fail, k.sw_calls, k.hw_busy);
+    {
+        pq_hwq_stats_t q;
+        hal_keccak_hwq_get_stats(&q);
+        printf("  │  Keccak queue: hw %llu (waited %llu, avg wait %.1f us, max %.1f us), busy->sw %llu, small->sw %llu\n",
+               (unsigned long long)q.hw_calls, (unsigned long long)q.waited_calls,
+               q.waited_calls ? q.wait_ns_total / 1e3 / (double)q.waited_calls : 0.0, q.wait_ns_max / 1e3,
+               (unsigned long long)q.fallbacks, (unsigned long long)q.small_sw);
+    }
 #endif
     if (fpga_personality_active()) {
         fpga_stats_t f;
@@ -3227,6 +3258,9 @@ static void rt_stats(void)
 }
 
 static uint32_t rt_secs(const char *v) { return (uint32_t)(atof(v) * 1000.0); }
+
+static volatile sig_atomic_t g_rt_quit;
+static void rt_on_term(int sig) { g_rt_quit = sig; }
 
 static int router_main(int argc, char *argv[])
 {
@@ -3340,8 +3374,22 @@ static int router_main(int argc, char *argv[])
     rt_spawn(rt_accept_thread, NULL);
     RLOG("listening for devices on %s", l2_spec);
 
+    {   /* SIGTERM / SIGINT: print the crypto-path statistics, then exit (the HAL's exit line follows) */
+        struct sigaction sa;
+        memset(&sa, 0, sizeof sa);
+        sa.sa_handler = rt_on_term;
+        sigemptyset(&sa.sa_mask);
+        sigaction(SIGTERM, &sa, NULL);
+        sigaction(SIGINT, &sa, NULL);
+    }
     int console_open = console;
     for (;;) {
+        if (g_rt_quit) {
+            RLOG("stopping (signal %d): final statistics", (int)g_rt_quit);
+            rt_stats();
+            fflush(stdout);
+            exit(0);
+        }
         struct pollfd p = { .fd = STDIN_FILENO, .events = POLLIN };
         int pr = poll(&p, console_open ? 1 : 0, 200);
         if (pr > 0 && (p.revents & (POLLIN | POLLHUP))) {
