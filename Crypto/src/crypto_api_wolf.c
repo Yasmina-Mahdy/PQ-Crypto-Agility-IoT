@@ -28,6 +28,14 @@
 #ifdef WOLFSSL_HAVE_MLKEM
 #include <wolfssl/wolfcrypt/wc_mlkem.h>
 #endif
+/* DEVICE_CLASSICAL_SODIUM: X25519 (and Ed25519, trust_backend_wolfssl.c) from libsodium's ref10 code instead of
+ * wolfCrypt. On Xtensa (the ESP32) wolfSSL forces its small, slow curve code (0.6-1.4 s per operation) because
+ * compilers have been seen to turn the fast C code into non-constant-time code there; libsodium's ref10 is the
+ * fast implementation the gateway uses. Same wire results. The constant-time caveat applies to it too: the
+ * generated code has not been checked for timing leaks on Xtensa. Everything else stays on wolfCrypt. */
+#ifdef DEVICE_CLASSICAL_SODIUM
+#include <sodium/crypto_scalarmult_curve25519.h>
+#endif
 #ifndef WC_NO_RNG
 #include <wolfssl/wolfcrypt/random.h>   /* a full wolfSSL build (not the device config) needs an RNG for X25519 blinding */
 #endif
@@ -130,7 +138,11 @@ int kem_keypair(session_ctx_t *ctx, uint8_t *pk_out, uint8_t *sk_out)
     if (ctx->kem_mode != KEM_CLASSICAL) return CRYPTO_ERR_UNSUPPORTED;
     if (trust_port_random(sk_out, X25519_SK_SIZE) != 0) return CRYPTO_ERR_GENERAL;
     x25519_clamp(sk_out);
+#ifdef DEVICE_CLASSICAL_SODIUM
+    if (crypto_scalarmult_curve25519_base(pk_out, sk_out) != 0) {
+#else
     if (wc_curve25519_make_pub(X25519_PK_SIZE, pk_out, X25519_SK_SIZE, sk_out) != 0) {
+#endif
         wipe(sk_out, X25519_SK_SIZE);
         return CRYPTO_ERR_GENERAL;
     }
@@ -144,7 +156,10 @@ int kem_decapsulate(session_ctx_t *ctx, uint8_t *ciphertext, uint8_t *sk, uint8_
     if (ctx->kem_mode == KEM_PQ) return mlkem768_decapsulate(ciphertext, sk, secret_out);
 #endif
     if (ctx->kem_mode != KEM_CLASSICAL) return CRYPTO_ERR_UNSUPPORTED;
-
+#ifdef DEVICE_CLASSICAL_SODIUM
+    /* fails (-1) on an all-zero result, i.e. a low-order public key, like wolfCrypt */
+    return crypto_scalarmult_curve25519(secret_out, sk, ciphertext) == 0 ? CRYPTO_OK : CRYPTO_ERR_GENERAL;
+#else
     curve25519_key priv, pub;
     word32 outlen = X25519_SHARED_SIZE;
     int rc = CRYPTO_ERR_GENERAL;
@@ -169,6 +184,7 @@ int kem_decapsulate(session_ctx_t *ctx, uint8_t *ciphertext, uint8_t *sk, uint8_
     wc_FreeRng(&rng);
 #endif
     return rc;
+#endif /* DEVICE_CLASSICAL_SODIUM */
 }
 
 int kem_encapsulate(session_ctx_t *ctx, uint8_t *pk, uint8_t *ciphertext_out, uint8_t *secret_out)
@@ -179,7 +195,11 @@ int kem_encapsulate(session_ctx_t *ctx, uint8_t *pk, uint8_t *ciphertext_out, ui
     if (trust_port_random(eph_sk, sizeof(eph_sk)) != 0) return CRYPTO_ERR_GENERAL;
     x25519_clamp(eph_sk);
     int rc = CRYPTO_ERR_GENERAL;
+#ifdef DEVICE_CLASSICAL_SODIUM
+    if (crypto_scalarmult_curve25519_base(ciphertext_out, eph_sk) == 0)
+#else
     if (wc_curve25519_make_pub(X25519_PK_SIZE, ciphertext_out, X25519_SK_SIZE, eph_sk) == 0)
+#endif
         rc = kem_decapsulate(ctx, pk, eph_sk, secret_out);   /* DH is symmetric */
     wipe(eph_sk, sizeof(eph_sk));
     return rc;

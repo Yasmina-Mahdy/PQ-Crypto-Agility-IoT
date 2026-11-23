@@ -7,7 +7,7 @@ idf_component_register(SRCS "main.c" "pq_bench.c"
                             "${REPO_ROOT}/trust/src/cert_verify.c"
                        INCLUDE_DIRS "${REPO_ROOT}" "${REPO_ROOT}/session-management" "${REPO_ROOT}/Crypto/include" "${REPO_ROOT}/risk_v2/include"
                        REQUIRES esp_wifi esp_netif esp_event nvs_flash esp_timer esp_system
-                                pq_trust wolfcrypt_min)
+                                pq_trust wolfcrypt_min sodium_classical)
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-error -Wno-cpp)
 # ESP-IDF's wpa_supplicant already exports a function named hmac_sha256: give ours another
 # link name here (the call sites and the crypto_api.h declaration follow the macro).

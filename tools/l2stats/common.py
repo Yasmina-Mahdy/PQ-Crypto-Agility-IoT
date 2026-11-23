@@ -257,6 +257,88 @@ class Sampler:
                 "rss_kb_min": min([s[2] for s in w], default=0), "threads_max": max([s[3] for s in w], default=0)}
 
 
+class HwMon:
+    """Board power and temperatures from /sys/class/hwmon, every `period` seconds.
+    Power: the first sensor with power1_input (on the KR260: the SOM's INA260, in microwatts).
+    Temperatures: every temp*_input (millidegrees C), named <chip>.<label or tempN>.
+    A machine without such sensors (e.g. a PC, whose RAPL counters need root) gives no samples."""
+
+    def __init__(self, period=0.2):
+        self.period = period
+        self.power_path, self.temps = None, {}
+        base = "/sys/class/hwmon"
+        for h in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+            d = os.path.join(base, h)
+            try:
+                name = open(os.path.join(d, "name")).read().strip()
+            except OSError:
+                continue
+            p = os.path.join(d, "power1_input")
+            if self.power_path is None and os.access(p, os.R_OK):
+                self.power_path, self.power_name = p, name
+            for f in sorted(os.listdir(d)):
+                m = re.match(r"^temp(\d+)_input$", f)
+                if m and os.access(os.path.join(d, f), os.R_OK):
+                    try:
+                        lab = open(os.path.join(d, "temp%s_label" % m.group(1))).read().strip()
+                    except OSError:
+                        lab = "temp" + m.group(1)
+                    self.temps["%s.%s" % (name, lab)] = os.path.join(d, f)
+        self.samples = []                      # (t, watts or None, {temp name: deg C})
+        self.stop_ev = threading.Event()
+        self.th = threading.Thread(target=self._run, daemon=True)
+        self.th.start()
+
+    @property
+    def has_power(self):
+        return self.power_path is not None
+
+    def _rd(self, path, scale):
+        try:
+            with open(path) as f:
+                return int(f.read().strip()) / scale
+        except (OSError, ValueError):
+            return None
+
+    def _run(self):
+        while not self.stop_ev.is_set():
+            w = self._rd(self.power_path, 1e6) if self.power_path else None
+            t = {k: self._rd(p, 1e3) for k, p in self.temps.items()}
+            self.samples.append((now(), w, t))
+            self.stop_ev.wait(self.period)
+
+    def stop(self):
+        self.stop_ev.set()
+        self.th.join(timeout=2)
+
+    def window(self, t0, t1):
+        return [s for s in self.samples if t0 <= s[0] <= t1]
+
+    def power(self, t0, t1):
+        return summarize([s[1] for s in self.window(t0, t1) if s[1] is not None])
+
+    def temp_max(self, t0, t1):
+        vals = [v for s in self.window(t0, t1) for v in s[2].values() if v is not None]
+        return max(vals) if vals else None
+
+
+def proc_cpu_s(pid):
+    """CPU seconds (user + system) a live process has used so far; None if it is gone."""
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            parts = f.read().rsplit(")", 1)[1].split()
+        return (int(parts[11]) + int(parts[12])) / os.sysconf("SC_CLK_TCK")
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def children_cpu_s():
+    """CPU seconds used by every child process reaped so far (the devices, once they exit)."""
+    import resource
+    r = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return r.ru_utime + r.ru_stime
+
+
 # ── build environment (the Makefile passes these, like test-router-load) ────
 def env_var(name, default=""):
     return os.environ.get(name, default)
@@ -321,8 +403,13 @@ class Rig:
                     e["CC"], e["CFLAGS"], e["SERVER_INCLUDES"], self.gen, self.gen, s, T, s, common, e["RISK_SRCS"],
                     e["LIBDIRS"], e["LDFLAGS"]))
         self._build_device_objs()
-        stale = os.environ.get("L2STATS_REBUILD") and not getattr(self, "_relinked", False)
-        need = [i for i in range(1, ndev + 1) if stale or not os.path.exists(self.dev_bin(i))]
+        stale = (os.environ.get("L2STATS_REBUILD") or getattr(self, "_relink_all", False)) \
+            and not getattr(self, "_relinked", False)
+        # a device binary older than the compiled session code (e.g. after switching L2STATS_DEVICE_SODIUM, or a
+        # source change) would run the old code: relink it
+        objs = os.path.getmtime(self.T + "/obj/.done")
+        need = [i for i in range(1, ndev + 1) if stale or not os.path.exists(self.dev_bin(i))
+                or os.path.getmtime(self.dev_bin(i)) < objs]
         self._relinked = True
         if need:
             log("rig: enrolling and linking %d device identities (%d..%d)" % (len(need), need[0], need[-1]))
@@ -334,17 +421,31 @@ class Rig:
             for s in (1, 2, 3):
                 f.write("server-%d 127.0.0.1:%d\n" % (s, self.port0 + s))
 
+    # The device's classical crypto (X25519 / Ed25519): libsodium's ref10, as the ESP32 built with
+    # CONFIG_DEVICE_CLASSICAL_SODIUM (default here), or wolfCrypt's small code (L2STATS_DEVICE_SODIUM=0).
+    SODIUM = env_var("L2STATS_DEVICE_SODIUM", "1") != "0"
+
     def _devflags(self):
         w = self.e["WOLFSSL_ROOT"]
-        return ("-std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -DDEVICE_PQ_KEM -DDEVICE_PQ_SIG -I. "
-                "-I./session-management -I./Crypto/include -I./risk_v2/include -I./esp32/components/wolfcrypt_min/include "
-                "-I./wolfcrypt_min -I%s" % w)
+        f = ("-std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -DDEVICE_PQ_KEM -DDEVICE_PQ_SIG -I. "
+             "-I./session-management -I./Crypto/include -I./risk_v2/include -I./esp32/components/wolfcrypt_min/include "
+             "-I./wolfcrypt_min -I%s" % w)
+        if self.SODIUM:
+            f += " -DDEVICE_CLASSICAL_SODIUM -Iextern/libsodium/install/include"
+        return f
 
     def _build_device_objs(self):
         od = self.T + "/obj"
-        if os.path.exists(od + "/.done") and not os.environ.get("L2STATS_REBUILD"):
+        flavour = "sodium" if self.SODIUM else "wolfcrypt"
+        try:
+            built = open(od + "/.done").read().strip() or "wolfcrypt"
+        except OSError:
+            built = None
+        if built == flavour and not os.environ.get("L2STATS_REBUILD"):
             return
-        log("rig: compiling the device's session code (wolfCrypt)")
+        self._relink_all = True           # the objects change: every device binary must be relinked
+        log("rig: compiling the device's session code (wolfCrypt%s)" % (
+            " + libsodium X25519/Ed25519" if self.SODIUM else ", small curve code"))
         os.makedirs(od, exist_ok=True)
         w = self.e["WOLFSSL_ROOT"]
         wc = [l.strip() for l in open("wolfcrypt_min/sources.txt") if re.match(r"^[a-z0-9_]+$", l.strip())]
@@ -359,11 +460,13 @@ class Rig:
             sh("%s %s -I%s -I%s/dev001 -c %s -o %s/%s.o" % (self.e["CC"], fl, self.gen, self.gen, f, od, f.replace("/", "_")))
         with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as ex:
             list(ex.map(cc, files))
-        open(od + "/.done", "w").close()
+        with open(od + "/.done", "w") as f:
+            f.write(flavour)
 
     def _link_dev(self, i):
-        sh("%s %s -I%s -I%s/dev%03d -o %s tools/l2_device_pc.c %s %s/obj/*.o -lm -lpthread" % (
-            self.e["CC"], self._devflags(), self.gen, self.gen, i, self.dev_bin(i), self.e["TRUST_ANCHOR_SRC"], self.T))
+        sh("%s %s -I%s -I%s/dev%03d -o %s tools/l2_device_pc.c %s %s/obj/*.o %s -lm -lpthread" % (
+            self.e["CC"], self._devflags(), self.gen, self.gen, i, self.dev_bin(i), self.e["TRUST_ANCHOR_SRC"], self.T,
+            "extern/libsodium/install/lib/libsodium.a" if self.SODIUM else ""))
 
     def dev_bin(self, i):
         return "%s/device_dev%03d" % (self.T, i)
@@ -459,9 +562,20 @@ class AttackRig:
     T = "build/test-l2-attacks"
     UNDEF = "oxygen-saturation-trend:bedside monitor:spo2,heart_rate,patient_id:ICU"
 
+    def _stale(self):
+        """The binaries are older than the sources they are built from (e.g. after a git pull):
+        reusing them would measure the old code."""
+        try:
+            built = min(os.path.getmtime(self.T + "/gateway"), os.path.getmtime(self.T + "/device"))
+        except OSError:
+            return True
+        srcs = ["gateway.c", "server.c"] + [os.path.join(d, f) for d in ("session-management", "risk_v2/src/wire")
+                                            if os.path.isdir(d) for f in os.listdir(d) if f.endswith((".c", ".h"))]
+        return any(os.path.exists(s) and os.path.getmtime(s) > built for s in srcs)
+
     def __init__(self, mock_port=None):
         if not os.path.exists(self.T + "/gateway") or not os.path.exists(self.T + "/device") \
-                or os.environ.get("L2STATS_REBUILD"):
+                or os.environ.get("L2STATS_REBUILD") or self._stale():
             log("attack rig: building it with CASES=none make test-l2-attacks")
             sh("CASES=none make test-l2-attacks", quiet=True)
         self.mock_port = mock_port or int(env_var("L2STATS_MOCK_PORT", "18794"))

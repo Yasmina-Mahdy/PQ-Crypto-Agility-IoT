@@ -22,6 +22,27 @@
 #define DEV_ERR_FIN    (-6)
 #define DEV_ERR_MODE   (-7)     /* the gateway proposed a mode this build did not offer */
 
+/* Time spent in each cryptographic step of the handshake (microseconds), logged once at HANDSHAKE
+ * COMPLETE as one "timing:" line, so the cost can be split by step on the device (stats-l2-esp32) and in
+ * the PC device. The device runs the handshake in one task, so this is the CPU time of each step plus any
+ * preemption by other tasks (Wi-Fi), which is small. */
+#if defined(ESP_PLATFORM)
+#include "esp_timer.h"
+static int64_t dev_now_us(void) { return esp_timer_get_time(); }
+#else
+#include <time.h>
+static int64_t dev_now_us(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
+}
+#endif
+typedef struct {
+    int64_t identity, kem_keygen, kem_decap, kdf, cert_verify, sign, verify, finished, start;
+} dev_timing_t;
+#define TIMED(d, field, expr) do { int64_t t0_ = dev_now_us(); expr; (d)->tm.field += dev_now_us() - t0_; } while (0)
+
 /* The KEM modes this build offers: always X25519; ML-KEM-768 only when built with the PQ option
  * (CONFIG_DEVICE_PQ_KEM in the ESP-IDF project, -DDEVICE_PQ_KEM on the PC; default off). It must match
  * wolfcrypt_min/user_settings.h, which compiles ML-KEM in under the same option. */
@@ -66,6 +87,7 @@ struct dev_session {
     uint32_t        last_stream;            /* stream of the last data record dev_recv returned */
     uint8_t         l2_tx[32], l2_rx[32];   /* layer-2 frame keys of the first key exchange (a rekey keeps them) */
     int             l2_keys_given;          /* they were taken (and handed to io.l2_keys) */
+    dev_timing_t    tm;                     /* time per handshake step, see TIMED */
 };
 
 #define BUF_SIZE (CERT_MSG_HEADER_SIZE + MAX_CERT_DER_SIZE)
@@ -76,7 +98,9 @@ static void logf_(dev_session_t *d, const char *msg) { if (d->io.log) d->io.log(
  * certificate we hold for that mode. */
 static int load_identity(dev_session_t *d, sig_mode_t mode)
 {
-    if (trust_load_node_identity(mode, d->id_pk, d->id_sk) != 0) {
+    int bad;
+    TIMED(d, identity, bad = trust_load_node_identity(mode, d->id_pk, d->id_sk));
+    if (bad != 0) {
         logf_(d, mode == SIG_PQ ? "no usable ML-DSA-65 identity (enroll this device first)"
                                 : "no usable identity (enroll this device first)");
         return DEV_ERR_CRYPTO;
@@ -171,7 +195,9 @@ static int dev_kex_auth(dev_session_t *d)
      * public_key / ciphertext is meaningful (X25519: 32 B each, ML-KEM-768: 1184 B pk, 1088 B ciphertext) */
     const size_t kem_pk_len = (d->kem_mode == KEM_PQ) ? KYBER768_PK_SIZE : X25519_PK_SIZE;
     const size_t kem_ct_len = (d->kem_mode == KEM_PQ) ? KYBER768_CT_SIZE : X25519_CT_SIZE;
-    if (kem_keypair(&d->sess, d->local_pk, d->local_sk) != CRYPTO_OK) return DEV_ERR_CRYPTO;
+    int cr;
+    TIMED(d, kem_keygen, cr = kem_keypair(&d->sess, d->local_pk, d->local_sk));
+    if (cr != CRYPTO_OK) return DEV_ERR_CRYPTO;
     memset(kx, 0, sizeof(*kx));
     memcpy(kx->public_key, d->local_pk, kem_pk_len);
     if ((rc = send_frame(d, MSG_KEY_EXCHANGE, kx, sizeof(*kx)))) return rc;
@@ -180,16 +206,16 @@ static int dev_kex_auth(dev_session_t *d)
     /* 7. KeyExchange: the gateway's ephemeral key -> shared secret */
     if ((rc = recv_expect(d, MSG_KEY_EXCHANGE, kx, sizeof(*kx), &n))) return rc;
     if (n != sizeof(*kx)) return DEV_ERR_PROTO;
-    if (kem_decapsulate(&d->sess, kx->ciphertext, d->local_sk, d->shared) != CRYPTO_OK) return DEV_ERR_CRYPTO;
+    TIMED(d, kem_decap, cr = kem_decapsulate(&d->sess, kx->ciphertext, d->local_sk, d->shared));
+    if (cr != CRYPTO_OK) return DEV_ERR_CRYPTO;
     tr_update(d, MSG_KEY_EXCHANGE, kx, sizeof(*kx));
 
     /* 8. HKDF */
     /* pk_gateway = the gateway's kem_ct (X25519 ephemeral pk, or the ML-KEM ciphertext), pk_peer = our own
      * KEM pk (what the gateway encapsulated to): gateway-first, as gateway.c / server.c. */
-    if (kdf_derive(&d->sess, d->shared, STUB_SHARED_SIZE, d->nonce_gw, d->nonce_peer,
-                   kx->ciphertext, kem_ct_len, d->local_pk, kem_pk_len,
-                   PARTY_PEER) != CRYPTO_OK)
-        return DEV_ERR_CRYPTO;
+    TIMED(d, kdf, cr = kdf_derive(&d->sess, d->shared, STUB_SHARED_SIZE, d->nonce_gw, d->nonce_peer,
+                                  kx->ciphertext, kem_ct_len, d->local_pk, kem_pk_len, PARTY_PEER));
+    if (cr != CRYPTO_OK) return DEV_ERR_CRYPTO;
     memset(d->local_sk, 0, sizeof(d->local_sk));
     memset(d->shared, 0, sizeof(d->shared));
     logf_(d, "step 8: session keys derived");
@@ -223,8 +249,9 @@ static int dev_kex_auth(dev_session_t *d)
         n != CERT_MSG_HEADER_SIZE + cm_->cert_len)
         return DEV_ERR_PROTO;
     tr_update(d, MSG_SIGNED_CERTIFICATE, cm_, n);
-    if (trust_verify_peer_cert(d->sig_mode, cm_->cert_der, cm_->cert_len, TRUST_ROLE_GATEWAY,
-                               d->peer_pk, sizeof(d->peer_pk), &d->peer_pk_len) < 0) {
+    TIMED(d, cert_verify, cr = trust_verify_peer_cert(d->sig_mode, cm_->cert_der, cm_->cert_len, TRUST_ROLE_GATEWAY,
+                                                     d->peer_pk, sizeof(d->peer_pk), &d->peer_pk_len));
+    if (cr < 0) {
         logf_(d, "gateway certificate REJECTED");
         return DEV_ERR_CERT;
     }
@@ -234,7 +261,8 @@ static int dev_kex_auth(dev_session_t *d)
     uint8_t th[32];
     msg_cert_verify_t *cv = (msg_cert_verify_t *)d->buf;
     tr_hash(d, th);
-    if (cert_verify_make(&d->sess, CERT_VERIFY_LABEL_SERVER, th, d->id_sk, cv) < 0) return DEV_ERR_CV;
+    TIMED(d, sign, cr = cert_verify_make(&d->sess, CERT_VERIFY_LABEL_SERVER, th, d->id_sk, cv));
+    if (cr < 0) return DEV_ERR_CV;
     wire = CERT_VERIFY_MSG_HEADER_SIZE + cv->sig_len;
     if ((rc = send_frame(d, MSG_CERT_VERIFY, cv, wire))) return rc;
     tr_update(d, MSG_CERT_VERIFY, cv, wire);
@@ -245,7 +273,8 @@ static int dev_kex_auth(dev_session_t *d)
         n != CERT_VERIFY_MSG_HEADER_SIZE + cv->sig_len)
         return DEV_ERR_PROTO;
     tr_hash(d, th);
-    if (cert_verify_check(&d->sess, CERT_VERIFY_LABEL_GATEWAY, th, d->peer_pk, cv) < 0) {
+    TIMED(d, verify, cr = cert_verify_check(&d->sess, CERT_VERIFY_LABEL_GATEWAY, th, d->peer_pk, cv));
+    if (cr < 0) {
         logf_(d, "gateway CertVerify FAILED");
         return DEV_ERR_CV;
     }
@@ -265,6 +294,8 @@ static int dev_offers(int kem, int sig)
 int dev_handshake(dev_session_t *d)
 {
     int rc;
+    memset(&d->tm, 0, sizeof(d->tm));
+    d->tm.start = dev_now_us();
     wc_InitSha256(&d->transcript);
 
     /* The KEM and signature modes are chosen by the gateway's proposal (step 3), from the sets we advertise.
@@ -331,14 +362,17 @@ int dev_handshake(dev_session_t *d)
     uint8_t th[32];
     msg_finished_t fin;
     tr_hash(d, th);
-    if (hmac_sha256(d->sess.aes_key_enc, 32, th, 32, fin.hmac) != CRYPTO_OK) return DEV_ERR_CRYPTO;
+    int cr;
+    TIMED(d, finished, cr = hmac_sha256(d->sess.aes_key_enc, 32, th, 32, fin.hmac));
+    if (cr != CRYPTO_OK) return DEV_ERR_CRYPTO;
     if ((rc = send_frame(d, MSG_FINISHED, &fin, sizeof(fin)))) return rc;
 
     msg_finished_t theirs;
     uint8_t expect[STUB_HMAC_SIZE];
     if ((rc = recv_expect(d, MSG_FINISHED, &theirs, sizeof(theirs), &n))) return rc;
     if (n != sizeof(theirs)) return DEV_ERR_PROTO;
-    if (hmac_sha256(d->sess.aes_key_dec, 32, th, 32, expect) != CRYPTO_OK) return DEV_ERR_CRYPTO;
+    TIMED(d, finished, cr = hmac_sha256(d->sess.aes_key_dec, 32, th, 32, expect));
+    if (cr != CRYPTO_OK) return DEV_ERR_CRYPTO;
     {   /* constant-time compare */
         uint8_t diff = 0;
         for (int i = 0; i < STUB_HMAC_SIZE; i++) diff |= expect[i] ^ theirs.hmac[i];
@@ -348,6 +382,19 @@ int dev_handshake(dev_session_t *d)
     d->sess.seq_num_dec = 0;
     d->established = 1;
     logf_(d, "HANDSHAKE COMPLETE");
+    {   /* time per step, us (see TIMED); "other" = waiting for the gateway and the link, framing, hashing */
+        const dev_timing_t *t = &d->tm;
+        int64_t total = dev_now_us() - t->start;
+        int64_t crypto = t->identity + t->kem_keygen + t->kem_decap + t->kdf + t->cert_verify + t->sign +
+                         t->verify + t->finished;
+        char m[256];
+        snprintf(m, sizeof m, "timing: identity %lld kem_keygen %lld kem_decap %lld kdf %lld cert_verify %lld "
+                 "sign %lld verify %lld finished %lld crypto %lld other %lld total %lld us",
+                 (long long)t->identity, (long long)t->kem_keygen, (long long)t->kem_decap, (long long)t->kdf,
+                 (long long)t->cert_verify, (long long)t->sign, (long long)t->verify, (long long)t->finished,
+                 (long long)crypto, (long long)(total - crypto), (long long)total);
+        logf_(d, m);
+    }
     return 0;
 }
 
