@@ -104,7 +104,10 @@ static void atfork_register(void) { pthread_atfork(NULL, NULL, atfork_child); }
 /* Caller holds g_lock and has already checked that no job of this process is in flight (a second flock() on the
  * same descriptor would succeed). KECCAK_OK = flock held, KECCAK_E_BUSY = held elsewhere or lock file unusable. */
 static int lk_acquire(void) {
-    if (pq_single_owner()) { g_lk_held = 1; g_lk_flocked = 0; return KECCAK_OK; }    /* the in-process mutex is the only lock needed */
+    if (pq_single_owner_cfg()) {          /* lifetime lock (hal/pq_percall.h): the in-process mutex is the per-call lock; another process / a forked child: software */
+        if (!pq_owner_keccak_try(KECCAK_LOCKFILE_DEFAULT)) return KECCAK_E_BUSY;
+        g_lk_held = 1; g_lk_flocked = 0; return KECCAK_OK;
+    }
     if (g_lk_state == LK_UNOPENED) {
         pthread_once(&g_atfork_once, atfork_register);
         const char *path = getenv("KECCAK_LOCKFILE");
@@ -599,6 +602,8 @@ static void close_locked(void) {
                     g_pns[0] / 1e3 / g_pcalls, g_pns[1] / 1e3 / g_pcalls,
                     g_pns[2] / 1e3 / g_pcalls, g_pns[3] / 1e3 / g_pcalls, g_pns_lock / 1e3 / g_pcalls, g_pns_sync / 1e3 / g_pcalls);
         g_pns_lock = g_pns_sync = 0;
+        if (g_cnt.mem_rd || g_cnt.mp_fallbacks)
+            fprintf(stderr, "hal_keccak: memory poll: %lu marker loads, mp_fallbacks=%lu (polls that ran out of budget and took the register path)\n", g_cnt.mem_rd, g_cnt.mp_fallbacks);
         g_kid_class = PQ_ID_ABSENT; g_kver = 0;       /* re-read at the next open */
         if (g_dma) munmap((void *)g_dma, KECCAK_MAP_SIZE);
         if (g_ip)  munmap((void *)g_ip,  KECCAK_MAP_SIZE);
@@ -637,7 +642,10 @@ int keccak_hw_open(void) {
     g_prof = env_ul("KECCAK_PROFILE", 0) != 0;
     g_wide = env_ul("KECCAK_WIDE", 1) != 0;
     g_irq_default = env_ul("KECCAK_IRQ", 0) == 1;
-    g_mp_env = env_ul("PQ_KECCAK_MEMPOLL", 0) == 1;
+    {   /* PQ_KECCAK_MEMPOLL=0|1 wins; unset = the preset's default (on for kr260_combined) */
+        const char *mpe = getenv("PQ_KECCAK_MEMPOLL"); const pq_board_t *mpb = pq_board_get();
+        g_mp_env = (mpe && *mpe) ? (mpe[0] == '1' && !mpe[1]) : (mpb && mpb->keccak_mempoll_default && pq_percall_new());
+    }
     g_mp_audit_every = (unsigned)env_ul("PQ_KECCAK_MEMPOLL_AUDIT", 256);
     g_arm_env = env_ul("PQ_KECCAK_ARM_AHEAD", 0) == 1;
     g_mp_audit_ctr = 0; g_armed_lanes = -1;
@@ -984,7 +992,7 @@ static int start_core(int mode, const uint8_t *in, size_t inlen,
     /* armed ahead by the previous call: reusable only for the same lane count, and not for the interrupt path (its DMACR differs) */
     int arm_hit = 0;
     if (g_armed_lanes >= 0) {
-        if (g_arm_env && pq_single_owner() && !use_irq && g_armed_lanes == (int)out_lanes) arm_hit = 1;
+        if (g_arm_env && pq_owner_keccak_try(KECCAK_LOCKFILE_DEFAULT) && !use_irq && g_armed_lanes == (int)out_lanes) arm_hit = 1;
         else s2mm_disarm();
     }
     g_armed_lanes = -1;                                  /* an armed transfer is consumed by this job */
@@ -1133,7 +1141,7 @@ static int finish_core(uint8_t *out) {
         buf_read_w(out, g_buf + out_off, out_bytes);
     }
     g_clean = !(st & KECCAK_ST_NOT_EMPTY);
-    if (g_arm_env && !g_job_irq && pq_single_owner()) {   /* arm the NEXT job's receive side now (same lane count) */
+    if (g_arm_env && !g_job_irq && pq_owner_keccak_try(KECCAK_LOCKFILE_DEFAULT)) {   /* arm the NEXT job's receive side now (same lane count) */
         wr_nb(g_dma, DMA_S2MM_LENGTH, (uint32_t)out_bytes);
         g_armed_lanes = (int)g_job_lanes;
     }
