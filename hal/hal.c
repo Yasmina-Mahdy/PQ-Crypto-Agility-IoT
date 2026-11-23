@@ -177,7 +177,9 @@ static int xproc_lock(void) {
     return 0;                   /* test builds only: proves the cross-process test detects interleaving */
 #else
     if (!g_lk_enabled) return 0;
-    if (pq_single_owner()) return 0;     /* this process owns the accelerators: the in-process mutex is enough, no flock system calls */
+    if (pq_single_owner_cfg())           /* lifetime lock (hal/pq_percall.h): taken once per process; the in-process mutex serialises threads, no per-call flock.
+                                          * Held by another process (or a forked child): software, never the registers */
+        return pq_owner_aes() ? 0 : HAL_LOCK_BUSY_PROC;
     if (g_lk_state == LK_UNOPENED) {
         pthread_once(&g_atfork_once, atfork_register);
         const char *path = getenv("AES_GCM_LOCKFILE");

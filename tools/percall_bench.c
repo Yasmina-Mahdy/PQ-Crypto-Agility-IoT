@@ -27,6 +27,7 @@
 #include "hal_keccak.h"
 #include "keccak_sw.h"
 #include "keccak_regs.h"
+#include "pq_percall.h"
 
 static double now_us(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e6 + t.tv_nsec / 1e3; }
 static int cmpd(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x > y) - (x < y); }
@@ -169,5 +170,7 @@ int main(int argc, char **argv) {
         double med, mean, p99; stats(t, n, &med, &mean, &p99);
         printf("keccak_sw,%zu,%.3f,%.3f,%.3f,0,0,0,0,0,0\n", sz, med, mean, p99);
     }
+    { char b[300]; pq_owner_format(b, sizeof b); keccak_counts_t kc; keccak_hw_counts_get(&kc);
+      printf("# %s keccak_mp_fallbacks=%lu keccak_marker_loads=%lu\n", b, kc.mp_fallbacks, kc.mem_rd); }
     return rc;
 }
