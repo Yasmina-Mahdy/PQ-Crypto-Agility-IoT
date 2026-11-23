@@ -44,9 +44,13 @@
  *   KECCAK_IRQ=1             Keccak DMA likewise
  *   AES_GCM_UIO=<name>, KECCAK_UIO=<name>   UIO name instead of the board's aes_uio / keccak_uio
  *   PQ_IRQ_POLL_US, PQ_IRQ_TIMEOUT_FLOOR_MS   tuning (poll window before sleeping; floor of the sleep timeout)
+ *
+ * Bounded-wait hardware queue (hal/hw_queue.h; the PQ_HWQ_* lines below the clocks): PQ_HW_QUEUE=0 restores the old "busy engine = software
+ * at once" behaviour (also what an uncalibrated preset does).
  */
 
 #include <errno.h>
+#include "hw_queue_types.h"
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -74,6 +78,50 @@
  * fpga_swap.sh has always used (so single-design behaviour is unchanged), is far below any clearly wrong clock (50 MHz
  * vs 100 MHz is 500,000 ppm), and still catches a wrong PLL divider (the next step is >= 2 %). */
 #define PQ_CLK_TOLERANCE_PPM            10000UL
+
+/* ---- Hardware queue settings (bounded wait when an engine is busy; hal/hw_queue.h): the ONE place to edit ----------------------
+ * Per preset and engine, plain "#define PQ_HWQ_<PRESET>_<AES|KECCAK>_<NAME> <number>" lines. tools/calibrate_thresholds.py reads a
+ * benchmark summary.csv and rewrites exactly these lines (--apply, or a patch with --patch-out), against the PRIMARY
+ * (unaccelerated) software row. Meaning of the values: hw_queue_types.h (pq_hwq_cfg_t). HW_* = 0 = NOT calibrated: that engine
+ * keeps the old behaviour (busy = software at once). Set PQ_HW_QUEUE=0 to force the old behaviour everywhere. */
+#define PQ_HWQ_KR260_AES_MIN_BYTES              0UL
+#define PQ_HWQ_KR260_AES_HW_FIXED_NS            0UL
+#define PQ_HWQ_KR260_AES_HW_NS_PER_KIB          0UL
+#define PQ_HWQ_KR260_AES_SW_FIXED_NS            0UL
+#define PQ_HWQ_KR260_AES_SW_NS_PER_KIB          0UL
+#define PQ_HWQ_KR260_AES_MAX_WAIT_US            0UL
+#define PQ_HWQ_KR260_KECCAK_MIN_BYTES           0UL
+#define PQ_HWQ_KR260_KECCAK_HW_FIXED_NS         0UL
+#define PQ_HWQ_KR260_KECCAK_HW_NS_PER_KIB       0UL
+#define PQ_HWQ_KR260_KECCAK_SW_FIXED_NS         0UL
+#define PQ_HWQ_KR260_KECCAK_SW_NS_PER_KIB       0UL
+#define PQ_HWQ_KR260_KECCAK_MAX_WAIT_US         0UL
+#define PQ_HWQ_KR260_COMBINED_AES_MIN_BYTES     0UL
+#define PQ_HWQ_KR260_COMBINED_AES_HW_FIXED_NS   0UL
+#define PQ_HWQ_KR260_COMBINED_AES_HW_NS_PER_KIB 0UL
+#define PQ_HWQ_KR260_COMBINED_AES_SW_FIXED_NS   0UL
+#define PQ_HWQ_KR260_COMBINED_AES_SW_NS_PER_KIB 0UL
+#define PQ_HWQ_KR260_COMBINED_AES_MAX_WAIT_US   0UL
+#define PQ_HWQ_KR260_COMBINED_KECCAK_MIN_BYTES     0UL
+#define PQ_HWQ_KR260_COMBINED_KECCAK_HW_FIXED_NS   0UL
+#define PQ_HWQ_KR260_COMBINED_KECCAK_HW_NS_PER_KIB 0UL
+#define PQ_HWQ_KR260_COMBINED_KECCAK_SW_FIXED_NS   0UL
+#define PQ_HWQ_KR260_COMBINED_KECCAK_SW_NS_PER_KIB 0UL
+#define PQ_HWQ_KR260_COMBINED_KECCAK_MAX_WAIT_US   0UL
+#define PQ_HWQ_PYNQZ2_AES_MIN_BYTES             0UL
+#define PQ_HWQ_PYNQZ2_AES_HW_FIXED_NS           0UL
+#define PQ_HWQ_PYNQZ2_AES_HW_NS_PER_KIB         0UL
+#define PQ_HWQ_PYNQZ2_AES_SW_FIXED_NS           0UL
+#define PQ_HWQ_PYNQZ2_AES_SW_NS_PER_KIB         0UL
+#define PQ_HWQ_PYNQZ2_AES_MAX_WAIT_US           0UL
+#define PQ_HWQ_PYNQZ2_KECCAK_MIN_BYTES          0UL
+#define PQ_HWQ_PYNQZ2_KECCAK_HW_FIXED_NS        0UL
+#define PQ_HWQ_PYNQZ2_KECCAK_HW_NS_PER_KIB      0UL
+#define PQ_HWQ_PYNQZ2_KECCAK_SW_FIXED_NS        0UL
+#define PQ_HWQ_PYNQZ2_KECCAK_SW_NS_PER_KIB      0UL
+#define PQ_HWQ_PYNQZ2_KECCAK_MAX_WAIT_US        0UL
+#define PQ_HWQ_CFG(P, E) { PQ_HWQ_##P##_##E##_MIN_BYTES, PQ_HWQ_##P##_##E##_HW_FIXED_NS, PQ_HWQ_##P##_##E##_HW_NS_PER_KIB, \
+                           PQ_HWQ_##P##_##E##_SW_FIXED_NS, PQ_HWQ_##P##_##E##_SW_NS_PER_KIB, PQ_HWQ_##P##_##E##_MAX_WAIT_US }
 
 /* Size below which hal_keccak serves a message in software on the kr260_combined preset (the cached buffer's fixed cost is
  * the two cache-maintenance writes per call, so small messages are faster in software). PLACEHOLDER: to be calibrated from board
@@ -107,6 +155,8 @@ typedef struct {
                                               * attributes, memcpy copies) unless KECCAK_DMA_CACHED says otherwise; 0 = uncached write-combine, as always */
     unsigned long keccak_min_hw_bytes;       /* messages shorter than this go to software (hal_keccak); 0 = every message may use the FPGA.
                                               * KECCAK_MIN_HW_BYTES overrides it, "0" included. */
+    pq_hwq_cfg_t  aes_q;           /* hardware queue settings per engine (PQ_HWQ_* above); all zero = not calibrated */
+    pq_hwq_cfg_t  keccak_q;
 } pq_board_t;
 
 /* KR260 = the default; every value is what the HAL used before this file existed.
@@ -118,7 +168,8 @@ static const pq_board_t PQ_BOARD_KR260  = { "kr260",  0xA0000000UL, 0xA0010000UL
                                           /* UIO names the .dtbo must give its interrupt nodes (linux,uio-name); S2MM interrupt */
                                           "aes_dma", "keccak_dma", 0, 0,
                                           NULL, NULL, PQ_CLK_KR260_AES_HZ, PQ_CLK_KR260_KECCAK_HZ, 0 /* single design: ID check off by default, as always */, 0,
-                                          0 /* Keccak buffer uncached, as always */, 0 /* no size threshold, as always */ };
+0 /* Keccak buffer uncached, as always */, 0 /* no size threshold, as always */,
+                                          PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
 /* KR260 COMBINED (AES + Keccak in one bitstream; B's address editor): AES core 0xA0000000, AES DMA 0xA0010000,
  * Keccak DMA 0xA0020000, Keccak core 0xA0030000, 64-bit DMAs. The Keccak buffer moves to udmabuf1 (as noted above).
  * UIO: aes_dma / keccak_dma carry the S2MM interrupts, aes_core / keccak_core the register windows. The single-design
@@ -127,8 +178,9 @@ static const pq_board_t PQ_BOARD_KR260_COMBINED = { "kr260_combined", 0xA0000000
                                           0xA0020000UL, 0xA0030000UL,
                                           "aes_dma", "keccak_dma", 0, 0,
                                           "aes_core", "keccak_core", PQ_CLK_KR260_COMBINED_AES_HZ, PQ_CLK_KR260_COMBINED_KECCAK_HZ, 1 /* combined: ID check warns by default */, 1,
-                                          1 /* Keccak buffer cached by default (validated on this preset) */,
-                                          PQ_KECCAK_MIN_HW_BYTES_KR260_COMBINED };
+1 /* Keccak buffer cached by default (validated on this preset) */,
+                                          PQ_KECCAK_MIN_HW_BYTES_KR260_COMBINED,
+                                          PQ_HWQ_CFG(KR260_COMBINED, AES), PQ_HWQ_CFG(KR260_COMBINED, KECCAK) };
 /* PYNQ-Z2 COMBINED (the old AES-only bitstream, core 0x40000000 / DMA 0x40400000, is retired): AES core 0x43C00000,
  * Keccak core 0x43C10000, AES DMA 0x40400000, Keccak DMA 0x40410000; 32-bit DMAs (no *_MSB registers), udmabuf0 (AES,
  * 1 MiB), udmabuf1 (Keccak), fclk0 100 MHz. UIO as on the KR260 combined preset. */
@@ -136,7 +188,8 @@ static const pq_board_t PQ_BOARD_PYNQZ2 = { "pynqz2", 0x43C00000UL, 0x40400000UL
                                           0x40410000UL, 0x43C10000UL,
                                           "aes_dma", "keccak_dma", 0, 0,
                                           "aes_core", "keccak_core", PQ_CLK_PYNQZ2_AES_HZ, PQ_CLK_PYNQZ2_KECCAK_HZ, 1 /* combined: ID check warns by default */, 1,
-                                          0 /* Keccak buffer uncached unless KECCAK_DMA_CACHED=1 */, 0 /* no size threshold yet */ };
+0 /* Keccak buffer uncached unless KECCAK_DMA_CACHED=1 */, 0 /* no size threshold yet */,
+                                          PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
 
 /* The selection lives in one weak symbol, so every translation unit that includes this header
  * (aes_gcm_hw.c, aes_gcm_dma.c, ...) shares it after linking. */

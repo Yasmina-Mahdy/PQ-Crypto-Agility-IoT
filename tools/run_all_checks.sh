@@ -23,7 +23,7 @@ SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/pqc-checks.XXXXXX")"
 REQUIRED_TESTS="test_kem test_kdf test_utils test_aead test_hal_equiv test_hal_fallback
 multi_session_stress test_seq_exhaustion test_kdf_binding test_hw_oversize
 test_aead_null test_session_wipe test_e2e_loopback test_multi_thread test_failure_cases
-test_fpga_state test_board_config test_keccak_board test_keccak_suspend test_hal_reprobe test_dma_irq test_aes_dma_irq test_dma_buf test_keccak_irq test_sw_aes_noinit test_hal_probe_log test_load_overlay test_fpga_swap test_keccak_sreset test_aes_sreset test_fpga_setup test_reg_bounds test_reg_bounds_keccak test_reg_bounds_hw test_dma_cached_mode test_state_preset_guard test_pollwin test_keccak_dma_cached test_sw_baseline"
+test_fpga_state test_board_config test_keccak_board test_keccak_suspend test_hal_reprobe test_dma_irq test_aes_dma_irq test_dma_buf test_keccak_irq test_sw_aes_noinit test_hal_probe_log test_load_overlay test_fpga_swap test_keccak_sreset test_aes_sreset test_fpga_setup test_reg_bounds test_reg_bounds_keccak test_reg_bounds_hw test_dma_cached_mode test_state_preset_guard test_pollwin test_keccak_dma_cached test_sw_baseline test_hw_queue_aes test_hw_queue_keccak test_calibrate_thresholds"
 
 EXTERN_SRC="${EXTERN_DIR:-$REPO/extern}"
 if [ -z "${EXTERN_DIR:-}" ] && [ ! -f "$REPO/extern/libsodium/configure.ac" ]; then
