@@ -49,12 +49,23 @@ static int  g_fail_run;
 static int  g_warned;
 static int  g_suspended;             /* the Keccak bitstream is not loaded (bitstream switching): never touch the FPGA */
 static hal_keccak_stats g_stats;
+/* The one asynchronous job that may hold the engine (hal_keccak_submit .. hal_keccak_wait / hal_keccak_cancel / lease expiry).
+ * Everything below is under g_am. Exactly one of wait, cancel, the lease reaper and shutdown clears `active`, and the one that does
+ * calls hwq_leave once: so the queue's hold on the engine is released exactly once per submit that took it. `gen` names the hold,
+ * so a job whose lease was reclaimed (and whose engine may belong to someone else now) never finishes someone else's job. */
+static pthread_mutex_t g_am = PTHREAD_MUTEX_INITIALIZER;
+static struct { int active, finishing; uint64_t gen, deadline_ns; size_t size; pthread_t owner; } g_as;
+static unsigned long g_lease_us = 10000;            /* KECCAK_ASYNC_LEASE_US */
+static unsigned long g_reclaims;                    /* under g_am */
+static _Atomic int g_as_active;                     /* mirror of g_as.active for a lock-free first look */
+static void async_reap(void);
 static pq_hwq_t g_kq = PQ_HWQ_INIT;     /* bounded-wait queue in front of the FPGA (hal/hw_queue.h) */
 static const pq_hwq_cfg_t *kq_board_cfg(void) { const pq_board_t *b = pq_board_get(); return b ? &b->keccak_q : NULL; }
 void hal_keccak_hwq_get_stats(pq_hwq_stats_t *s) { hwq_get_stats(&g_kq, s); }
 void hal_keccak_hwq_reset_stats(void) { hwq_reset_stats(&g_kq); }
 void hal_keccak_hwq_set_cfg_for_test(const pq_hwq_cfg_t *cfg) { hwq_set_cfg(&g_kq, cfg); }
 void hal_keccak_hwq_unresolve_for_test(void) { hwq_unresolve(&g_kq); }
+unsigned long hal_keccak_async_reclaims(void) { pthread_mutex_lock(&g_am); unsigned long r = g_reclaims; pthread_mutex_unlock(&g_am); return r; }
 
 #define STAT_INC(f, n) __atomic_add_fetch(&g_stats.f, (n), __ATOMIC_RELAXED)
 
@@ -125,6 +136,7 @@ keccak_backend_t hal_keccak_init(keccak_backend_t req) {
         g_min_hw = (e = getenv("KECCAK_MIN_HW_BYTES")) && *e ? strtoul(e, NULL, 0) : (b ? (size_t)b->keccak_min_hw_bytes : 0);
     }
     g_sq_lanes = 63;
+    g_lease_us = (e = getenv("KECCAK_ASYNC_LEASE_US")) && *e ? strtoul(e, NULL, 0) : 10000;
     if ((e = getenv("KECCAK_SQUEEZE_LANES")) && *e) {
         unsigned long v = strtoul(e, NULL, 0);
         if (v >= 1 && v <= KECCAK_MAX_OUT_LANES) g_sq_lanes = (unsigned)v;
@@ -176,7 +188,7 @@ int hal_keccak_hw_suspend(void) {
     ST(g_suspended, 1);
     __atomic_store_n(&g_hw_ok, 0, __ATOMIC_RELAXED);
     ST(g_backend, KECCAK_BACKEND_SW);
-    for (unsigned i = 0; i < wait_ms && keccak_hw_busy(); i++) usleep(1000);
+    for (unsigned i = 0; i < wait_ms && keccak_hw_busy(); i++) { async_reap(); usleep(1000); }   /* a leaked async job does not block the switch */
     pthread_mutex_lock(&g_probe_lock);               /* not while maybe_reenable is bringing it up */
     int rc = keccak_hw_close_if_idle();
     if (rc != KECCAK_OK) {                           /* abandon: leave everything as it was */
@@ -219,6 +231,9 @@ int hal_keccak_hw_resume(void) {
 void hal_keccak_shutdown(void) {
     g_want_hw = 0;
     keccak_hw_close();
+    pthread_mutex_lock(&g_am);                /* a job still submitted: the driver is closed under it, release the queue's hold */
+    if (g_as.active) { size_t sz = g_as.size; g_as.gen++; g_as.active = 0; g_as.finishing = 0; atomic_store(&g_as_active, 0); hwq_leave(&g_kq, kq_board_cfg(), sz, 0); }
+    pthread_mutex_unlock(&g_am);
     ST(g_hw_ok, 0);
     ST(g_backend, KECCAK_BACKEND_SW);
 }
@@ -258,15 +273,49 @@ static void hw_failed(int rc) {
     }
 }
 
+/* The engine is held by an asynchronous job whose lease ran out (the caller never called wait/cancel): finish it, throw the result
+ * away and give the engine back. Called before every attempt to take the engine. */
+static void async_reap(void) {
+    if (!atomic_load_explicit(&g_as_active, memory_order_relaxed) || !g_lease_us) return;
+    pthread_mutex_lock(&g_am);
+    if (g_as.active && !g_as.finishing && hwq_now_ns() > g_as.deadline_ns) {
+        uint8_t scratch[KECCAK_MAX_OUT_BYTES];
+        int rc = keccak_hw_finish(scratch);              /* waits for the transfer (bounded by the driver timeout), releases the driver */
+        size_t sz = g_as.size;
+        g_as.gen++; g_as.active = 0; atomic_store(&g_as_active, 0);
+        hwq_leave(&g_kq, kq_board_cfg(), sz, 0);
+        if (!g_reclaims++) fprintf(stderr, "hal_keccak: an asynchronous job was neither waited on nor cancelled within %lu us: engine reclaimed\n", g_lease_us);
+        pthread_mutex_unlock(&g_am);
+        if (rc != KECCAK_OK && rc != KECCAK_E_ARG) hw_failed(rc);
+        return;
+    }
+    pthread_mutex_unlock(&g_am);
+}
+/* 1 = the calling thread itself holds the engine with a submitted job: waiting for the engine could never succeed. */
+static int async_held_by_me(void) {
+    if (!atomic_load_explicit(&g_as_active, memory_order_relaxed)) return 0;
+    pthread_mutex_lock(&g_am);
+    int r = g_as.active && pthread_equal(g_as.owner, pthread_self());
+    pthread_mutex_unlock(&g_am);
+    return r;
+}
+/* Take the engine through the queue for a job of `size` bytes: HWQ_GO, or a software verdict (the counters are already updated). */
+static int engine_gate(size_t size) {
+    async_reap();
+    if (async_held_by_me()) { hwq_note_fallback(&g_kq, kq_board_cfg()); STAT_INC(hw_busy, 1); return HWQ_SW_BUSY; }
+    int gate = hwq_enter(&g_kq, kq_board_cfg(), size);
+    if (gate == HWQ_SW_BUSY) STAT_INC(hw_busy, 1);
+    return gate;
+}
+
 /* Try the FPGA for one complete message. 0 = success. */
 static int hw_try(int mode, const uint8_t *in, size_t inlen, uint8_t *out, unsigned lanes) {
     maybe_reenable();
     if (!HW_OK() || inlen == 0 || inlen < g_min_hw || inlen > keccak_hw_max_input() ||
         lanes < 1 || lanes > KECCAK_MAX_OUT_LANES)
         return -1;
-    int gate = hwq_enter(&g_kq, kq_board_cfg(), inlen);   /* small, or busy and not worth waiting: software (-1) */
-    if (gate == HWQ_SW_SMALL) return -1;
-    if (gate == HWQ_SW_BUSY) { STAT_INC(hw_busy, 1); return -1; }
+    int gate = engine_gate(inlen);                        /* small, or busy and not worth waiting: software (-1) */
+    if (gate != HWQ_GO) return -1;
     int rc = keccak_hw_run(mode, in, inlen, out, lanes);
     hwq_leave(&g_kq, kq_board_cfg(), inlen, rc == KECCAK_OK);
     if (rc == KECCAK_E_BUSY) { STAT_INC(hw_busy, 1); return -1; }   /* FPGA in use by another process: not a failure */
@@ -315,9 +364,17 @@ int hal_keccak_submit(hal_keccak_job *j, int mode, const uint8_t *in, size_t inl
     size_t lanes = (outlen + 7) / 8;
     maybe_reenable();
     if (HW_OK() && !g_verify && inlen != 0 && inlen >= g_min_hw && inlen <= keccak_hw_max_input() &&
-        lanes <= KECCAK_MAX_OUT_LANES) {
+        lanes <= KECCAK_MAX_OUT_LANES && engine_gate(inlen) == HWQ_GO) {      /* same gate as the synchronous path */
         int rc = keccak_hw_start(mode, in, inlen, (unsigned)lanes);
-        if (rc == KECCAK_OK) { j->hw = 1; return 0; }
+        if (rc == KECCAK_OK) {
+            pthread_mutex_lock(&g_am);                          /* the queue's hold on the engine now belongs to this job */
+            g_as.active = 1; g_as.finishing = 0; j->gen = ++g_as.gen; g_as.size = inlen; g_as.owner = pthread_self();
+            g_as.deadline_ns = hwq_now_ns() + (uint64_t)g_lease_us * 1000u;
+            atomic_store(&g_as_active, 1);
+            pthread_mutex_unlock(&g_am);
+            j->hw = 1; return 0;
+        }
+        hwq_leave(&g_kq, kq_board_cfg(), inlen, 0);             /* could not start: the engine goes back at once */
         if (rc == KECCAK_E_BUSY) STAT_INC(hw_busy, 1);
         else hw_failed(rc);
     }
@@ -325,15 +382,40 @@ int hal_keccak_submit(hal_keccak_job *j, int mode, const uint8_t *in, size_t inl
     return keccak_sw_hash(mode, in, inlen, out, outlen);
 }
 
+/* Take this job's hold of the engine for finishing it: 1 = it is ours (nobody reclaimed it), 0 = the lease ran out / it was cancelled. */
+static int async_claim(const hal_keccak_job *j) {
+    pthread_mutex_lock(&g_am);
+    int mine = g_as.active && !g_as.finishing && g_as.gen == j->gen;
+    if (mine) g_as.finishing = 1;                      /* the reaper leaves it alone from here */
+    pthread_mutex_unlock(&g_am);
+    return mine;
+}
+/* The job is over (finished or abandoned): release the driver's and the queue's hold. */
+static void async_release(size_t size, int served) {
+    pthread_mutex_lock(&g_am);
+    g_as.active = 0; g_as.finishing = 0; atomic_store(&g_as_active, 0);
+    pthread_mutex_unlock(&g_am);
+    hwq_leave(&g_kq, kq_board_cfg(), size, served);
+}
+
 int hal_keccak_poll(hal_keccak_job *j) {
     if (!j->hw) return 1;
+    pthread_mutex_lock(&g_am);
+    int mine = g_as.active && g_as.gen == j->gen;
+    pthread_mutex_unlock(&g_am);
+    if (!mine) return 1;                      /* reclaimed: wait will redo it in software at once */
     return keccak_hw_poll() != 0;             /* errors count as "ready": wait reports them */
 }
 
 int hal_keccak_wait(hal_keccak_job *j) {
     if (!j->hw) return 0;
     j->hw = 0;
+    if (!async_claim(j)) {                    /* the lease ran out and the engine was taken back: do it in software */
+        STAT_INC(sw_calls, 1);
+        return keccak_sw_hash(j->mode, j->in, j->inlen, j->out, j->outlen);
+    }
     int rc = keccak_hw_finish(j->tmp);
+    async_release(j->inlen, rc == KECCAK_OK);
     if (rc == KECCAK_OK) {
         memcpy(j->out, j->tmp, j->outlen);
         ST(g_fail_run, 0);
@@ -344,6 +426,16 @@ int hal_keccak_wait(hal_keccak_job *j) {
     hw_failed(rc);                            /* redo it in software from the kept input */
     STAT_INC(sw_calls, 1);
     return keccak_sw_hash(j->mode, j->in, j->inlen, j->out, j->outlen);
+}
+
+int hal_keccak_cancel(hal_keccak_job *j) {
+    if (!j->hw) return 0;
+    j->hw = 0;
+    if (!async_claim(j)) return 0;            /* already reclaimed: nothing is held */
+    uint8_t scratch[KECCAK_MAX_OUT_BYTES];
+    keccak_hw_finish(scratch);                /* the transfer cannot be stopped: let it end, drop the result */
+    async_release(j->inlen, 0);
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */
