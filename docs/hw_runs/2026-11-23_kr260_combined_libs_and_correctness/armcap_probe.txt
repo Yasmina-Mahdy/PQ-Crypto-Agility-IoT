@@ -1,0 +1,14 @@
+# OPENSSL_armcap=0x1 probe (static libcrypto /home/ubuntu/pq-deps/aarch64/openssl)
+OPENSSL_armcap env=0x1  armcap_P=0x1
+  bit0  NEON    1
+  bit1  TICK    0
+  bit2  AES     0
+  bit3  SHA1    0
+  bit4  SHA256  0
+  bit5  PMULL   0
+  bit6  SHA512  0
+  bit9 SM3 0  bit10 SM4 0  bit11 SHA3 0
+crypto bits set: 0x0 -> PASS (NEON only)
+
+# default (no mask), for contrast
+OPENSSL_armcap env=(unset)  armcap_P=0xbd
