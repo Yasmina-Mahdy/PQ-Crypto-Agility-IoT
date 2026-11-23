@@ -1,0 +1,72 @@
+# tools/check_no_cpu_crypto.sh (fixed version, git e397242 / 2cf8986), run on the board
+## liboqs (baseline build)
+== /home/ubuntu/pq-deps/aarch64/liboqs/lib/liboqs.a
+  VIOLATION parallel_matrix_op.c.o                           pqov_uov_III_pkc_skc_neon_batch_quad_trimat_eval_gf256     4   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_V_neon_gf256mat_prod_neon               6   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_III_neon_gf256mat_prod_neon             6   pmull pmull2
+  VIOLATION ov_publicmap.c.o                                 pqov_uov_Ip_pkc_neon_ov_publicmap                2   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             gf256mat_block2_prod_lazy                       48   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_V_pkc_skc_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION ov_publicmap.c.o                                 pqov_uov_Ip_neon_ov_publicmap                    2   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_III_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_V_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION ov_publicmap.c.o                                 pqov_uov_III_pkc_neon_ov_publicmap               4   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_Ip_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_III_pkc_skc_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_V_pkc_neon_gf256mat_prod_neon           6   pmull pmull2
+  VIOLATION parallel_matrix_op.c.o                           pqov_uov_V_pkc_neon_batch_quad_trimat_eval_gf256     4   pmull pmull2
+  VIOLATION parallel_matrix_op.c.o                           pqov_uov_III_neon_batch_quad_trimat_eval_gf256     4   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_Ip_neon_gf256mat_prod_neon              6   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_Ip_pkc_skc_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_III_pkc_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION ov_publicmap.c.o                                 pqov_uov_III_pkc_skc_neon_ov_publicmap           4   pmull pmull2
+  VIOLATION parallel_matrix_op.c.o                           pqov_uov_Ip_neon_batch_quad_trimat_eval_gf256     4   pmull pmull2
+  VIOLATION ov_publicmap.c.o                                 pqov_uov_Ip_pkc_skc_neon_ov_publicmap            2   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             gf256mat_block3_prod_lazy                       72   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_Ip_pkc_skc_neon_gf256mat_prod_neon      6   pmull pmull2
+  VIOLATION parallel_matrix_op.c.o                           pqov_uov_Ip_pkc_skc_neon_batch_quad_trimat_eval_gf256     4   pmull pmull2
+  VIOLATION parallel_matrix_op.c.o                           pqov_uov_Ip_pkc_neon_batch_quad_trimat_eval_gf256     4   pmull pmull2
+  VIOLATION ov_publicmap.c.o                                 pqov_uov_III_neon_ov_publicmap                   4   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_V_pkc_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_III_pkc_skc_neon_gf256mat_prod_neon     6   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_V_pkc_skc_neon_gf256mat_prod_neon       6   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_Is_pkc_skc_neon_gf256mat_prod_neon      6   pmull pmull2
+  VIOLATION ov_publicmap.c.o                                 pqov_uov_V_pkc_skc_neon_ov_publicmap             6   pmull pmull2
+  VIOLATION ov_publicmap.c.o                                 pqov_uov_V_neon_ov_publicmap                     6   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_Is_pkc_skc_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION parallel_matrix_op.c.o                           pqov_uov_V_neon_batch_quad_trimat_eval_gf256     4   pmull pmull2
+  VIOLATION parallel_matrix_op.c.o                           pqov_uov_III_pkc_neon_batch_quad_trimat_eval_gf256     4   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_Ip_pkc_neon_gf256mat_prod_neon          6   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             gf256mat_block1_prod_lazy                       24   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_Is_neon_gf256mat_prod_neon              6   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_Is_pkc_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_III_pkc_neon_gf256mat_prod_neon         6   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_Is_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION parallel_matrix_op.c.o                           pqov_uov_V_pkc_skc_neon_batch_quad_trimat_eval_gf256     4   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_Is_pkc_neon_gf256mat_prod_neon          6   pmull pmull2
+  VIOLATION ov_publicmap.c.o                                 pqov_uov_V_pkc_neon_ov_publicmap                 6   pmull pmull2
+  VIOLATION blas_matrix_neon.c.o                             pqov_uov_Ip_pkc_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+[no-cpu-crypto] VIOLATIONS found
+
+## libsodium (--allow armcrypto objects: dispatch-only code, not called by the HAL in the baseline)
+== /home/ubuntu/PQ-Crypto-Agility-IoT/extern/libsodium/install/lib/libsodium.a
+  allowed   libarmcrypto_la-ipcrypt_armcrypto.o              nd_encrypt                                      19   aese aesmc
+  allowed   libarmcrypto_la-aegis128l_armcrypto.o            decrypt_detached                               394   aese aesmc
+  allowed   libarmcrypto_la-ipcrypt_armcrypto.o              nd_decrypt                                      29   aesimc aesd
+  allowed   libarmcrypto_la-aead_aes256gcm_armcrypto.o       crypto_aead_aes256gcm_encrypt_detached_afternm  1347   aese aesmc pmull pmull2
+  allowed   libarmcrypto_la-aead_aes256gcm_armcrypto.o       crypto_aead_aes256gcm_beforenm                  94   aese aesmc pmull pmull2
+  allowed   libarmcrypto_la-ipcrypt_armcrypto.o              ndx_decrypt                                     47   aese aesmc aesimc aesd
+  allowed   libarmcrypto_la-ipcrypt_armcrypto.o              encrypt                                         19   aese aesmc
+  allowed   libarmcrypto_la-aegis256_armcrypto.o             encrypt_detached                               204   aese aesmc
+  allowed   libarmcrypto_la-ipcrypt_armcrypto.o              ndx_encrypt                                     38   aese aesmc
+  allowed   libarmcrypto_la-aead_aes256gcm_armcrypto.o       crypto_aead_aes256gcm_decrypt_detached_afternm  1236   aese aesmc pmull pmull2
+  allowed   libarmcrypto_la-ipcrypt_armcrypto.o              expand_key                                      10   aese
+  allowed   libarmcrypto_la-ipcrypt_armcrypto.o              decrypt                                         28   aesimc aesd
+  allowed   libarmcrypto_la-ipcrypt_armcrypto.o              pfx_decrypt                                     38   aese aesmc
+  allowed   libarmcrypto_la-aegis256_armcrypto.o             decrypt_detached                               228   aese aesmc
+  allowed   libarmcrypto_la-ipcrypt_armcrypto.o              pfx_encrypt                                     38   aese aesmc
+  allowed   libarmcrypto_la-aegis128l_armcrypto.o            encrypt_detached                               362   aese aesmc
+[no-cpu-crypto] OK
+
+## OpenSSL libcrypto.a: instructions present in the asm, masked at runtime (armcap=0x1); violation lines:
+67
