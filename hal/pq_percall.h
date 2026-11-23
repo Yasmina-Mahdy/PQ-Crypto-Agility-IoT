@@ -155,5 +155,14 @@ static inline unsigned pq_wait_first_us(double modelled_us) {
     return t > 0 ? (unsigned)t : 0;
 }
 static inline void pq_wait_reset_for_test(void) { atomic_store(&pq_wait_env, 0); }
+/* 1 = PQ_WAIT_US was set explicitly (value in *us). The Keccak driver waits ONLY then: its modelled job time is an unfitted estimate (setup_us),
+ * and a first look that is later than the real completion is pure added latency. */
+static inline int pq_wait_explicit(unsigned *us) {
+    if (!pq_percall_new()) return 0;
+    (void)pq_wait_first_us(0);                         /* makes sure the environment was read */
+    long w = atomic_load_explicit(&pq_wait_env, memory_order_relaxed);
+    if (w > 0) { *us = (unsigned)(w - 1); return 1; }
+    return 0;
+}
 
 #endif /* PQ_PERCALL_H */
