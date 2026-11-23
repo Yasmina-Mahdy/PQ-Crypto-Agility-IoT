@@ -118,6 +118,25 @@ target_include_directories(test_aes_dma_irq PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SO
 target_link_libraries(test_aes_dma_irq PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
 add_test(NAME test_aes_dma_irq COMMAND test_aes_dma_irq)
 
+# Poll-window strategies (hal/pollwin.h), the job-time model (hal/poll_model.h), the per-call profile and PQ_DMA_OPT of aes_gcm_dma.c
+add_executable(test_pollwin test_pollwin.c
+    ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c)
+target_compile_definitions(test_pollwin PRIVATE AES_GCM_HW_SIM)
+target_include_directories(test_pollwin PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
+target_link_libraries(test_pollwin PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
+add_test(NAME test_pollwin COMMAND test_pollwin)
+
+# Tools of the poll-window work: the model table / strategy simulation (no hardware) and the wake-latency measurement
+# (part A, the scheduler half, runs anywhere; B and C need a board). Smoke-tested here so they keep compiling.
+add_executable(pollmodel ${CMAKE_SOURCE_DIR}/tools/pollmodel.c)
+target_include_directories(pollmodel PRIVATE ${CMAKE_SOURCE_DIR}/hal)
+add_test(NAME test_pollmodel_tool COMMAND pollmodel sim --engine aes)
+add_executable(wakelat ${CMAKE_SOURCE_DIR}/tools/wakelat.c
+    ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c)
+target_include_directories(wakelat PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
+target_link_libraries(wakelat PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
+add_test(NAME test_wakelat_sched COMMAND wakelat --sched-only --n 100)
+
 # State file "combined" on a non-combined board preset (kr260 / unset / unknown): the shared gate (hal/fpga_state.h) keeps
 # BOTH real HALs (hal.c + aes_gcm_*.c, hal_keccak.c + keccak_hw.c) off the hardware, counted with fake open()/mmap();
 # combined presets (kr260_combined, pynqz2) attach as before. FORTIFY off so open() is not redirected.

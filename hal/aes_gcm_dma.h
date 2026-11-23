@@ -16,6 +16,7 @@
  */
 #include "hal.h"
 #include "dma_irq.h"
+#include "dma_prof.h"
 
 
 int hal_aes_gcm_dma_encrypt(session_ctx_t *ctx,
@@ -66,3 +67,13 @@ void        hal_aes_gcm_dma_irq_reset_for_test(int fd, unsigned poll_us, unsigne
                                                void (*hook)(void *, int), void *hook_arg);
 /* Register accesses refused by the offset check in aes_gcm_dma.c (bad offset: nothing read or written; hal/reg_guard.h). */
 unsigned long hal_aes_gcm_dma_reg_bad_count(void);
+
+/* Poll-window strategy of the interrupt path (hal/pollwin.h): "fixed" (default) wakecost predict sleeppoll adaptive poll irq.
+ * Environment: PQ_POLL_MODE, PQ_WAKE_US, PQ_POLL_SLACK. This sets it from code. wake_us < 0 keeps the current value. 0 = ok. */
+int hal_aes_gcm_dma_irq_set_mode(const char *mode, double wake_us);
+
+/* Per-call timing breakdown (PQ_DMA_PROFILE=1, hal/dma_prof.h): totals since the last reset; printed at exit when enabled. */
+int  hal_aes_gcm_dma_profile_enabled(void);
+void hal_aes_gcm_dma_profile_get(pq_dma_prof_t *out);
+void hal_aes_gcm_dma_profile_reset(void);
+void hal_aes_gcm_dma_opts_reload_for_test(void);   /* tests: re-read PQ_DMA_OPT / PQ_DMA_PROFILE */
