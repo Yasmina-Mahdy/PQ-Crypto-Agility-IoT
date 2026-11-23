@@ -33,7 +33,12 @@ int      keccak_hw_soft_reset_supported(void); /* 1 = ID MATCH and VERSION bit 0
 /* Per-call cost counters, always on (a few increments per register access): register writes / reads (the status polls included),
  * flock() calls (lock + unlock), cache maintenance as system calls (u-dma-buf sync_for_*) and as user-space instructions. For the
  * access-count test and the board script; docs/PERCALL_OVERHEAD.md. Zero in the simulation build. */
-typedef struct { unsigned long reg_wr, reg_rd, flock, sync_sys, sync_user; } keccak_counts_t;
+typedef struct { unsigned long reg_wr, reg_rd, flock, sync_sys, sync_user,
+                 mem_rd,        /* result-marker loads (PQ_KECCAK_MEMPOLL): memory reads that replaced status-register reads */
+                 mp_fallbacks,  /* memory polls that ran out of budget and went to the register path (marker value collision, short transfer, error) */
+                 arm_hits,      /* calls whose S2MM LENGTH was already armed by the previous call (PQ_KECCAK_ARM_AHEAD) */
+                 arm_resets;    /* armed transfers that had to be cancelled (other lane count, drain) */
+               } keccak_counts_t;
 void keccak_hw_counts_get(keccak_counts_t *out);
 void keccak_hw_counts_reset(void);
 unsigned long keccak_hw_reg_bad_count(void);  /* register accesses refused by the offset check (bad offset: nothing read or written; hal/reg_guard.h) */
