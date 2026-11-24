@@ -39,6 +39,11 @@ if [ ! -d "$SRC/openssl-$OSSL_VER" ]; then
   mv "$SRC/openssl-$OSSL_VER.tmp" "$SRC/openssl-$OSSL_VER"
 fi
 
+# armv7 (PYNQ-Z2): OpenSSL's linux-armv4 target passes -march=armv7-a, which on Ubuntu's hard-float gcc drops the default FPU
+# ("-mfloat-abi=hard: selected architecture lacks an FPU"). Give it the toolchain's own default FPU (VFPv3-D16, which the
+# Cortex-A9 has) unless the caller set CFLAGS. OpenSSL's NEON assembly is chosen at run time from the CPU capabilities, not by this flag.
+if [ "$ARCH" = armv7 ] && [ -z "${CFLAGS:-}" ]; then export CFLAGS=-mfpu=vfpv3-d16; fi
+
 # Out-of-tree build dir per arch, so one source tree serves several builds.
 B=$SRC/openssl-$OSSL_VER-build-$ARCH
 rm -rf "$B" && mkdir -p "$B" && cd "$B"

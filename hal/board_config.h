@@ -128,18 +128,18 @@
 #define PQ_HWQ_KR260_COMBINED_KECCAK_SW_FIXED_NS   1265UL
 #define PQ_HWQ_KR260_COMBINED_KECCAK_SW_NS_PER_KIB 12516UL
 #define PQ_HWQ_KR260_COMBINED_KECCAK_MAX_WAIT_US   2000UL
-#define PQ_HWQ_PYNQZ2_AES_MIN_BYTES             0UL
-#define PQ_HWQ_PYNQZ2_AES_HW_FIXED_NS           0UL
-#define PQ_HWQ_PYNQZ2_AES_HW_NS_PER_KIB         0UL
-#define PQ_HWQ_PYNQZ2_AES_SW_FIXED_NS           0UL
-#define PQ_HWQ_PYNQZ2_AES_SW_NS_PER_KIB         0UL
-#define PQ_HWQ_PYNQZ2_AES_MAX_WAIT_US           0UL
+#define PQ_HWQ_PYNQZ2_AES_MIN_BYTES             208UL
+#define PQ_HWQ_PYNQZ2_AES_HW_FIXED_NS           24096UL
+#define PQ_HWQ_PYNQZ2_AES_HW_NS_PER_KIB         7316UL
+#define PQ_HWQ_PYNQZ2_AES_SW_FIXED_NS           7536UL
+#define PQ_HWQ_PYNQZ2_AES_SW_NS_PER_KIB         95910UL
+#define PQ_HWQ_PYNQZ2_AES_MAX_WAIT_US           2000UL
 #define PQ_HWQ_PYNQZ2_KECCAK_MIN_BYTES          0UL
-#define PQ_HWQ_PYNQZ2_KECCAK_HW_FIXED_NS        0UL
-#define PQ_HWQ_PYNQZ2_KECCAK_HW_NS_PER_KIB      0UL
-#define PQ_HWQ_PYNQZ2_KECCAK_SW_FIXED_NS        0UL
-#define PQ_HWQ_PYNQZ2_KECCAK_SW_NS_PER_KIB      0UL
-#define PQ_HWQ_PYNQZ2_KECCAK_MAX_WAIT_US        0UL
+#define PQ_HWQ_PYNQZ2_KECCAK_HW_FIXED_NS        15314UL
+#define PQ_HWQ_PYNQZ2_KECCAK_HW_NS_PER_KIB      15923UL
+#define PQ_HWQ_PYNQZ2_KECCAK_SW_FIXED_NS        12986UL
+#define PQ_HWQ_PYNQZ2_KECCAK_SW_NS_PER_KIB      129059UL
+#define PQ_HWQ_PYNQZ2_KECCAK_MAX_WAIT_US        2000UL
 #define PQ_HWQ_CFG(P, E) { PQ_HWQ_##P##_##E##_MIN_BYTES, PQ_HWQ_##P##_##E##_HW_FIXED_NS, PQ_HWQ_##P##_##E##_HW_NS_PER_KIB, \
                            PQ_HWQ_##P##_##E##_SW_FIXED_NS, PQ_HWQ_##P##_##E##_SW_NS_PER_KIB, PQ_HWQ_##P##_##E##_MAX_WAIT_US }
 
@@ -148,6 +148,10 @@
  * break-even, and 608 B before that; the same number as PQ_HWQ_KR260_COMBINED_KECCAK_MIN_BYTES, so the two cut-offs agree).
  * KECCAK_MIN_HW_BYTES=N overrides it at run time. */
 #define PQ_KECCAK_MIN_HW_BYTES_KR260_COMBINED 288UL
+
+/* Uncached AES DMA buffer copy mode of the pynqz2 preset: 1 = memcpy/memset (fast), 0 = 32-bit word-wise (audit F2). Only the PYNQ-Z2 (armv7: u-dma-buf
+ * sync_mode 2 = pgprot_writecombine = Normal non-cacheable memory, where memcpy cannot fault) has it on; the KR260 presets keep the word-wise copy. */
+#define PQ_DMA_FAST_COPY_PYNQZ2 1
 
 typedef struct {
     const char   *name;            /* "kr260", "pynqz2" */
@@ -187,6 +191,9 @@ typedef struct {
     int           single_owner_default;    /* 1 = this process is the engines' only user BY DEFAULT: it takes each engine's lock file once, for its whole life
                                             * (hal/pq_percall.h, "lifetime lock"); another process then runs that engine in software. PQ_SINGLE_OWNER=0|1 wins. */
     int           keccak_mempoll_default;  /* 1 = Keccak result marker polled in memory by default (PQ_KECCAK_MEMPOLL=0|1 wins) */
+    int           dma_fast_copy_default;   /* UNCACHED AES DMA buffer only: 1 = copy with memcpy/memset (hal/dma_buf.h pq_dmabuf_*_fast), 0 = one aligned
+                                            * 32-bit access per word (audit F2, the default everywhere else). AES_GCM_DMA_COPY=fast|word wins. Cached mode
+                                            * always uses memcpy and ignores this. */
 } pq_board_t;
 
 /* KR260 = the default; every value is what the HAL used before this file existed.
@@ -223,7 +230,9 @@ static const pq_board_t PQ_BOARD_PYNQZ2 = { "pynqz2", 0x43C00000UL, 0x40400000UL
                                           "aes_dma", "keccak_dma", 0, 0,
                                           "aes_core", "keccak_core", PQ_CLK_PYNQZ2_AES_HZ, PQ_CLK_PYNQZ2_KECCAK_HZ, 1 /* combined: ID check warns by default */, 1,
                                           0 /* Keccak buffer uncached unless KECCAK_DMA_CACHED=1 */, 0, 0 /* no size threshold yet */,
-                                          PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+                                          PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK),
+                                          0.0, 0, 0.0, 0.0, 0.0, NULL, 0, 0,
+                                          PQ_DMA_FAST_COPY_PYNQZ2 /* uncached AES buffer copied with memcpy: armv7 write-combine = Normal memory, 5.6x faster (docs/hw_runs/2026-11-24_pynqz2_dma-copy) */ };
 
 /* The selection lives in one weak symbol, so every translation unit that includes this header
  * (aes_gcm_hw.c, aes_gcm_dma.c, ...) shares it after linking. */

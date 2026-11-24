@@ -70,6 +70,26 @@ static void part1(void) {
     CHECK("zero: identical to memset", ok_z && ok_nb);
     CHECK("every access to the buffer was one aligned 32-bit load or store, inside the buffer", ok_trace && total > 1000);
     printf("        (%lu traced accesses)\n", total);
+    {   /* the memcpy-style helpers (AES_GCM_DMA_COPY=fast): same bytes as memcpy/memset at every offset and length, neighbours untouched */
+        int okf = 1;
+        for (size_t off = 0; off < 8; off++)
+            for (size_t li = 0; li < sizeof lens / sizeof *lens; li++)
+                for (size_t soff = 0; soff < 2; soff++) {
+                    size_t n = lens[li], base = 64 + off;
+                    for (size_t i = 0; i < sizeof arena; i++) { arena[i] = (uint8_t)(i * 5 + 3); expect_[i] = arena[i]; }
+                    for (size_t i = 0; i < sizeof src; i++) src[i] = (uint8_t)(0x80 ^ (i * 11));
+                    memcpy(expect_ + base, src + soff, n);
+                    pq_dmabuf_write_fast(arena + base, src + soff, n);
+                    if (memcmp(arena, expect_, sizeof arena)) okf = 0;
+                    memset(dst, 0xEE, sizeof dst);
+                    pq_dmabuf_read_fast(dst + soff, arena + base, n);
+                    if (memcmp(dst + soff, arena + base, n) || (n && dst[soff + n] != 0xEE && soff + n < sizeof dst) || (soff && dst[0] != 0xEE)) okf = 0;
+                    memset(expect_ + base, 0, n);
+                    pq_dmabuf_zero_fast(arena + base, n);
+                    if (memcmp(arena, expect_, sizeof arena)) okf = 0;
+                }
+        CHECK("fast helpers: write/read/zero identical to memcpy/memset, neighbours untouched (offsets 0..7, lengths 0..255)", okf);
+    }
     CHECK("zero-length copies touch nothing", (trace_reset(arena, sizeof arena), pq_dmabuf_write(arena + 5, src, 0), pq_dmabuf_read(dst, arena + 5, 0), pq_dmabuf_zero(arena + 5, 0), n_acc == 0));
 }
 
@@ -79,7 +99,7 @@ static void make_ctx(session_ctx_t *c, uint8_t salt) {
     for (int i = 0; i < 32; i++) { c->aes_key_enc[i] = (uint8_t)(salt + i); c->aes_key_dec[i] = (uint8_t)(salt + i); }
     for (int i = 0; i < 12; i++) { c->iv_seed_enc[i] = (uint8_t)(0xA0 + salt + i); c->iv_seed_dec[i] = (uint8_t)(0xA0 + salt + i); }
 }
-static void part2(void) {
+static void part2(int fast) {
     static const size_t lens[] = { 0, 1, 3, 4, 15, 16, 17, 31, 33, 100, 255, 1000, 4097 };
     static const size_t ads[] = { 0, 1, 5, 13, 16, 17 };
     static uint8_t pt[5000], ad[64], ct[5100], ref[5100], out[5100];
@@ -109,12 +129,17 @@ static void part2(void) {
             ref[n + 15] = t;
             if (rc != CRYPTO_ERR_AUTH || d.seq_num_dec != r.seq_num_enc) bad_ok = 0;
         }
-    CHECK("encrypt: ciphertext||tag identical to libsodium for every message/AAD length (0..4097 B, odd AAD)", enc_ok);
-    CHECK("decrypt: plaintext identical, tag checked", dec_ok);
-    CHECK("tampered tag: CRYPTO_ERR_AUTH, counter unchanged", bad_ok);
+    CHECK(fast ? "fast copy: encrypt: ciphertext||tag identical to libsodium for every message/AAD length (0..4097 B, odd AAD)"
+               : "encrypt: ciphertext||tag identical to libsodium for every message/AAD length (0..4097 B, odd AAD)", enc_ok);
+    CHECK(fast ? "fast copy: decrypt: plaintext identical, tag checked" : "decrypt: plaintext identical, tag checked", dec_ok);
+    CHECK(fast ? "fast copy: tampered tag: CRYPTO_ERR_AUTH, counter unchanged" : "tampered tag: CRYPTO_ERR_AUTH, counter unchanged", bad_ok);
     printf("        (%u cases, %lu traced accesses to the DMA buffer)\n", cases, n_acc);
-    CHECK("every access to the simulated DMA buffer was an aligned 32-bit load/store inside it (no memcpy/memset/byte access)", n_acc > 1000 && n_bad == 0);
-    if (n_bad) printf("        misaligned %lu, wrong size %lu, outside %lu\n", n_bad_align, n_bad_size, n_bad_range);
+    if (fast) {
+        CHECK("fast copy really in use: the word-wise helpers were never called (no traced access)", n_acc == 0);
+    } else {
+        CHECK("every access to the simulated DMA buffer was an aligned 32-bit load/store inside it (no memcpy/memset/byte access)", n_acc > 1000 && n_bad == 0);
+        if (n_bad) printf("        misaligned %lu, wrong size %lu, outside %lu\n", n_bad_align, n_bad_size, n_bad_range);
+    }
 }
 
 int main(void) {
@@ -122,7 +147,9 @@ int main(void) {
     if (sodium_init() < 0) return 1;
     unsetenv("PQ_BOARD");
     printf("\n[1] the copy helper on a fake buffer\n"); part1();
-    printf("\n[2] the AES DMA path (simulation)\n"); part2();
+    printf("\n[2] the AES DMA path (simulation), word-wise copies (the default of every preset but pynqz2)\n"); setenv("AES_GCM_DMA_COPY", "word", 1); part2(0);
+    printf("\n[3] the AES DMA path (simulation), AES_GCM_DMA_COPY=fast (memcpy)\n"); setenv("AES_GCM_DMA_COPY", "fast", 1); part2(1);
+    unsetenv("AES_GCM_DMA_COPY");
     printf("\n%d/%d passed\n", tests_passed, tests_run);
     return tests_passed == tests_run ? 0 : 1;
 }

@@ -52,9 +52,9 @@ class Calibrate(unittest.TestCase):
         self.csv = os.path.join(self.d, "summary.csv")
         self.cfg = os.path.join(self.d, "board_config.h")
         shutil.copy(os.path.join(REPO, "hal", "board_config.h"), self.cfg)
-        # the committed file carries the kr260_combined values measured on 2026-11-23: these tests start from the uncalibrated state
+        # the committed file carries the kr260_combined values measured on 2026-11-23 and the pynqz2 values of 2026-11-24: these tests start from the uncalibrated state
         t = open(self.cfg).read()
-        t = re.sub(r"(#define\s+PQ_HWQ_KR260_COMBINED_\w+\s+)\d+UL", r"\g<1>0UL", t)
+        t = re.sub(r"(#define\s+PQ_HWQ_(?:KR260_COMBINED|PYNQZ2)_\w+\s+)\d+UL", r"\g<1>0UL", t)
         open(self.cfg, "w").write(t)
 
     def values(self, text, prefix):
