@@ -1,0 +1,5 @@
+env PQ_BOARD=kr260_combined  taskset -c 2 build/pqbench/pqbench run --board kr260_combined --op aes --sizes 16,64,256,1024,1500,4096,65536 --sessions 1 --variants enc:0:a,dec:0:a --seconds 0.3 --repeats 5 --backend openssl
+env PQ_BOARD=kr260_combined PQ_ACCEL=1 taskset -c 2 build/pqbench/pqbench run --board kr260_combined --op aes --sizes 16,64,256,1024,1500,4096,65536 --sessions 1 --variants enc:0:a,dec:0:a --seconds 0.3 --repeats 5 --backend openssl_accel
+env PQ_BOARD=kr260_combined  taskset -c 2 build/pqbench/pqbench run --board kr260_combined --op aes --sizes 16,64,256,1024,1500,4096,65536 --sessions 1 --variants enc:0:a,dec:0:a --seconds 0.3 --repeats 5 --backend libsodium
+env PQ_BOARD=kr260_combined  taskset -c 2 build/pqbench/pqbench run --board kr260_combined --op aes --sizes 16,64,256,1024,1500,4096,65536 --sessions 1 --variants enc:0:a,dec:0:a --seconds 0.3 --repeats 5 --backend dma_poll
+env PQ_BOARD=kr260_combined  taskset -c 2 build/pqbench/pqbench run --board kr260_combined --op aes --sizes 16,64,256,1024,1500,4096,65536 --sessions 1 --variants enc:0:a,dec:0:a --seconds 0.3 --repeats 5 --backend dma_irq
