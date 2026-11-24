@@ -243,33 +243,26 @@ Between runs nothing is lost: a loaded bitstream stays until reboot, `xmutil unl
 
 What can be done is to **load it automatically at boot**.
 
-**KR260.** Add a systemd one-shot unit that runs the existing loader after `dfx-mgr`:
+**KR260: installed on 24 Nov 2026.**
+- `/etc/dfx-mgrd/default_firmware` says `combined`, so dfx-mgr puts the bitstream in the fabric at boot. The stock value
+  (`k26-starter-kits`) is saved in `/etc/dfx-mgrd/default_firmware.orig`. The starter-kit app stays installed.
+- `/etc/systemd/system/pq-fpga-combined.service` is enabled. It runs `scripts/fpga_swap.sh combined` after `dfx-mgr` with
+  `UDMABUF_KO=/opt/u-dma-buf/u-dma-buf.ko`. That reloads the app with the `u-dma-buf` driver in place, sets `sync_mode=2`,
+  checks both PL clocks and writes `combined` to `/run/pq_fpga_personality`. A failed load leaves `none`, so the HAL stays
+  in software.
+- `/etc/update-motd.d/99-pq-fpga-note` prints a note at every login: what is loaded now, where the original setting is
+  saved, and how to undo it.
 
-```ini
-# /etc/systemd/system/pq-fpga-combined.service
-[Unit]
-Description=Load the combined AES+Keccak bitstream (PQ gateway)
-After=dfx-mgr.service
-Requires=dfx-mgr.service
-
-[Service]
-Type=oneshot
-Environment=UDMABUF_KO=/home/ubuntu/stage2/udmabuf/u-dma-buf.ko
-ExecStart=/home/ubuntu/PQ-Crypto-Agility-IoT/scripts/fpga_swap.sh combined
-RemainAfterExit=yes
-
-[Install]
-WantedBy=multi-user.target
+To restore the stock set-up:
 ```
+sudo systemctl disable pq-fpga-combined.service
+sudo cp /etc/dfx-mgrd/default_firmware.orig /etc/dfx-mgrd/default_firmware
+sudo rm /etc/update-motd.d/99-pq-fpga-note
+sudo reboot
+```
+To switch to the starter kit without a reboot: `sudo xmutil unloadapp && sudo xmutil loadapp k26-starter-kits`.
 
-Then run `sudo systemctl daemon-reload && sudo systemctl enable pq-fpga-combined`.
-
-- `fpga_swap.sh` also loads `u-dma-buf`, sets `sync_mode=2`, checks both clocks and writes the state file. A bad load leaves the
-  state at `none`, so the HAL stays in software instead of touching a broken PL.
-- `UDMABUF_KO` has to be set because under systemd there is no `SUDO_USER`.
-- A simpler alternative is to write `combined` into `/etc/dfx-mgrd/default_firmware` (it says `k26-starter-kits` today). That
-  only loads the bitstream: it skips the `sync_mode`, clock and state-file steps, so the unit is the better choice.
-- Putting the bitstream into the boot image (BOOT.BIN in QSPI) is possible but risky on the starter kit and not needed.
+The unit passed `systemd-analyze verify` and the clock check, but it has not been tested with a real reboot yet.
 
 **PYNQ-Z2.** The same pattern works with a unit that runs `load_overlay.py` once at boot, using
 `/usr/local/share/pynq-venv/bin/python3` and `XILINX_XRT=/usr`. Nothing that starts PYNQ may run after it.
