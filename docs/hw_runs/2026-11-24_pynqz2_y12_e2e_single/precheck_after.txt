@@ -1,0 +1,13 @@
+== pre-check 2026-11-24T19:21:07Z: fpga0=operating state_file=combined
+pre-check FAILED, reloading with load_overlay.py
+load_overlay.py version 1.0.0
+board pynqz2: expected AES 100000000 Hz, Keccak 58823529 Hz, tolerance 10000 ppm (from hal/board_config.h)
+overlay loaded: pq_combined_z2.bit + pq_combined_z2.dtbo
+fclk0 MHz 100.000000
+fclk1 MHz 58.823529
+clocks OK: AES 100000000 Hz (expected 100000000), Keccak 58823529 Hz (expected 58823529)
+state file /run/pq_fpga_personality = combined (the gateway and the HALs now see the combined design)
+RULE: no other PYNQ process may run after this one (it could change the clocks or the bitstream).
+done; this process exits now and leaves nothing running.
+load_overlay exit=0
+HARD STOP: known-answer test fails after reload
