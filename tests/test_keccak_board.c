@@ -150,7 +150,15 @@ int main(void) {
     CHECK("  /dev/mem opened once", n_devmem_open == 1);
     CHECK("  DMA window mapped at 0xA0000000", mapped(0xA0000000UL));
     CHECK("  IP window mapped at 0xA0010000", mapped(0xA0010000UL));
-    CHECK("  DMA reset was written (RESET bit in MM2S and S2MM control)", (reg(0xA0000000UL, DMA_MM2S_DMACR) & DMACR_RESET) && (reg(0xA0000000UL, DMA_S2MM_DMACR) & DMACR_RESET));
+    {   /* the open writes NO register (another process may hold the engine); the DMA reset is done under the engine's lock: by the first job,
+         * or here by keccak_hw_dma_reset(), which takes the lock first */
+        keccak_counts_t kc; keccak_hw_counts_get(&kc);
+        CHECK("  open wrote no register (no DMA reset before the engine's lock is held)",
+              kc.reg_wr == 0 && !(reg(0xA0000000UL, DMA_MM2S_DMACR) & DMACR_RESET) && !(reg(0xA0000000UL, DMA_S2MM_DMACR) & DMACR_RESET));
+        keccak_hw_dma_reset();
+        CHECK("  keccak_hw_dma_reset() under the lock: RESET bit written in MM2S and S2MM control",
+              (reg(0xA0000000UL, DMA_MM2S_DMACR) & DMACR_RESET) && (reg(0xA0000000UL, DMA_S2MM_DMACR) & DMACR_RESET));
+    }
     keccak_hw_close();
     reset_world("kr260");
     CHECK("PQ_BOARD=kr260 gives the same open", keccak_hw_open() == KECCAK_OK && mapped(0xA0000000UL) && mapped(0xA0010000UL));
