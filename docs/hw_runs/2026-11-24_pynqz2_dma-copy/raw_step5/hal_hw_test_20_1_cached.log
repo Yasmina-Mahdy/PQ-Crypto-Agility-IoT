@@ -1,0 +1,19 @@
+# cmd: sudo env PQ_BOARD=pynqz2 AES_GCM_DMA_CACHED=1 timeout 300 ./hal_hw_test_stock 20 1
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (forced by AES_GCM_DMA_CACHED=1)
+hal_hw_test: N=20 seed=1 (replay: hal_hw_test 20 1)
+libsodium 1.0.22: crypto_aead_aes256gcm_is_available() = 0  <-- SW backend (aes_gcm_sw.c) cannot work on this CPU
+[AXI-Lite] NIST TC13/TC14
+[DMA] NIST TC13/TC14
+throughput (encrypt, no AAD):
+  OpenSSL (software)          16 B :      0.78 MB/s      20.5 us/op
+  HW AXI-Lite                 16 B :      1.23 MB/s      13.0 us/op
+  HW DMA                      16 B :      0.37 MB/s      43.3 us/op
+  OpenSSL (software)        1024 B :     12.18 MB/s      84.0 us/op
+  HW AXI-Lite               1024 B :      3.63 MB/s     282.2 us/op
+  HW DMA                    1024 B :     17.55 MB/s      58.3 us/op
+  OpenSSL (software)       65536 B :     15.73 MB/s    4165.0 us/op
+  HW AXI-Lite              65536 B :      3.69 MB/s   17760.3 us/op
+  HW DMA                   65536 B :     61.44 MB/s    1066.7 us/op
+RESULT [AXI-Lite]: 88 pass, 0 fail
+RESULT [DMA]: 88 pass, 0 fail
+exit=0
