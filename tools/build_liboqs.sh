@@ -2,7 +2,7 @@
 # Build liboqs for the software baseline: NEON on, NO dedicated ARM AES / SHA2 / SHA3 instructions.
 #
 #   OQS_DIST_BUILD=OFF                  tune for the build machine (native), no runtime dispatch of other variants
-#   OQS_USE_ARM_NEON_INSTRUCTIONS=ON    general SIMD, standard on gateway-class ARM: stays on
+#   OQS_USE_ARM_NEON_INSTRUCTIONS=ON    general SIMD, standard on gateway-class ARM: stays on (aarch64 only; liboqs has no armv7 NEON code)
 #   OQS_USE_ARM_AES_INSTRUCTIONS=OFF    }
 #   OQS_USE_ARM_SHA2_INSTRUCTIONS=OFF   } the dedicated crypto instructions: off
 #   OQS_USE_ARM_SHA3_INSTRUCTIONS=OFF   }
@@ -43,8 +43,13 @@ fi
 # The ARM switches are only passed on ARM: setting OQS_USE_ARM_NEON_INSTRUCTIONS=ON on x86 makes liboqs try to assemble
 # aarch64 code.
 case "$ARCH" in
-  aarch64|armv7) ARCHOPT=(-DOQS_USE_ARM_NEON_INSTRUCTIONS=ON -DOQS_USE_ARM_AES_INSTRUCTIONS=OFF
+  aarch64)       ARCHOPT=(-DOQS_USE_ARM_NEON_INSTRUCTIONS=ON -DOQS_USE_ARM_AES_INSTRUCTIONS=OFF
                           -DOQS_USE_ARM_SHA2_INSTRUCTIONS=OFF -DOQS_USE_ARM_SHA3_INSTRUCTIONS=OFF) ;;
+  # 32-bit armv7 (PYNQ-Z2): liboqs has no 32-bit NEON code. OQS_USE_ARM_NEON_INSTRUCTIONS=ON would compile its aarch64
+  # assembly (stp x19,... "bad instruction") and fail, so it is NOT passed; the portable C code is used. The Cortex-A9 has no
+  # ARM AES/SHA instructions anyway, the three switches stay OFF so nothing can pick them up.
+  armv7)         ARCHOPT=(-DOQS_USE_ARM_AES_INSTRUCTIONS=OFF -DOQS_USE_ARM_SHA2_INSTRUCTIONS=OFF
+                          -DOQS_USE_ARM_SHA3_INSTRUCTIONS=OFF) ;;
   x86_64)        ARCHOPT=(-DOQS_USE_AES_INSTRUCTIONS=OFF -DOQS_USE_SHA2_INSTRUCTIONS=OFF) ;;
   *)             ARCHOPT=() ;;
 esac
