@@ -1,0 +1,25 @@
+[build] gcc -O2 -Wall ... -> build/pqbench/pqbench
+NOTE: fclk0 not provided (--overlay-log / --fclk0-mhz): recorded as 'not provided'.
+NOTE: fclk1 not provided (--overlay-log / --fclk1-mhz): recorded as 'not provided'.
+Board: pynqz2 | machine armv7l | HAL software AES backend: openssl | libsodium 1.0.22 | OpenSSL OpenSSL 3.5.5 27 Jan 2026 | wolfSSL 5.9.4 | liboqs 0.15.0
+  aes     axi_lite           available
+  aes     dma_irq            SKIPPED: no UIO device named "aes_dma" in /sys/class/uio (present: uio1=fabric uio0=audio-codec-ctrl); /sys/class/uio has 2 node(s): uio1=fabric uio0=audio-codec-ctrl (the .dtbo must give the AES DMA interrupt node linux;uio-name = "aes_dma"; or set AES_GCM_UIO)
+  aes     dma_poll           available
+  aes     hw_queue           SKIPPED: only runs with --queue (the default benchmark keeps the queue off)
+  aes     libsodium          SKIPPED: crypto_aead_aes256gcm_is_available()==0: this CPU has no AES/PCLMUL instructions
+  aes     openssl            available
+  aes     openssl_accel      available
+  aes     openssl_scalar     available
+  aes     wolfcrypt          available
+  keccak  keccak_hw          available
+  keccak  keccak_hw_async    available
+  keccak  keccak_hw_queue    SKIPPED: only runs with --queue (the default benchmark keeps the queue off)
+  keccak  keccak_openssl     available
+  keccak  keccak_sw          available
+  kem     liboqs_keccak_hw   available
+  kem     liboqs_sw          available
+  kem     liboqs_sw_accel    available
+  sig     liboqs_keccak_hw   available
+  sig     liboqs_sw          available
+  sig     liboqs_sw_accel    available
+  aes     openssl_speed      available (OpenSSL 3.0.2 15 Mar 2022 (Library: OpenSSL 3.0.2 15 Mar 2022))

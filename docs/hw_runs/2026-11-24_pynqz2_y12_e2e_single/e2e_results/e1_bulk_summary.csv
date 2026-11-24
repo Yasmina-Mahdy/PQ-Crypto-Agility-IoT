@@ -1,0 +1,5 @@
+devices,fpga,message_KB,complete,of,time_p50_ms,time_p99_ms,goodput_p50_MBps_per_device
+1,fpga_off,16,5,5,94.1632,280.598,0.188354
+1,fpga_off,64,5,5,343.01,353.077,0.193901
+1,fpga_on,16,5,5,85.3829,490.318,0.207723
+1,fpga_on,64,5,5,333.226,336.215,0.199594
