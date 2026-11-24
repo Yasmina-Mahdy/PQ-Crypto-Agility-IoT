@@ -631,7 +631,10 @@ def e5(a, R, rig):
 
 
 # ── E7 ───────────────────────────────────────────────────────────────────────
-AES_DMA, KECCAK_DMA = 0xA0010000, 0xA0020000
+# AXI DMA bases per board preset (hal/board_config.h). A write to another board's address can hang the bus, so an
+# unknown PQ_BOARD refuses E7 instead of guessing.
+DMA_BASES = {"kr260_combined": (0xA0010000, 0xA0020000), "pynqz2": (0x40400000, 0x40410000)}
+AES_DMA, KECCAK_DMA = DMA_BASES.get(os.environ.get("PQ_BOARD", ""), (None, None))
 
 
 def dma_reset(base):
@@ -641,6 +644,9 @@ def dma_reset(base):
 
 
 def e7(a, R, rig):
+    if AES_DMA is None:
+        log("E7 skipped: no DMA addresses for PQ_BOARD=%r (known: %s)" % (os.environ.get("PQ_BOARD", ""), ", ".join(DMA_BASES)))
+        return
     rig.build(16)
     rows = []
     # phase A: AES DMA reset twice while 16 devices stream maximum records
