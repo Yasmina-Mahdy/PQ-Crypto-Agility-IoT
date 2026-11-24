@@ -142,6 +142,19 @@ target_include_directories(test_lifetime_lock PRIVATE ${CMAKE_SOURCE_DIR}/hal ${
 target_link_libraries(test_lifetime_lock PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
 add_test(NAME test_lifetime_lock COMMAND test_lifetime_lock)
 
+# No register write from a process that does not hold the engine's lock (board finding 2026-11-24: a second process's Keccak open reset the
+# DMA under the lifetime-lock holder's job). Real Keccak driver over register windows SHARED by two processes, real AES DMA backend over
+# the fake AES engine (fake_aes_dma.h) with the second process's writes counted.
+add_library(lbr_aes_dma_sim OBJECT ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c)
+target_compile_definitions(lbr_aes_dma_sim PRIVATE AES_GCM_HW_SIM=1)
+target_include_directories(lbr_aes_dma_sim PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
+add_executable(test_lock_before_reset test_lock_before_reset.c $<TARGET_OBJECTS:lbr_aes_dma_sim>
+    ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_sw.c)
+target_compile_options(test_lock_before_reset PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
+target_include_directories(test_lock_before_reset PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak ${SODIUM_INC})
+target_link_libraries(test_lock_before_reset PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
+add_test(NAME test_lock_before_reset COMMAND test_lock_before_reset)
+
 # Interrupt-driven DMA completion (hal/dma_irq.h), OFF by default in the HAL. Fake UIO device (socketpair modelling the
 # kernel's uio_pdrv_genirq re-arm rule) and fake DMA/engine registers; no board. test_dma_irq: the wait logic alone;
 # test_aes_dma_irq: aes_gcm_dma.c in simulation + hal.c failure/re-probe; test_keccak_irq: the real Keccak driver on a
