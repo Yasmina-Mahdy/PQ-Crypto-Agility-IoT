@@ -1,0 +1,8 @@
+# cmd: sudo env PQ_BOARD=pynqz2 KECCAK_MIN_HW_BYTES=0 PQ_HW_QUEUE=0 AES_GCM_DMA_CACHED=0 timeout 300 ./dma_keccak_diag busy
+aes_gcm_dma: DMA buffer mode uncached write-combine (32-bit copies) (forced by AES_GCM_DMA_CACHED=0)
+keccak touched: hw_calls=1 sw_calls=0 hw_fail=0
+mode=busy size=65536 rep1: AES DMA 22.27 MB/s 2942.7 us/op  (keccak 64K hashes during this rep: 526)
+mode=busy size=65536 rep2: AES DMA 22.28 MB/s 2941.1 us/op  (keccak 64K hashes during this rep: 527)
+mode=busy size=65536 rep3: AES DMA 22.32 MB/s 2936.1 us/op  (keccak 64K hashes during this rep: 526)
+keccak after: hw_calls=1582 sw_calls=0 hw_fail=0 hw_busy=0
+exit=0
