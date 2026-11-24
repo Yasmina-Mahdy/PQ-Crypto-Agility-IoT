@@ -1,0 +1,5 @@
+== /home/xilinx/pq-deps/armv7/openssl/lib/libcrypto.a
+  none: no dedicated crypto instructions in this file
+== /home/xilinx/pq-deps/armv7/liboqs/lib/liboqs.a
+  none: no dedicated crypto instructions in this file
+[no-cpu-crypto] OK
