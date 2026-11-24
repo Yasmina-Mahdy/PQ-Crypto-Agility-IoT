@@ -1,0 +1,161 @@
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench list --board kr260_combined
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=yes keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend libsodium --sizes 16,64,256,1024,1500,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=aes backend=libsodium HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl --sizes 16,64,256,1024,1500,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=aes backend=openssl HAL software AES backend: openssl
+
+$ PQ_ACCEL=1 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_accel --sizes 16,64,256,1024,1500,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=aes backend=openssl_accel HAL software AES backend: openssl
+
+$ OPENSSL_armcap=0 PQ_ACCEL=1 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_scalar --sizes 16,64,256,1024,1500,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=aes backend=openssl_scalar HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend axi_lite --sizes 16,64,256,1024,1500,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=aes backend=axi_lite HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_poll --sizes 16,64,256,1024,1500,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=aes backend=dma_poll HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 16,64,256,1024,1500,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_irq stats (cumulative): jobs=122203 fast=122203 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=122203 presleep=0 poll_us=294423
+dma_irq stats (cumulative): jobs=244871 fast=244871 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=244871 presleep=0 poll_us=601083
+dma_irq stats (cumulative): jobs=374908 fast=374908 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=374908 presleep=0 poll_us=926228
+dma_irq stats (cumulative): jobs=487732 fast=487732 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=487732 presleep=0 poll_us=1283092
+dma_irq stats (cumulative): jobs=599272 fast=599272 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=599272 presleep=0 poll_us=1632249
+dma_irq stats (cumulative): jobs=671923 fast=671923 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=671923 presleep=0 poll_us=2045278
+dma_irq stats (cumulative): jobs=685006 fast=685006 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=685006 presleep=0 poll_us=2620212
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend libsodium --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=aes backend=libsodium HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=aes backend=openssl HAL software AES backend: openssl
+
+$ PQ_ACCEL=1 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_accel --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=aes backend=openssl_accel HAL software AES backend: openssl
+
+$ OPENSSL_armcap=0 PQ_ACCEL=1 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_scalar --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=aes backend=openssl_scalar HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend axi_lite --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=aes backend=axi_lite HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_poll --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=aes backend=dma_poll HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_irq stats (cumulative): jobs=84895 fast=84895 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=84895 presleep=0 poll_us=404003
+dma_irq stats (cumulative): jobs=97400 fast=97400 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=97400 presleep=0 poll_us=975113
+dma_irq stats (cumulative): jobs=180688 fast=180688 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=180688 presleep=0 poll_us=1366789
+dma_irq stats (cumulative): jobs=192388 fast=192388 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=192388 presleep=0 poll_us=1880118
+dma_irq stats (cumulative): jobs=267195 fast=267195 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=267195 presleep=0 poll_us=2296899
+dma_irq stats (cumulative): jobs=279523 fast=279523 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=279523 presleep=0 poll_us=2867399
+dma_irq stats (cumulative): jobs=375420 fast=375420 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=375420 presleep=0 poll_us=3258481
+dma_irq stats (cumulative): jobs=388112 fast=388112 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=388112 presleep=0 poll_us=3830345
+dma_irq stats (cumulative): jobs=472501 fast=472501 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=472501 presleep=0 poll_us=4232991
+dma_irq stats (cumulative): jobs=485018 fast=485018 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=485018 presleep=0 poll_us=4793999
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_sw --sizes 16,64,256,1024,1500,4096,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=keccak backend=keccak_sw HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_openssl --sizes 16,64,256,1024,1500,4096,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=keccak backend=keccak_openssl HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_hw --sizes 16,64,256,1024,1500,4096,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=keccak backend=keccak_hw HAL software AES backend: openssl
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal_keccak: memory poll: 58625065 marker loads, mp_fallbacks=0 (polls that ran out of budget and took the register path)
+hal: lifetime_lock aes_owner=no aes_sw_calls_lock_held_elsewhere=0 keccak_owner=yes keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op keccak --backend keccak_hw_async --sizes 16,64,256,1024,1500,4096,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=keccak backend=keccak_hw_async HAL software AES backend: openssl
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal_keccak: memory poll: 43734938 marker loads, mp_fallbacks=0 (polls that ran out of budget and took the register path)
+hal: lifetime_lock aes_owner=no aes_sw_calls_lock_held_elsewhere=0 keccak_owner=yes keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op kem --backend liboqs_sw --seconds 0.3 --repeats 5
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=kem backend=liboqs_sw HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op kem --backend liboqs_keccak_hw --seconds 0.3 --repeats 5
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=kem backend=liboqs_keccak_hw HAL software AES backend: openssl
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal_keccak: memory poll: 2086048 marker loads, mp_fallbacks=0 (polls that ran out of budget and took the register path)
+hal: lifetime_lock aes_owner=no aes_sw_calls_lock_held_elsewhere=0 keccak_owner=yes keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op sig --backend liboqs_sw --seconds 0.3 --repeats 5
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=sig backend=liboqs_sw HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op sig --backend liboqs_keccak_hw --seconds 0.3 --repeats 5
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=sig backend=liboqs_keccak_hw HAL software AES backend: openssl
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal_keccak: memory poll: 884793 marker loads, mp_fallbacks=0 (polls that ran out of budget and took the register path)
+hal: lifetime_lock aes_owner=no aes_sw_calls_lock_held_elsewhere=0 keccak_owner=yes keccak_sw_calls_lock_held_elsewhere=0
