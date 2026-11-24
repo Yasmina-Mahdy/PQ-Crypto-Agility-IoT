@@ -1,0 +1,151 @@
+pass,handshakes,records,errors,recovery_s,what,case,rep
+True,1,19,0,,"no attack",A0,1
+True,1,28,0,1,"ATTACK modify-once dir=d2g msg=KEY_EXCHANGE:1 seq=2 tagged=0",A1,1
+True,1,28,0,1,"ATTACK forge-data dir=g2d msg=SERVER_HELLO:1 seq=0 (untagged, same epoch/seq, 62 B garbage, real one follows)",A2,1
+True,1,19,0,1.2,"ATTACK modify-once dir=d2g msg=SIGNED_CERTIFICATE:1 seq=4 tagged=1",A3,1
+True,1,19,0,1,"ATTACK forge-data dir=g2d msg=FINISHED:1 seq=5 (untagged, same epoch/seq, 37 B garbage, real one follows)",A4,1
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=CERT_VERIFY:1 seq=5 new-epoch=0x2265b1f5 (untagged HELLO)",A5,1
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=SIGNED_CERTIFICATE:1 seq=3 new-epoch=0x2265b1f5 (untagged HELLO)",A6,1
+True,1,19,0,0.2,"ATTACK modify-once dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=8 tagged=1",A7,1
+True,1,19,0,0,"ATTACK forge-data dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 (untagged, same epoch/seq, 145 B garbage, real one follows)",A8,1
+True,1,19,0,0,"ATTACK forge-epoch dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=8 new-epoch=0x2265b1f5 (untagged HELLO)",A9,1
+True,1,19,0,0.5,"ATTACK drop dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 (2 left)",A10,1
+True,2,25,0,13,"ATTACK modify-all START dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=8 for 10 s",A11,1
+True,1,170,0,0.7,"ATTACK modify-once dir=g2d msg=REKEY_REQUEST:1 seq=7 tagged=1",A12,1
+True,1,171,0,0.5,"ATTACK forge-data dir=d2g msg=KEY_EXCHANGE:2 seq=9 (untagged, same epoch/seq, 1200 B garbage, real one follows)",A13,1
+True,2,22,0,7,"kill -9 + restart; replayed 3 x the old run's frames",A14,1
+True,1,19,0,,"no attack",A0,2
+True,1,28,0,1,"ATTACK modify-once dir=d2g msg=KEY_EXCHANGE:1 seq=2 tagged=0",A1,2
+True,1,28,0,1,"ATTACK forge-data dir=g2d msg=SERVER_HELLO:1 seq=0 (untagged, same epoch/seq, 62 B garbage, real one follows)",A2,2
+True,1,19,0,1.2,"ATTACK modify-once dir=d2g msg=SIGNED_CERTIFICATE:1 seq=4 tagged=1",A3,2
+True,1,19,0,1,"ATTACK forge-data dir=g2d msg=FINISHED:1 seq=5 (untagged, same epoch/seq, 37 B garbage, real one follows)",A4,2
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=CERT_VERIFY:1 seq=4 new-epoch=0xf4bea973 (untagged HELLO)",A5,2
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=SIGNED_CERTIFICATE:1 seq=4 new-epoch=0xf4bea973 (untagged HELLO)",A6,2
+True,1,19,0,0.2,"ATTACK modify-once dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=8 tagged=1",A7,2
+True,1,19,0,0,"ATTACK forge-data dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=10 (untagged, same epoch/seq, 145 B garbage, real one follows)",A8,2
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 new-epoch=0xf4bea973 (untagged HELLO)",A9,2
+True,1,19,0,0.5,"ATTACK drop dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 (2 left)",A10,2
+True,2,25,0,13,"ATTACK modify-all START dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 for 10 s",A11,2
+True,1,170,0,0.7,"ATTACK modify-once dir=g2d msg=REKEY_REQUEST:1 seq=7 tagged=1",A12,2
+True,1,171,0,0.5,"ATTACK forge-data dir=d2g msg=KEY_EXCHANGE:2 seq=10 (untagged, same epoch/seq, 1200 B garbage, real one follows)",A13,2
+True,2,22,0,7,"kill -9 + restart; replayed 3 x the old run's frames",A14,2
+True,1,19,0,,"no attack",A0,3
+True,1,28,0,1,"ATTACK modify-once dir=d2g msg=KEY_EXCHANGE:1 seq=2 tagged=0",A1,3
+True,1,28,0,1,"ATTACK forge-data dir=g2d msg=SERVER_HELLO:1 seq=0 (untagged, same epoch/seq, 62 B garbage, real one follows)",A2,3
+True,1,19,0,1.2,"ATTACK modify-once dir=d2g msg=SIGNED_CERTIFICATE:1 seq=4 tagged=1",A3,3
+True,1,19,0,1,"ATTACK forge-data dir=g2d msg=FINISHED:1 seq=5 (untagged, same epoch/seq, 37 B garbage, real one follows)",A4,3
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=CERT_VERIFY:1 seq=5 new-epoch=0x3ceb3ffd (untagged HELLO)",A5,3
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=SIGNED_CERTIFICATE:1 seq=4 new-epoch=0x3ceb3ffd (untagged HELLO)",A6,3
+True,1,19,0,0.2,"ATTACK modify-once dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 tagged=1",A7,3
+True,1,19,0,1,"ATTACK forge-data dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 (untagged, same epoch/seq, 145 B garbage, real one follows)",A8,3
+True,1,19,0,0,"ATTACK forge-epoch dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=8 new-epoch=0x3ceb3ffd (untagged HELLO)",A9,3
+True,1,19,0,0.5,"ATTACK drop dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 (2 left)",A10,3
+True,2,25,0,13,"ATTACK modify-all START dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 for 10 s",A11,3
+True,1,170,0,0.7,"ATTACK modify-once dir=g2d msg=REKEY_REQUEST:1 seq=7 tagged=1",A12,3
+True,1,171,0,0.5,"ATTACK forge-data dir=d2g msg=KEY_EXCHANGE:2 seq=9 (untagged, same epoch/seq, 1200 B garbage, real one follows)",A13,3
+True,2,22,0,7,"kill -9 + restart; replayed 3 x the old run's frames",A14,3
+True,1,19,0,,"no attack",A0,4
+True,1,28,0,1,"ATTACK modify-once dir=d2g msg=KEY_EXCHANGE:1 seq=1 tagged=0",A1,4
+True,1,28,0,1,"ATTACK forge-data dir=g2d msg=SERVER_HELLO:1 seq=0 (untagged, same epoch/seq, 62 B garbage, real one follows)",A2,4
+True,1,19,0,1.2,"ATTACK modify-once dir=d2g msg=SIGNED_CERTIFICATE:1 seq=3 tagged=1",A3,4
+True,1,19,0,1,"ATTACK forge-data dir=g2d msg=FINISHED:1 seq=5 (untagged, same epoch/seq, 37 B garbage, real one follows)",A4,4
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=CERT_VERIFY:1 seq=5 new-epoch=0x3c6da5d7 (untagged HELLO)",A5,4
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=SIGNED_CERTIFICATE:1 seq=4 new-epoch=0x3c6da5d7 (untagged HELLO)",A6,4
+True,1,19,0,0.2,"ATTACK modify-once dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=8 tagged=1",A7,4
+True,1,19,0,1,"ATTACK forge-data dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 (untagged, same epoch/seq, 145 B garbage, real one follows)",A8,4
+True,1,19,0,0,"ATTACK forge-epoch dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 new-epoch=0x3c6da5d7 (untagged HELLO)",A9,4
+True,1,19,0,0.5,"ATTACK drop dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=8 (2 left)",A10,4
+True,2,25,0,13,"ATTACK modify-all START dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=8 for 10 s",A11,4
+True,1,170,0,0.7,"ATTACK modify-once dir=g2d msg=REKEY_REQUEST:1 seq=9 tagged=1",A12,4
+True,1,171,0,0.5,"ATTACK forge-data dir=d2g msg=KEY_EXCHANGE:2 seq=10 (untagged, same epoch/seq, 1200 B garbage, real one follows)",A13,4
+True,2,21,0,7,"kill -9 + restart; replayed 3 x the old run's frames",A14,4
+True,1,19,0,,"no attack",A0,5
+True,1,28,0,1,"ATTACK modify-once dir=d2g msg=KEY_EXCHANGE:1 seq=2 tagged=0",A1,5
+True,1,28,0,1,"ATTACK forge-data dir=g2d msg=SERVER_HELLO:1 seq=0 (untagged, same epoch/seq, 62 B garbage, real one follows)",A2,5
+True,1,19,0,1.2,"ATTACK modify-once dir=d2g msg=SIGNED_CERTIFICATE:1 seq=4 tagged=1",A3,5
+True,1,19,0,1,"ATTACK forge-data dir=g2d msg=FINISHED:1 seq=5 (untagged, same epoch/seq, 37 B garbage, real one follows)",A4,5
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=CERT_VERIFY:1 seq=5 new-epoch=0x9f767c45 (untagged HELLO)",A5,5
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=SIGNED_CERTIFICATE:1 seq=3 new-epoch=0x9f767c45 (untagged HELLO)",A6,5
+True,1,19,0,0.2,"ATTACK modify-once dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=8 tagged=1",A7,5
+True,1,19,0,1,"ATTACK forge-data dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=8 (untagged, same epoch/seq, 145 B garbage, real one follows)",A8,5
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 new-epoch=0x9f767c45 (untagged HELLO)",A9,5
+True,1,19,0,0.5,"ATTACK drop dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 (2 left)",A10,5
+True,2,25,0,13,"ATTACK modify-all START dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=8 for 10 s",A11,5
+True,1,170,0,0.7,"ATTACK modify-once dir=g2d msg=REKEY_REQUEST:1 seq=7 tagged=1",A12,5
+True,1,171,0,0.5,"ATTACK forge-data dir=d2g msg=KEY_EXCHANGE:2 seq=8 (untagged, same epoch/seq, 1200 B garbage, real one follows)",A13,5
+True,2,22,0,7,"kill -9 + restart; replayed 3 x the old run's frames",A14,5
+True,1,19,0,,"no attack",A0,6
+True,1,28,0,1,"ATTACK modify-once dir=d2g msg=KEY_EXCHANGE:1 seq=2 tagged=0",A1,6
+True,1,28,0,1,"ATTACK forge-data dir=g2d msg=SERVER_HELLO:1 seq=0 (untagged, same epoch/seq, 62 B garbage, real one follows)",A2,6
+True,1,19,0,1.2,"ATTACK modify-once dir=d2g msg=SIGNED_CERTIFICATE:1 seq=4 tagged=1",A3,6
+True,1,19,0,1,"ATTACK forge-data dir=g2d msg=FINISHED:1 seq=5 (untagged, same epoch/seq, 37 B garbage, real one follows)",A4,6
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=CERT_VERIFY:1 seq=4 new-epoch=0xcb1855fe (untagged HELLO)",A5,6
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=SIGNED_CERTIFICATE:1 seq=4 new-epoch=0xcb1855fe (untagged HELLO)",A6,6
+True,1,19,0,0.2,"ATTACK modify-once dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=8 tagged=1",A7,6
+True,1,19,0,1,"ATTACK forge-data dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=8 (untagged, same epoch/seq, 145 B garbage, real one follows)",A8,6
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 new-epoch=0xcb1855fe (untagged HELLO)",A9,6
+True,1,19,0,0.5,"ATTACK drop dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 (2 left)",A10,6
+True,2,25,0,13,"ATTACK modify-all START dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 for 10 s",A11,6
+True,1,170,0,0.7,"ATTACK modify-once dir=g2d msg=REKEY_REQUEST:1 seq=7 tagged=1",A12,6
+True,1,171,0,0.5,"ATTACK forge-data dir=d2g msg=KEY_EXCHANGE:2 seq=10 (untagged, same epoch/seq, 1200 B garbage, real one follows)",A13,6
+True,2,22,0,7,"kill -9 + restart; replayed 3 x the old run's frames",A14,6
+True,1,19,0,,"no attack",A0,7
+True,1,28,0,1,"ATTACK modify-once dir=d2g msg=KEY_EXCHANGE:1 seq=2 tagged=0",A1,7
+True,1,28,0,1,"ATTACK forge-data dir=g2d msg=SERVER_HELLO:1 seq=0 (untagged, same epoch/seq, 62 B garbage, real one follows)",A2,7
+True,1,19,0,1.2,"ATTACK modify-once dir=d2g msg=SIGNED_CERTIFICATE:1 seq=4 tagged=1",A3,7
+True,1,19,0,1,"ATTACK forge-data dir=g2d msg=FINISHED:1 seq=5 (untagged, same epoch/seq, 5 B garbage, real one follows)",A4,7
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=CERT_VERIFY:1 seq=4 new-epoch=0x52e6b438 (untagged HELLO)",A5,7
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=SIGNED_CERTIFICATE:1 seq=4 new-epoch=0x52e6b438 (untagged HELLO)",A6,7
+True,1,19,0,0.2,"ATTACK modify-once dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 tagged=1",A7,7
+True,1,19,0,0,"ATTACK forge-data dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 (untagged, same epoch/seq, 145 B garbage, real one follows)",A8,7
+True,1,19,0,0,"ATTACK forge-epoch dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 new-epoch=0x52e6b438 (untagged HELLO)",A9,7
+True,1,19,0,0.5,"ATTACK drop dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 (2 left)",A10,7
+True,2,25,0,13,"ATTACK modify-all START dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=8 for 10 s",A11,7
+True,1,170,0,0.7,"ATTACK modify-once dir=g2d msg=REKEY_REQUEST:1 seq=8 tagged=1",A12,7
+True,1,171,0,0.5,"ATTACK forge-data dir=d2g msg=KEY_EXCHANGE:2 seq=9 (untagged, same epoch/seq, 1200 B garbage, real one follows)",A13,7
+True,2,22,0,7,"kill -9 + restart; replayed 3 x the old run's frames",A14,7
+True,1,19,0,,"no attack",A0,8
+True,1,28,0,1,"ATTACK modify-once dir=d2g msg=KEY_EXCHANGE:1 seq=2 tagged=0",A1,8
+True,1,28,0,1,"ATTACK forge-data dir=g2d msg=SERVER_HELLO:1 seq=0 (untagged, same epoch/seq, 62 B garbage, real one follows)",A2,8
+True,1,19,0,1.2,"ATTACK modify-once dir=d2g msg=SIGNED_CERTIFICATE:1 seq=3 tagged=1",A3,8
+True,1,19,0,1,"ATTACK forge-data dir=g2d msg=FINISHED:1 seq=5 (untagged, same epoch/seq, 37 B garbage, real one follows)",A4,8
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=CERT_VERIFY:1 seq=5 new-epoch=0x3a096533 (untagged HELLO)",A5,8
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=SIGNED_CERTIFICATE:1 seq=4 new-epoch=0x3a096533 (untagged HELLO)",A6,8
+True,1,19,0,0.2,"ATTACK modify-once dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 tagged=1",A7,8
+True,1,19,0,0,"ATTACK forge-data dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=8 (untagged, same epoch/seq, 145 B garbage, real one follows)",A8,8
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 new-epoch=0x3a096533 (untagged HELLO)",A9,8
+True,1,19,0,0.5,"ATTACK drop dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 (2 left)",A10,8
+True,2,25,0,13,"ATTACK modify-all START dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=8 for 10 s",A11,8
+True,1,170,0,0.7,"ATTACK modify-once dir=g2d msg=REKEY_REQUEST:1 seq=7 tagged=1",A12,8
+True,1,171,0,0.5,"ATTACK forge-data dir=d2g msg=KEY_EXCHANGE:2 seq=9 (untagged, same epoch/seq, 1200 B garbage, real one follows)",A13,8
+True,2,22,0,7,"kill -9 + restart; replayed 3 x the old run's frames",A14,8
+True,1,19,0,,"no attack",A0,9
+True,1,28,0,1,"ATTACK modify-once dir=d2g msg=KEY_EXCHANGE:1 seq=2 tagged=0",A1,9
+True,1,28,0,1,"ATTACK forge-data dir=g2d msg=SERVER_HELLO:1 seq=0 (untagged, same epoch/seq, 62 B garbage, real one follows)",A2,9
+True,1,19,0,1.2,"ATTACK modify-once dir=d2g msg=SIGNED_CERTIFICATE:1 seq=3 tagged=1",A3,9
+True,1,19,0,1,"ATTACK forge-data dir=g2d msg=FINISHED:1 seq=5 (untagged, same epoch/seq, 37 B garbage, real one follows)",A4,9
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=CERT_VERIFY:1 seq=5 new-epoch=0x7687a66e (untagged HELLO)",A5,9
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=SIGNED_CERTIFICATE:1 seq=4 new-epoch=0x7687a66e (untagged HELLO)",A6,9
+True,1,19,0,0.2,"ATTACK modify-once dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=10 tagged=1",A7,9
+True,1,19,0,0,"ATTACK forge-data dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=8 (untagged, same epoch/seq, 145 B garbage, real one follows)",A8,9
+True,1,19,0,0,"ATTACK forge-epoch dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=8 new-epoch=0x7687a66e (untagged HELLO)",A9,9
+True,1,19,0,0.5,"ATTACK drop dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 (2 left)",A10,9
+True,2,25,0,13,"ATTACK modify-all START dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 for 10 s",A11,9
+True,1,170,0,0.7,"ATTACK modify-once dir=g2d msg=REKEY_REQUEST:1 seq=7 tagged=1",A12,9
+True,1,171,0,0.5,"ATTACK forge-data dir=d2g msg=KEY_EXCHANGE:2 seq=9 (untagged, same epoch/seq, 1200 B garbage, real one follows)",A13,9
+True,2,22,0,7,"kill -9 + restart; replayed 3 x the old run's frames",A14,9
+True,1,19,0,,"no attack",A0,10
+True,1,28,0,1,"ATTACK modify-once dir=d2g msg=KEY_EXCHANGE:1 seq=1 tagged=0",A1,10
+True,1,28,0,1,"ATTACK forge-data dir=g2d msg=SERVER_HELLO:1 seq=0 (untagged, same epoch/seq, 62 B garbage, real one follows)",A2,10
+True,1,19,0,1.2,"ATTACK modify-once dir=d2g msg=SIGNED_CERTIFICATE:1 seq=3 tagged=1",A3,10
+True,1,19,0,1,"ATTACK forge-data dir=g2d msg=FINISHED:1 seq=5 (untagged, same epoch/seq, 37 B garbage, real one follows)",A4,10
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=CERT_VERIFY:1 seq=5 new-epoch=0x924770d3 (untagged HELLO)",A5,10
+True,1,19,0,1,"ATTACK forge-epoch dir=d2g msg=SIGNED_CERTIFICATE:1 seq=3 new-epoch=0x924770d3 (untagged HELLO)",A6,10
+True,1,19,0,0.2,"ATTACK modify-once dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 tagged=1",A7,10
+True,1,19,0,1,"ATTACK forge-data dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 (untagged, same epoch/seq, 145 B garbage, real one follows)",A8,10
+True,1,19,0,0,"ATTACK forge-epoch dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 new-epoch=0x924770d3 (untagged HELLO)",A9,10
+True,1,19,0,0.5,"ATTACK drop dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 (2 left)",A10,10
+True,2,25,0,13,"ATTACK modify-all START dir=d2g msg=ENCRYPTED_PAYLOAD:3 seq=9 for 10 s",A11,10
+True,1,170,0,0.7,"ATTACK modify-once dir=g2d msg=REKEY_REQUEST:1 seq=7 tagged=1",A12,10
+True,1,171,0,0.5,"ATTACK forge-data dir=d2g msg=KEY_EXCHANGE:2 seq=9 (untagged, same epoch/seq, 1200 B garbage, real one follows)",A13,10
+True,2,22,0,7,"kill -9 + restart; replayed 3 x the old run's frames",A14,10

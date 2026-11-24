@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Steady state with many devices (1 msg/s each).}
+\label{tab:res-fleet}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Mode} & \textbf{Devices} & \textbf{Board power (W)} & \textbf{Over idle (W)} & \textbf{Gateway CPU (\%)} & \textbf{Gateway RSS (MB)} \\
+\midrule
+classical & 32 & 3.45 & 0.05 & 4.3 & 14.2 \\
+classical & 128 & 3.72 & 0.32 & 33.8 & 34.3 \\
+pq & 32 & 3.46 & 0.04 & 4.3 & 16.8 \\
+pq & 128 & 3.71 & 0.29 & 33.8 & 43.9 \\
+\bottomrule
+\end{tabular}
+\end{table}

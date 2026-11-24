@@ -1,0 +1,3 @@
+mode,devices,minutes,messages,lost,rss_start_kb,rss_end_kb,rss_slope_kb_per_min,rtt_p95_first_quarter_ms,rtt_p95_last_quarter_ms,gw_cpu_mean_pct
+classical,16,10,48000,0,11256,11256,0,1.55835,1.56522,7.46558
+pq,16,10,48000,0,12764,12764,0,1.54616,1.4191,7.4933
