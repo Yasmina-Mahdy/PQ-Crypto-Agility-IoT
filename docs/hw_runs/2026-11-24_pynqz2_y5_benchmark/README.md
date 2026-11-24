@@ -1,0 +1,5 @@
+# Y5 full benchmark, PYNQ-Z2, 2026-11-24 (staging 2ea1b72 built on the board; combined bitstream sha256 058509b7...; fclk0 100 / fclk1 58.823529 MHz)
+`main/` = tools/pq_benchmark.py --board pynqz2 --sessions 1,2, KECCAK_MIN_HW_BYTES=0 (Keccak forced to hardware), hardware queue off (the tool forces PQ_HW_QUEUE=0), 5 repeats x 0.3 s windows,
+AES fast copy (board default). 18:03:55 -> 18:17:01 UTC (645 s), `--validate` OK. Sections: AES grid, openssl speed anchor, AES sweeps, Keccak, ML-KEM-768/ML-DSA-65 (software and hardware-Keccak rows). Tier column = baseline / accelerated / hardware / other.
+`extra_copy_word/` = LABELLED EXTRA: same command, `--only aes_grid`, AES_GCM_DMA_COPY=word (old F2 word-wise copy), so the AES DMA rows show the copy-mode effect. Compare against main/ rows with backend dma_poll.
+Skipped (skipped.csv): libsodium AES (no AES instructions on the A9), dma_irq (no UIO device on this image: polling only). Summary medians are over 5 repeats with min/max in the CSV. Cmd lines: cmd_main.txt, cmd_extra.txt; env.txt.
