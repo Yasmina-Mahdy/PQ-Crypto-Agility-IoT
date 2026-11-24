@@ -1,0 +1,76 @@
+$ git log --oneline -1; git status --short | grep -v '^??' | head -20   # commit
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+
+$ echo CFLAGS=$CFLAGS; echo LDFLAGS=$LDFLAGS; echo LIBDIRS=$LIBDIRS; echo INCLUDES=$INCLUDES   # build variables
+CFLAGS=-Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/xilinx/pq-deps/armv7/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW
+LDFLAGS=-Wl,-Bstatic -lsodium -loqs -L/home/xilinx/pq-deps/armv7/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+LIBDIRS=-L/home/xilinx/pq-deps/armv7/libsodium/lib -L/home/xilinx/pq-deps/armv7/liboqs/lib
+INCLUDES=-I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -I/home/xilinx/pq-deps/armv7/libsodium/include -I/home/xilinx/pq-deps/armv7/liboqs/include
+
+$ env | grep -E '^(PQ_|AES_|KECCAK_|OPENSSL_|L2STATS)' | sort   # environment
+L2STATS_ARGS=--only preflight,e3
+L2STATS_E4_FPGA=on
+L2STATS_E4_MEM_MB=50
+L2STATS_E_DEVS=1
+PQ_BOARD=pynqz2
+PQ_HW_QUEUE=0
+PQ_LIBOQS_PREFIX=/home/xilinx/pq-deps/armv7/liboqs
+PQ_OPENSSL_PREFIX=/home/xilinx/pq-deps/armv7/openssl
+
+$ ldd build/l2s/rig/gateway   # ldd: libcrypto and liboqs must not come from /usr/lib (absent = static from the prefixes)
+	libm.so.6 => /lib/arm-linux-gnueabihf/libm.so.6 (0xb68c0000)
+	libc.so.6 => /lib/arm-linux-gnueabihf/libc.so.6 (0xb6790000)
+	/lib/ld-linux-armhf.so.3 (0xb6fb6000)
+
+$ nm build/l2s/rig/gateway | grep -E ' (hal_aes_gcm_sw_encrypt|EVP_aes_256_gcm|oqs_sha3_hw_install|OQS_SHA3_set_callbacks|keccak_sw_[a-z_]+)$' | head   # software AES-GCM / SHA-3 symbols
+002dad28 T EVP_aes_256_gcm
+0004f118 T hal_aes_gcm_sw_encrypt
+0005aa48 T keccak_sw_absorb
+0005ab60 T keccak_sw_finalize
+0005ac64 T keccak_sw_hash
+0005a990 T keccak_sw_init
+0005abd2 T keccak_sw_squeeze
+00065cd4 T oqs_sha3_hw_install
+001aac2c T OQS_SHA3_set_callbacks
+
+$ bash tools/check_no_cpu_crypto.sh --allow '^NEVER$' build/l2s/rig/gateway | awk '/VIOLATION/{print $2}' | sort | uniq -c | sort -rn | head -80; true   # CPU crypto instructions (strict: nothing allowed; see the allow-list check below)
+
+
+$ bash tools/check_no_cpu_crypto.sh --allow '^NEVER$' build/l2s/rig/gateway | awk '/VIOLATION/{print $2}' | sort -u | grep -Ev '^(aes_v8_|_?vpsm4_|sm4_v8_|sha(1|256|512)_block_armv8|gcm_(init|gmult|ghash)_v8|aes_gcm_(enc|dec)_|unroll8_eor3_|ossl_hwsm3|_armv8_|ChaCha20_ctr32_sve|ChaCha20_|poly1305_|keccak1600_|SHA3_|KeccakF1600|pqov_|gf256mat_|crypto_aead_aes256gcm_|encrypt$|decrypt$|encrypt_detached|decrypt_detached|expand_key|pfx_|ndx?_|nd_|\.)' ; echo '(end)'   # instructions outside the allow-list (must be empty)
+(end)
+
+$ grep -ln crypto_aead_aes256gcm gateway.c session-management/*.c Crypto/src/*.c hal/*.c | grep -v aes_gcm_sw.c; echo '(end)'   # libsodium AES-GCM callers in the gateway sources (only hal/aes_gcm_sw.c's test hook may name it)
+hal/hal_hw_test.c
+(end)
+
+$ cat /run/pq_fpga_personality; ls -la /run/pq_fpga_personality   # FPGA state file
+combined
+-rw-r--r-- 1 root root 9 Nov 24 19:21 /run/pq_fpga_personality
+
+$ cat /sys/kernel/debug/clk/pl0_ref/clk_rate 2>/dev/null || true   # PL clock
+
+
+$ ps -eo pid,user,etime,args | grep -Ei 'gateway|server|bench|pqbench|l2_device|device_dev|hw_concurrent|keccak|aes' | grep -v grep || true   # processes using crypto on the board (must be none but ours)
+  636 root        04:38:47 python3 /usr/local/bin/redirect_server
+27153 root           03:15 /bin/sh -c CC="gcc" CFLAGS="-Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/xilinx/pq-deps/armv7/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW" CA_ENV="" L2_SRCS="session-management/l2_stream.c session-management/l2_link.c" WOLFSSL_ROOT="/home/xilinx/.cache/pq-crypto-agility-iot/wolfssl-src" \ INCLUDES="-I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -I/home/xilinx/pq-deps/armv7/libsodium/include -I/home/xilinx/pq-deps/armv7/liboqs/include" SERVER_INCLUDES="-I. -I./session-management -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -I/home/xilinx/pq-deps/armv7/libsodium/include -I/home/xilinx/pq-deps/armv7/liboqs/include" LIBDIRS="-L/home/xilinx/pq-deps/armv7/libsodium/lib -L/home/xilinx/pq-deps/armv7/liboqs/lib" LDFLAGS="-Wl,-Bstatic -lsodium -loqs -L/home/xilinx/pq-deps/armv7/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm" \ CRYPTO_SRCS="Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c    hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c" RISK_SRCS="risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c" \ TRUST_CORE_SRCS="trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c" TRUST_ANCHOR_SRC="trust/src/trust_anchor.c" TRUST_CAPI_SRCS="trust/src/trust_backend_cryptoapi.c trust/src/cert_verify.c" \ TRUST_PORT_SRC="trust/port/posix/trust_port_posix.c" \ python3 tools/l2stats/run.py e2e --only preflight,e3
+
+$ ulimit -n; ulimit -u; sysctl net.unix.max_dgram_qlen kernel.threads-max kernel.pid_max vm.max_map_count   # limits
+65536
+/bin/sh: 1: ulimit: Illegal option -u
+net.unix.max_dgram_qlen = 512
+kernel.threads-max = 5802
+kernel.pid_max = 32768
+vm.max_map_count = 65530
+
+$ uname -a; nproc; free -m   # board
+Linux pynq 6.6.10-xilinx-v2024.1-g3c0eca68c652 #1 SMP PREEMPT Sat Apr 27 05:22:24 UTC 2024 armv7l armv7l armv7l GNU/Linux
+2
+               total        used        free      shared  buff/cache   available
+Mem:             491          79         140           1         271         391
+Swap:            511          36         475
+
+gateway start-up:
+  [pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+  [pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=off OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off
+exit statistics: {'aes_fpga': 0, 'aes_sw': 0, 'aes_busy_sw': 0, 'aes_sw_backend': 'openssl', 'aes_q': 'hw=0 waited=0 avg_wait_us=0.0 max_wait_us=0.0 busy_sw=0 small_sw=0', 'keccak': 'hw=1799 bytes=214897 failed=0 sw=12 busy=0', 'keccak_q': 'hw=0 waited=0 avg_wait_us=0.0 max_wait_us=0.0 busy_sw=0 small_sw=0', 'lifetime_lock': None, 'fpga_events': 1}

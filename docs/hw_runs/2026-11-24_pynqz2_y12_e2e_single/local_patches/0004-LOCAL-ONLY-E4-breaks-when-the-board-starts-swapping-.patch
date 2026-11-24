@@ -1,0 +1,52 @@
+From 413b452fcdc81d54bac238ece6d7ffef670e9002 Mon Sep 17 00:00:00 2001
+From: Kareem <kareemelnaghy@aucegypt.edu>
+Date: Tue, 24 Nov 2026 20:54:48 +0200
+Subject: [PATCH 4/4] LOCAL ONLY: E4 breaks when the board starts swapping (+64
+ MB swap during a step)
+
+---
+ tools/l2stats/t_e2e.py | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/tools/l2stats/t_e2e.py b/tools/l2stats/t_e2e.py
+index fdfd9d9..51beae7 100644
+--- a/tools/l2stats/t_e2e.py
++++ b/tools/l2stats/t_e2e.py
+@@ -245,6 +245,15 @@ class Mon:
+         return out
+ 
+ 
++def swap_used_kb():
++    """LOCAL: swap in use (SwapTotal - SwapFree), kB; 0 if there is no swap."""
++    tot = free = 0
++    for line in open("/proc/meminfo"):
++        if line.startswith("SwapTotal:"): tot = int(line.split()[1])
++        elif line.startswith("SwapFree:"): free = int(line.split()[1])
++    return tot - free
++
++
+ def mem_avail_kb():
+     with open("/proc/meminfo") as f:
+         for line in f:
+@@ -549,6 +558,7 @@ def e4(a, R, rig, modes=("pq", "classical")):
+         for N in Ns:
+             rig.build(N)
+             avail0 = mem_avail_kb()
++            swap0 = swap_used_kb()
+             env, args = fpga_cfg(R, fpga_on)
+             tag = "e4_%s_%d" % (mode, N)
+             gw = rig.start("%s/%s" % (R.logs, tag), mode, extra=args, gw_env=env)
+@@ -573,6 +583,10 @@ def e4(a, R, rig, modes=("pq", "classical")):
+                    "keccak": st["keccak"], "keccak_q": st["keccak_q"], "aes_q": st["aes_q"]}
+             rows.append(row)
+             br = []
++            swap_grow_mb = (swap_used_kb() - swap0) // 1024
++            row["swap_growth_mb"] = swap_grow_mb
++            if swap_grow_mb > 64:
++                br.append("board started swapping (swap +%d MB)" % swap_grow_mb)
+             if c["up_pct"] < 95:
+                 br.append("handshake success %.1f%% < 95%%" % c["up_pct"])
+             if (c["hs_p99_ms"] or 0) > 5000:
+-- 
+2.53.0
+
