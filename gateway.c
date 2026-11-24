@@ -2390,7 +2390,22 @@ static void *rt_device_thread(void *arg)
     snprintf(g->device_ip, sizeof(g->device_ip), "l2");
 
     rt_set_timeouts(g->conn_fd, p->dialed ? R.dial_timeout_ms : 20000);
-    if (run_handshake(g) < 0 || !g->peer_name[0]) {
+    struct timespec hs_t0, hs_c0;
+    clock_gettime(CLOCK_MONOTONIC, &hs_t0);
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &hs_c0);
+    int hs_ok = run_handshake(g) >= 0 && g->peer_name[0];
+    {   /* the gateway's own share of this handshake: wall time on this thread (includes waiting for the device) and the
+         * CPU time this thread used (the gateway's crypto + protocol; the layer-2 pump's per-frame tags run elsewhere) */
+        struct timespec w1, c1;
+        clock_gettime(CLOCK_MONOTONIC, &w1);
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &c1);
+        printf("  [TIMING] router handshake %s peer=%s kem=%s sig=%s wall=%.1f ms gateway-cpu=%.2f ms\n",
+               hs_ok ? "ok" : "FAILED", g->peer_name[0] ? g->peer_name : where,
+               g->kem_mode == KEM_PQ ? "pq" : "classical", g->sig_mode == SIG_PQ ? "pq" : "classical",
+               (w1.tv_sec - hs_t0.tv_sec) * 1e3 + (w1.tv_nsec - hs_t0.tv_nsec) / 1e6,
+               (c1.tv_sec - hs_c0.tv_sec) * 1e3 + (c1.tv_nsec - hs_c0.tv_nsec) / 1e6);
+    }
+    if (!hs_ok) {
         RLOG("%s %s", where, p->dialed ? "did not answer / handshake failed (not one of our devices?)"
                                        : "handshake failed");
         rv2_gw_end(g);
