@@ -7,7 +7,8 @@
  *
  *   state "aes" / "keccak" / "none" / no file   exactly the single-design behaviour the gateway always had (the legacy fields
  *                                               below are the old code's decisions, moved here unchanged)
- *   state "combined" on a combined board        ONE bitstream with both engines: attach the AES hardware (if --aes-hw), leave
+ *   state "combined" on a combined board        ONE bitstream with both engines: attach the AES hardware (ON BY DEFAULT here, see
+ *                                               fpga_aes_choose; --aes-sw turns it off), leave
  *                                               Keccak on hardware (it attaches itself in hal_keccak_init, independently of AES),
  *                                               do NOT suspend Keccak, do NOT start the switcher
  *   state "combined" on a non-combined board    board mismatch: the addresses would be wrong (the single-design kr260 preset has
@@ -16,6 +17,14 @@
  *   --fpga-swap with state combined, or a combined board preset   REFUSED with a message, nothing changed
  *
  * A "combined board" is a preset with pq_board_t.combined = 1 (pynqz2, kr260_combined).
+ *
+ * Whether AES-GCM records go to the hardware at all is decided first, by fpga_aes_choose() (below), and its result is the
+ * aes_hw input of the plan:
+ *   --aes-hw                                    hardware (forced on, any design; as before)
+ *   --aes-sw                                    software (forced off: the "FPGA off" runs), wins over the default
+ *   neither, state "combined" + combined preset hardware BY DEFAULT (Keccak already works this way)
+ *   neither, anything else                      software (no state file, a single design, or a non-combined preset: unchanged)
+ * fpga_aes_line() is the one start-up line saying which backend and why.
  */
 #include <stdio.h>
 #include <string.h>
@@ -95,6 +104,48 @@ static inline void fpga_setup_plan(const fpga_setup_in_t *in, fpga_setup_plan_t 
     p->detach_aes = !p->attach_aes && in->aes_hw;
     p->suspend_keccak = p->initial != FPGA_KECCAK && (in->fpga_swap || p->initial == FPGA_AES);
     p->start_switcher = in->fpga_swap;
+}
+
+/* ---- AES-GCM backend: hardware or software, and why ---- */
+typedef enum {
+    FPGA_AES_WHY_COMBINED_DEFAULT,   /* no flag; state "combined" on a combined preset */
+    FPGA_AES_WHY_FLAG_HW,            /* --aes-hw */
+    FPGA_AES_WHY_FLAG_SW,            /* --aes-sw */
+    FPGA_AES_WHY_NOT_COMBINED        /* no flag; no state file, another design, or a non-combined preset */
+} fpga_aes_why_t;
+typedef struct { int hw; fpga_aes_why_t why; } fpga_aes_choice_t;
+
+/* flag: +1 = --aes-hw, -1 = --aes-sw, 0 = neither. st_comb = fpga_state_is_combined() (1 / 0 / -1 no file). */
+static inline fpga_aes_choice_t fpga_aes_choose(int st_comb, const pq_board_t *board, int flag)
+{
+    fpga_aes_choice_t c;
+    if (flag > 0)      { c.hw = 1; c.why = FPGA_AES_WHY_FLAG_HW; }
+    else if (flag < 0) { c.hw = 0; c.why = FPGA_AES_WHY_FLAG_SW; }
+    else if (st_comb == 1 && fpga_board_is_combined(board)) { c.hw = 1; c.why = FPGA_AES_WHY_COMBINED_DEFAULT; }
+    else               { c.hw = 0; c.why = FPGA_AES_WHY_NOT_COMBINED; }
+    return c;
+}
+
+/* The start-up line. attached: 1 = the AES hardware is attached, 0 = it is not (did not attach, or its design is not
+ * loaded), -1 = not known (set-up not run). A hardware choice that did not attach says "software" first: the HAL serves the
+ * records in software until it attaches. */
+static inline int fpga_aes_line(char *buf, size_t n, fpga_aes_choice_t c, int st_comb, const pq_board_t *board, int attached)
+{
+    const char *bn = board ? board->name : "(unknown)";
+    char why[200];
+    switch (c.why) {
+    case FPGA_AES_WHY_FLAG_HW: snprintf(why, sizeof why, "--aes-hw"); break;
+    case FPGA_AES_WHY_FLAG_SW: snprintf(why, sizeof why, "--aes-sw"); break;
+    case FPGA_AES_WHY_COMBINED_DEFAULT:
+        snprintf(why, sizeof why, "default with the combined design: state file \"combined\", preset %s; --aes-sw turns it off", bn); break;
+    default:
+        snprintf(why, sizeof why, "no combined design: %s, preset %s%s; --aes-hw turns it on",
+                 st_comb < 0 ? "no state file" : st_comb == 0 ? "state file not \"combined\"" : "state file \"combined\"", bn,
+                 st_comb == 1 && !fpga_board_is_combined(board) ? " is not a combined one" : ""); break;
+    }
+    if (c.hw && attached == 0)
+        return snprintf(buf, n, "AES-GCM backend: software for now, the AES hardware is not attached (hardware chosen: %s)", why);
+    return snprintf(buf, n, "AES-GCM backend: %s (%s)", c.hw ? "hardware" : "software", why);
 }
 
 /* The steps, through callbacks (the gateway's gw_* functions; fakes in the tests). Each engine is handled on its own: a failing
