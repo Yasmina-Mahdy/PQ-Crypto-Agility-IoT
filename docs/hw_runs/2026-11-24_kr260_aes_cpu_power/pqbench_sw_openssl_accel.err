@@ -1,0 +1,2 @@
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=aes backend=openssl_accel HAL software AES backend: openssl

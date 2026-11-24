@@ -1,0 +1,5 @@
+ROW,aes,dma_poll,HAL hal_aes_gcm_dma_* polling; board kr260_combined; buffer udmabuf0,AES-256-GCM,enc,65536,0,1,aligned64,2.000,1,605.332,MB/s,106.802,120.683,1.000,18474,2.0001,pass,openssl,
+ROW,aes,dma_poll,HAL hal_aes_gcm_dma_* polling; board kr260_combined; buffer udmabuf0,AES-256-GCM,enc,65536,0,1,aligned64,2.000,2,605.71,MB/s,106.792,120.332,1.000,18485,2.0000,pass,openssl,
+ROW,aes,dma_poll,HAL hal_aes_gcm_dma_* polling; board kr260_combined; buffer udmabuf0,AES-256-GCM,enc,65536,0,1,aligned64,2.000,3,605.809,MB/s,106.782,120.072,1.000,18488,2.0000,pass,openssl,
+ROW,aes,dma_poll,HAL hal_aes_gcm_dma_* polling; board kr260_combined; buffer udmabuf0,AES-256-GCM,enc,65536,0,1,aligned64,2.000,4,605.389,MB/s,106.792,120.012,1.000,18476,2.0001,pass,openssl,
+ROW,aes,dma_poll,HAL hal_aes_gcm_dma_* polling; board kr260_combined; buffer udmabuf0,AES-256-GCM,enc,65536,0,1,aligned64,2.000,5,605.805,MB/s,106.782,120.522,1.000,18488,2.0000,pass,openssl,

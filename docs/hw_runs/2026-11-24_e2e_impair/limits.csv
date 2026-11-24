@@ -1,0 +1,7 @@
+mode,sweep,last_ok_90pct,first_below_50pct
+classical,loss,60,80
+classical,delay,1500,2000
+classical,jitter,2000,
+pq,loss,60,80
+pq,delay,1000,2000
+pq,jitter,2000,4000

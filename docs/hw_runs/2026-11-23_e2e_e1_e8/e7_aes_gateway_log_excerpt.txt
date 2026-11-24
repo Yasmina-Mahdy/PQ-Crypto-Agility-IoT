@@ -1,0 +1,15 @@
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+  [ROUTER] FPGA: combined bitstream (kr260_combined): AES-GCM and Keccak both on the hardware, each attached on its own; no switching
+  [ROUTER] FPGA: records on the AES-GCM accelerator; PQ handshakes' SHA-3 on the Keccak accelerator (it attaches itself at start-up and falls back to software on its own)
+hal: hardware backend failed (code -4); using the SW backend, re-probing the hardware in 1 s
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+hal: AES-GCM hardware is back - using it again
+hal: hardware backend failed (code -4); using the SW backend, re-probing the hardware in 1 s
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+hal: AES-GCM hardware is back - using it again
+  │  AES-GCM  on the FPGA: AXI-Lite enc 0 dec 0, DMA enc 182261 dec 182039
+  │           software AES-GCM backend: openssl; FPGA state file /run/pq_fpga_personality says "combined"
+  │  SHA-3    on the FPGA: 296 calls (347852 bytes), 0 failed; in software 4117 (4 accelerator busy)
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=yes keccak_sw_calls_lock_held_elsewhere=0

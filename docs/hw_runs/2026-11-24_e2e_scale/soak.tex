@@ -1,0 +1,13 @@
+\begin{table}[t]
+\centering
+\caption{Soak: steady traffic, gateway memory and latency over time.}
+\label{tab:l2-scale-soak}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+\textbf{Mode} & \textbf{Devices} & \textbf{Min} & \textbf{Messages} & \textbf{Lost} & \textbf{RSS start KB} & \textbf{RSS end KB} & \textbf{KB/min} & \textbf{RTT p95 first/last} \\
+\midrule
+classical & 16 & 10.0 & 48000 & 0 & 11256 & 11256 & 0.0 & 1.6 / 1.6 \\
+pq & 16 & 10.0 & 48000 & 0 & 12764 & 12764 & 0.0 & 1.5 / 1.4 \\
+\bottomrule
+\end{tabular}
+\end{table}

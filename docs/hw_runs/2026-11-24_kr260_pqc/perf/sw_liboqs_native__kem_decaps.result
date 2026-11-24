@@ -1,0 +1,1 @@
+RESULT,kem_decaps,native,keccak_backend=liboqs_native,n=20000,median_us=145.18,p10_us=137.70,p90_us=161.34,min_us=136.79,max_us=235.28,failed_calls=0,final_check=pass

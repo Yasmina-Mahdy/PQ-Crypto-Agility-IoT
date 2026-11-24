@@ -1,0 +1,15 @@
+variant,size_bytes,sessions,harness_openssl_MBps,openssl_speed_MBps,gap_pct,tolerance_pct,baseline_used,baseline_MBps
+normal,16,1,5.11992,19.4337,-73.65,5.0,harness_openssl,5.11992
+normal,64,1,12.7084,23.5315,-45.99,5.0,harness_openssl,12.7084
+normal,256,1,20.3856,25.0342,-18.57,5.0,harness_openssl,20.3856
+normal,1024,1,23.9581,25.4362,-5.81,5.0,harness_openssl,23.9581
+normal,1500,1,24.2877,25.371,-4.27,5.0,openssl_speed,25.371
+normal,4096,1,25.0255,25.6655,-2.49,5.0,openssl_speed,25.6655
+normal,65536,1,23.8766,25.7556,-7.30,5.0,harness_openssl,23.8766
+scalar,16,1,5.04408,19.6517,-74.33,5.0,harness_openssl,5.04408
+scalar,64,1,12.6484,23.6136,-46.44,5.0,harness_openssl,12.6484
+scalar,256,1,20.5666,25.2035,-18.40,5.0,harness_openssl,20.5666
+scalar,1024,1,24.3882,25.7178,-5.17,5.0,harness_openssl,24.3882
+scalar,1500,1,24.7491,25.5645,-3.19,5.0,openssl_speed,25.5645
+scalar,4096,1,25.5242,26.026,-1.93,5.0,openssl_speed,26.026
+scalar,65536,1,24.3236,26.1489,-6.98,5.0,harness_openssl,24.3236

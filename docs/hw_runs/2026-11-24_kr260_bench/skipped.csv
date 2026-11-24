@@ -1,0 +1,5 @@
+section,op,backend,algorithm,size_bytes,sessions,reason
+aes_grid,aes,wolfcrypt,AES-256-GCM,all,all,wolfSSL not found at build time (no libwolfssl.a / headers)
+aes_sweeps,aes,wolfcrypt,AES-256-GCM,all,all,wolfSSL not found at build time (no libwolfssl.a / headers)
+pq,kem,liboqs_sw_accel,ML-KEM-768,all,all,no second binary: the default liboqs was not found or the baseline liboqs is missing (then liboqs_sw is already the default build)
+pq,sig,liboqs_sw_accel,ML-DSA-65,all,all,no second binary: the default liboqs was not found or the baseline liboqs is missing (then liboqs_sw is already the default build)

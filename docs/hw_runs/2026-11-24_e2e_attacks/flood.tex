@@ -1,0 +1,37 @@
+\begin{table}[t]
+\centering
+\caption{Flood of forged frames toward the gateway during an echo session.}
+\label{tab:l2-att-flood}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Kind} & \textbf{Target /s} & \textbf{Achieved /s} & \textbf{Echoes \%} & \textbf{RTT p95 ms} & \textbf{GW CPU \%} & \textbf{New device} \\
+\midrule
+badtag & 100 & 99.9 & 100.0 & 2.3 & 1.4 & ok \\
+badtag & 300 & 299.9 & 100.0 & 2.1 & 2.4 & ok \\
+badtag & 1000 & 999.9 & 100.0 & 2.1 & 5.5 & ok \\
+badtag & 3000 & 2999.7 & 100.0 & 2.0 & 12.6 & ok \\
+badtag & 10000 & 9998.8 & 100.0 & 2.4 & 37.7 & ok \\
+badtag & 30000 & 21296.8 & 100.0 & 9200.3 & 78.9 & ok \\
+badtag & 100000 & 20571.1 & 100.0 & 9378.3 & 78.4 & ok \\
+untagged & 100 & 99.9 & 100.0 & 2.1 & 1.3 & ok \\
+untagged & 300 & 299.9 & 100.0 & 2.4 & 2.4 & ok \\
+untagged & 1000 & 999.8 & 100.0 & 2.1 & 4.6 & ok \\
+untagged & 3000 & 2999.8 & 100.0 & 2.0 & 10.6 & ok \\
+untagged & 10000 & 9998.9 & 100.0 & 2.4 & 30.5 & ok \\
+untagged & 30000 & -- & 9.8 & 6244.2 & 75.0 & ok \\
+wrongdst & 100 & 99.9 & 100.0 & 2.1 & 1.4 & ok \\
+wrongdst & 300 & 299.9 & 100.0 & 2.3 & 2.4 & ok \\
+wrongdst & 1000 & 999.9 & 100.0 & 2.1 & 4.7 & ok \\
+wrongdst & 3000 & 2999.8 & 100.0 & 2.0 & 11.1 & ok \\
+wrongdst & 10000 & 9998.9 & 100.0 & 2.3 & 32.5 & ok \\
+wrongdst & 30000 & -- & 9.3 & 7603.2 & 75.3 & ok \\
+hello & 100 & 99.9 & 100.0 & 2.0 & 1.3 & ok \\
+hello & 300 & 299.9 & 100.0 & 2.1 & 2.4 & ok \\
+hello & 1000 & 999.9 & 100.0 & 2.1 & 5.0 & ok \\
+hello & 3000 & 2999.8 & 100.0 & 2.1 & 9.8 & ok \\
+hello & 10000 & 9999.0 & 100.0 & 2.3 & 30.5 & ok \\
+hello & 30000 & 27513.0 & 100.0 & 8095.3 & 78.8 & ok \\
+hello & 100000 & 27716.8 & 100.0 & 9029.8 & 79.5 & ok \\
+\bottomrule
+\end{tabular}
+\end{table}

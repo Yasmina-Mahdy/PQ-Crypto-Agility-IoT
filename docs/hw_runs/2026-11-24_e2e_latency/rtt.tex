@@ -1,0 +1,13 @@
+\begin{table}[t]
+\centering
+\caption{Echo round trip device $\rightarrow$ gateway $\rightarrow$ server and back (300 messages).}
+\label{tab:l2-lat-rtt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Mode} & \textbf{Echoed} & \textbf{Mean ms} & \textbf{p50} & \textbf{p95} & \textbf{p99} & \textbf{Max} \\
+\midrule
+classical & 300/300 & 1.5 & 1.3 & 1.5 & 1.8 & 25.7 \\
+pq & 300/300 & 1.7 & 1.3 & 1.5 & 2.4 & 48.5 \\
+\bottomrule
+\end{tabular}
+\end{table}

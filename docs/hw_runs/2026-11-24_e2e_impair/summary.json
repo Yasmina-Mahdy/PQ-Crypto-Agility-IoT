@@ -1,0 +1,45 @@
+{
+ "test": "impair",
+ "started": "2026-11-24 00:57:39",
+ "host": "kria",
+ "machine": "aarch64",
+ "limits": [
+  {
+   "mode": "classical",
+   "sweep": "loss",
+   "last_ok_90pct": 60,
+   "first_below_50pct": 80
+  },
+  {
+   "mode": "classical",
+   "sweep": "delay",
+   "last_ok_90pct": 1500,
+   "first_below_50pct": 2000
+  },
+  {
+   "mode": "classical",
+   "sweep": "jitter",
+   "last_ok_90pct": 2000,
+   "first_below_50pct": null
+  },
+  {
+   "mode": "pq",
+   "sweep": "loss",
+   "last_ok_90pct": 60,
+   "first_below_50pct": 80
+  },
+  {
+   "mode": "pq",
+   "sweep": "delay",
+   "last_ok_90pct": 1000,
+   "first_below_50pct": 2000
+  },
+  {
+   "mode": "pq",
+   "sweep": "jitter",
+   "last_ok_90pct": 2000,
+   "first_below_50pct": 4000
+  }
+ ],
+ "finished": "2026-11-24 05:58:02"
+}
