@@ -1,0 +1,1 @@
+RESULT,kem_decaps,hal,keccak_backend=fpga,n=20000,median_us=141.89,p10_us=135.07,p90_us=151.39,min_us=133.29,max_us=248.51,failed_calls=0,final_check=pass,hw_calls_per_op=20.00,sw_calls_per_op=0.00,hw_bytes_per_op=2938,hw_fail=0,hw_busy=0

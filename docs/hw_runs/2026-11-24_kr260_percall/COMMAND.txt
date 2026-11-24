@@ -1,0 +1,1 @@
+sudo env OUT=docs/hw_runs/2026-11-24_kr260_percall SODIUM_A=$HOME/PQ-Crypto-Agility-IoT/extern/libsodium/install/lib/libsodium.a tools/percall_board.sh 2000
