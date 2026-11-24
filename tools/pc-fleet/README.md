@@ -26,8 +26,9 @@ python3 tools/pc-fleet/fleet.py scale --devices 512 --minutes 10 --churn-s 1
 sudo tools/pc-fleet/rmports.sh --purge
 ```
 
-Before it starts anything, `fleet.py` checks the board: the repo is at `--expect-commit` (default 3a25613: staging with #25, the new cut-offs, #28 exit HAL counters, #29 `[TIMING]` lines; resolved against this PC.s
-`origin/staging`, so `git fetch` first) and `build/l2s/rig/gateway` is newer than that commit, the FPGA state file says `combined`, no other
+Before it starts anything, `fleet.py` checks the board: the repo is at `--expect-commit` (default 3a25613:
+staging with #25, the recalibrated cut-offs, #28 exit HAL counters and #29 `[TIMING]` lines; `git fetch` first),
+`build/l2s/rig/gateway` is newer than that commit, the FPGA state file says `combined`, no other
 gateway / server / device / benchmark is running, `sudo -n` works, and the board rig's CA matches the PC identities.
 It also checks that the gateway prints `verified=yes`. If any check fails, it stops.
 On the PC it checks that every port exists, sits on `--parent`, is private and up, and has a distinct MAC, and that
@@ -61,5 +62,3 @@ python3 tools/pc-fleet/build.py --ref origin/staging --out build/pc-fleet/stagin
 python3 tools/pc-fleet/fleet.py e4 --local-gateway pcf-gw --gw-rig build/pc-fleet/staging/rig --ramp 4 --modes pq,classical
 sudo tools/pc-fleet/dryrun_veth.sh down
 ```
-
-
