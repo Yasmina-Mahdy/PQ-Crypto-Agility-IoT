@@ -1,0 +1,166 @@
+{
+ "test": "resources",
+ "started": "2026-11-24 08:03:35",
+ "host": "kria",
+ "machine": "aarch64",
+ "power_sensor": "ina260_u14",
+ "idle": [
+  {
+   "mode": "classical",
+   "secs": 30.0,
+   "power_w_mean": 3.3985906040268454,
+   "power_w_max": 3.43,
+   "gw_cpu_pct": 0.1333329391491145,
+   "temp_max_c": 29.469
+  },
+  {
+   "mode": "pq",
+   "secs": 30.0,
+   "power_w_mean": 3.4203355704697986,
+   "power_w_max": 3.97,
+   "gw_cpu_pct": 0.13333275901194103,
+   "temp_max_c": 29.998
+  }
+ ],
+ "handshakes": [
+  {
+   "mode": "classical",
+   "handshakes": 50,
+   "attempts": 50,
+   "secs": 1.99,
+   "hs_p50_ms": 33.1653356552124,
+   "power_w_mean": 3.533,
+   "power_w_max": 3.64,
+   "power_over_idle_w": 0.1344093959731545,
+   "energy_per_hs_j": 0.005342088224743842,
+   "gw_cpu_ms_per_hs": 6.6,
+   "dev_cpu_ms_per_hs": 9.44228,
+   "temp_max_c": 29.049
+  },
+  {
+   "mode": "pq",
+   "handshakes": 50,
+   "attempts": 50,
+   "secs": 3.84,
+   "hs_p50_ms": 46.845436096191406,
+   "power_w_mean": 3.7257894736842108,
+   "power_w_max": 4.12,
+   "power_over_idle_w": 0.3054539032144121,
+   "energy_per_hs_j": 0.023449597246391726,
+   "gw_cpu_ms_per_hs": 19.8,
+   "dev_cpu_ms_per_hs": 24.676620000000185,
+   "temp_max_c": 29.36
+  }
+ ],
+ "records": [
+  {
+   "mode": "classical",
+   "interval_ms": 10,
+   "records": 2386,
+   "rate_per_s": 99.39699231513461,
+   "power_w_mean": 3.4766386554621853,
+   "power_over_idle_w": 0.07804805143533988,
+   "energy_per_record_mj": 0.7852154237010646,
+   "gw_cpu_pct": 6.99861471456103,
+   "gw_cpu_us_per_record": 704.1072925398157,
+   "dev_cpu_us_per_record": 540.6538139145013,
+   "temp_max_c": 29.625
+  },
+  {
+   "mode": "classical",
+   "interval_ms": 1,
+   "records": 22375,
+   "rate_per_s": 930.1858525121481,
+   "power_w_mean": 3.880252100840336,
+   "power_over_idle_w": 0.4816614968134907,
+   "energy_per_record_mj": 0.5178121076693114,
+   "gw_cpu_pct": 56.122945291235766,
+   "gw_cpu_us_per_record": 603.3519553072626,
+   "dev_cpu_us_per_record": 467.0391061452515,
+   "temp_max_c": 30.044
+  },
+  {
+   "mode": "pq",
+   "interval_ms": 10,
+   "records": 2382,
+   "rate_per_s": 99.23273785439562,
+   "power_w_mean": 3.4556302521008404,
+   "power_over_idle_w": 0.03529468163104177,
+   "energy_per_record_mj": 0.35567578194637456,
+   "gw_cpu_pct": 6.707166580418848,
+   "gw_cpu_us_per_record": 675.9026028547439,
+   "dev_cpu_us_per_record": 520.5709487825357,
+   "temp_max_c": 29.966
+  },
+  {
+   "mode": "pq",
+   "interval_ms": 1,
+   "records": 22412,
+   "rate_per_s": 931.8464806280168,
+   "power_w_mean": 3.892857142857143,
+   "power_over_idle_w": 0.47252157238734416,
+   "energy_per_record_mj": 0.5070809218154569,
+   "gw_cpu_pct": 56.50452289726375,
+   "gw_cpu_us_per_record": 606.371586650009,
+   "dev_cpu_us_per_record": 468.94520792432627,
+   "temp_max_c": 30.728
+  }
+ ],
+ "fleet": [
+  {
+   "mode": "classical",
+   "devices": 32,
+   "up": 32,
+   "power_w_mean": 3.4524161073825503,
+   "power_w_max": 3.74,
+   "power_over_idle_w": 0.05382550335570491,
+   "gw_cpu_pct": 4.265818039916546,
+   "devices_cpu_pct": 8.365002562648868,
+   "gw_rss_kb": 14572,
+   "temp_max_c": 29.951
+  },
+  {
+   "mode": "classical",
+   "devices": 128,
+   "up": 128,
+   "power_w_mean": 3.716644295302013,
+   "power_w_max": 4.33,
+   "power_over_idle_w": 0.3180536912751677,
+   "gw_cpu_pct": 33.80246818397842,
+   "devices_cpu_pct": 41.295626155796285,
+   "gw_rss_kb": 35104,
+   "temp_max_c": 30.044
+  },
+  {
+   "mode": "pq",
+   "devices": 32,
+   "up": 32,
+   "power_w_mean": 3.4629530201342282,
+   "power_w_max": 3.81,
+   "power_over_idle_w": 0.042617449664429596,
+   "gw_cpu_pct": 4.332480982409165,
+   "devices_cpu_pct": 8.398347750516225,
+   "gw_rss_kb": 17240,
+   "temp_max_c": 29.935
+  },
+  {
+   "mode": "pq",
+   "devices": 128,
+   "up": 128,
+   "power_w_mean": 3.714228187919463,
+   "power_w_max": 4.35,
+   "power_over_idle_w": 0.29389261744966433,
+   "gw_cpu_pct": 33.84016153716806,
+   "devices_cpu_pct": 41.001219342769566,
+   "gw_rss_kb": 44952,
+   "temp_max_c": 30.557
+  }
+ ],
+ "startup": [
+  {
+   "runs": 30,
+   "dev_cpu_ms_per_start": 4.797433333333363
+  }
+ ],
+ "finished": "2026-11-24 08:10:15"
+}

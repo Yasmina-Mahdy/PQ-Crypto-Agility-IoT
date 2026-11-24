@@ -1,0 +1,186 @@
+{
+ "test": "attacks",
+ "started": "2026-11-24 05:58:32",
+ "host": "kria",
+ "machine": "aarch64",
+ "repeat": [
+  {
+   "case": "A0",
+   "runs": 10,
+   "passed": 10,
+   "decryption_failures": 0,
+   "rec_p50_s": null,
+   "rec_p95_s": null,
+   "rec_max_s": null,
+   "handshakes_mean": 1.0
+  },
+  {
+   "case": "A1",
+   "runs": 10,
+   "passed": 10,
+   "decryption_failures": 0,
+   "rec_p50_s": 1.0,
+   "rec_p95_s": 1.0,
+   "rec_max_s": 1.0,
+   "handshakes_mean": 1.0
+  },
+  {
+   "case": "A2",
+   "runs": 10,
+   "passed": 10,
+   "decryption_failures": 0,
+   "rec_p50_s": 1.0,
+   "rec_p95_s": 1.0,
+   "rec_max_s": 1.0,
+   "handshakes_mean": 1.0
+  },
+  {
+   "case": "A3",
+   "runs": 10,
+   "passed": 10,
+   "decryption_failures": 0,
+   "rec_p50_s": 1.2,
+   "rec_p95_s": 1.2,
+   "rec_max_s": 1.2,
+   "handshakes_mean": 1.0
+  },
+  {
+   "case": "A4",
+   "runs": 10,
+   "passed": 10,
+   "decryption_failures": 0,
+   "rec_p50_s": 1.0,
+   "rec_p95_s": 1.0,
+   "rec_max_s": 1.0,
+   "handshakes_mean": 1.0
+  },
+  {
+   "case": "A5",
+   "runs": 10,
+   "passed": 10,
+   "decryption_failures": 0,
+   "rec_p50_s": 1.0,
+   "rec_p95_s": 1.0,
+   "rec_max_s": 1.0,
+   "handshakes_mean": 1.0
+  },
+  {
+   "case": "A6",
+   "runs": 10,
+   "passed": 10,
+   "decryption_failures": 0,
+   "rec_p50_s": 1.0,
+   "rec_p95_s": 1.0,
+   "rec_max_s": 1.0,
+   "handshakes_mean": 1.0
+  },
+  {
+   "case": "A7",
+   "runs": 10,
+   "passed": 10,
+   "decryption_failures": 0,
+   "rec_p50_s": 0.2,
+   "rec_p95_s": 0.2,
+   "rec_max_s": 0.2,
+   "handshakes_mean": 1.0
+  },
+  {
+   "case": "A8",
+   "runs": 10,
+   "passed": 10,
+   "decryption_failures": 0,
+   "rec_p50_s": 0.5,
+   "rec_p95_s": 1.0,
+   "rec_max_s": 1.0,
+   "handshakes_mean": 1.0
+  },
+  {
+   "case": "A9",
+   "runs": 10,
+   "passed": 10,
+   "decryption_failures": 0,
+   "rec_p50_s": 0.0,
+   "rec_p95_s": 1.0,
+   "rec_max_s": 1.0,
+   "handshakes_mean": 1.0
+  },
+  {
+   "case": "A10",
+   "runs": 10,
+   "passed": 10,
+   "decryption_failures": 0,
+   "rec_p50_s": 0.5,
+   "rec_p95_s": 0.5,
+   "rec_max_s": 0.5,
+   "handshakes_mean": 1.0
+  },
+  {
+   "case": "A11",
+   "runs": 10,
+   "passed": 10,
+   "decryption_failures": 0,
+   "rec_p50_s": 13.0,
+   "rec_p95_s": 13.0,
+   "rec_max_s": 13.0,
+   "handshakes_mean": 2.0
+  },
+  {
+   "case": "A12",
+   "runs": 10,
+   "passed": 10,
+   "decryption_failures": 0,
+   "rec_p50_s": 0.7,
+   "rec_p95_s": 0.7,
+   "rec_max_s": 0.7,
+   "handshakes_mean": 1.0
+  },
+  {
+   "case": "A13",
+   "runs": 10,
+   "passed": 10,
+   "decryption_failures": 0,
+   "rec_p50_s": 0.5,
+   "rec_p95_s": 0.5,
+   "rec_max_s": 0.5,
+   "handshakes_mean": 1.0
+  },
+  {
+   "case": "A14",
+   "runs": 10,
+   "passed": 10,
+   "decryption_failures": 0,
+   "rec_p50_s": 7.0,
+   "rec_p95_s": 7.0,
+   "rec_max_s": 7.0,
+   "handshakes_mean": 2.0
+  }
+ ],
+ "position": {
+  "targets": 11,
+  "decryption_failures": 0,
+  "outcomes": {
+   "survived": 17,
+   "retried": 16,
+   "failed": 0
+  }
+ },
+ "flood_limits": [
+  {
+   "kind": "badtag",
+   "first_degraded_rate": null
+  },
+  {
+   "kind": "untagged",
+   "first_degraded_rate": 30000
+  },
+  {
+   "kind": "wrongdst",
+   "first_degraded_rate": 30000
+  },
+  {
+   "kind": "hello",
+   "first_degraded_rate": null
+  }
+ ],
+ "finished": "2026-11-24 07:39:09"
+}

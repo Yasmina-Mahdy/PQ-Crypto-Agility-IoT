@@ -1,0 +1,25 @@
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+  [ROUTER] FPGA: combined bitstream (kr260_combined): AES-GCM and Keccak both on the hardware, each attached on its own; no switching
+  [ROUTER] FPGA: records on the AES-GCM accelerator; PQ handshakes' SHA-3 on the Keccak accelerator (it attaches itself at start-up and falls back to software on its own)
+  [ROUTER] listening for devices on unix:build/l2stats/e2e-20261123-225534/logs/e7_keccak/g.sock
+  [ROUTER] device device-003 connected from unix:build/l2stats/e2e-20261123-225534/logs/e7_keccak/d003.sock (it contacted us) -- KEM=PQ SIG=PQ -- 1 device(s) online
+  [ROUTER] device device-002 connected from unix:build/l2stats/e2e-20261123-225534/logs/e7_keccak/d002.sock (it contacted us) -- KEM=PQ SIG=PQ -- 2 device(s) online
+  [ROUTER] device device-001 connected from unix:build/l2stats/e2e-20261123-225534/logs/e7_keccak/d001.sock (it contacted us) -- KEM=PQ SIG=PQ -- 3 device(s) online
+  [ROUTER] device device-004 connected from unix:build/l2stats/e2e-20261123-225534/logs/e7_keccak/d004.sock (it contacted us) -- KEM=PQ SIG=PQ -- 4 device(s) online
+  [ROUTER] device device-007 connected from unix:build/l2stats/e2e-20261123-225534/logs/e7_keccak/d007.sock (it contacted us) -- KEM=PQ SIG=PQ -- 5 device(s) online
+  [ROUTER] device device-008 connected from unix:build/l2stats/e2e-20261123-225534/logs/e7_keccak/d008.sock (it contacted us) -- KEM=PQ SIG=PQ -- 6 device(s) online
+  [ROUTER] device device-009 connected from unix:build/l2stats/e2e-20261123-225534/logs/e7_keccak/d009.sock (it contacted us) -- KEM=PQ SIG=PQ -- 7 device(s) online
+  [ROUTER] device device-010 connected from unix:build/l2stats/e2e-20261123-225534/logs/e7_keccak/d010.sock (it contacted us) -- KEM=PQ SIG=PQ -- 8 device(s) online
+  [ROUTER] device device-011 connected from unix:build/l2stats/e2e-20261123-225534/logs/e7_keccak/d011.sock (it contacted us) -- KEM=PQ SIG=PQ -- 9 device(s) online
+  [ROUTER] device device-013 connected from unix:build/l2stats/e2e-20261123-225534/logs/e7_keccak/d013.sock (it contacted us) -- KEM=PQ SIG=PQ -- 10 device(s) online
+  [ROUTER] device device-012 connected from unix:build/l2stats/e2e-20261123-225534/logs/e7_keccak/d012.sock (it contacted us) -- KEM=PQ SIG=PQ -- 11 device(s) online
+  [ROUTER] device device-015 connected from unix:build/l2stats/e2e-20261123-225534/logs/e7_keccak/d015.sock (it contacted us) -- KEM=PQ SIG=PQ -- 12 device(s) online
+  [ROUTER] device device-016 connected from unix:build/l2stats/e2e-20261123-225534/logs/e7_keccak/d016.sock (it contacted us) -- KEM=PQ SIG=PQ -- 13 device(s) online
+  [ROUTER] device device-005 connected from unix:build/l2stats/e2e-20261123-225534/logs/e7_keccak/d005.sock (it contacted us) -- KEM=PQ SIG=PQ -- 14 device(s) online
+  [ROUTER] device device-006 connected from unix:build/l2stats/e2e-20261123-225534/logs/e7_keccak/d006.sock (it contacted us) -- KEM=PQ SIG=PQ -- 15 device(s) online
+  [ROUTER] device device-014 connected from unix:build/l2stats/e2e-20261123-225534/logs/e7_keccak/d014.sock (it contacted us) -- KEM=PQ SIG=PQ -- 16 device(s) online
+  │  AES-GCM  on the FPGA: AXI-Lite enc 0 dec 0, DMA enc 0 dec 0
+  │  Keccak queue: hw 303 (waited 1, avg wait 66.5 us, max 66.5 us), busy->sw 4, small->sw 0
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=yes keccak_sw_calls_lock_held_elsewhere=0
