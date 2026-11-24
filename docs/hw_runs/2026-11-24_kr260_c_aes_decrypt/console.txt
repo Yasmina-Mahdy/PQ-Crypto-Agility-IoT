@@ -1,0 +1,7 @@
+openssl rc=0 rows=70 not_pass=0 skips=0
+openssl_accel rc=0 rows=70 not_pass=0 skips=0
+libsodium rc=0 rows=70 not_pass=0 skips=0
+dma_poll rc=0 rows=70 not_pass=0 skips=0
+dma_irq rc=0 rows=70 not_pass=0 skips=0
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"

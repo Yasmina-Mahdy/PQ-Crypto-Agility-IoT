@@ -1,0 +1,20 @@
+C_idle rc=0 fpga0=operating state=combined app=Accelerator combined 
+C_hw64k rc=0 fpga0=operating state=combined app=Accelerator combined 
+C_sw64k rc=0 fpga0=operating state=combined app=Accelerator combined 
+unloadapp rc=0
+U_idle rc=0 fpga0=operating state=none app=Accelerator 
+U_sw64k rc=0 fpga0=operating state=none app=Accelerator 
+loadapp k26-starter-kits rc=0
+S_idle rc=0 fpga0=operating state=none app=Accelerator k26-starter-kits 
+S_sw64k rc=0 fpga0=operating state=none app=Accelerator k26-starter-kits 
+fpga_swap combined rc=0
+KAT after reload rc=0 RESULT [AXI-Lite]: 808 pass, 0 fail RESULT [DMA]: 808 pass, 0 fail 
+phase,board_W_median,board_W_p10,board_W_p90,samples,MBps_median
+C_idle,3.580,3.460,3.740,140,
+C_hw64k,4.680,4.550,4.740,93,605.5
+C_sw64k,3.840,3.710,3.970,93,30.3
+U_idle,3.435,3.310,3.570,140,
+U_sw64k,3.670,3.550,3.800,93,30.3
+S_idle,3.450,3.310,3.610,140,
+S_sw64k,3.690,3.540,3.800,93,30.2
+DONE

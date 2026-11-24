@@ -1,0 +1,19 @@
+# reboot test 2026-11-24 (our slot; okayed by the user)
+reboot: sudo systemctl reboot at 10:41:21 UTC, SSH back after 89 s, booted 10:41:49
+● pq-fpga-combined.service - PQ project: load the combined AES+Keccak FPGA bitstream
+     Loaded: loaded (/etc/systemd/system/pq-fpga-combined.service; enabled; preset: enabled)
+     Active: active (exited) since Tue 2026-11-24 10:41:46 UTC; 3min 59s ago
+   Main PID: 1230 (code=exited, status=0/SUCCESS)
+        CPU: 1.032s
+
+Nov 24 10:41:43 kria systemd[1]: Starting pq-fpga-combined.service - PQ project: load the combined AES+Keccak FPGA bitstream...
+Nov 24 10:41:46 kria fpga_swap.sh[1230]: fpga_swap: combined loaded in 2372 ms (pl_clk0(AES) 99999999 Hz pl_clk1(Keccak) 249999998 Hz)
+Nov 24 10:41:46 kria systemd[1]: Finished pq-fpga-combined.service - PQ project: load the combined AES+Keccak FPGA bitstream.
+
+state: combined
+pl0_ref: 99999999  pl1_ref: 249999998
+fpga0: operating
+/sys/class/u-dma-buf/udmabuf0 size=1048576 sync_mode=2
+/sys/class/u-dma-buf/udmabuf1 size=4194304 sync_mode=1
+                   Accelerator  Accel_type                    Base    Pid   Base_type  #slots(RPU+PL+AIE)    slot->handle
+                      combined    XRT_FLAT                combined  id_ok    XRT_FLAT             (0+0+0)           0->0,

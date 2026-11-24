@@ -1,0 +1,1391 @@
+
+===== boot 0 =====
+ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0040,len:6272
+load:0x40078000,len:15824
+load:0x40080400,len:3988
+entry 0x40080644
+I (27) boot: ESP-IDF v6.1 2nd stage bootloader
+I (27) boot: compile time Nov 23 2026 15:14:05
+I (28) boot: Multicore bootloader
+I (29) boot: chip revision: v3.1
+I (31) boot.esp32: SPI Speed      : 40MHz
+I (35) boot.esp32: SPI Mode       : DIO
+I (39) boot.esp32: SPI Flash Size : 2MB
+I (42) boot: Enabling RNG early entropy source...
+I (47) boot: Partition Table:
+I (49) boot: ## Label            Usage          Type ST Offset   Length
+I (56) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (62) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (69) boot:  2 pq_keys          Unknown data     01 40 00010000 00006000
+I (75) boot:  3 factory          factory app      00 00 00020000 00100000
+I (82) boot: End of partition table
+I (85) esp_image: segment 0: paddr=00020020 vaddr=3f400020 size=2706ch (159852) map
+I (149) esp_image: segment 1: paddr=00047094 vaddr=3ffb0000 size=04638h ( 17976) load
+I (157) esp_image: segment 2: paddr=0004b6d4 vaddr=40080000 size=04944h ( 18756) load
+I (165) esp_image: segment 3: paddr=00050020 vaddr=400d0020 size=a9e60h (695904) map
+I (413) esp_image: segment 4: paddr=000f9e88 vaddr=40084944 size=10c58h ( 68696) load
+I (441) esp_image: segment 5: paddr=0010aae8 vaddr=50000000 size=00028h (    40) load
+I (452) boot: Loaded app from partition at offset 0x20000
+I (452) boot: Disabling RNG early entropy source...
+I (463) cpu_start: Multicore app
+I (471) cpu_start: GPIO 3 and 1 are used as console UART I/O pins
+I (472) cpu_start: Pro cpu start user code
+I (472) cpu_start: cpu freq: 160000000 Hz
+I (473) app_init: Application information:
+I (477) app_init: Project name:     l2_spike
+I (481) app_init: App version:      830de06-dirty
+I (486) app_init: Compile time:     Nov 24 2026 03:09:00
+I (491) app_init: ELF file SHA256:  e2adb4191...
+I (495) app_init: ESP-IDF:          v6.1
+I (499) efuse_init: Min chip rev:     v0.0
+I (503) efuse_init: Max chip rev:     v3.99 
+I (507) efuse_init: Chip rev:         v3.1
+I (511) heap_init: Initializing. RAM available for dynamic allocation:
+I (517) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM
+I (522) heap_init: At 3FFBEEF0 len 00021110 (132 KiB): DRAM
+I (527) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM
+I (532) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM
+I (538) heap_init: At 4009559C len 0000AA64 (42 KiB): IRAM
+I (545) spi_flash: detected chip: generic
+I (547) spi_flash: flash io: dio
+W (550) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.
+I (564) main_task: Started on CPU0
+I (564) main_task: Calling app_main()
+I (604) wifi:wifi driver task: 3ffcfdd4, prio:23, stack:6656, core=0
+I (614) wifi:wifi firmware version: e12a754
+I (614) wifi:wifi certification version: v7.0
+I (614) wifi:config NVS flash: enabled
+I (614) wifi:config nano formatting: disabled
+I (624) wifi:Init data frame dynamic rx buffer num: 32
+I (624) wifi:Init static rx mgmt buffer num: 5
+I (634) wifi:Init management short buffer num: 32
+I (634) wifi:Init dynamic tx buffer num: 32
+I (644) wifi:Init static rx buffer size: 1600
+I (644) wifi:Init static rx buffer num: 10
+I (644) wifi:Init dynamic rx buffer num: 32
+I (654) wifi_init: rx ba win: 6
+I (654) wifi_init: accept mbox: 6
+I (654) wifi_init: tcpip mbox: 32
+I (664) wifi_init: udp mbox: 6
+I (664) wifi_init: tcp mbox: 6
+I (664) wifi_init: tcp tx win: 5760
+I (664) wifi_init: tcp rx win: 5760
+I (674) wifi_init: tcp mss: 1440
+I (674) wifi_init: WiFi IRAM OP enabled
+I (674) wifi_init: WiFi RX IRAM OP enabled
+I (684) phy_init: phy_version 4863,a3a4459,Oct 28 2025,14:30:06
+I (774) wifi:mode : sta (f4:2d:c9:8a:85:64)
+I (774) wifi:enable tsf
+I (774) l2spike: STA MAC f4:2d:c9:8a:85:64, joining 'KriaAP'
+I (794) wifi:new:<6,0>, old:<1,0>, ap:<255,255>, sta:<6,0>, prof:1, snd_ch_cfg:0x0
+I (794) wifi:state: init -> auth (0xb0)
+I (1464) wifi:state: auth -> assoc (0x0)
+I (1474) wifi:Association refused temporarily time 1000, comeback time 1100 (TUs)
+I (2594) wifi:state: assoc -> auth (0xb0)
+I (3274) wifi:state: auth -> assoc (0x0)
+I (3304) wifi:state: assoc -> run (0x10)
+I (3334) wifi:connected with KriaAP, aid = 1, channel 6, BW20, bssid = 00:e0:30:93:98:78
+I (3334) wifi:security: WPA3-SAE H2E, phy: bgn, rssi: -29, cipher(pairwise:0x3, group:0x3), pmf:1
+I (3344) wifi:pm start, type: 1
+
+I (3344) wifi:dp: 1, bi: 102400, li: 3, scale listen interval from 307200 us to 307200 us
+I (3354) l2spike: associated with KriaAP; gateway 00:e0:30:93:98:78; L2 frame filter installed
+I (3374) wifi:<ba-add>idx:0 (ifx:0, 00:e0:30:93:98:78), tid:7, ssn:3, winSize:64
+I (3424) wifi:dp: 2, bi: 102400, li: 4, scale listen interval from 307200 us to 409600 us
+I (3424) wifi:AP's beacon interval = 102400 us, DTIM period = 2
+I (3464) l2spike: starting the handshake with the gateway ...
+I (3464) l2spike: step 1: GatewayHello sent
+I (3494) wifi:<ba-add>idx:1 (ifx:0, 00:e0:30:93:98:78), tid:0, ssn:1, winSize:64
+I (3524) l2spike: step 3: ServerHello received (KEM: ML-KEM-768)
+I (3524) l2spike: step 3: signatures: ML-DSA-65
+I (3694) l2spike: step 8: session keys derived
+I (3694) l2spike: step 8: layer-2 frame authentication on
+I (3854) l2spike: step 13: gateway certificate verified against the baked-in CA key
+I (4054) l2spike: step 13c: gateway proved possession of its certificate's key
+I (4084) l2spike: HANDSHAKE COMPLETE
+I (4084) l2spike: timing: identity 69660 kem_keygen 15370 kem_decap 20593 kdf 16153 cert_verify 63624 sign 83716 verify 50792 finished 844 crypto 320752 other 306658 total 627410 us
+I (4094) l2spike: layer-2 frames authenticated before the handshake completed
+I (4104) l2spike: mem after handshake: free heap 142000 B, min free heap 109860 B, stack high water 9756 B
+I (4134) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #0
+I (4374) esp_netif_handlers: sta ip: 192.168.50.241, mask: 255.255.255.0, gw: 192.168.50.1
+I (5604) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #0
+I (7144) l2spike: sent encrypted record to server-03: hello from the ESP32 #1
+I (8214) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #1
+I (10154) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #2
+I (10404) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #2
+I (13164) l2spike: sent encrypted record to server-03: hello from the ESP32 #3
+I (13374) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #3
+I (16164) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #4
+I (16334) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #4
+I (19164) l2spike: sent encrypted record to server-03: hello from the ESP32 #5
+I (19414) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #5
+I (22174) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #6
+I (22384) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #6
+I (25174) l2spike: sent encrypted record to server-03: hello from the ESP32 #7
+I (25354) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #7
+I (28174) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #8
+I (28424) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #8
+I (31184) l2spike: sent encrypted record to server-03: hello from the ESP32 #9
+I (31394) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #9
+I (34194) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #10
+I (34364) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #10
+I (37204) l2spike: sent encrypted record to server-03: hello from the ESP32 #11
+I (37534) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #11
+
+===== boot 1 =====
+ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0040,len:6272
+load:0x40078000,len:15824
+load:0x40080400,len:3988
+entry 0x40080644
+I (27) boot: ESP-IDF v6.1 2nd stage bootloader
+I (27) boot: compile time Nov 23 2026 15:14:05
+I (28) boot: Multicore bootloader
+I (29) boot: chip revision: v3.1
+I (31) boot.esp32: SPI Speed      : 40MHz
+I (35) boot.esp32: SPI Mode       : DIO
+I (39) boot.esp32: SPI Flash Size : 2MB
+I (42) boot: Enabling RNG early entropy source...
+I (47) boot: Partition Table:
+I (49) boot: ## Label            Usage          Type ST Offset   Length
+I (56) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (62) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (69) boot:  2 pq_keys          Unknown data     01 40 00010000 00006000
+I (75) boot:  3 factory          factory app      00 00 00020000 00100000
+I (82) boot: End of partition table
+I (85) esp_image: segment 0: paddr=00020020 vaddr=3f400020 size=2706ch (159852) map
+I (149) esp_image: segment 1: paddr=00047094 vaddr=3ffb0000 size=04638h ( 17976) load
+I (157) esp_image: segment 2: paddr=0004b6d4 vaddr=40080000 size=04944h ( 18756) load
+I (165) esp_image: segment 3: paddr=00050020 vaddr=400d0020 size=a9e60h (695904) map
+I (413) esp_image: segment 4: paddr=000f9e88 vaddr=40084944 size=10c58h ( 68696) load
+I (441) esp_image: segment 5: paddr=0010aae8 vaddr=50000000 size=00028h (    40) load
+I (452) boot: Loaded app from partition at offset 0x20000
+I (452) boot: Disabling RNG early entropy source...
+I (463) cpu_start: Multicore app
+I (471) cpu_start: GPIO 3 and 1 are used as console UART I/O pins
+I (472) cpu_start: Pro cpu start user code
+I (472) cpu_start: cpu freq: 160000000 Hz
+I (473) app_init: Application information:
+I (477) app_init: Project name:     l2_spike
+I (481) app_init: App version:      830de06-dirty
+I (486) app_init: Compile time:     Nov 24 2026 03:09:00
+I (491) app_init: ELF file SHA256:  e2adb4191...
+I (495) app_init: ESP-IDF:          v6.1
+I (499) efuse_init: Min chip rev:     v0.0
+I (503) efuse_init: Max chip rev:     v3.99 
+I (507) efuse_init: Chip rev:         v3.1
+I (511) heap_init: Initializing. RAM available for dynamic allocation:
+I (517) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM
+I (522) heap_init: At 3FFBEEF0 len 00021110 (132 KiB): DRAM
+I (527) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM
+I (532) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM
+I (538) heap_init: At 4009559C len 0000AA64 (42 KiB): IRAM
+I (545) spi_flash: detected chip: generic
+I (547) spi_flash: flash io: dio
+W (550) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.
+I (564) main_task: Started on CPU0
+I (564) main_task: Calling app_main()
+I (604) wifi:wifi driver task: 3ffcfdd4, prio:23, stack:6656, core=0
+I (614) wifi:wifi firmware version: e12a754
+I (614) wifi:wifi certification version: v7.0
+I (614) wifi:config NVS flash: enabled
+I (614) wifi:config nano formatting: disabled
+I (624) wifi:Init data frame dynamic rx buffer num: 32
+I (624) wifi:Init static rx mgmt buffer num: 5
+I (634) wifi:Init management short buffer num: 32
+I (634) wifi:Init dynamic tx buffer num: 32
+I (644) wifi:Init static rx buffer size: 1600
+I (644) wifi:Init static rx buffer num: 10
+I (644) wifi:Init dynamic rx buffer num: 32
+I (654) wifi_init: rx ba win: 6
+I (654) wifi_init: accept mbox: 6
+I (654) wifi_init: tcpip mbox: 32
+I (664) wifi_init: udp mbox: 6
+I (664) wifi_init: tcp mbox: 6
+I (664) wifi_init: tcp tx win: 5760
+I (664) wifi_init: tcp rx win: 5760
+I (674) wifi_init: tcp mss: 1440
+I (674) wifi_init: WiFi IRAM OP enabled
+I (674) wifi_init: WiFi RX IRAM OP enabled
+I (684) phy_init: phy_version 4863,a3a4459,Oct 28 2025,14:30:06
+I (774) wifi:mode : sta (f4:2d:c9:8a:85:64)
+I (774) wifi:enable tsf
+I (774) l2spike: STA MAC f4:2d:c9:8a:85:64, joining 'KriaAP'
+I (854) wifi:new:<6,0>, old:<1,0>, ap:<255,255>, sta:<6,0>, prof:1, snd_ch_cfg:0x0
+I (864) wifi:state: init -> auth (0xb0)
+I (1534) wifi:state: auth -> assoc (0x0)
+I (1544) wifi:Association refused temporarily time 1000, comeback time 1100 (TUs)
+I (2674) wifi:state: assoc -> auth (0xb0)
+I (3344) wifi:state: auth -> assoc (0x0)
+I (3384) wifi:state: assoc -> run (0x10)
+I (3424) wifi:connected with KriaAP, aid = 1, channel 6, BW20, bssid = 00:e0:30:93:98:78
+I (3424) wifi:security: WPA3-SAE H2E, phy: bgn, rssi: -30, cipher(pairwise:0x3, group:0x3), pmf:1
+I (3434) wifi:pm start, type: 1
+
+I (3434) wifi:dp: 1, bi: 102400, li: 3, scale listen interval from 307200 us to 307200 us
+I (3444) l2spike: associated with KriaAP; gateway 00:e0:30:93:98:78; L2 frame filter installed
+I (3464) wifi:<ba-add>idx:0 (ifx:0, 00:e0:30:93:98:78), tid:7, ssn:3, winSize:64
+I (3514) wifi:dp: 2, bi: 102400, li: 4, scale listen interval from 307200 us to 409600 us
+I (3514) wifi:AP's beacon interval = 102400 us, DTIM period = 2
+I (3534) l2spike: starting the handshake with the gateway ...
+I (3534) l2spike: step 1: GatewayHello sent
+I (4444) wifi:[ADDBA]RX DELBA, reason:37, delete tid:0, initiator:1(originator)
+I (4454) wifi:<ba-add>idx:1 (ifx:0, 00:e0:30:93:98:78), tid:0, ssn:7, winSize:64
+I (4454) l2spike: step 3: ServerHello received (KEM: ML-KEM-768)
+I (4454) l2spike: step 3: signatures: ML-DSA-65
+I (4464) esp_netif_handlers: sta ip: 192.168.50.241, mask: 255.255.255.0, gw: 192.168.50.1
+I (4634) l2spike: step 8: session keys derived
+I (4634) l2spike: step 8: layer-2 frame authentication on
+I (4834) l2spike: step 13: gateway certificate verified against the baked-in CA key
+I (5034) l2spike: step 13c: gateway proved possession of its certificate's key
+I (5044) l2spike: HANDSHAKE COMPLETE
+I (5044) l2spike: timing: identity 71504 kem_keygen 16835 kem_decap 18650 kdf 16151 cert_verify 59244 sign 80941 verify 48602 finished 815 crypto 312742 other 1202157 total 1514899 us
+I (5054) l2spike: layer-2 frames authenticated before the handshake completed
+I (5064) l2spike: mem after handshake: free heap 142020 B, min free heap 110068 B, stack high water 9756 B
+I (5094) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #0
+I (5264) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #0
+I (8094) l2spike: sent encrypted record to server-03: hello from the ESP32 #1
+I (8344) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #1
+����������������������������������������������������������������d record to Server-Node-01: hello from the ESP32 #2
+I (11304) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #2
+I (14114) l2spike: sent encrypted record to server-03: hello from the ESP32 #3
+I (14374) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #3
+I (17124) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #4
+I (17354) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #4
+I (20134) l2spike: sent encrypted record to server-03: hello from the ESP32 #5
+I (20424) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #5
+I (23144) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #6
+I (23394) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #6
+I (26154) l2spike: sent encrypted record to server-03: hello from the ESP32 #7
+I (26364) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #7
+I (29154) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #8
+I (29334) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #8
+����������������������������������������������������������������d record to server-03: hello from the ESP32 #9
+I (32404) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #9
+I (35164) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #10
+I (35374) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #10
+I (38164) l2spike: sent encrypted record to server-03: hello from the ESP32 #11
+I (38344) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #11
+
+===== boot 2 =====
+ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0040,len:6272
+load:0x40078000,len:15824
+load:0x40080400,len:3988
+entry 0x40080644
+I (27) boot: ESP-IDF v6.1 2nd stage bootloader
+I (27) boot: compile time Nov 23 2026 15:14:05
+I (28) boot: Multicore bootloader
+I (29) boot: chip revision: v3.1
+I (31) boot.esp32: SPI Speed      : 40MHz
+I (35) boot.esp32: SPI Mode       : DIO
+I (39) boot.esp32: SPI Flash Size : 2MB
+I (42) boot: Enabling RNG early entropy source...
+I (47) boot: Partition Table:
+I (49) boot: ## Label            Usage          Type ST Offset   Length
+I (56) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (62) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (69) boot:  2 pq_keys          Unknown data     01 40 00010000 00006000
+I (75) boot:  3 factory          factory app      00 00 00020000 00100000
+I (82) boot: End of partition table
+I (85) esp_image: segment 0: paddr=00020020 vaddr=3f400020 size=2706ch (159852) map
+I (149) esp_image: segment 1: paddr=00047094 vaddr=3ffb0000 size=04638h ( 17976) load
+I (157) esp_image: segment 2: paddr=0004b6d4 vaddr=40080000 size=04944h ( 18756) load
+I (165) esp_image: segment 3: paddr=00050020 vaddr=400d0020 size=a9e60h (695904) map
+I (413) esp_image: segment 4: paddr=000f9e88 vaddr=40084944 size=10c58h ( 68696) load
+I (441) esp_image: segment 5: paddr=0010aae8 vaddr=50000000 size=00028h (    40) load
+I (452) boot: Loaded app from partition at offset 0x20000
+I (452) boot: Disabling RNG early entropy source...
+I (463) cpu_start: Multicore app
+I (471) cpu_start: GPIO 3 and 1 are used as console UART I/O pins
+I (472) cpu_start: Pro cpu start user code
+I (472) cpu_start: cpu freq: 160000000 Hz
+I (473) app_init: Application information:
+I (477) app_init: Project name:     l2_spike
+I (481) app_init: App version:      830de06-dirty
+I (486) app_init: Compile time:     Nov 24 2026 03:09:00
+I (491) app_init: ELF file SHA256:  e2adb4191...
+I (495) app_init: ESP-IDF:          v6.1
+I (499) efuse_init: Min chip rev:     v0.0
+I (503) efuse_init: Max chip rev:     v3.99 
+I (507) efuse_init: Chip rev:         v3.1
+I (511) heap_init: Initializing. RAM available for dynamic allocation:
+I (517) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM
+I (522) heap_init: At 3FFBEEF0 len 00021110 (132 KiB): DRAM
+I (527) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM
+I (532) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM
+I (538) heap_init: At 4009559C len 0000AA64 (42 KiB): IRAM
+I (545) spi_flash: detected chip: generic
+I (547) spi_flash: flash io: dio
+W (550) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.
+I (564) main_task: Started on CPU0
+I (564) main_task: Calling app_main()
+I (604) wifi:wifi driver task: 3ffcfdd4, prio:23, stack:6656, core=0
+I (614) wifi:wifi firmware version: e12a754
+I (614) wifi:wifi certification version: v7.0
+I (614) wifi:config NVS flash: enabled
+I (614) wifi:config nano formatting: disabled
+I (624) wifi:Init data frame dynamic rx buffer num: 32
+I (624) wifi:Init static rx mgmt buffer num: 5
+I (634) wifi:Init management short buffer num: 32
+I (634) wifi:Init dynamic tx buffer num: 32
+I (644) wifi:Init static rx buffer size: 1600
+I (644) wifi:Init static rx buffer num: 10
+I (644) wifi:Init dynamic rx buffer num: 32
+I (654) wifi_init: rx ba win: 6
+I (654) wifi_init: accept mbox: 6
+I (654) wifi_init: tcpip mbox: 32
+I (664) wifi_init: udp mbox: 6
+I (664) wifi_init: tcp mbox: 6
+I (664) wifi_init: tcp tx win: 5760
+I (664) wifi_init: tcp rx win: 5760
+I (674) wifi_init: tcp mss: 1440
+I (674) wifi_init: WiFi IRAM OP enabled
+I (674) wifi_init: WiFi RX IRAM OP enabled
+I (684) phy_init: phy_version 4863,a3a4459,Oct 28 2025,14:30:06
+I (774) wifi:mode : sta (f4:2d:c9:8a:85:64)
+I (774) wifi:enable tsf
+I (774) l2spike: STA MAC f4:2d:c9:8a:85:64, joining 'KriaAP'
+I (844) wifi:new:<6,0>, old:<1,0>, ap:<255,255>, sta:<6,0>, prof:1, snd_ch_cfg:0x0
+I (844) wifi:state: init -> auth (0xb0)
+I (1514) wifi:state: auth -> assoc (0x0)
+I (1524) wifi:Association refused temporarily time 1000, comeback time 1100 (TUs)
+I (2654) wifi:state: assoc -> auth (0xb0)
+I (3314) wifi:state: auth -> assoc (0x0)
+I (3354) wifi:state: assoc -> run (0x10)
+I (3384) wifi:connected with KriaAP, aid = 1, channel 6, BW20, bssid = 00:e0:30:93:98:78
+I (3384) wifi:security: WPA3-SAE H2E, phy: bgn, rssi: -32, cipher(pairwise:0x3, group:0x3), pmf:1
+I (3394) wifi:pm start, type: 1
+
+I (3394) wifi:dp: 1, bi: 102400, li: 3, scale listen interval from 307200 us to 307200 us
+I (3394) wifi:dp: 2, bi: 102400, li: 4, scale listen interval from 307200 us to 409600 us
+I (3404) wifi:AP's beacon interval = 102400 us, DTIM period = 2
+I (3414) l2spike: associated with KriaAP; gateway 00:e0:30:93:98:78; L2 frame filter installed
+I (3434) wifi:<ba-add>idx:0 (ifx:0, 00:e0:30:93:98:78), tid:7, ssn:3, winSize:64
+I (3514) l2spike: starting the handshake with the gateway ...
+I (3514) l2spike: step 1: GatewayHello sent
+I (3544) wifi:<ba-add>idx:1 (ifx:0, 00:e0:30:93:98:78), tid:0, ssn:1, winSize:64
+I (3554) l2spike: step 3: ServerHello received (KEM: ML-KEM-768)
+I (3564) l2spike: step 3: signatures: ML-DSA-65
+I (3724) l2spike: step 8: session keys derived
+I (3724) l2spike: step 8: layer-2 frame authentication on
+I (3894) l2spike: step 13: gateway certificate verified against the baked-in CA key
+I (4444) esp_netif_handlers: sta ip: 192.168.50.241, mask: 255.255.255.0, gw: 192.168.50.1
+I (4604) l2spike: step 13c: gateway proved possession of its certificate's key
+I (4624) l2spike: HANDSHAKE COMPLETE
+I (4624) l2spike: timing: identity 68393 kem_keygen 14869 kem_decap 24687 kdf 17306 cert_verify 59253 sign 593447 verify 51412 finished 839 crypto 830206 other 281119 total 1111325 us
+I (4634) l2spike: layer-2 frames authenticated before the handshake completed
+I (4634) l2spike: mem after handshake: free heap 142020 B, min free heap 109860 B, stack high water 9756 B
+I (4664) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #0
+I (4874) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #0
+I (7664) l2spike: sent encrypted record to server-03: hello from the ESP32 #1
+I (7914) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #1
+I (10664) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #2
+I (10884) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #2
+I (13674) l2spike: sent encrypted record to server-03: hello from the ESP32 #3
+I (13854) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #3
+I (16684) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #4
+I (16924) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #4
+I (19684) l2spike: sent encrypted record to server-03: hello from the ESP32 #5
+I (20004) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #5
+I (22684) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #6
+I (22864) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #6
+I (25684) l2spike: sent encrypted record to server-03: hello from the ESP32 #7
+I (26734) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #7
+I (28694) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #8
+I (29004) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #8
+I (31704) l2spike: sent encrypted record to server-03: hello from the ESP32 #9
+I (31974) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #9
+I (34704) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #10
+I (34944) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #10
+I (37704) l2spike: sent encrypted record to server-03: hello from the ESP32 #11
+I (37924) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #11
+
+===== boot 3 =====
+ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0040,len:6272
+load:0x40078000,len:15824
+load:0x40080400,len:3988
+entry 0x40080644
+I (27) boot: ESP-IDF v6.1 2nd stage bootloader
+I (27) boot: compile time Nov 23 2026 15:14:05
+I (28) boot: Multicore bootloader
+I (29) boot: chip revision: v3.1
+I (31) boot.esp32: SPI Speed      : 40MHz
+I (35) boot.esp32: SPI Mode       : DIO
+I (39) boot.esp32: SPI Flash Size : 2MB
+I (42) boot: Enabling RNG early entropy source...
+I (47) boot: Partition Table:
+I (49) boot: ## Label            Usage          Type ST Offset   Length
+I (56) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (62) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (69) boot:  2 pq_keys          Unknown data     01 40 00010000 00006000
+I (75) boot:  3 factory          factory app      00 00 00020000 00100000
+I (82) boot: End of partition table
+I (85) esp_image: segment 0: paddr=00020020 vaddr=3f400020 size=2706ch (159852) map
+I (149) esp_image: segment 1: paddr=00047094 vaddr=3ffb0000 size=04638h ( 17976) load
+I (157) esp_image: segment 2: paddr=0004b6d4 vaddr=40080000 size=04944h ( 18756) load
+I (165) esp_image: segment 3: paddr=00050020 vaddr=400d0020 size=a9e60h (695904) map
+I (413) esp_image: segment 4: paddr=000f9e88 vaddr=40084944 size=10c58h ( 68696) load
+I (441) esp_image: segment 5: paddr=0010aae8 vaddr=50000000 size=00028h (    40) load
+I (452) boot: Loaded app from partition at offset 0x20000
+I (452) boot: Disabling RNG early entropy source...
+I (463) cpu_start: Multicore app
+I (471) cpu_start: GPIO 3 and 1 are used as console UART I/O pins
+I (472) cpu_start: Pro cpu start user code
+I (472) cpu_start: cpu freq: 160000000 Hz
+I (473) app_init: Application information:
+I (477) app_init: Project name:     l2_spike
+I (481) app_init: App version:      830de06-dirty
+I (486) app_init: Compile time:     Nov 24 2026 03:09:00
+I (491) app_init: ELF file SHA256:  e2adb4191...
+I (495) app_init: ESP-IDF:          v6.1
+I (499) efuse_init: Min chip rev:     v0.0
+I (503) efuse_init: Max chip rev:     v3.99 
+I (507) efuse_init: Chip rev:         v3.1
+I (511) heap_init: Initializing. RAM available for dynamic allocation:
+I (517) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM
+I (522) heap_init: At 3FFBEEF0 len 00021110 (132 KiB): DRAM
+I (527) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM
+I (532) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM
+I (538) heap_init: At 4009559C len 0000AA64 (42 KiB): IRAM
+I (545) spi_flash: detected chip: generic
+I (547) spi_flash: flash io: dio
+W (550) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.
+I (564) main_task: Started on CPU0
+I (564) main_task: Calling app_main()
+I (604) wifi:wifi driver task: 3ffcfdd4, prio:23, stack:6656, core=0
+I (614) wifi:wifi firmware version: e12a754
+I (614) wifi:wifi certification version: v7.0
+I (614) wifi:config NVS flash: enabled
+I (614) wifi:config nano formatting: disabled
+I (624) wifi:Init data frame dynamic rx buffer num: 32
+I (624) wifi:Init static rx mgmt buffer num: 5
+I (634) wifi:Init management short buffer num: 32
+I (634) wifi:Init dynamic tx buffer num: 32
+I (644) wifi:Init static rx buffer size: 1600
+I (644) wifi:Init static rx buffer num: 10
+I (644) wifi:Init dynamic rx buffer num: 32
+I (654) wifi_init: rx ba win: 6
+I (654) wifi_init: accept mbox: 6
+I (654) wifi_init: tcpip mbox: 32
+I (664) wifi_init: udp mbox: 6
+I (664) wifi_init: tcp mbox: 6
+I (664) wifi_init: tcp tx win: 5760
+I (664) wifi_init: tcp rx win: 5760
+I (674) wifi_init: tcp mss: 1440
+I (674) wifi_init: WiFi IRAM OP enabled
+I (674) wifi_init: WiFi RX IRAM OP enabled
+I (684) phy_init: phy_version 4863,a3a4459,Oct 28 2025,14:30:06
+I (774) wifi:mode : sta (f4:2d:c9:8a:85:64)
+I (774) wifi:enable tsf
+I (774) l2spike: STA MAC f4:2d:c9:8a:85:64, joining 'KriaAP'
+I (794) wifi:new:<6,0>, old:<1,0>, ap:<255,255>, sta:<6,0>, prof:1, snd_ch_cfg:0x0
+I (794) wifi:state: init -> auth (0xb0)
+I (1464) wifi:state: auth -> assoc (0x0)
+I (1474) wifi:Association refused temporarily time 1000, comeback time 1100 (TUs)
+I (2604) wifi:state: assoc -> auth (0xb0)
+I (3274) wifi:state: auth -> assoc (0x0)
+I (3314) wifi:state: assoc -> run (0x10)
+I (3344) wifi:connected with KriaAP, aid = 1, channel 6, BW20, bssid = 00:e0:30:93:98:78
+I (3344) wifi:security: WPA3-SAE H2E, phy: bgn, rssi: -31, cipher(pairwise:0x3, group:0x3), pmf:1
+I (3354) wifi:pm start, type: 1
+
+I (3354) wifi:dp: 1, bi: 102400, li: 3, scale listen interval from 307200 us to 307200 us
+I (3364) l2spike: associated with KriaAP; gateway 00:e0:30:93:98:78; L2 frame filter installed
+I (3374) wifi:dp: 2, bi: 102400, li: 4, scale listen interval from 307200 us to 409600 us
+I (3374) wifi:AP's beacon interval = 102400 us, DTIM period = 2
+I (3394) wifi:<ba-add>idx:0 (ifx:0, 00:e0:30:93:98:78), tid:7, ssn:3, winSize:64
+I (3474) l2spike: starting the handshake with the gateway ...
+I (3474) l2spike: step 1: GatewayHello sent
+I (3504) wifi:<ba-add>idx:1 (ifx:0, 00:e0:30:93:98:78), tid:0, ssn:1, winSize:64
+I (3514) l2spike: step 3: ServerHello received (KEM: ML-KEM-768)
+I (3514) l2spike: step 3: signatures: ML-DSA-65
+I (3684) l2spike: step 8: session keys derived
+I (3694) l2spike: step 8: layer-2 frame authentication on
+I (3844) l2spike: step 13: gateway certificate verified against the baked-in CA key
+I (4044) l2spike: step 13c: gateway proved possession of its certificate's key
+I (4074) l2spike: HANDSHAKE COMPLETE
+I (4074) l2spike: timing: identity 67303 kem_keygen 20012 kem_decap 22809 kdf 18648 cert_verify 60897 sign 85573 verify 49711 finished 1216 crypto 326169 other 280222 total 606391 us
+I (4084) l2spike: layer-2 frames authenticated before the handshake completed
+I (4094) l2spike: mem after handshake: free heap 142000 B, min free heap 109696 B, stack high water 9740 B
+I (4124) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #0
+I (4304) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #0
+I (4394) esp_netif_handlers: sta ip: 192.168.50.241, mask: 255.255.255.0, gw: 192.168.50.1
+I (7124) l2spike: sent encrypted record to server-03: hello from the ESP32 #1
+I (7384) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #1
+I (10124) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #2
+I (10354) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #2
+I (13134) l2spike: sent encrypted record to server-03: hello from the ESP32 #3
+I (13424) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #3
+I (16144) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #4
+I (16394) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #4
+I (19154) l2spike: sent encrypted record to server-03: hello from the ESP32 #5
+I (19364) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #5
+I (22164) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #6
+I (22324) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #6
+I (25174) l2spike: sent encrypted record to server-03: hello from the ESP32 #7
+I (25404) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #7
+I (28174) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #8
+I (28374) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #8
+I (31184) l2spike: sent encrypted record to server-03: hello from the ESP32 #9
+I (31344) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #9
+I (34184) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #10
+I (34414) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #10
+I (37194) l2spike: sent encrypted record to server-03: hello from the ESP32 #11
+I (37384) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #11
+
+===== boot 4 =====
+ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0040,len:6272
+load:0x40078000,len:15824
+load:0x40080400,len:3988
+entry 0x40080644
+I (27) boot: ESP-IDF v6.1 2nd stage bootloader
+I (27) boot: compile time Nov 23 2026 15:14:05
+I (27) boot: Multicore bootloader
+I (29) boot: chip revision: v3.1
+I (31) boot.esp32: SPI Speed      : 40MHz
+I (35) boot.esp32: SPI Mode       : DIO
+I (39) boot.esp32: SPI Flash Size : 2MB
+I (42) boot: Enabling RNG early entropy source...
+I (47) boot: Partition Table:
+I (49) boot: ## Label            Usage          Type ST Offset   Length
+I (56) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (62) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (69) boot:  2 pq_keys          Unknown data     01 40 00010000 00006000
+I (75) boot:  3 factory          factory app      00 00 00020000 00100000
+I (82) boot: End of partition table
+I (85) esp_image: segment 0: paddr=00020020 vaddr=3f400020 size=2706ch (159852) map
+I (149) esp_image: segment 1: paddr=00047094 vaddr=3ffb0000 size=04638h ( 17976) load
+I (157) esp_image: segment 2: paddr=0004b6d4 vaddr=40080000 size=04944h ( 18756) load
+I (165) esp_image: segment 3: paddr=00050020 vaddr=400d0020 size=a9e60h (695904) map
+I (413) esp_image: segment 4: paddr=000f9e88 vaddr=40084944 size=10c58h ( 68696) load
+I (441) esp_image: segment 5: paddr=0010aae8 vaddr=50000000 size=00028h (    40) load
+I (452) boot: Loaded app from partition at offset 0x20000
+I (452) boot: Disabling RNG early entropy source...
+I (463) cpu_start: Multicore app
+I (471) cpu_start: GPIO 3 and 1 are used as console UART I/O pins
+I (472) cpu_start: Pro cpu start user code
+I (472) cpu_start: cpu freq: 160000000 Hz
+I (473) app_init: Application information:
+I (477) app_init: Project name:     l2_spike
+I (481) app_init: App version:      830de06-dirty
+I (486) app_init: Compile time:     Nov 24 2026 03:09:00
+I (491) app_init: ELF file SHA256:  e2adb4191...
+I (495) app_init: ESP-IDF:          v6.1
+I (499) efuse_init: Min chip rev:     v0.0
+I (503) efuse_init: Max chip rev:     v3.99 
+I (507) efuse_init: Chip rev:         v3.1
+I (511) heap_init: Initializing. RAM available for dynamic allocation:
+I (517) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM
+I (522) heap_init: At 3FFBEEF0 len 00021110 (132 KiB): DRAM
+I (527) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM
+I (532) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM
+I (538) heap_init: At 4009559C len 0000AA64 (42 KiB): IRAM
+I (545) spi_flash: detected chip: generic
+I (547) spi_flash: flash io: dio
+W (550) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.
+I (564) main_task: Started on CPU0
+I (564) main_task: Calling app_main()
+I (604) wifi:wifi driver task: 3ffcfdd4, prio:23, stack:6656, core=0
+I (614) wifi:wifi firmware version: e12a754
+I (614) wifi:wifi certification version: v7.0
+I (614) wifi:config NVS flash: enabled
+I (614) wifi:config nano formatting: disabled
+I (624) wifi:Init data frame dynamic rx buffer num: 32
+I (624) wifi:Init static rx mgmt buffer num: 5
+I (634) wifi:Init management short buffer num: 32
+I (634) wifi:Init dynamic tx buffer num: 32
+I (644) wifi:Init static rx buffer size: 1600
+I (644) wifi:Init static rx buffer num: 10
+I (644) wifi:Init dynamic rx buffer num: 32
+I (654) wifi_init: rx ba win: 6
+I (654) wifi_init: accept mbox: 6
+I (654) wifi_init: tcpip mbox: 32
+I (664) wifi_init: udp mbox: 6
+I (664) wifi_init: tcp mbox: 6
+I (664) wifi_init: tcp tx win: 5760
+I (664) wifi_init: tcp rx win: 5760
+I (674) wifi_init: tcp mss: 1440
+I (674) wifi_init: WiFi IRAM OP enabled
+I (674) wifi_init: WiFi RX IRAM OP enabled
+I (684) phy_init: phy_version 4863,a3a4459,Oct 28 2025,14:30:06
+I (774) wifi:mode : sta (f4:2d:c9:8a:85:64)
+I (774) wifi:enable tsf
+I (774) l2spike: STA MAC f4:2d:c9:8a:85:64, joining 'KriaAP'
+I (794) wifi:new:<6,0>, old:<1,0>, ap:<255,255>, sta:<6,0>, prof:1, snd_ch_cfg:0x0
+I (794) wifi:state: init -> auth (0xb0)
+I (1464) wifi:state: auth -> assoc (0x0)
+I (1474) wifi:Association refused temporarily time 1000, comeback time 1100 (TUs)
+I (2604) wifi:state: assoc -> auth (0xb0)
+I (3274) wifi:state: auth -> assoc (0x0)
+I (3324) wifi:state: assoc -> run (0x10)
+I (3344) wifi:connected with KriaAP, aid = 1, channel 6, BW20, bssid = 00:e0:30:93:98:78
+I (3344) wifi:security: WPA3-SAE H2E, phy: bgn, rssi: -28, cipher(pairwise:0x3, group:0x3), pmf:1
+I (3354) wifi:pm start, type: 1
+
+I (3354) wifi:dp: 1, bi: 102400, li: 3, scale listen interval from 307200 us to 307200 us
+I (3364) l2spike: associated with KriaAP; gateway 00:e0:30:93:98:78; L2 frame filter installed
+I (3364) wifi:dp: 2, bi: 102400, li: 4, scale listen interval from 307200 us to 409600 us
+I (3374) wifi:AP's beacon interval = 102400 us, DTIM period = 2
+I (3414) wifi:<ba-add>idx:0 (ifx:0, 00:e0:30:93:98:78), tid:7, ssn:3, winSize:64
+I (3474) l2spike: starting the handshake with the gateway ...
+I (3474) l2spike: step 1: GatewayHello sent
+I (3514) wifi:<ba-add>idx:1 (ifx:0, 00:e0:30:93:98:78), tid:0, ssn:1, winSize:64
+I (3514) l2spike: step 3: ServerHello received (KEM: ML-KEM-768)
+I (3514) l2spike: step 3: signatures: ML-DSA-65
+I (3694) l2spike: step 8: session keys derived
+I (3694) l2spike: step 8: layer-2 frame authentication on
+I (3864) l2spike: step 13: gateway certificate verified against the baked-in CA key
+I (4144) l2spike: step 13c: gateway proved possession of its certificate's key
+I (4154) l2spike: HANDSHAKE COMPLETE
+I (4154) l2spike: timing: identity 68139 kem_keygen 16743 kem_decap 22333 kdf 19748 cert_verify 59486 sign 150805 verify 49641 finished 830 crypto 387725 other 297061 total 684786 us
+I (4164) l2spike: layer-2 frames authenticated before the handshake completed
+I (4174) l2spike: mem after handshake: free heap 142000 B, min free heap 109860 B, stack high water 9788 B
+I (4204) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #0
+I (4414) esp_netif_handlers: sta ip: 192.168.50.241, mask: 255.255.255.0, gw: 192.168.50.1
+I (4444) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #0
+I (7204) l2spike: sent encrypted record to server-03: hello from the ESP32 #1
+I (7364) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #1
+I (10214) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #2
+I (10434) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #2
+I (13214) l2spike: sent encrypted record to server-03: hello from the ESP32 #3
+I (13414) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #3
+I (16224) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #4
+����������������������������������������������������������������ode-01 (PQ hop at the sender): echo: hello from the ESP32 #4
+I (19224) l2spike: sent encrypted record to server-03: hello from the ESP32 #5
+I (19454) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #5
+I (22234) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #6
+I (22424) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #6
+I (25234) l2spike: sent encrypted record to server-03: hello from the ESP32 #7
+I (25384) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #7
+I (28244) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #8
+I (28464) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #8
+I (31254) l2spike: sent encrypted record to server-03: hello from the ESP32 #9
+I (31434) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #9
+I (34254) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #10
+I (34504) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #10
+I (37264) l2spike: sent encrypted record to server-03: hello from the ESP32 #11
+I (37474) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #11
+
+===== boot 5 =====
+ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0040,len:6272
+load:0x40078000,len:15824
+load:0x40080400,len:3988
+entry 0x40080644
+I (27) boot: ESP-IDF v6.1 2nd stage bootloader
+I (27) boot: compile time Nov 23 2026 15:14:05
+I (28) boot: Multicore bootloader
+I (29) boot: chip revision: v3.1
+I (31) boot.esp32: SPI Speed      : 40MHz
+I (35) boot.esp32: SPI Mode       : DIO
+I (39) boot.esp32: SPI Flash Size : 2MB
+I (42) boot: Enabling RNG early entropy source...
+I (47) boot: Partition Table:
+I (49) boot: ## Label            Usage          Type ST Offset   Length
+I (56) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (62) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (69) boot:  2 pq_keys          Unknown data     01 40 00010000 00006000
+I (75) boot:  3 factory          factory app      00 00 00020000 00100000
+I (82) boot: End of partition table
+I (85) esp_image: segment 0: paddr=00020020 vaddr=3f400020 size=2706ch (159852) map
+I (149) esp_image: segment 1: paddr=00047094 vaddr=3ffb0000 size=04638h ( 17976) load
+I (157) esp_image: segment 2: paddr=0004b6d4 vaddr=40080000 size=04944h ( 18756) load
+I (165) esp_image: segment 3: paddr=00050020 vaddr=400d0020 size=a9e60h (695904) map
+I (413) esp_image: segment 4: paddr=000f9e88 vaddr=40084944 size=10c58h ( 68696) load
+I (441) esp_image: segment 5: paddr=0010aae8 vaddr=50000000 size=00028h (    40) load
+I (452) boot: Loaded app from partition at offset 0x20000
+I (452) boot: Disabling RNG early entropy source...
+I (463) cpu_start: Multicore app
+I (471) cpu_start: GPIO 3 and 1 are used as console UART I/O pins
+I (472) cpu_start: Pro cpu start user code
+I (472) cpu_start: cpu freq: 160000000 Hz
+I (473) app_init: Application information:
+I (477) app_init: Project name:     l2_spike
+I (481) app_init: App version:      830de06-dirty
+I (486) app_init: Compile time:     Nov 24 2026 03:09:00
+I (491) app_init: ELF file SHA256:  e2adb4191...
+I (495) app_init: ESP-IDF:          v6.1
+I (499) efuse_init: Min chip rev:     v0.0
+I (503) efuse_init: Max chip rev:     v3.99 
+I (507) efuse_init: Chip rev:         v3.1
+I (511) heap_init: Initializing. RAM available for dynamic allocation:
+I (517) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM
+I (522) heap_init: At 3FFBEEF0 len 00021110 (132 KiB): DRAM
+I (527) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM
+I (532) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM
+I (538) heap_init: At 4009559C len 0000AA64 (42 KiB): IRAM
+I (545) spi_flash: detected chip: generic
+I (547) spi_flash: flash io: dio
+W (550) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.
+I (564) main_task: Started on CPU0
+I (564) main_task: Calling app_main()
+I (604) wifi:wifi driver task: 3ffcfdd4, prio:23, stack:6656, core=0
+I (614) wifi:wifi firmware version: e12a754
+I (614) wifi:wifi certification version: v7.0
+I (614) wifi:config NVS flash: enabled
+I (614) wifi:config nano formatting: disabled
+I (624) wifi:Init data frame dynamic rx buffer num: 32
+I (624) wifi:Init static rx mgmt buffer num: 5
+I (634) wifi:Init management short buffer num: 32
+I (634) wifi:Init dynamic tx buffer num: 32
+I (644) wifi:Init static rx buffer size: 1600
+I (644) wifi:Init static rx buffer num: 10
+I (644) wifi:Init dynamic rx buffer num: 32
+I (654) wifi_init: rx ba win: 6
+I (654) wifi_init: accept mbox: 6
+I (654) wifi_init: tcpip mbox: 32
+I (664) wifi_init: udp mbox: 6
+I (664) wifi_init: tcp mbox: 6
+I (664) wifi_init: tcp tx win: 5760
+I (664) wifi_init: tcp rx win: 5760
+I (674) wifi_init: tcp mss: 1440
+I (674) wifi_init: WiFi IRAM OP enabled
+I (674) wifi_init: WiFi RX IRAM OP enabled
+I (684) phy_init: phy_version 4863,a3a4459,Oct 28 2025,14:30:06
+I (774) wifi:mode : sta (f4:2d:c9:8a:85:64)
+I (774) wifi:enable tsf
+I (774) l2spike: STA MAC f4:2d:c9:8a:85:64, joining 'KriaAP'
+I (794) wifi:new:<6,0>, old:<1,0>, ap:<255,255>, sta:<6,0>, prof:1, snd_ch_cfg:0x0
+I (794) wifi:state: init -> auth (0xb0)
+I (1464) wifi:state: auth -> assoc (0x0)
+I (1474) wifi:Association refused temporarily time 1000, comeback time 1100 (TUs)
+I (2604) wifi:state: assoc -> auth (0xb0)
+I (3274) wifi:state: auth -> assoc (0x0)
+I (3314) wifi:state: assoc -> run (0x10)
+I (3354) wifi:connected with KriaAP, aid = 1, channel 6, BW20, bssid = 00:e0:30:93:98:78
+I (3354) wifi:security: WPA3-SAE H2E, phy: bgn, rssi: -24, cipher(pairwise:0x3, group:0x3), pmf:1
+I (3364) wifi:pm start, type: 1
+
+I (3364) wifi:dp: 1, bi: 102400, li: 3, scale listen interval from 307200 us to 307200 us
+I (3374) l2spike: associated with KriaAP; gateway 00:e0:30:93:98:78; L2 frame filter installed
+I (3394) wifi:<ba-add>idx:0 (ifx:0, 00:e0:30:93:98:78), tid:7, ssn:3, winSize:64
+I (3444) wifi:dp: 2, bi: 102400, li: 4, scale listen interval from 307200 us to 409600 us
+I (3444) wifi:AP's beacon interval = 102400 us, DTIM period = 2
+I (3474) l2spike: starting the handshake with the gateway ...
+I (3474) l2spike: step 1: GatewayHello sent
+I (3494) wifi:<ba-add>idx:1 (ifx:0, 00:e0:30:93:98:78), tid:0, ssn:1, winSize:64
+I (3514) l2spike: step 3: ServerHello received (KEM: ML-KEM-768)
+I (3514) l2spike: step 3: signatures: ML-DSA-65
+I (3674) l2spike: step 8: session keys derived
+I (3674) l2spike: step 8: layer-2 frame authentication on
+I (3834) l2spike: step 13: gateway certificate verified against the baked-in CA key
+I (4244) l2spike: step 13c: gateway proved possession of its certificate's key
+I (4254) l2spike: HANDSHAKE COMPLETE
+I (4264) l2spike: timing: identity 70166 kem_keygen 19077 kem_decap 23693 kdf 17128 cert_verify 57840 sign 282949 verify 50214 finished 839 crypto 521906 other 267039 total 788945 us
+I (4264) l2spike: layer-2 frames authenticated before the handshake completed
+I (4274) l2spike: mem after handshake: free heap 141812 B, min free heap 109844 B, stack high water 9740 B
+I (4304) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #0
+I (4404) esp_netif_handlers: sta ip: 192.168.50.241, mask: 255.255.255.0, gw: 192.168.50.1
+I (4524) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #0
+I (7304) l2spike: sent encrypted record to server-03: hello from the ESP32 #1
+I (7544) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #1
+I (10314) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #2
+I (10524) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #2
+I (13324) l2spike: sent encrypted record to server-03: hello from the ESP32 #3
+I (13594) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #3
+I (16334) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #4
+I (16564) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #4
+I (19344) l2spike: sent encrypted record to server-03: hello from the ESP32 #5
+I (19534) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #5
+I (22354) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #6
+I (22604) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #6
+I (25364) l2spike: sent encrypted record to server-03: hello from the ESP32 #7
+I (25674) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #7
+I (28364) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #8
+I (28544) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #8
+����������������������������������������������������������������d record to server-03: hello from the ESP32 #9
+I (31614) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #9
+I (34374) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #10
+I (34584) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #10
+I (37384) l2spike: sent encrypted record to server-03: hello from the ESP32 #11
+I (37654) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #11
+
+===== boot 6 =====
+ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0040,len:6272
+load:0x40078000,len:15824
+load:0x40080400,len:3988
+entry 0x40080644
+I (27) boot: ESP-IDF v6.1 2nd stage bootloader
+I (27) boot: compile time Nov 23 2026 15:14:05
+I (28) boot: Multicore bootloader
+I (29) boot: chip revision: v3.1
+I (31) boot.esp32: SPI Speed      : 40MHz
+I (35) boot.esp32: SPI Mode       : DIO
+I (39) boot.esp32: SPI Flash Size : 2MB
+I (42) boot: Enabling RNG early entropy source...
+I (47) boot: Partition Table:
+I (49) boot: ## Label            Usage          Type ST Offset   Length
+I (56) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (62) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (69) boot:  2 pq_keys          Unknown data     01 40 00010000 00006000
+I (75) boot:  3 factory          factory app      00 00 00020000 00100000
+I (82) boot: End of partition table
+I (85) esp_image: segment 0: paddr=00020020 vaddr=3f400020 size=2706ch (159852) map
+I (149) esp_image: segment 1: paddr=00047094 vaddr=3ffb0000 size=04638h ( 17976) load
+I (157) esp_image: segment 2: paddr=0004b6d4 vaddr=40080000 size=04944h ( 18756) load
+I (165) esp_image: segment 3: paddr=00050020 vaddr=400d0020 size=a9e60h (695904) map
+I (413) esp_image: segment 4: paddr=000f9e88 vaddr=40084944 size=10c58h ( 68696) load
+I (441) esp_image: segment 5: paddr=0010aae8 vaddr=50000000 size=00028h (    40) load
+I (452) boot: Loaded app from partition at offset 0x20000
+I (452) boot: Disabling RNG early entropy source...
+I (463) cpu_start: Multicore app
+I (471) cpu_start: GPIO 3 and 1 are used as console UART I/O pins
+I (472) cpu_start: Pro cpu start user code
+I (472) cpu_start: cpu freq: 160000000 Hz
+I (473) app_init: Application information:
+I (477) app_init: Project name:     l2_spike
+I (481) app_init: App version:      830de06-dirty
+I (486) app_init: Compile time:     Nov 24 2026 03:09:00
+I (491) app_init: ELF file SHA256:  e2adb4191...
+I (495) app_init: ESP-IDF:          v6.1
+I (499) efuse_init: Min chip rev:     v0.0
+I (503) efuse_init: Max chip rev:     v3.99 
+I (507) efuse_init: Chip rev:         v3.1
+I (511) heap_init: Initializing. RAM available for dynamic allocation:
+I (517) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM
+I (522) heap_init: At 3FFBEEF0 len 00021110 (132 KiB): DRAM
+I (527) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM
+I (532) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM
+I (538) heap_init: At 4009559C len 0000AA64 (42 KiB): IRAM
+I (545) spi_flash: detected chip: generic
+I (547) spi_flash: flash io: dio
+W (550) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.
+I (564) main_task: Started on CPU0
+I (564) main_task: Calling app_main()
+I (604) wifi:wifi driver task: 3ffcfdd4, prio:23, stack:6656, core=0
+I (614) wifi:wifi firmware version: e12a754
+I (614) wifi:wifi certification version: v7.0
+I (614) wifi:config NVS flash: enabled
+I (614) wifi:config nano formatting: disabled
+I (624) wifi:Init data frame dynamic rx buffer num: 32
+I (624) wifi:Init static rx mgmt buffer num: 5
+I (634) wifi:Init management short buffer num: 32
+I (634) wifi:Init dynamic tx buffer num: 32
+I (644) wifi:Init static rx buffer size: 1600
+I (644) wifi:Init static rx buffer num: 10
+I (644) wifi:Init dynamic rx buffer num: 32
+I (654) wifi_init: rx ba win: 6
+I (654) wifi_init: accept mbox: 6
+I (654) wifi_init: tcpip mbox: 32
+I (664) wifi_init: udp mbox: 6
+I (664) wifi_init: tcp mbox: 6
+I (664) wifi_init: tcp tx win: 5760
+I (664) wifi_init: tcp rx win: 5760
+I (674) wifi_init: tcp mss: 1440
+I (674) wifi_init: WiFi IRAM OP enabled
+I (674) wifi_init: WiFi RX IRAM OP enabled
+I (684) phy_init: phy_version 4863,a3a4459,Oct 28 2025,14:30:06
+I (774) wifi:mode : sta (f4:2d:c9:8a:85:64)
+I (774) wifi:enable tsf
+I (774) l2spike: STA MAC f4:2d:c9:8a:85:64, joining 'KriaAP'
+I (794) wifi:new:<6,0>, old:<1,0>, ap:<255,255>, sta:<6,0>, prof:1, snd_ch_cfg:0x0
+I (794) wifi:state: init -> auth (0xb0)
+I (1464) wifi:state: auth -> assoc (0x0)
+I (1474) wifi:Association refused temporarily time 1000, comeback time 1100 (TUs)
+I (2594) wifi:state: assoc -> auth (0xb0)
+I (3274) wifi:state: auth -> assoc (0x0)
+I (3304) wifi:state: assoc -> run (0x10)
+I (3324) wifi:connected with KriaAP, aid = 1, channel 6, BW20, bssid = 00:e0:30:93:98:78
+I (3324) wifi:security: WPA3-SAE H2E, phy: bgn, rssi: -31, cipher(pairwise:0x3, group:0x3), pmf:1
+I (3334) wifi:pm start, type: 1
+
+I (3334) wifi:dp: 1, bi: 102400, li: 3, scale listen interval from 307200 us to 307200 us
+I (3344) l2spike: associated with KriaAP; gateway 00:e0:30:93:98:78; L2 frame filter installed
+I (3374) wifi:<ba-add>idx:0 (ifx:0, 00:e0:30:93:98:78), tid:7, ssn:3, winSize:64
+I (3424) wifi:dp: 2, bi: 102400, li: 4, scale listen interval from 307200 us to 409600 us
+I (3424) wifi:AP's beacon interval = 102400 us, DTIM period = 2
+I (3464) l2spike: starting the handshake with the gateway ...
+I (3464) l2spike: step 1: GatewayHello sent
+I (3484) wifi:<ba-add>idx:1 (ifx:0, 00:e0:30:93:98:78), tid:0, ssn:1, winSize:64
+I (3494) l2spike: step 3: ServerHello received (KEM: ML-KEM-768)
+I (3494) l2spike: step 3: signatures: ML-DSA-65
+I (3674) l2spike: step 8: session keys derived
+I (3674) l2spike: step 8: layer-2 frame authentication on
+I (3834) l2spike: step 13: gateway certificate verified against the baked-in CA key
+I (4254) l2spike: step 13c: gateway proved possession of its certificate's key
+I (4274) l2spike: HANDSHAKE COMPLETE
+I (4274) l2spike: timing: identity 68895 kem_keygen 14750 kem_decap 19112 kdf 16153 cert_verify 62014 sign 288436 verify 50760 finished 1340 crypto 521460 other 289865 total 811325 us
+I (4284) l2spike: layer-2 frames authenticated before the handshake completed
+I (4284) l2spike: mem after handshake: free heap 141992 B, min free heap 109848 B, stack high water 9788 B
+I (4314) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #0
+I (4374) esp_netif_handlers: sta ip: 192.168.50.241, mask: 255.255.255.0, gw: 192.168.50.1
+I (4464) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #0
+I (7324) l2spike: sent encrypted record to server-03: hello from the ESP32 #1
+I (7534) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #1
+I (10334) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #2
+I (10604) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #2
+I (13344) l2spike: sent encrypted record to server-03: hello from the ESP32 #3
+I (13574) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #3
+I (16344) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #4
+I (16544) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #4
+I (19354) l2spike: sent encrypted record to server-03: hello from the ESP32 #5
+I (19504) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #5
+I (22354) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #6
+I (22584) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #6
+I (25364) l2spike: sent encrypted record to server-03: hello from the ESP32 #7
+I (25654) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #7
+I (28364) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #8
+I (29414) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #8
+I (31374) l2spike: sent encrypted record to server-03: hello from the ESP32 #9
+I (31594) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #9
+I (34374) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #10
+I (34564) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #10
+I (37384) l2spike: sent encrypted record to server-03: hello from the ESP32 #11
+I (37634) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #11
+
+===== boot 7 =====
+ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0040,len:6272
+load:0x40078000,len:15824
+load:0x40080400,len:3988
+entry 0x40080644
+I (27) boot: ESP-IDF v6.1 2nd stage bootloader
+I (27) boot: compile time Nov 23 2026 15:14:05
+I (27) boot: Multicore bootloader
+I (29) boot: chip revision: v3.1
+I (31) boot.esp32: SPI Speed      : 40MHz
+I (35) boot.esp32: SPI Mode       : DIO
+I (39) boot.esp32: SPI Flash Size : 2MB
+I (42) boot: Enabling RNG early entropy source...
+I (47) boot: Partition Table:
+I (49) boot: ## Label            Usage          Type ST Offset   Length
+I (56) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (62) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (69) boot:  2 pq_keys          Unknown data     01 40 00010000 00006000
+I (75) boot:  3 factory          factory app      00 00 00020000 00100000
+I (82) boot: End of partition table
+I (85) esp_image: segment 0: paddr=00020020 vaddr=3f400020 size=2706ch (159852) map
+I (149) esp_image: segment 1: paddr=00047094 vaddr=3ffb0000 size=04638h ( 17976) load
+I (157) esp_image: segment 2: paddr=0004b6d4 vaddr=40080000 size=04944h ( 18756) load
+I (165) esp_image: segment 3: paddr=00050020 vaddr=400d0020 size=a9e60h (695904) map
+I (413) esp_image: segment 4: paddr=000f9e88 vaddr=40084944 size=10c58h ( 68696) load
+I (441) esp_image: segment 5: paddr=0010aae8 vaddr=50000000 size=00028h (    40) load
+I (452) boot: Loaded app from partition at offset 0x20000
+I (452) boot: Disabling RNG early entropy source...
+I (463) cpu_start: Multicore app
+I (471) cpu_start: GPIO 3 and 1 are used as console UART I/O pins
+I (472) cpu_start: Pro cpu start user code
+I (472) cpu_start: cpu freq: 160000000 Hz
+I (473) app_init: Application information:
+I (477) app_init: Project name:     l2_spike
+I (481) app_init: App version:      830de06-dirty
+I (486) app_init: Compile time:     Nov 24 2026 03:09:00
+I (491) app_init: ELF file SHA256:  e2adb4191...
+I (495) app_init: ESP-IDF:          v6.1
+I (499) efuse_init: Min chip rev:     v0.0
+I (503) efuse_init: Max chip rev:     v3.99 
+I (507) efuse_init: Chip rev:         v3.1
+I (511) heap_init: Initializing. RAM available for dynamic allocation:
+I (517) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM
+I (522) heap_init: At 3FFBEEF0 len 00021110 (132 KiB): DRAM
+I (527) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM
+I (532) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM
+I (538) heap_init: At 4009559C len 0000AA64 (42 KiB): IRAM
+I (545) spi_flash: detected chip: generic
+I (547) spi_flash: flash io: dio
+W (550) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.
+I (564) main_task: Started on CPU0
+I (564) main_task: Calling app_main()
+I (604) wifi:wifi driver task: 3ffcfdd4, prio:23, stack:6656, core=0
+I (614) wifi:wifi firmware version: e12a754
+I (614) wifi:wifi certification version: v7.0
+I (614) wifi:config NVS flash: enabled
+I (614) wifi:config nano formatting: disabled
+I (624) wifi:Init data frame dynamic rx buffer num: 32
+I (624) wifi:Init static rx mgmt buffer num: 5
+I (634) wifi:Init management short buffer num: 32
+I (634) wifi:Init dynamic tx buffer num: 32
+I (644) wifi:Init static rx buffer size: 1600
+I (644) wifi:Init static rx buffer num: 10
+I (644) wifi:Init dynamic rx buffer num: 32
+I (654) wifi_init: rx ba win: 6
+I (654) wifi_init: accept mbox: 6
+I (654) wifi_init: tcpip mbox: 32
+I (664) wifi_init: udp mbox: 6
+I (664) wifi_init: tcp mbox: 6
+I (664) wifi_init: tcp tx win: 5760
+I (664) wifi_init: tcp rx win: 5760
+I (674) wifi_init: tcp mss: 1440
+I (674) wifi_init: WiFi IRAM OP enabled
+I (674) wifi_init: WiFi RX IRAM OP enabled
+I (684) phy_init: phy_version 4863,a3a4459,Oct 28 2025,14:30:06
+I (774) wifi:mode : sta (f4:2d:c9:8a:85:64)
+I (774) wifi:enable tsf
+I (774) l2spike: STA MAC f4:2d:c9:8a:85:64, joining 'KriaAP'
+I (794) wifi:new:<6,0>, old:<1,0>, ap:<255,255>, sta:<6,0>, prof:1, snd_ch_cfg:0x0
+I (794) wifi:state: init -> auth (0xb0)
+I (1474) wifi:state: auth -> assoc (0x0)
+I (1484) wifi:Association refused temporarily time 1000, comeback time 1100 (TUs)
+I (2604) wifi:state: assoc -> auth (0xb0)
+I (3284) wifi:state: auth -> assoc (0x0)
+I (3314) wifi:state: assoc -> run (0x10)
+I (3344) wifi:connected with KriaAP, aid = 1, channel 6, BW20, bssid = 00:e0:30:93:98:78
+I (3344) wifi:security: WPA3-SAE H2E, phy: bgn, rssi: -30, cipher(pairwise:0x3, group:0x3), pmf:1
+I (3354) wifi:pm start, type: 1
+
+I (3354) wifi:dp: 1, bi: 102400, li: 3, scale listen interval from 307200 us to 307200 us
+I (3364) l2spike: associated with KriaAP; gateway 00:e0:30:93:98:78; L2 frame filter installed
+I (3384) wifi:<ba-add>idx:0 (ifx:0, 00:e0:30:93:98:78), tid:7, ssn:3, winSize:64
+I (3414) wifi:dp: 2, bi: 102400, li: 4, scale listen interval from 307200 us to 409600 us
+I (3414) wifi:AP's beacon interval = 102400 us, DTIM period = 2
+I (3434) wifi:<ba-add>idx:1 (ifx:0, 00:e0:30:93:98:78), tid:0, ssn:1, winSize:64
+I (3474) l2spike: starting the handshake with the gateway ...
+I (3474) l2spike: step 1: GatewayHello sent
+I (3494) l2spike: step 3: ServerHello received (KEM: ML-KEM-768)
+I (3494) l2spike: step 3: signatures: ML-DSA-65
+I (3644) l2spike: step 8: session keys derived
+I (3644) l2spike: step 8: layer-2 frame authentication on
+I (3814) l2spike: step 13: gateway certificate verified against the baked-in CA key
+I (4194) l2spike: step 13c: gateway proved possession of its certificate's key
+I (4214) l2spike: HANDSHAKE COMPLETE
+I (4214) l2spike: timing: identity 67427 kem_keygen 14579 kem_decap 21749 kdf 16141 cert_verify 59199 sign 215615 verify 50172 finished 1178 crypto 446060 other 293844 total 739904 us
+I (4214) l2spike: layer-2 frames authenticated before the handshake completed
+I (4224) l2spike: mem after handshake: free heap 142000 B, min free heap 110024 B, stack high water 9740 B
+I (4254) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #0
+I (4384) esp_netif_handlers: sta ip: 192.168.50.241, mask: 255.255.255.0, gw: 192.168.50.1
+I (4454) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #0
+I (7254) l2spike: sent encrypted record to server-03: hello from the ESP32 #1
+I (7524) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #1
+I (10264) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #2
+I (10594) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #2
+I (13274) l2spike: sent encrypted record to server-03: hello from the ESP32 #3
+I (13454) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #3
+I (16284) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #4
+I (16534) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #4
+I (19294) l2spike: sent encrypted record to server-03: hello from the ESP32 #5
+I (19504) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #5
+I (22294) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #6
+I (22474) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #6
+����������������������������������������������������������������d record to server-03: hello from the ESP32 #7
+I (25544) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #7
+I (28304) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #8
+I (28514) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #8
+I (31304) l2spike: sent encrypted record to server-03: hello from the ESP32 #9
+I (31584) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #9
+I (34304) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #10
+I (34554) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #10
+I (37314) l2spike: sent encrypted record to server-03: hello from the ESP32 #11
+I (37524) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #11
+
+===== boot 8 =====
+ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0040,len:6272
+load:0x40078000,len:15824
+load:0x40080400,len:3988
+entry 0x40080644
+I (27) boot: ESP-IDF v6.1 2nd stage bootloader
+I (27) boot: compile time Nov 23 2026 15:14:05
+I (27) boot: Multicore bootloader
+I (29) boot: chip revision: v3.1
+I (31) boot.esp32: SPI Speed      : 40MHz
+I (35) boot.esp32: SPI Mode       : DIO
+I (39) boot.esp32: SPI Flash Size : 2MB
+I (42) boot: Enabling RNG early entropy source...
+I (47) boot: Partition Table:
+I (49) boot: ## Label            Usage          Type ST Offset   Length
+I (56) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (62) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (69) boot:  2 pq_keys          Unknown data     01 40 00010000 00006000
+I (75) boot:  3 factory          factory app      00 00 00020000 00100000
+I (82) boot: End of partition table
+I (85) esp_image: segment 0: paddr=00020020 vaddr=3f400020 size=2706ch (159852) map
+I (149) esp_image: segment 1: paddr=00047094 vaddr=3ffb0000 size=04638h ( 17976) load
+I (157) esp_image: segment 2: paddr=0004b6d4 vaddr=40080000 size=04944h ( 18756) load
+I (165) esp_image: segment 3: paddr=00050020 vaddr=400d0020 size=a9e60h (695904) map
+I (413) esp_image: segment 4: paddr=000f9e88 vaddr=40084944 size=10c58h ( 68696) load
+I (441) esp_image: segment 5: paddr=0010aae8 vaddr=50000000 size=00028h (    40) load
+I (452) boot: Loaded app from partition at offset 0x20000
+I (452) boot: Disabling RNG early entropy source...
+I (463) cpu_start: Multicore app
+I (471) cpu_start: GPIO 3 and 1 are used as console UART I/O pins
+I (472) cpu_start: Pro cpu start user code
+I (472) cpu_start: cpu freq: 160000000 Hz
+I (473) app_init: Application information:
+I (477) app_init: Project name:     l2_spike
+I (481) app_init: App version:      830de06-dirty
+I (486) app_init: Compile time:     Nov 24 2026 03:09:00
+I (491) app_init: ELF file SHA256:  e2adb4191...
+I (495) app_init: ESP-IDF:          v6.1
+I (499) efuse_init: Min chip rev:     v0.0
+I (503) efuse_init: Max chip rev:     v3.99 
+I (507) efuse_init: Chip rev:         v3.1
+I (511) heap_init: Initializing. RAM available for dynamic allocation:
+I (517) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM
+I (522) heap_init: At 3FFBEEF0 len 00021110 (132 KiB): DRAM
+I (527) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM
+I (532) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM
+I (538) heap_init: At 4009559C len 0000AA64 (42 KiB): IRAM
+I (545) spi_flash: detected chip: generic
+I (547) spi_flash: flash io: dio
+W (550) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.
+I (564) main_task: Started on CPU0
+I (564) main_task: Calling app_main()
+I (604) wifi:wifi driver task: 3ffcfdd4, prio:23, stack:6656, core=0
+I (614) wifi:wifi firmware version: e12a754
+I (614) wifi:wifi certification version: v7.0
+I (614) wifi:config NVS flash: enabled
+I (614) wifi:config nano formatting: disabled
+I (624) wifi:Init data frame dynamic rx buffer num: 32
+I (624) wifi:Init static rx mgmt buffer num: 5
+I (634) wifi:Init management short buffer num: 32
+I (634) wifi:Init dynamic tx buffer num: 32
+I (644) wifi:Init static rx buffer size: 1600
+I (644) wifi:Init static rx buffer num: 10
+I (644) wifi:Init dynamic rx buffer num: 32
+I (654) wifi_init: rx ba win: 6
+I (654) wifi_init: accept mbox: 6
+I (654) wifi_init: tcpip mbox: 32
+I (664) wifi_init: udp mbox: 6
+I (664) wifi_init: tcp mbox: 6
+I (664) wifi_init: tcp tx win: 5760
+I (664) wifi_init: tcp rx win: 5760
+I (674) wifi_init: tcp mss: 1440
+I (674) wifi_init: WiFi IRAM OP enabled
+I (674) wifi_init: WiFi RX IRAM OP enabled
+I (684) phy_init: phy_version 4863,a3a4459,Oct 28 2025,14:30:06
+I (774) wifi:mode : sta (f4:2d:c9:8a:85:64)
+I (774) wifi:enable tsf
+I (774) l2spike: STA MAC f4:2d:c9:8a:85:64, joining 'KriaAP'
+I (844) wifi:new:<6,0>, old:<1,0>, ap:<255,255>, sta:<6,0>, prof:1, snd_ch_cfg:0x0
+I (844) wifi:state: init -> auth (0xb0)
+I (1514) wifi:state: auth -> assoc (0x0)
+I (1534) wifi:Association refused temporarily time 1000, comeback time 1100 (TUs)
+I (2654) wifi:state: assoc -> auth (0xb0)
+I (3334) wifi:state: auth -> assoc (0x0)
+I (3374) wifi:state: assoc -> run (0x10)
+I (3394) wifi:connected with KriaAP, aid = 1, channel 6, BW20, bssid = 00:e0:30:93:98:78
+I (3394) wifi:security: WPA3-SAE H2E, phy: bgn, rssi: -30, cipher(pairwise:0x3, group:0x3), pmf:1
+I (3404) wifi:pm start, type: 1
+
+I (3404) wifi:dp: 1, bi: 102400, li: 3, scale listen interval from 307200 us to 307200 us
+I (3414) wifi:dp: 2, bi: 102400, li: 4, scale listen interval from 307200 us to 409600 us
+I (3414) wifi:AP's beacon interval = 102400 us, DTIM period = 2
+I (3424) l2spike: associated with KriaAP; gateway 00:e0:30:93:98:78; L2 frame filter installed
+I (3454) wifi:<ba-add>idx:0 (ifx:0, 00:e0:30:93:98:78), tid:7, ssn:3, winSize:64
+I (3524) l2spike: starting the handshake with the gateway ...
+I (3524) l2spike: step 1: GatewayHello sent
+I (3554) wifi:<ba-add>idx:1 (ifx:0, 00:e0:30:93:98:78), tid:0, ssn:1, winSize:64
+I (3564) l2spike: step 3: ServerHello received (KEM: ML-KEM-768)
+I (3564) l2spike: step 3: signatures: ML-DSA-65
+I (3744) l2spike: step 8: session keys derived
+I (3744) l2spike: step 8: layer-2 frame authentication on
+I (3914) l2spike: step 13: gateway certificate verified against the baked-in CA key
+I (4184) l2spike: step 13c: gateway proved possession of its certificate's key
+I (4214) l2spike: HANDSHAKE COMPLETE
+I (4214) l2spike: timing: identity 68769 kem_keygen 14780 kem_decap 24852 kdf 16149 cert_verify 61957 sign 143757 verify 48409 finished 835 crypto 379508 other 312367 total 691875 us
+I (4224) l2spike: layer-2 frames authenticated before the handshake completed
+I (4224) l2spike: mem after handshake: free heap 142000 B, min free heap 109860 B, stack high water 9788 B
+I (4254) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #0
+I (4454) esp_netif_handlers: sta ip: 192.168.50.241, mask: 255.255.255.0, gw: 192.168.50.1
+I (4474) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #0
+I (7264) l2spike: sent encrypted record to server-03: hello from the ESP32 #1
+I (7504) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #1
+I (10274) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #2
+I (10574) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #2
+I (13284) l2spike: sent encrypted record to server-03: hello from the ESP32 #3
+I (13444) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #3
+I (16284) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #4
+I (16514) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #4
+I (19294) l2spike: sent encrypted record to server-03: hello from the ESP32 #5
+I (19584) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #5
+I (22304) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #6
+I (22554) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #6
+I (25314) l2spike: sent encrypted record to server-03: hello from the ESP32 #7
+I (25524) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #7
+I (28314) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #8
+I (28494) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #8
+I (31314) l2spike: sent encrypted record to server-03: hello from the ESP32 #9
+I (31564) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #9
+I (34314) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #10
+I (34534) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #10
+I (37314) l2spike: sent encrypted record to server-03: hello from the ESP32 #11
+I (37614) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #11
+
+===== boot 9 =====
+ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0040,len:6272
+load:0x40078000,len:15824
+load:0x40080400,len:3988
+entry 0x40080644
+I (27) boot: ESP-IDF v6.1 2nd stage bootloader
+I (27) boot: compile time Nov 23 2026 15:14:05
+I (28) boot: Multicore bootloader
+I (29) boot: chip revision: v3.1
+I (31) boot.esp32: SPI Speed      : 40MHz
+I (35) boot.esp32: SPI Mode       : DIO
+I (39) boot.esp32: SPI Flash Size : 2MB
+I (42) boot: Enabling RNG early entropy source...
+I (47) boot: Partition Table:
+I (49) boot: ## Label            Usage          Type ST Offset   Length
+I (56) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+I (62) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+I (69) boot:  2 pq_keys          Unknown data     01 40 00010000 00006000
+I (75) boot:  3 factory          factory app      00 00 00020000 00100000
+I (82) boot: End of partition table
+I (85) esp_image: segment 0: paddr=00020020 vaddr=3f400020 size=2706ch (159852) map
+I (149) esp_image: segment 1: paddr=00047094 vaddr=3ffb0000 size=04638h ( 17976) load
+I (157) esp_image: segment 2: paddr=0004b6d4 vaddr=40080000 size=04944h ( 18756) load
+I (165) esp_image: segment 3: paddr=00050020 vaddr=400d0020 size=a9e60h (695904) map
+I (413) esp_image: segment 4: paddr=000f9e88 vaddr=40084944 size=10c58h ( 68696) load
+I (441) esp_image: segment 5: paddr=0010aae8 vaddr=50000000 size=00028h (    40) load
+I (452) boot: Loaded app from partition at offset 0x20000
+I (452) boot: Disabling RNG early entropy source...
+I (463) cpu_start: Multicore app
+I (471) cpu_start: GPIO 3 and 1 are used as console UART I/O pins
+I (472) cpu_start: Pro cpu start user code
+I (472) cpu_start: cpu freq: 160000000 Hz
+I (473) app_init: Application information:
+I (477) app_init: Project name:     l2_spike
+I (481) app_init: App version:      830de06-dirty
+I (486) app_init: Compile time:     Nov 24 2026 03:09:00
+I (491) app_init: ELF file SHA256:  e2adb4191...
+I (495) app_init: ESP-IDF:          v6.1
+I (499) efuse_init: Min chip rev:     v0.0
+I (503) efuse_init: Max chip rev:     v3.99 
+I (507) efuse_init: Chip rev:         v3.1
+I (511) heap_init: Initializing. RAM available for dynamic allocation:
+I (517) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM
+I (522) heap_init: At 3FFBEEF0 len 00021110 (132 KiB): DRAM
+I (527) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM
+I (532) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM
+I (538) heap_init: At 4009559C len 0000AA64 (42 KiB): IRAM
+I (545) spi_flash: detected chip: generic
+I (547) spi_flash: flash io: dio
+W (550) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.
+I (564) main_task: Started on CPU0
+I (564) main_task: Calling app_main()
+I (604) wifi:wifi driver task: 3ffcfdd4, prio:23, stack:6656, core=0
+I (614) wifi:wifi firmware version: e12a754
+I (614) wifi:wifi certification version: v7.0
+I (614) wifi:config NVS flash: enabled
+I (614) wifi:config nano formatting: disabled
+I (624) wifi:Init data frame dynamic rx buffer num: 32
+I (624) wifi:Init static rx mgmt buffer num: 5
+I (634) wifi:Init management short buffer num: 32
+I (634) wifi:Init dynamic tx buffer num: 32
+I (644) wifi:Init static rx buffer size: 1600
+I (644) wifi:Init static rx buffer num: 10
+I (644) wifi:Init dynamic rx buffer num: 32
+I (654) wifi_init: rx ba win: 6
+I (654) wifi_init: accept mbox: 6
+I (654) wifi_init: tcpip mbox: 32
+I (664) wifi_init: udp mbox: 6
+I (664) wifi_init: tcp mbox: 6
+I (664) wifi_init: tcp tx win: 5760
+I (664) wifi_init: tcp rx win: 5760
+I (674) wifi_init: tcp mss: 1440
+I (674) wifi_init: WiFi IRAM OP enabled
+I (674) wifi_init: WiFi RX IRAM OP enabled
+I (684) phy_init: phy_version 4863,a3a4459,Oct 28 2025,14:30:06
+I (774) wifi:mode : sta (f4:2d:c9:8a:85:64)
+I (774) wifi:enable tsf
+I (774) l2spike: STA MAC f4:2d:c9:8a:85:64, joining 'KriaAP'
+I (794) wifi:new:<6,0>, old:<1,0>, ap:<255,255>, sta:<6,0>, prof:1, snd_ch_cfg:0x0
+I (794) wifi:state: init -> auth (0xb0)
+I (1464) wifi:state: auth -> assoc (0x0)
+I (1474) wifi:Association refused temporarily time 1000, comeback time 1100 (TUs)
+I (2604) wifi:state: assoc -> auth (0xb0)
+I (3284) wifi:state: auth -> assoc (0x0)
+I (3314) wifi:state: assoc -> run (0x10)
+I (3344) wifi:connected with KriaAP, aid = 1, channel 6, BW20, bssid = 00:e0:30:93:98:78
+I (3344) wifi:security: WPA3-SAE H2E, phy: bgn, rssi: -25, cipher(pairwise:0x3, group:0x3), pmf:1
+I (3354) wifi:pm start, type: 1
+
+I (3354) wifi:dp: 1, bi: 102400, li: 3, scale listen interval from 307200 us to 307200 us
+I (3364) l2spike: associated with KriaAP; gateway 00:e0:30:93:98:78; L2 frame filter installed
+I (3384) wifi:dp: 2, bi: 102400, li: 4, scale listen interval from 307200 us to 409600 us
+I (3384) wifi:AP's beacon interval = 102400 us, DTIM period = 2
+I (3384) wifi:<ba-add>idx:0 (ifx:0, 00:e0:30:93:98:78), tid:7, ssn:3, winSize:64
+I (3444) wifi:<ba-add>idx:1 (ifx:0, 00:e0:30:93:98:78), tid:0, ssn:1, winSize:64
+I (3474) l2spike: starting the handshake with the gateway ...
+I (3474) l2spike: step 1: GatewayHello sent
+I (3504) l2spike: step 3: ServerHello received (KEM: ML-KEM-768)
+I (3504) l2spike: step 3: signatures: ML-DSA-65
+I (3664) l2spike: step 8: session keys derived
+I (3664) l2spike: step 8: layer-2 frame authentication on
+I (3824) l2spike: step 13: gateway certificate verified against the baked-in CA key
+I (4394) esp_netif_handlers: sta ip: 192.168.50.241, mask: 255.255.255.0, gw: 192.168.50.1
+I (4544) l2spike: step 13c: gateway proved possession of its certificate's key
+I (4564) l2spike: HANDSHAKE COMPLETE
+I (4564) l2spike: timing: identity 66078 kem_keygen 22469 kem_decap 18054 kdf 16138 cert_verify 61912 sign 588185 verify 50948 finished 865 crypto 824649 other 273196 total 1097845 us
+I (4574) l2spike: layer-2 frames authenticated before the handshake completed
+I (4584) l2spike: mem after handshake: free heap 142012 B, min free heap 110012 B, stack high water 9708 B
+I (4614) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #0
+I (5024) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #0
+I (7634) l2spike: sent encrypted record to server-03: hello from the ESP32 #1
+I (7904) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #1
+I (10634) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #2
+I (10864) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #2
+I (13634) l2spike: sent encrypted record to server-03: hello from the ESP32 #3
+I (13934) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #3
+I (16644) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #4
+I (16904) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #4
+I (19644) l2spike: sent encrypted record to server-03: hello from the ESP32 #5
+I (19874) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #5
+I (22644) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #6
+I (22954) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #6
+I (25654) l2spike: sent encrypted record to server-03: hello from the ESP32 #7
+I (25924) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #7
+I (28664) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #8
+I (28894) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #8
+I (31664) l2spike: sent encrypted record to server-03: hello from the ESP32 #9
+I (31854) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #9
+I (34664) l2spike: sent encrypted record to Server-Node-01: hello from the ESP32 #10
+I (34934) l2spike: from Server-Node-01 (PQ hop at the sender): echo: hello from the ESP32 #10
+I (37674) l2spike: sent encrypted record to server-03: hello from the ESP32 #11
+I (37904) l2spike: from server-03 (PQ hop at the sender): echo: hello from the ESP32 #11

@@ -1,0 +1,9 @@
+latency rc=0
+perf rc=0
+Traceback (most recent call last):
+  File "/home/ubuntu/w/s3/docs/hw_runs/2026-11-24_kr260_c_pqc_288/classify.py", line 37, in <module>
+    subprocess.run(["gcc", "-O2", "-c", "-D_FILE_OFFSET_BITS=64", "-I" + REPO + "/hal", "-I" + REPO + "/hal_keccak", "-I" + OQS,
+  File "/usr/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['gcc', '-O2', '-c', '-D_FILE_OFFSET_BITS=64', '-I/home/ubuntu/w/s3/hal', '-I/home/ubuntu/w/s3/hal_keccak', '-I/root/pq-deps/aarch64/liboqs/include', '/home/ubuntu/w/s3/hal_keccak/oqs_sha3_hw.c', '-o', '/tmp/classify_oqs_sha3_hw.c.o']' returned non-zero exit status 1.
+DONE

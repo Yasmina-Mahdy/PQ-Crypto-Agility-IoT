@@ -1,0 +1,72 @@
+From 4f723496203feefdf7ede216fc20efb753ee7e85 Mon Sep 17 00:00:00 2001
+From: local <local@localhost>
+Date: Tue, 24 Nov 2026 12:56:38 +0200
+Subject: [PATCH 2/2] LOCAL ONLY: L2STATS_E_DEVS selects the E1/E3 device
+ counts
+
+---
+ tools/l2stats/t_e2e.py | 13 +++++++------
+ 1 file changed, 7 insertions(+), 6 deletions(-)
+
+diff --git a/tools/l2stats/t_e2e.py b/tools/l2stats/t_e2e.py
+index 21f23fb..226b7ad 100644
+--- a/tools/l2stats/t_e2e.py
++++ b/tools/l2stats/t_e2e.py
+@@ -27,7 +27,8 @@ The AES cut-off (1360 B incl. AAD) is compiled in (PQ_HWQ_KR260_COMBINED_AES_MIN
+ import math, os, random, re, signal, subprocess, threading, time
+ from common import Results, Rig, HwMon, summarize, log, device_metrics, server_for, now, sh
+ 
+-SIZES = [256, 512, 750, 1000, 1351, 1500]     # record plaintext on the device hop (what the device's AES-GCM seals)
++SIZES = [256, 512, 750, 1000, 1351, 1500]
++E_DEVS = tuple(int(x) for x in os.environ.get("L2STATS_E_DEVS", "1,16").split(","))   # LOCAL: device counts of E1/E3 (1 = single device)     # record plaintext on the device hop (what the device's AES-GCM seals)
+ HDR_TO = 14                                    # route header toward "server-N": 6 + 8
+ MAX_PAYLOAD = 1478                             # largest payload whose echo still fits 1500 B on every hop
+ HUGE = "1000000000"
+@@ -365,7 +366,7 @@ def preflight(a, R, rig):
+ def e1(a, R, rig):
+     rig.build(16)
+     rows, bulk = [], []
+-    for ndev in (1, 16):
++    for ndev in E_DEVS:
+         for on in (False, True):
+             for rec in SIZES:
+                 P = payload_for(rec)
+@@ -418,7 +419,7 @@ def e1(a, R, rig):
+     R.csv("e1_records.csv", rows)
+     R.csv("e1_bulk.csv", bulk)
+     agg = []
+-    for ndev in (1, 16):
++    for ndev in E_DEVS:
+         for on in (False, True):
+             for kb in (16, 64):
+                 bs = [b for b in bulk if b["devices"] == ndev and b["fpga"] == fname(on) and b["message_KB"] == kb]
+@@ -493,7 +494,7 @@ def e3(a, R, rig):
+             check_baseline(gw)
+             mon = Mon(gw.pid, "%s/%s" % (R.logs, tag), tag)
+             res = {}
+-            for ndev, rounds in ((1, reps1), (16, rounds16)):
++            for ndev, rounds in tuple(x for x in ((1, reps1), (16, rounds16)) if x[0] in E_DEVS):
+                 hs, fails = [], 0
+                 for k in range(rounds):
+                     fl = fleet(rig, range(1, ndev + 1), lambda i: ["--count", "0", "--stay", "0"], "h%d_%d_" % (ndev, k))
+@@ -503,7 +504,7 @@ def e3(a, R, rig):
+                     fails += ndev - c["up"]
+                     time.sleep(0.1)
+                 res[ndev] = (summarize(hs), fails)
+-            for ndev in (1, 16):
++            for ndev in E_DEVS:
+                 for P in (64, MAX_PAYLOAD):
+                     t0 = now()
+                     fl = fleet(rig, range(1, ndev + 1), lambda i: ["--to", server_for(i), "--size", str(P), "--count", "100",
+@@ -515,7 +516,7 @@ def e3(a, R, rig):
+             mon.stop(R)
+             st = gw_finish(rig, gw)
+             gw_wall, gw_cpu = gw_timing(st)
+-            for ndev in (1, 16):
++            for ndev in E_DEVS:
+                 s, fails = res[ndev]
+                 hs_rows.append({"fpga": fname(on), "mode": mode, "devices": ndev, "n": s.get("n"), "failures": fails,
+                                 "hs_p50_ms": s.get("p50"), "hs_p99_ms": s.get("p99"), "hs_max_ms": s.get("max"),
+-- 
+2.53.0
+

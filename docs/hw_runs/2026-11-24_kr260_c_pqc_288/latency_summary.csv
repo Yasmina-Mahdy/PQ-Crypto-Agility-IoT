@@ -1,0 +1,7 @@
+config,build,op,n_per_run,runs,median_us,p10_us,p90_us,run_min_us,run_max_us,hw_calls_per_op,sw_calls_per_op,hw_bytes_per_op,hw_fail,checks
+hw_default,baseline+FPGA,kem_keygen,3000,5,105.7,105.3,117.2,105.5,106.0,1.00,18.26,1184,0,pass
+hw_default,baseline+FPGA,kem_encaps,3000,5,115.7,115.3,127.5,115.6,116.3,1.00,18.00,1184,0,pass
+hw_default,baseline+FPGA,kem_decaps,3000,5,127.8,127.4,140.1,127.5,127.9,2.00,18.00,2304,0,pass
+hw_default,baseline+FPGA,sig_keygen,1000,5,841.1,830.1,842.9,840.9,841.5,1.00,42.00,1952,0,pass
+hw_default,baseline+FPGA,sig_sign,1000,5,3662.3,1685.5,8883.1,3490.8,3822.9,4.96,61.74,4123,0,pass
+hw_default,baseline+FPGA,sig_verify,1000,5,938.2,937.1,946.3,937.4,941.7,2.00,32.00,2784,0,pass
