@@ -73,3 +73,15 @@ pynqz2 pynq_z2/pq_combined_z2.dtso  a6b94bc5f4d8772265ae8b24fc40244228be8466abce
 2026-11-23 kr260_combined  2026-11-23_e2e_esp32_1503_pq           10 boots, firmware fd9478c-dirty (2026-11-23 14:53 build)
 2026-11-23 kr260_combined  2026-11-23_e2e_esp32_1515_classical    30 boots, firmware fd9478c-dirty (2026-11-23 15:14 build)
 2026-11-23 kr260_combined  2026-11-23_e2e_esp32_1536_pq           30 boots, firmware fd9478c-dirty (2026-11-23 15:14 build)
+# Add-on session of 2026-11-24 (our board slot; staging 284243e incl. the Keccak lock fix #25):
+2026-11-24 kr260_combined  2026-11-24_kr260_c_reboot             reboot test of the boot-time bitstream load + AES KAT after it
+2026-11-24 kr260_combined  2026-11-24_kr260_c_partB_lock_fix     board check of the Keccak lock fix: holder hw_fail 0 / mp_fallbacks 0 in 3/3
+2026-11-24 kr260_combined  2026-11-24_kr260_c_pqc_288            ML-KEM/ML-DSA default routing on the 288 B Keccak cut-off (latency, perf)
+2026-11-24 kr260_combined  2026-11-24_kr260_c_aes_decrypt        AES encrypt+decrypt at every size, software + hardware rows, one run
+2026-11-24 kr260_combined  2026-11-24_kr260_c_baseline_mismatch  item 4: harness vs direct pqbench, sudo vs user, pinned vs not
+2026-11-24 kr260_combined  2026-11-24_kr260_c_e2e_single         single-device end-to-end (local rig), E1 and E3, new cut-offs
+2026-11-24 kr260_combined  2026-11-24_kr260_c_esp32              real ESP32 on the staging gateway with --aes-hw, classical and PQ
+2026-11-24 kr260_combined  2026-11-24_kr260_c_crosscheck         hw_crypto_api_crosscheck in single-owner mode
+2026-11-24 kr260_combined  2026-11-24_kr260_c_pollmode           poll-mode sweep at 1/4/64 KiB, PQ_DMA_PROFILE=1
+2026-11-24 kr260_combined  2026-11-24_kr260_c_fpga_power         board power: combined vs no PL app vs k26-starter-kits (bitstream reloaded after)
+2026-11-24 kr260_combined  2026-11-24_kr260_c_demo_dryrun        demo dry run on the staging build (steps 1-3 pass, 4-5 fail)
