@@ -63,3 +63,13 @@ pynqz2 pynq_z2/pq_combined_z2.dtso  a6b94bc5f4d8772265ae8b24fc40244228be8466abce
 2026-11-24 kr260_combined  2026-11-24_e2e_bench                   stream bench (simulated wire)
 2026-11-24 kr260_combined  2026-11-24_e2e_esp32_classical         #7 real ESP32 over Wi-Fi, classical (gateway built at 0d4d669)
 2026-11-24 kr260_combined  2026-11-24_e2e_esp32_pq                #7 real ESP32 over Wi-Fi, PQ (gateway built at 0d4d669)
+# Session B of 2026-11-24 (afternoon; Keccak lock fix merged as PR #25, 3df5858). Board parts needing root were not run (see the status folder).
+2026-11-24 kr260_combined  2026-11-24_kr260_aes_sw_decrypt        AES-GCM software encrypt + decrypt at every size (baseline / accelerated), normal user, no FPGA
+2026-11-24 -               2026-11-24_kr260_session_b_status      STATUS.md: which parts ran, which were blocked (no root on the board) and why
+# Older real-ESP32 runs of 2026-11-23 (PC build/l2stats, copied as-is):
+2026-11-23 kr260_combined  2026-11-23_e2e_esp32_1321_classical    30 boots, firmware fd9478c (2026-11-15 build)
+2026-11-23 kr260_combined  2026-11-23_e2e_esp32_1342_pq           30 boots, firmware fd9478c (2026-11-15 build)
+2026-11-23 kr260_combined  2026-11-23_e2e_esp32_1455_classical    10 boots, firmware fd9478c-dirty (2026-11-23 14:53 build)
+2026-11-23 kr260_combined  2026-11-23_e2e_esp32_1503_pq           10 boots, firmware fd9478c-dirty (2026-11-23 14:53 build)
+2026-11-23 kr260_combined  2026-11-23_e2e_esp32_1515_classical    30 boots, firmware fd9478c-dirty (2026-11-23 15:14 build)
+2026-11-23 kr260_combined  2026-11-23_e2e_esp32_1536_pq           30 boots, firmware fd9478c-dirty (2026-11-23 15:14 build)
