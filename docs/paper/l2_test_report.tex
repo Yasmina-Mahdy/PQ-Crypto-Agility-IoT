@@ -1419,6 +1419,31 @@ only if the gateway uses this port for devices or for its uplink. For the tests
 it means that results over this cable must be checked against the board's
 kernel log; the test tooling now does this before and after each run.
 
+\subsection{Reproducing the Fleet Runs}
+
+The tools are in \texttt{tools/pc-fleet/}; the steps that need root are
+separate scripts.
+\begin{enumerate}[nosep]
+\item \texttt{python3 tools/pc-fleet/build.py} --- builds the 1\,024 device
+identities (signed by the gateway's CA), the device programs and the echo
+servers on the PC.
+\item \texttt{sudo tools/pc-fleet/setcaps.sh} --- lets the device programs send
+raw frames (needed again after every rebuild).
+\item \texttt{sudo tools/pc-fleet/mkports.sh 1024 enp3s0} --- creates the 1\,024
+macvlan ports (\texttt{rmports.sh} removes them; \texttt{dryrun\_veth.sh} makes
+the PC-only test link).
+\item \texttt{sudo ethtool --set-eee enp3s0 eee off} --- see Section~\ref{sec:eth1}.
+\item On the board: the gateway built at the tested commit with the software
+baseline libraries, the \texttt{combined} FPGA design loaded, and password-less
+\texttt{sudo} for the duration of the runs.
+\item \texttt{python3 tools/pc-fleet/fleet.py --spread 10 e4 --max 1024}, then
+\texttt{fleet.py --spread 10 e8 --from-e4 RUN} and
+\texttt{fleet.py --spread 10 scale --from-e4 RUN}, where \texttt{RUN} is the E4
+result directory (E8 and scale use 85\,\% of its largest passing PQ step).
+\end{enumerate}
+Each run checks the board first and stops before starting anything if the
+commit, the FPGA state, the CA or the process list is not as expected.
+
 \subsection{Problems Found in the Test Tooling}
 
 \begin{enumerate}[nosep]
