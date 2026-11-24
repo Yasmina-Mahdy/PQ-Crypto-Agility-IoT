@@ -116,17 +116,17 @@
 #define PQ_HWQ_KR260_KECCAK_SW_FIXED_NS         0UL
 #define PQ_HWQ_KR260_KECCAK_SW_NS_PER_KIB       0UL
 #define PQ_HWQ_KR260_KECCAK_MAX_WAIT_US         0UL
-#define PQ_HWQ_KR260_COMBINED_AES_MIN_BYTES     1360UL
-#define PQ_HWQ_KR260_COMBINED_AES_HW_FIXED_NS   14040UL
-#define PQ_HWQ_KR260_COMBINED_AES_HW_NS_PER_KIB 1703UL
-#define PQ_HWQ_KR260_COMBINED_AES_SW_FIXED_NS   1682UL
-#define PQ_HWQ_KR260_COMBINED_AES_SW_NS_PER_KIB 34594UL
+#define PQ_HWQ_KR260_COMBINED_AES_MIN_BYTES     64UL
+#define PQ_HWQ_KR260_COMBINED_AES_HW_FIXED_NS   5010UL
+#define PQ_HWQ_KR260_COMBINED_AES_HW_NS_PER_KIB 1657UL
+#define PQ_HWQ_KR260_COMBINED_AES_SW_FIXED_NS   2475UL
+#define PQ_HWQ_KR260_COMBINED_AES_SW_NS_PER_KIB 40870UL
 #define PQ_HWQ_KR260_COMBINED_AES_MAX_WAIT_US   2000UL
-#define PQ_HWQ_KR260_COMBINED_KECCAK_MIN_BYTES     256UL
-#define PQ_HWQ_KR260_COMBINED_KECCAK_HW_FIXED_NS   7572UL
-#define PQ_HWQ_KR260_COMBINED_KECCAK_HW_NS_PER_KIB 1093UL
-#define PQ_HWQ_KR260_COMBINED_KECCAK_SW_FIXED_NS   1275UL
-#define PQ_HWQ_KR260_COMBINED_KECCAK_SW_NS_PER_KIB 12504UL
+#define PQ_HWQ_KR260_COMBINED_KECCAK_MIN_BYTES     288UL
+#define PQ_HWQ_KR260_COMBINED_KECCAK_HW_FIXED_NS   3598UL
+#define PQ_HWQ_KR260_COMBINED_KECCAK_HW_NS_PER_KIB 1094UL
+#define PQ_HWQ_KR260_COMBINED_KECCAK_SW_FIXED_NS   1265UL
+#define PQ_HWQ_KR260_COMBINED_KECCAK_SW_NS_PER_KIB 12516UL
 #define PQ_HWQ_KR260_COMBINED_KECCAK_MAX_WAIT_US   2000UL
 #define PQ_HWQ_PYNQZ2_AES_MIN_BYTES             0UL
 #define PQ_HWQ_PYNQZ2_AES_HW_FIXED_NS           0UL
@@ -144,9 +144,10 @@
                            PQ_HWQ_##P##_##E##_SW_FIXED_NS, PQ_HWQ_##P##_##E##_SW_NS_PER_KIB, PQ_HWQ_##P##_##E##_MAX_WAIT_US }
 
 /* Size below which hal_keccak serves a message in software on the kr260_combined preset. Set to the measured Keccak crossover
- * (608 B, tools/calibrate_thresholds.py on docs/hw_runs/2026-11-23_kr260_combined_keccak_small; the same number as
- * PQ_HWQ_KR260_COMBINED_KECCAK_MIN_BYTES, so the two cut-offs agree). KECCAK_MIN_HW_BYTES=N overrides it at run time. */
-#define PQ_KECCAK_MIN_HW_BYTES_KR260_COMBINED 256UL
+ * (288 B, tools/calibrate_thresholds.py on docs/hw_runs/2026-11-24_kr260_bench, lifetime lock + memory poll on; was 256 B, a hand-set
+ * break-even, and 608 B before that; the same number as PQ_HWQ_KR260_COMBINED_KECCAK_MIN_BYTES, so the two cut-offs agree).
+ * KECCAK_MIN_HW_BYTES=N overrides it at run time. */
+#define PQ_KECCAK_MIN_HW_BYTES_KR260_COMBINED 288UL
 
 typedef struct {
     const char   *name;            /* "kr260", "pynqz2" */
