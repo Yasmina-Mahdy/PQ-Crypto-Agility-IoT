@@ -572,6 +572,28 @@ class Gateway:
                            timeout=timeout, stdin=subprocess.DEVNULL)
         return r.returncode, r.stdout
 
+    def ssh_try(self, cmd, timeout):
+        try:
+            return self.ssh(cmd, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return 124, "ssh timeout"
+
+    def reap(self, when, budget=120):
+        """Make sure no gateway from BOARD_RIG runs on the board (retries while the board's link recovers)."""
+        pat = "[" + self.a.board_rig[0] + "]" + self.a.board_rig[1:] + "/gateway --router"
+        cmd = ("for s in TERM TERM KILL; do pgrep -f %s >/dev/null || { echo clean; exit 0; }; %s pkill -$s -f %s; "
+               "sleep 3; done; pgrep -f %s >/dev/null && echo still || echo clean") % (
+            shlex.quote(pat), self.a.board_sudo, shlex.quote(pat), shlex.quote(pat))
+        end = now() + budget
+        while True:
+            rc, txt = self.ssh_try(cmd, 30)
+            if "clean" in txt:
+                return
+            if now() > end:
+                raise SystemExit("STOP: cannot make sure no gateway runs on the board (%s): %s" % (when, txt.strip()[-200:]))
+            log("board not reachable or a gateway still runs (%s): retrying" % when)
+            time.sleep(5)
+
     def servers_text(self):
         host = "127.0.0.1" if self.local else self.a.pc_ip
         return "".join("server-%d %s:%d\n" % (s, host, self.a.port0 + s) for s in (1, 2, 3))
@@ -603,6 +625,7 @@ class Gateway:
             self.gw = Child(argv, os.path.join(logdir, "gw.log"), env, stdin=console)
             self.pid = self.gw.p.pid
         else:
+            self.reap("before the step")
             rig = self.a.board_rig
             env = "PQ_BOARD=%s PQ_PKI_DIR=%s/pki PQ_LOG_BRIEF=1" % (shlex.quote(self.a.pq_board), shlex.quote(rig))
             inner = "ulimit -n %d; echo GWPID $$; exec env %s %s/gateway %s" % (
@@ -665,15 +688,17 @@ class Gateway:
                 os.kill(self.pid, signal.SIGTERM)
             except ProcessLookupError:
                 pass
-        elif self.gw.alive():
-            self.ssh("%s kill -TERM %d" % (self.a.board_sudo, self.pid), timeout=30)
+        else:
+            self.ssh_try("%s kill -TERM %d" % (self.a.board_sudo, self.pid), 30)
         end = now() + 20
         while self.gw.alive() and now() < end:
             time.sleep(0.1)
         if self.gw.alive():
             log("gateway did not exit 20 s after SIGTERM: SIGKILL")
             if not self.local:
-                self.ssh("%s kill -KILL %d" % (self.a.board_sudo, self.pid), timeout=30)
+                self.ssh_try("%s kill -KILL %d" % (self.a.board_sudo, self.pid), 30)
+        if not self.local:
+            self.reap("after the step")                   # the SSH session may have died with the gateway still running
         time.sleep(0.5)
         self.gw.kill()
         if self.mon:
@@ -827,7 +852,7 @@ echo "== commit"; git log --oneline -1; git status --short | grep -v '^??' | hea
 echo "== head"; git rev-parse HEAD; git log -1 --format=%%ct
 echo "== gwtime"; stat -c %%Y %(rig)s/gateway
 echo "== state"; cat /run/pq_fpga_personality 2>&1
-echo "== procs"; ps -eo pid,user,etime,args | grep -E '[g]ateway|[s]erver_srv|[r]un\.py|[l]2_device|[d]evice_dev|[p]qbench|[p]q_benchmark|[h]w_concurrent' || true
+echo "== procs"; ps -eo pid,ppid,user,etime,args | awk -v me=$$ '$1 != me && $2 != me' | grep -E '[g]ateway|[s]erver_srv|[r]un\.py|[l]2_device|[d]evice_dev|[p]qbench|[p]q_benchmark|[h]w_concurrent' || true
 echo "== gateway"; ls -la %(rig)s/gateway; sha256sum %(rig)s/gateway
 echo "== ca"; sha256sum %(rig)s/pki/ca_pk_classical.bin %(rig)s/pki/ca_pk_pq.bin
 echo "== iface"; ip -br link show %(l2)s; cat /sys/class/net/%(l2)s/speed 2>&1
@@ -933,6 +958,10 @@ class Step:
         self.out.cmd("devices 1..%d (%s), e.g." % (n, self.tag), ex)
         t0 = now()
         for i in range(1, n + 1):
+            if self.a.spread > 0:
+                d = t0 + self.a.spread * (i - 1) / n - now()
+                if d > 0:
+                    time.sleep(d)
             self.fleet.start(i)
         return t0, now()
 
@@ -1156,6 +1185,8 @@ def main():
     ap.add_argument("--prefix", default="mvd")
     ap.add_argument("--link-mbps", type=float, default=None, help="link speed (default /sys/class/net/PARENT/speed)")
     ap.add_argument("--port0", type=int, default=20100, help="echo servers on PORT0+1..3")
+    ap.add_argument("--spread", type=float, default=0, help="start the step's devices evenly over this many seconds "
+                    "(0: all at once)")
     ap.add_argument("--settle", type=float, default=5.0, help="pause between steps (s)")
     # board
     ap.add_argument("--board", default="ubuntu@192.168.0.145")
