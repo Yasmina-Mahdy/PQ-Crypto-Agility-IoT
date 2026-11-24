@@ -6,6 +6,8 @@
  *   (d) combined on a non-combined board (single-design kr260, pc = unset PQ_BOARD, unknown board): both in software + message
  *   (e) --fpga-swap refused on a combined state or a combined board, unchanged on single-design
  *   (f) gateway.c and bench_fpga_swap.c really use it; both gateway modes guard the set-up with rt_fpga_needed()
+ *   (g) AES-GCM hardware or software (fpga_aes_choose): every state file x preset x --aes-hw/--aes-sw/neither gives the right
+ *       backend and the right start-up line (fpga_aes_line); the same through a real state file and PQ_BOARD; gateway.c wiring
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -60,8 +62,10 @@ static void count_setup_calls(const char *path, int *calls, int *guarded) {
     while (fgets(line, sizeof line, f)) {
         if (strstr(line, "rt_fpga_setup(") && !strstr(line, "static int rt_fpga_setup(")) {
             (*calls)++;
+            /* guarded: by rt_fpga_needed(fpga_swap) itself, or by setup_ran (= rt_fpga_needed(fpga_swap), checked in [f]) */
             if (strstr(line, "rt_fpga_needed(fpga_swap)") || strstr(prev1, "if (rt_fpga_needed(fpga_swap))") ||
-                strstr(prev2, "if (rt_fpga_needed(fpga_swap))")) (*guarded)++;
+                strstr(prev2, "if (rt_fpga_needed(fpga_swap))") || strstr(line, "if (setup_ran &&") ||
+                strstr(prev1, "if (setup_ran)") || strstr(prev2, "if (setup_ran)")) (*guarded)++;
         }
         if (strspn(line, " \t\r\n") != strlen(line)) { memcpy(prev2, prev1, sizeof prev2); memcpy(prev1, line, sizeof prev1); }
     }
@@ -195,10 +199,92 @@ int main(void) {
             count_setup_calls(SRC_DIR "/gateway.c", &calls, &guarded);
             printf("  (gateway.c: %d call(s) of rt_fpga_setup, %d guarded by rt_fpga_needed)\n", calls, guarded);
             CHECK("  ...in BOTH modes: every rt_fpga_setup() call (router and single peer) is guarded by rt_fpga_needed(fpga_swap)", calls >= 2 && guarded == calls);
+            FILE *f = fopen(SRC_DIR "/gateway.c", "r"); static char g[1 << 22]; size_t n = f ? fread(g, 1, sizeof g - 1, f) : 0; if (f) fclose(f); g[n] = 0;
+            int sr = 0; for (const char *q = g; (q = strstr(q, "int setup_ran = rt_fpga_needed(fpga_swap);")); q++) sr++;
+            CHECK("  ...setup_ran is rt_fpga_needed(fpga_swap) in both modes", sr == 2);
         }
         CHECK("bench_fpga_swap.c refuses on a combined state / board", has_text(SRC_DIR "/tools/bench_fpga_swap.c", "fpga_swap_refusal(fpga_state_is_combined(), pq_board_get()"));
 #endif
     }
+
+
+    printf("\n[g] AES-GCM backend: state file x preset x flag -> hardware or software, and the start-up line\n");
+    {
+        const pq_board_t *bs[] = { kc, z2, kr, NULL };
+        const char *bn[] = { "kr260_combined", "pynqz2", "kr260", "(unknown)" };
+        int sts[] = { 1, 0, -1 };                     /* combined, another design ("aes"/"keccak"/"none"), no state file */
+        int flags[] = { 0, 1, -1 };                   /* neither, --aes-hw, --aes-sw */
+        int bad = 0, n = 0;
+        char line[400], lab[600];
+        for (int si = 0; si < 3; si++) for (int b = 0; b < 4; b++) for (int fi = 0; fi < 3; fi++) {
+            int st = sts[si], fl = flags[fi];
+            int comb = st == 1 && bs[b] && bs[b]->combined;
+            int want_hw = fl > 0 ? 1 : fl < 0 ? 0 : comb;
+            fpga_aes_choice_t c = fpga_aes_choose(st, bs[b], fl);
+            fpga_aes_line(line, sizeof line, c, st, bs[b], -1);
+            const char *want_why = fl > 0 ? "(--aes-hw)" : fl < 0 ? "(--aes-sw)" : comb ? "default with the combined design" : "no combined design";
+            int ok = c.hw == want_hw && strstr(line, want_hw ? "AES-GCM backend: hardware (" : "AES-GCM backend: software (") && strstr(line, want_why);
+            if (!fl && !comb) ok = ok && strstr(line, bn[b]) && strstr(line, "--aes-hw turns it on") &&
+                                  strstr(line, st < 0 ? "no state file" : st == 0 ? "state file not \"combined\"" : "is not a combined one");
+            if (!fl && comb)  ok = ok && strstr(line, bn[b]) && strstr(line, "--aes-sw turns it off");
+            n++;
+            if (!ok) { bad++; printf("    wrong: state %d, preset %s, flag %d -> hw %d, \"%s\"\n", st, bn[b], fl, c.hw, line); }
+            else if ((st == 1 && b <= 2) || (st == -1 && b == 0))
+                printf("    state %-2d preset %-15s flag %-2d -> %s\n", st, bn[b], fl, line);
+            /* and the plan the gateway then builds from it: combined default really attaches AES, --aes-sw does not */
+            fpga_setup_in_t in = { st == 1 ? 1 : st, st == 1 ? 1 : 0, st, bs[b], 0, c.hw, NULL };
+            fpga_setup_plan_t p; fpga_setup_plan(&in, &p);
+            if (comb && p.attach_aes != want_hw) { bad++; printf("    plan: state %d preset %s flag %d attach_aes %d\n", st, bn[b], fl, p.attach_aes); }
+        }
+        snprintf(lab, sizeof lab, "%d combinations (3 states x 4 presets x neither/--aes-hw/--aes-sw): backend and start-up line right", n);
+        CHECK(lab, bad == 0);
+        fpga_aes_choice_t c = fpga_aes_choose(1, kc, 0);
+        CHECK("combined + kr260_combined, no flag: HARDWARE by default, plan attaches AES", c.hw && c.why == FPGA_AES_WHY_COMBINED_DEFAULT);
+        c = fpga_aes_choose(1, kc, -1);
+        CHECK("  ...--aes-sw wins over the default: software", !c.hw && c.why == FPGA_AES_WHY_FLAG_SW);
+        c = fpga_aes_choose(1, kc, 1);
+        CHECK("  ...--aes-hw still forces it on", c.hw && c.why == FPGA_AES_WHY_FLAG_HW);
+        CHECK("no state file + kr260_combined: software (unchanged)", !fpga_aes_choose(-1, kc, 0).hw);
+        CHECK("state aes + kr260 (single design): software unless --aes-hw (unchanged)", !fpga_aes_choose(0, kr, 0).hw && fpga_aes_choose(0, kr, 1).hw);
+        CHECK("combined state on the single-design kr260 preset: software (the mismatch guard keeps both engines off)", !fpga_aes_choose(1, kr, 0).hw);
+        c = fpga_aes_choose(1, kc, 0);
+        fpga_aes_line(line, sizeof line, c, 1, kc, 0);
+        CHECK("hardware chosen but not attached: the line says software for now, and why hardware was chosen",
+              strstr(line, "AES-GCM backend: software for now, the AES hardware is not attached") && strstr(line, "default with the combined design"));
+        fpga_aes_line(line, sizeof line, c, 1, kc, 1);
+        CHECK("  ...attached: \"AES-GCM backend: hardware (default with the combined design: state file \"combined\", preset kr260_combined; --aes-sw turns it off)\"",
+              !strcmp(line, "AES-GCM backend: hardware (default with the combined design: state file \"combined\", preset kr260_combined; --aes-sw turns it off)"));
+    }
+    {
+        /* through a real state file and PQ_BOARD, as the gateway reads them */
+        char path[] = "/tmp/pq_aes_choice_XXXXXX"; int fd = mkstemp(path); close(fd); setenv("PQ_FPGA_STATE_FILE", path, 1);
+        struct { const char *state, *board; int flag, want; } cs[] = {
+            { "combined", "kr260_combined", 0, 1 }, { "combined", "kr260_combined", -1, 0 }, { "combined", "kr260_combined", 1, 1 },
+            { "combined", "pynqz2", 0, 1 }, { "combined", "kr260", 0, 0 }, { "aes", "kr260", 0, 0 }, { "aes", "kr260", 1, 1 },
+            { "keccak", "kr260_combined", 0, 0 }, { NULL, "kr260_combined", 0, 0 }, { "combined", NULL, 0, 0 },
+        };
+        int ok = 1;
+        for (size_t i = 0; i < sizeof cs / sizeof cs[0]; i++) {
+            if (cs[i].state) { FILE *f = fopen(path, "w"); fputs(cs[i].state, f); fputs("\n", f); fclose(f); } else unlink(path);
+            if (cs[i].board) setenv("PQ_BOARD", cs[i].board, 1); else unsetenv("PQ_BOARD");
+            pq_board_reset();
+            fpga_aes_choice_t c = fpga_aes_choose(fpga_state_is_combined(), pq_board_get(), cs[i].flag);
+            if (c.hw != cs[i].want) { ok = 0; printf("    wrong: state %s board %s flag %d -> %d\n", cs[i].state ? cs[i].state : "(none)", cs[i].board ? cs[i].board : "(unset)", cs[i].flag, c.hw); }
+        }
+        CHECK("real state file + PQ_BOARD: combined+kr260_combined/pynqz2 -> hardware, --aes-sw -> software, others software unless --aes-hw", ok);
+        unlink(path); unsetenv("PQ_BOARD"); unsetenv("PQ_FPGA_STATE_FILE"); pq_board_reset();
+    }
+#ifdef SRC_DIR
+    {
+        FILE *f = fopen(SRC_DIR "/gateway.c", "r"); static char g[1 << 22]; size_t n = f ? fread(g, 1, sizeof g - 1, f) : 0; if (f) fclose(f); g[n] = 0;
+        int dec = 0, rep = 0, sw = 0;
+        for (const char *q = g; (q = strstr(q, "if (rt_aes_decide() < 0) return 2;")); q++) dec++;
+        for (const char *q = g; (q = strstr(q, "rt_aes_report(setup_ran);")); q++) rep++;
+        for (const char *q = g; (q = strstr(q, "\"--aes-sw\"))")); q++) sw++;
+        CHECK("gateway.c: both modes parse --aes-sw, decide before the set-up and print the start-up line after it", dec == 2 && rep == 2 && sw == 2);
+        CHECK("  ...the decision is fpga_aes_choose on the state file and the preset", strstr(g, "fpga_aes_choose(fpga_state_is_combined(), pq_board_get(), g_aes_flag)") != NULL);
+    }
+#endif
 
     printf("\n%d/%d passed\n", tests_passed, tests_run);
     return tests_passed == tests_run ? 0 : 1;

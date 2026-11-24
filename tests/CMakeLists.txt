@@ -77,6 +77,14 @@ target_compile_definitions(test_fpga_setup PRIVATE SRC_DIR="${CMAKE_SOURCE_DIR}"
 target_include_directories(test_fpga_setup PRIVATE ${CMAKE_SOURCE_DIR}/hal)
 add_test(NAME test_fpga_setup COMMAND test_fpga_setup)
 
+# The gateway's crypto-path statistics at exit / SIGTERM / SIGINT (hal/hal_stats_print.h), from a fake run through the real HAL
+add_executable(test_exit_stats test_exit_stats.c
+    ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c)
+target_compile_definitions(test_exit_stats PRIVATE SRC_DIR="${CMAKE_SOURCE_DIR}")
+target_include_directories(test_exit_stats PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
+target_link_libraries(test_exit_stats PRIVATE ${SODIUM_A} Threads::Threads)
+add_test(NAME test_exit_stats COMMAND test_exit_stats)
+
 # FPGA bitstream switching policy and safety (hal/fpga_personality.c) against a fake FPGA
 add_executable(test_fpga_personality test_fpga_personality.c ${CMAKE_SOURCE_DIR}/hal/fpga_personality.c)
 target_include_directories(test_fpga_personality PRIVATE ${CMAKE_SOURCE_DIR})
