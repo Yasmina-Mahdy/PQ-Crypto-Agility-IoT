@@ -1,0 +1,5 @@
+== gateway
+  none: no dedicated crypto instructions in this file
+== server
+  none: no dedicated crypto instructions in this file
+[no-cpu-crypto] OK

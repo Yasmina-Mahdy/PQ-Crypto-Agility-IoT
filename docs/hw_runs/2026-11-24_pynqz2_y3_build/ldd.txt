@@ -1,0 +1,12 @@
+== ldd gateway
+	libm.so.6 => /lib/arm-linux-gnueabihf/libm.so.6 (0xb67f0000)
+	libc.so.6 => /lib/arm-linux-gnueabihf/libc.so.6 (0xb66c0000)
+	/lib/ld-linux-armhf.so.3 (0xb6ee0000)
+== ldd server
+	libm.so.6 => /lib/arm-linux-gnueabihf/libm.so.6 (0xb67f0000)
+	libc.so.6 => /lib/arm-linux-gnueabihf/libc.so.6 (0xb66c0000)
+	/lib/ld-linux-armhf.so.3 (0xb6f29000)
+== ldd device_pc
+	libm.so.6 => /lib/arm-linux-gnueabihf/libm.so.6 (0xb6820000)
+	libc.so.6 => /lib/arm-linux-gnueabihf/libc.so.6 (0xb66f0000)
+	/lib/ld-linux-armhf.so.3 (0xb6f54000)

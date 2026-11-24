@@ -1,0 +1,737 @@
+Tue Nov 24 04:47:34 PM UTC 2026
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/xilinx/pq-deps/armv7/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -I/home/xilinx/pq-deps/armv7/libsodium/include -I/home/xilinx/pq-deps/armv7/liboqs/include  \
+    -o ca_tool ca/tools/ca_tool.c ca/src/ca_openssl.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c trust/src/trust_backend_cryptoapi.c -L/home/xilinx/pq-deps/armv7/libsodium/lib -L/home/xilinx/pq-deps/armv7/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/xilinx/pq-deps/armv7/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+Crypto/src/crypto_api.c: In function ‘aead_encrypt’:
+Crypto/src/crypto_api.c:212:33: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  212 |     if ((uint64_t)plaintext_len > AEAD_MAX_PLAINTEXT_BYTES) return CRYPTO_ERR_INVALID;
+      |                                 ^
+Crypto/src/crypto_api.c: In function ‘aead_decrypt’:
+Crypto/src/crypto_api.c:225:34: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  225 |     if ((uint64_t)ciphertext_len > AEAD_MAX_PLAINTEXT_BYTES + 16) return CRYPTO_ERR_INVALID;
+      |                                  ^
+At top level:
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:52:
+hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/hal.c:69:49: warning: "/*" within comment [-Wcomment]
+   69 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/aes_gcm_hw.c: In function ‘hal_aes_gcm_hw_encrypt’:
+hal/aes_gcm_hw.c:270:16: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  270 |     if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;
+      |                ^
+hal/aes_gcm_hw.c: In function ‘hal_aes_gcm_hw_decrypt’:
+hal/aes_gcm_hw.c:298:16: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  298 |     if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;   /* hal.c falls back to SW */
+      |                ^
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1082:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1082 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1082:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1082 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+== DEMO PKI: auto-approving every certificate request (no human check) ==
+./ca_tool init --pki-dir pki --no-passphrase 
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=off OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off
+[ca] warning: oqsprovider failed to load — PQ (ML-DSA-65) certificates will be unavailable. Check OPENSSL_MODULES / provider install path.
+WARNING: --no-passphrase — the CA secret key is stored UNENCRYPTED. Demo/tests ONLY.
+
+CA Ed25519 keypair:
+  wrote pki/ca_identity_classical.key (secret, mode 0600)
+  wrote pki/ca_pk_classical.bin (public)
+  wrote pki/ca_root_classical.der (for inspection only)
+  CA public key fingerprint (SHA-256):
+    a32271c3 8c52431d 15e0e2dc 203a10f3 b7c264af 8271b66f b63c0d0a 06849654
+CA ML-DSA-65 keypair:
+  wrote pki/ca_identity_pq.key (secret, mode 0600)
+  wrote pki/ca_pk_pq.bin (public)
+  wrote pki/ca_root_pq.der (for inspection only)
+  CA public key fingerprint (SHA-256):
+    3469b9d5 2f77341b 429073de aca66f1e 8d26c333 b0fbdf2f e36f2d0b bc00ecd8
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=off OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off
+Enrolling node 'server' (CN=Server-Node-01)
+Ed25519 keypair:
+  wrote pki/server_identity_classical.key (secret, mode 0600)
+  public key fingerprint (SHA-256) — the CA operator must see the same:
+    d3e3c56c bd7f4a4a 361b99d2 d672634b 02c5f6fb 15f25005 e1ab87b8 2ec139d2
+ML-DSA-65 keypair:
+  wrote pki/server_identity_pq.key (secret, mode 0600)
+  public key fingerprint (SHA-256) — the CA operator must see the same:
+    5c12e0d0 61565d87 e3ebe9de 3201e9ad 904ff27f 6cc6fcc8 f53363c4 1b854a46
+
+wrote pki/server.csr — send it to the CA operator, then run `ca_tool sign` there.
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=off OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off
+ca_tool: WARNING — the CA secret key is NOT passphrase-protected. Run `ca_tool protect`.
+[ca] warning: oqsprovider failed to load — PQ (ML-DSA-65) certificates will be unavailable. Check OPENSSL_MODULES / provider install path.
+
+──────────────────────────────────────────────────────────────
+ Certificate request
+   node      : server
+   subject CN: Server-Node-01
+   algorithm : Ed25519
+   key fingerprint (SHA-256):
+     d3e3c56c bd7f4a4a 361b99d2 d672634b 02c5f6fb 15f25005 e1ab87b8 2ec139d2
+   proof of possession: verified
+──────────────────────────────────────────────────────────────
+ --assume-yes: approving without a human check (demo/tests only)
+
+──────────────────────────────────────────────────────────────
+ Certificate request
+   node      : server
+   subject CN: Server-Node-01
+   algorithm : ML-DSA-65
+   key fingerprint (SHA-256):
+     5c12e0d0 61565d87 e3ebe9de 3201e9ad 904ff27f 6cc6fcc8 f53363c4 1b854a46
+   proof of possession: verified
+──────────────────────────────────────────────────────────────
+ --assume-yes: approving without a human check (demo/tests only)
+issued pki/server_classical.crt.der (239 bytes)
+issued pki/server_pq.crt.der (5429 bytes)
+
+next: ca_tool embed --node server   (then rebuild that node)
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=off OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off
+wrote trust/generated/ca_pk.h
+wrote trust/generated/server/node_id.h
+wrote trust/generated/server/node_cert.h
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=off OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off
+Enrolling node 'gateway' (CN=Gateway-Node-01)
+Ed25519 keypair:
+  wrote pki/gateway_identity_classical.key (secret, mode 0600)
+  public key fingerprint (SHA-256) — the CA operator must see the same:
+    89e8dd88 1a14860f 848efc26 9fcc306d 1940e7a7 0243a384 5168e123 0bbad064
+ML-DSA-65 keypair:
+  wrote pki/gateway_identity_pq.key (secret, mode 0600)
+  public key fingerprint (SHA-256) — the CA operator must see the same:
+    4c984289 8be049d5 c8f6c9bf 605cd220 67fe7ed6 368c7f68 e8cf2c75 62561664
+
+wrote pki/gateway.csr — send it to the CA operator, then run `ca_tool sign` there.
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=off OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off
+ca_tool: WARNING — the CA secret key is NOT passphrase-protected. Run `ca_tool protect`.
+[ca] warning: oqsprovider failed to load — PQ (ML-DSA-65) certificates will be unavailable. Check OPENSSL_MODULES / provider install path.
+
+──────────────────────────────────────────────────────────────
+ Certificate request
+   node      : gateway
+   subject CN: Gateway-Node-01
+   algorithm : Ed25519
+   key fingerprint (SHA-256):
+     89e8dd88 1a14860f 848efc26 9fcc306d 1940e7a7 0243a384 5168e123 0bbad064
+   proof of possession: verified
+──────────────────────────────────────────────────────────────
+ --assume-yes: approving without a human check (demo/tests only)
+
+──────────────────────────────────────────────────────────────
+ Certificate request
+   node      : gateway
+   subject CN: Gateway-Node-01
+   algorithm : ML-DSA-65
+   key fingerprint (SHA-256):
+     4c984289 8be049d5 c8f6c9bf 605cd220 67fe7ed6 368c7f68 e8cf2c75 62561664
+   proof of possession: verified
+──────────────────────────────────────────────────────────────
+ --assume-yes: approving without a human check (demo/tests only)
+issued pki/gateway_classical.crt.der (240 bytes)
+issued pki/gateway_pq.crt.der (5431 bytes)
+
+next: ca_tool embed --node gateway   (then rebuild that node)
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=off OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off
+wrote trust/generated/ca_pk.h
+wrote trust/generated/gateway/node_id.h
+wrote trust/generated/gateway/node_cert.h
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=off OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off
+Enrolling node 'client' (CN=Client-Node-01)
+Ed25519 keypair:
+  wrote pki/client_identity_classical.key (secret, mode 0600)
+  public key fingerprint (SHA-256) — the CA operator must see the same:
+    21836253 2681b066 6bf96fd5 8dff93b1 da120d27 177837c7 3f8cbf5d e2a46f54
+ML-DSA-65 keypair:
+  wrote pki/client_identity_pq.key (secret, mode 0600)
+  public key fingerprint (SHA-256) — the CA operator must see the same:
+    392d57ea a4818751 b3131095 2b9027e4 d9ff216f d1d038e3 b188ef95 c0e1fe9a
+
+wrote pki/client.csr — send it to the CA operator, then run `ca_tool sign` there.
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=off OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off
+ca_tool: WARNING — the CA secret key is NOT passphrase-protected. Run `ca_tool protect`.
+[ca] warning: oqsprovider failed to load — PQ (ML-DSA-65) certificates will be unavailable. Check OPENSSL_MODULES / provider install path.
+
+──────────────────────────────────────────────────────────────
+ Certificate request
+   node      : client
+   subject CN: Client-Node-01
+   algorithm : Ed25519
+   key fingerprint (SHA-256):
+     21836253 2681b066 6bf96fd5 8dff93b1 da120d27 177837c7 3f8cbf5d e2a46f54
+   proof of possession: verified
+──────────────────────────────────────────────────────────────
+ --assume-yes: approving without a human check (demo/tests only)
+
+──────────────────────────────────────────────────────────────
+ Certificate request
+   node      : client
+   subject CN: Client-Node-01
+   algorithm : ML-DSA-65
+   key fingerprint (SHA-256):
+     392d57ea a4818751 b3131095 2b9027e4 d9ff216f d1d038e3 b188ef95 c0e1fe9a
+   proof of possession: verified
+──────────────────────────────────────────────────────────────
+ --assume-yes: approving without a human check (demo/tests only)
+issued pki/client_classical.crt.der (239 bytes)
+issued pki/client_pq.crt.der (5429 bytes)
+
+next: ca_tool embed --node client   (then rebuild that node)
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=off OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off
+wrote trust/generated/ca_pk.h
+wrote trust/generated/client/node_id.h
+wrote trust/generated/client/node_cert.h
+== done: now  make server gateway client ==
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/xilinx/pq-deps/armv7/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -I/home/xilinx/pq-deps/armv7/libsodium/include -I/home/xilinx/pq-deps/armv7/liboqs/include -Itrust/generated -Itrust/generated/gateway -o gateway gateway.c session-management/l2_stream.c session-management/l2_link.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c trust/src/trust_anchor.c trust/port/posix/trust_port_posix.c trust/src/trust_backend_cryptoapi.c trust/src/cert_verify.c risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c -L/home/xilinx/pq-deps/armv7/libsodium/lib -L/home/xilinx/pq-deps/armv7/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/xilinx/pq-deps/armv7/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/xilinx/pq-deps/armv7/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -I/home/xilinx/pq-deps/armv7/libsodium/include -I/home/xilinx/pq-deps/armv7/liboqs/include -Itrust/generated -Itrust/generated/server -o server server.c session-management/l2_stream.c session-management/l2_link.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c trust/src/trust_anchor.c trust/port/posix/trust_port_posix.c trust/src/trust_backend_cryptoapi.c trust/src/cert_verify.c risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c -L/home/xilinx/pq-deps/armv7/libsodium/lib -L/home/xilinx/pq-deps/armv7/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/xilinx/pq-deps/armv7/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from gateway.c:117:
+hal_keccak/../hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+gateway.c: In function ‘rv2_gw_start’:
+gateway.c:477:79: warning: ‘%s’ directive output may be truncated writing up to 699 bytes into a region of size 394 [-Wformat-truncation=]
+  477 |         else if (lr < 0) { char line[400]; snprintf(line, sizeof line, "risk: %s is unusable (%s) \u2014 refusing to start", efp, eerr); log_err(line); return -1; }
+      |                                                                               ^~                                             ~~~
+gateway.c:477:44: note: ‘snprintf’ output between 44 and 942 bytes into a destination of size 400
+  477 |         else if (lr < 0) { char line[400]; snprintf(line, sizeof line, "risk: %s is unusable (%s) \u2014 refusing to start", efp, eerr); log_err(line); return -1; }
+      |                                            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Crypto/src/crypto_api.c: In function ‘aead_encrypt’:
+Crypto/src/crypto_api.c:212:33: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  212 |     if ((uint64_t)plaintext_len > AEAD_MAX_PLAINTEXT_BYTES) return CRYPTO_ERR_INVALID;
+      |                                 ^
+Crypto/src/crypto_api.c: In function ‘aead_decrypt’:
+Crypto/src/crypto_api.c:225:34: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  225 |     if ((uint64_t)ciphertext_len > AEAD_MAX_PLAINTEXT_BYTES + 16) return CRYPTO_ERR_INVALID;
+      |                                  ^
+At top level:
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+Crypto/src/crypto_api.c: In function ‘aead_encrypt’:
+Crypto/src/crypto_api.c:212:33: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  212 |     if ((uint64_t)plaintext_len > AEAD_MAX_PLAINTEXT_BYTES) return CRYPTO_ERR_INVALID;
+      |                                 ^
+Crypto/src/crypto_api.c: In function ‘aead_decrypt’:
+Crypto/src/crypto_api.c:225:34: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  225 |     if ((uint64_t)ciphertext_len > AEAD_MAX_PLAINTEXT_BYTES + 16) return CRYPTO_ERR_INVALID;
+      |                                  ^
+At top level:
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:52:
+hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/hal.c:69:49: warning: "/*" within comment [-Wcomment]
+   69 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:52:
+hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/aes_gcm_hw.c: In function ‘hal_aes_gcm_hw_encrypt’:
+hal/aes_gcm_hw.c:270:16: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  270 |     if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;
+      |                ^
+hal/aes_gcm_hw.c: In function ‘hal_aes_gcm_hw_decrypt’:
+hal/aes_gcm_hw.c:298:16: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  298 |     if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;   /* hal.c falls back to SW */
+      |                ^
+hal/hal.c:69:49: warning: "/*" within comment [-Wcomment]
+   69 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/aes_gcm_hw.c: In function ‘hal_aes_gcm_hw_encrypt’:
+hal/aes_gcm_hw.c:270:16: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  270 |     if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;
+      |                ^
+hal/aes_gcm_hw.c: In function ‘hal_aes_gcm_hw_decrypt’:
+hal/aes_gcm_hw.c:298:16: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  298 |     if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;   /* hal.c falls back to SW */
+      |                ^
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1082:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1082 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1082:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1082 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1082:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1082 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1082:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1082 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/xilinx/pq-deps/armv7/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -I/home/xilinx/pq-deps/armv7/libsodium/include -I/home/xilinx/pq-deps/armv7/liboqs/include -Itrust/generated -Itrust/generated/client -o device_pc server.c session-management/l2_stream.c session-management/l2_link.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c trust/src/trust_anchor.c trust/port/posix/trust_port_posix.c trust/src/trust_backend_cryptoapi.c trust/src/cert_verify.c risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c -L/home/xilinx/pq-deps/armv7/libsodium/lib -L/home/xilinx/pq-deps/armv7/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/xilinx/pq-deps/armv7/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/xilinx/pq-deps/armv7/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -DTRUST_NODE_CERT_STORE -I. -I./session-management -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -I/home/xilinx/pq-deps/armv7/libsodium/include -I/home/xilinx/pq-deps/armv7/liboqs/include -Itrust/generated -Itrust/generated/server -o server_store server.c client_console.c session-management/l2_stream.c session-management/l2_link.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c trust/src/trust_anchor.c trust/port/posix/trust_port_posix.c trust/src/trust_backend_cryptoapi.c trust/src/cert_verify.c risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c -L/home/xilinx/pq-deps/armv7/libsodium/lib -L/home/xilinx/pq-deps/armv7/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/xilinx/pq-deps/armv7/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+Crypto/src/crypto_api.c: In function ‘aead_encrypt’:
+Crypto/src/crypto_api.c:212:33: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  212 |     if ((uint64_t)plaintext_len > AEAD_MAX_PLAINTEXT_BYTES) return CRYPTO_ERR_INVALID;
+      |                                 ^
+Crypto/src/crypto_api.c: In function ‘aead_decrypt’:
+Crypto/src/crypto_api.c:225:34: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  225 |     if ((uint64_t)ciphertext_len > AEAD_MAX_PLAINTEXT_BYTES + 16) return CRYPTO_ERR_INVALID;
+      |                                  ^
+At top level:
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+Crypto/src/crypto_api.c: In function ‘aead_encrypt’:
+Crypto/src/crypto_api.c:212:33: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  212 |     if ((uint64_t)plaintext_len > AEAD_MAX_PLAINTEXT_BYTES) return CRYPTO_ERR_INVALID;
+      |                                 ^
+Crypto/src/crypto_api.c: In function ‘aead_decrypt’:
+Crypto/src/crypto_api.c:225:34: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  225 |     if ((uint64_t)ciphertext_len > AEAD_MAX_PLAINTEXT_BYTES + 16) return CRYPTO_ERR_INVALID;
+      |                                  ^
+At top level:
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:52:
+hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/hal.c:69:49: warning: "/*" within comment [-Wcomment]
+   69 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:52:
+hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/hal.c:69:49: warning: "/*" within comment [-Wcomment]
+   69 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/aes_gcm_hw.c: In function ‘hal_aes_gcm_hw_encrypt’:
+hal/aes_gcm_hw.c:270:16: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  270 |     if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;
+      |                ^
+hal/aes_gcm_hw.c: In function ‘hal_aes_gcm_hw_decrypt’:
+hal/aes_gcm_hw.c:298:16: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  298 |     if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;   /* hal.c falls back to SW */
+      |                ^
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/aes_gcm_hw.c: In function ‘hal_aes_gcm_hw_encrypt’:
+hal/aes_gcm_hw.c:270:16: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  270 |     if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;
+      |                ^
+hal/aes_gcm_hw.c: In function ‘hal_aes_gcm_hw_decrypt’:
+hal/aes_gcm_hw.c:298:16: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  298 |     if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;   /* hal.c falls back to SW */
+      |                ^
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1082:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1082 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1082:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1082 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1082:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1082 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1082:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1082 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:202:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  202 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:226:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  226 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:183:19: note: ‘wake_us’ declared here
+  183 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+Y3_BUILD_RC=0
+Tue Nov 24 04:49:57 PM UTC 2026

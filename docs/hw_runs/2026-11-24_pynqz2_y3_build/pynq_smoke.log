@@ -1,0 +1,23 @@
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+aes_gcm_dma: DMA buffer mode uncached write-combine (32-bit copies) (default for board pynqz2)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+libsodium 1.0.22: crypto_aead_aes256gcm_is_available() = 0
+hal_sw_aes_openssl_compiled() = 1
+hal_sw_aes_backend_name()     = openssl
+hal_aes_gcm_hw_probe() = 0
+  ok:   hardware known-answer probe passed, hardware attached
+  ok:      1-byte message: HW encrypt == SW (openssl) encrypt, HW decrypt round trip
+  ok:     ...tampered tag rejected by the hardware path
+  ok:     16-byte message: HW encrypt == SW (openssl) encrypt, HW decrypt round trip
+  ok:     ...tampered tag rejected by the hardware path
+  ok:    100-byte message: HW encrypt == SW (openssl) encrypt, HW decrypt round trip
+  ok:     ...tampered tag rejected by the hardware path
+  ok:    200-byte message: HW encrypt == SW (openssl) encrypt, HW decrypt round trip
+  ok:     ...tampered tag rejected by the hardware path
+  ok:   1500-byte message: HW encrypt == SW (openssl) encrypt, HW decrypt round trip
+  ok:     ...tampered tag rejected by the hardware path
+  ok:   4096-byte message: HW encrypt == SW (openssl) encrypt, HW decrypt round trip
+  ok:     ...tampered tag rejected by the hardware path
+stats: axi_enc=1 axi_dec=2 dma_enc=5 dma_dec=10 sw_fallback_enc=0 sw_fallback_dec=0
+  ok:   both hardware paths were really used, nothing silently served by software
+PYNQ SMOKE: ALL PASSED
