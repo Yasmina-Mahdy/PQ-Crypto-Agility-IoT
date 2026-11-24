@@ -1,0 +1,241 @@
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/xilinx/pq-deps/armv7/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -I/home/xilinx/pq-deps/armv7/libsodium/include -I/home/xilinx/pq-deps/armv7/liboqs/include  \
+    -o ca_tool ca/tools/ca_tool.c ca/src/ca_openssl.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c trust/src/trust_backend_cryptoapi.c -L/home/xilinx/pq-deps/armv7/libsodium/lib -L/home/xilinx/pq-deps/armv7/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/xilinx/pq-deps/armv7/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+Crypto/src/crypto_api.c: In function ‘aead_encrypt’:
+Crypto/src/crypto_api.c:212:33: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  212 |     if ((uint64_t)plaintext_len > AEAD_MAX_PLAINTEXT_BYTES) return CRYPTO_ERR_INVALID;
+      |                                 ^
+Crypto/src/crypto_api.c: In function ‘aead_decrypt’:
+Crypto/src/crypto_api.c:225:34: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  225 |     if ((uint64_t)ciphertext_len > AEAD_MAX_PLAINTEXT_BYTES + 16) return CRYPTO_ERR_INVALID;
+      |                                  ^
+At top level:
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:52:
+hal/board_config.h:209:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  209 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:187:19: note: ‘wake_us’ declared here
+  187 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:224:43: warning: missing initializer for field ‘dma_fast_copy_default’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  224 |                                           1 /* lifetime lock + single-owner fast path ON by default (docs/KR260_TUNING_20261123.md) */, 1 /* Keccak memory poll ON */ };
+      |                                           ^
+hal/board_config.h:194:19: note: ‘dma_fast_copy_default’ declared here
+  194 |     int           dma_fast_copy_default;   /* UNCACHED AES DMA buffer only: 1 = copy with memcpy/memset (hal/dma_buf.h pq_dmabuf_*_fast), 0 = one aligned
+      |                   ^~~~~~~~~~~~~~~~~~~~~
+hal/hal.c:69:49: warning: "/*" within comment [-Wcomment]
+   69 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:209:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  209 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:187:19: note: ‘wake_us’ declared here
+  187 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:224:43: warning: missing initializer for field ‘dma_fast_copy_default’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  224 |                                           1 /* lifetime lock + single-owner fast path ON by default (docs/KR260_TUNING_20261123.md) */, 1 /* Keccak memory poll ON */ };
+      |                                           ^
+hal/board_config.h:194:19: note: ‘dma_fast_copy_default’ declared here
+  194 |     int           dma_fast_copy_default;   /* UNCACHED AES DMA buffer only: 1 = copy with memcpy/memset (hal/dma_buf.h pq_dmabuf_*_fast), 0 = one aligned
+      |                   ^~~~~~~~~~~~~~~~~~~~~
+hal/aes_gcm_hw.c: In function ‘hal_aes_gcm_hw_encrypt’:
+hal/aes_gcm_hw.c:270:16: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  270 |     if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;
+      |                ^
+hal/aes_gcm_hw.c: In function ‘hal_aes_gcm_hw_decrypt’:
+hal/aes_gcm_hw.c:298:16: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  298 |     if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;   /* hal.c falls back to SW */
+      |                ^
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:209:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  209 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:187:19: note: ‘wake_us’ declared here
+  187 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:224:43: warning: missing initializer for field ‘dma_fast_copy_default’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  224 |                                           1 /* lifetime lock + single-owner fast path ON by default (docs/KR260_TUNING_20261123.md) */, 1 /* Keccak memory poll ON */ };
+      |                                           ^
+hal/board_config.h:194:19: note: ‘dma_fast_copy_default’ declared here
+  194 |     int           dma_fast_copy_default;   /* UNCACHED AES DMA buffer only: 1 = copy with memcpy/memset (hal/dma_buf.h pq_dmabuf_*_fast), 0 = one aligned
+      |                   ^~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:209:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  209 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:187:19: note: ‘wake_us’ declared here
+  187 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:224:43: warning: missing initializer for field ‘dma_fast_copy_default’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  224 |                                           1 /* lifetime lock + single-owner fast path ON by default (docs/KR260_TUNING_20261123.md) */, 1 /* Keccak memory poll ON */ };
+      |                                           ^
+hal_keccak/../hal/board_config.h:194:19: note: ‘dma_fast_copy_default’ declared here
+  194 |     int           dma_fast_copy_default;   /* UNCACHED AES DMA buffer only: 1 = copy with memcpy/memset (hal/dma_buf.h pq_dmabuf_*_fast), 0 = one aligned
+      |                   ^~~~~~~~~~~~~~~~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1082:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1082 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1082:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1082 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:209:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  209 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:187:19: note: ‘wake_us’ declared here
+  187 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:224:43: warning: missing initializer for field ‘dma_fast_copy_default’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  224 |                                           1 /* lifetime lock + single-owner fast path ON by default (docs/KR260_TUNING_20261123.md) */, 1 /* Keccak memory poll ON */ };
+      |                                           ^
+hal_keccak/../hal/board_config.h:194:19: note: ‘dma_fast_copy_default’ declared here
+  194 |     int           dma_fast_copy_default;   /* UNCACHED AES DMA buffer only: 1 = copy with memcpy/memset (hal/dma_buf.h pq_dmabuf_*_fast), 0 = one aligned
+      |                   ^~~~~~~~~~~~~~~~~~~~~
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/xilinx/pq-deps/armv7/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -I/home/xilinx/pq-deps/armv7/libsodium/include -I/home/xilinx/pq-deps/armv7/liboqs/include -o rv2_manifest_tool risk_v2/tools/rv2_manifest_tool.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c -L/home/xilinx/pq-deps/armv7/libsodium/lib -L/home/xilinx/pq-deps/armv7/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/xilinx/pq-deps/armv7/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+Crypto/src/crypto_api.c: In function ‘aead_encrypt’:
+Crypto/src/crypto_api.c:212:33: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  212 |     if ((uint64_t)plaintext_len > AEAD_MAX_PLAINTEXT_BYTES) return CRYPTO_ERR_INVALID;
+      |                                 ^
+Crypto/src/crypto_api.c: In function ‘aead_decrypt’:
+Crypto/src/crypto_api.c:225:34: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  225 |     if ((uint64_t)ciphertext_len > AEAD_MAX_PLAINTEXT_BYTES + 16) return CRYPTO_ERR_INVALID;
+      |                                  ^
+At top level:
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:52:
+hal/board_config.h:209:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  209 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:187:19: note: ‘wake_us’ declared here
+  187 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:224:43: warning: missing initializer for field ‘dma_fast_copy_default’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  224 |                                           1 /* lifetime lock + single-owner fast path ON by default (docs/KR260_TUNING_20261123.md) */, 1 /* Keccak memory poll ON */ };
+      |                                           ^
+hal/board_config.h:194:19: note: ‘dma_fast_copy_default’ declared here
+  194 |     int           dma_fast_copy_default;   /* UNCACHED AES DMA buffer only: 1 = copy with memcpy/memset (hal/dma_buf.h pq_dmabuf_*_fast), 0 = one aligned
+      |                   ^~~~~~~~~~~~~~~~~~~~~
+hal/hal.c:69:49: warning: "/*" within comment [-Wcomment]
+   69 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:209:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  209 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:187:19: note: ‘wake_us’ declared here
+  187 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:224:43: warning: missing initializer for field ‘dma_fast_copy_default’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  224 |                                           1 /* lifetime lock + single-owner fast path ON by default (docs/KR260_TUNING_20261123.md) */, 1 /* Keccak memory poll ON */ };
+      |                                           ^
+hal/board_config.h:194:19: note: ‘dma_fast_copy_default’ declared here
+  194 |     int           dma_fast_copy_default;   /* UNCACHED AES DMA buffer only: 1 = copy with memcpy/memset (hal/dma_buf.h pq_dmabuf_*_fast), 0 = one aligned
+      |                   ^~~~~~~~~~~~~~~~~~~~~
+hal/aes_gcm_hw.c: In function ‘hal_aes_gcm_hw_encrypt’:
+hal/aes_gcm_hw.c:270:16: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  270 |     if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;
+      |                ^
+hal/aes_gcm_hw.c: In function ‘hal_aes_gcm_hw_decrypt’:
+hal/aes_gcm_hw.c:298:16: warning: comparison is always false due to limited range of data type [-Wtype-limits]
+  298 |     if (pt_len > GCM_MAX_MSG_BYTES) return CRYPTO_ERR_UNSUPPORTED;   /* hal.c falls back to SW */
+      |                ^
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:209:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  209 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:187:19: note: ‘wake_us’ declared here
+  187 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:224:43: warning: missing initializer for field ‘dma_fast_copy_default’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  224 |                                           1 /* lifetime lock + single-owner fast path ON by default (docs/KR260_TUNING_20261123.md) */, 1 /* Keccak memory poll ON */ };
+      |                                           ^
+hal/board_config.h:194:19: note: ‘dma_fast_copy_default’ declared here
+  194 |     int           dma_fast_copy_default;   /* UNCACHED AES DMA buffer only: 1 = copy with memcpy/memset (hal/dma_buf.h pq_dmabuf_*_fast), 0 = one aligned
+      |                   ^~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:209:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  209 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:187:19: note: ‘wake_us’ declared here
+  187 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:224:43: warning: missing initializer for field ‘dma_fast_copy_default’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  224 |                                           1 /* lifetime lock + single-owner fast path ON by default (docs/KR260_TUNING_20261123.md) */, 1 /* Keccak memory poll ON */ };
+      |                                           ^
+hal_keccak/../hal/board_config.h:194:19: note: ‘dma_fast_copy_default’ declared here
+  194 |     int           dma_fast_copy_default;   /* UNCACHED AES DMA buffer only: 1 = copy with memcpy/memset (hal/dma_buf.h pq_dmabuf_*_fast), 0 = one aligned
+      |                   ^~~~~~~~~~~~~~~~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1082:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1082 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1082:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1082 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:209:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  209 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:187:19: note: ‘wake_us’ declared here
+  187 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:224:43: warning: missing initializer for field ‘dma_fast_copy_default’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  224 |                                           1 /* lifetime lock + single-owner fast path ON by default (docs/KR260_TUNING_20261123.md) */, 1 /* Keccak memory poll ON */ };
+      |                                           ^
+hal_keccak/../hal/board_config.h:194:19: note: ‘dma_fast_copy_default’ declared here
+  194 |     int           dma_fast_copy_default;   /* UNCACHED AES DMA buffer only: 1 = copy with memcpy/memset (hal/dma_buf.h pq_dmabuf_*_fast), 0 = one aligned
+      |                   ^~~~~~~~~~~~~~~~~~~~~
+CC="gcc" CFLAGS="-Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/xilinx/pq-deps/armv7/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW" CA_ENV="" L2_SRCS="session-management/l2_stream.c session-management/l2_link.c" WOLFSSL_ROOT="/home/xilinx/.cache/pq-crypto-agility-iot/wolfssl-src" \
+INCLUDES="-I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -I/home/xilinx/pq-deps/armv7/libsodium/include -I/home/xilinx/pq-deps/armv7/liboqs/include" SERVER_INCLUDES="-I. -I./session-management -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -I/home/xilinx/pq-deps/armv7/libsodium/include -I/home/xilinx/pq-deps/armv7/liboqs/include" LIBDIRS="-L/home/xilinx/pq-deps/armv7/libsodium/lib -L/home/xilinx/pq-deps/armv7/liboqs/lib" LDFLAGS="-Wl,-Bstatic -lsodium -loqs -L/home/xilinx/pq-deps/armv7/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm" \
+CRYPTO_SRCS="Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c    hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c" RISK_SRCS="risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c" \
+TRUST_CORE_SRCS="trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c" TRUST_ANCHOR_SRC="trust/src/trust_anchor.c" TRUST_CAPI_SRCS="trust/src/trust_backend_cryptoapi.c trust/src/cert_verify.c" \
+TRUST_PORT_SRC="trust/port/posix/trust_port_posix.c" \
+python3 tools/l2stats/run.py e2e --only e4 --e4-max 512
+[19:32:26] results in build/l2stats/e2e-20261124-193226
+fatal: not a git repository (or any of the parent directories): .git
+[19:32:26] ── e4 ──
+[19:32:38] E4 pq        N=   4: 4/4 up, hs p50 482 p99 527 ms, rtt p99 3112 ms, gw cpu avg 6% peak 48% cores 100/100, RSS 7 MB, fds 31, threads 18, MemAvail min 379 MB
+[19:32:56] E4 pq        N=   8: 8/8 up, hs p50 567 p99 844 ms, rtt p99 618 ms, gw cpu avg 10% peak 78% cores 100/100, RSS 8 MB, fds 47, threads 26, MemAvail min 376 MB
+[19:33:14] E4 pq        N=  16: 16/16 up, hs p50 1178 p99 1440 ms, rtt p99 1070 ms, gw cpu avg 16% peak 68% cores 100/100, RSS 10 MB, fds 79, threads 42, MemAvail min 372 MB
+[19:33:36] E4 pq        N=  32: 32/32 up, hs p50 1585 p99 2241 ms, rtt p99 1669 ms, gw cpu avg 27% peak 80% cores 100/100, RSS 14 MB, fds 143, threads 74, MemAvail min 362 MB
+[19:34:02] E4 pq        N=  64: 64/64 up, hs p50 4255 p99 6087 ms, rtt p99 5396 ms, gw cpu avg 38% peak 86% cores 100/100, RSS 23 MB, fds 271, threads 138, MemAvail min 355 MB  <- BREAK: handshake p99 6087 ms > 5 s
+[19:34:19] E4 classical N=   4: 4/4 up, hs p50 138 p99 164 ms, rtt p99 175 ms, gw cpu avg 2% peak 9% cores 35/30, RSS 6 MB, fds 31, threads 18, MemAvail min 388 MB
+[19:34:36] E4 classical N=   8: 8/8 up, hs p50 171 p99 261 ms, rtt p99 352 ms, gw cpu avg 3% peak 14% cores 48/50, RSS 7 MB, fds 47, threads 26, MemAvail min 386 MB
+[19:34:53] E4 classical N=  16: 16/16 up, hs p50 371 p99 554 ms, rtt p99 483 ms, gw cpu avg 6% peak 26% cores 83/80, RSS 9 MB, fds 79, threads 42, MemAvail min 375 MB
+[19:35:12] E4 classical N=  32: 32/32 up, hs p50 849 p99 1154 ms, rtt p99 984 ms, gw cpu avg 13% peak 36% cores 97/96, RSS 12 MB, fds 143, threads 74, MemAvail min 364 MB
+[19:35:34] E4 classical N=  64: 64/64 up, hs p50 1998 p99 2671 ms, rtt p99 1743 ms, gw cpu avg 25% peak 60% cores 97/98, RSS 18 MB, fds 271, threads 138, MemAvail min 353 MB
+[19:36:04] E4 classical N= 128: 128/128 up, hs p50 6258 p99 8528 ms, rtt p99 6504 ms, gw cpu avg 35% peak 126% cores 99/99, RSS 31 MB, fds 498, threads 248, MemAvail min 315 MB  <- BREAK: handshake p99 8528 ms > 5 s
+[19:36:09] done: build/l2stats/e2e-20261124-193226
+EXIT=0
