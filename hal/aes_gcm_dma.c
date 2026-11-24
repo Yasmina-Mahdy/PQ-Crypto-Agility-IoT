@@ -75,8 +75,9 @@
 /* ----------------------------------------------------------------
  * Buffer mode: uncached write-combine (the original mode) or cached
  * ----------------------------------------------------------------
- * Uncached (write-combine): /dev/udmabuf opened with O_SYNC; the CPU touches the buffer only through hal/dma_buf.h (one
- * aligned 32-bit access at a time: audit F2). No cache maintenance. Needs sync_mode 2.
+ * Uncached (write-combine): /dev/udmabuf opened with O_SYNC; the CPU touches the buffer only through hal/dma_buf.h: one aligned
+ * 32-bit access at a time (audit F2; the default on kr260, kr260_combined and unknown boards) or memcpy/memset (pynqz2 default; see
+ * fast_copy_decide, AES_GCM_DMA_COPY=fast|word). No cache maintenance. Needs sync_mode 2 in both copy modes.
  * Cached: opened WITHOUT O_SYNC, so the mapping is Normal write-back cacheable (u-dma-buf with quirk-mmap on; measured on the
  * KR260 in docs/hw_runs/20261121_kr260_combined/k11). The DMA is not cache-coherent, so the HAL does the maintenance through
  * the u-dma-buf sync_for_device / sync_for_cpu attributes. On cacheable (Normal) memory memcpy/memset are safe, so the copies
@@ -262,8 +263,9 @@ static int dev_init_locked(void) {
     uint64_t phys, size, smode;
     if (read_sysfs_u64(ub, "phys_addr", &phys) || read_sysfs_u64(ub, "size", &size)) return CRYPTO_ERR_BACKEND;
 
-    /* Uncached mode: the buffer is accessed ONLY through hal/dma_buf.h (aligned 32-bit loads/stores, no memcpy/memset on the
-     * mapping: audit F2), so no access can fault on Device memory. It only works in u-dma-buf sync_mode 2 (write-combine =
+    /* Uncached mode: the buffer is accessed ONLY through hal/dma_buf.h: aligned 32-bit loads/stores (audit F2, so no access can
+     * fault on Device memory) or, where the preset / AES_GCM_DMA_COPY=fast says so (pynqz2), memcpy/memset on the Normal
+     * non-cacheable mapping. Both only work in u-dma-buf sync_mode 2 (write-combine =
      * Normal non-cacheable memory, verified on the KR260). Mode 1 maps it as Device memory, where glibc's memset (DC ZVA) and
      * unaligned memcpy fault with SIGBUS; mode 0 keeps the CPU cache on and this mode does no cache maintenance; mode 3 is
      * untested. Refuse to run in any other mode, before touching any device.
