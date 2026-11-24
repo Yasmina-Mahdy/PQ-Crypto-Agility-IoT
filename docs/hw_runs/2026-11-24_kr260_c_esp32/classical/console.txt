@@ -1,0 +1,15 @@
+python3 tools/l2stats/run.py esp32 --port /dev/ttyUSB0 --reps 10 --secs 40
+[13:23:14] results in build/l2stats/esp32-20261124-132314
+[13:23:54] boot 0: handshake 520 ms (X25519/Ed25519), 12/12 echoed, RTT p50 265 ms, heap min 138232 B, stack free 6060 B
+[13:24:34] boot 1: handshake 480 ms (X25519/Ed25519), 12/12 echoed, RTT p50 230 ms, heap min 138116 B, stack free 6108 B
+[13:25:14] boot 2: handshake 440 ms (X25519/Ed25519), 12/12 echoed, RTT p50 280 ms, heap min 138132 B, stack free 6060 B
+[13:25:55] boot 3: handshake 470 ms (X25519/Ed25519), 12/13 echoed, RTT p50 240 ms, heap min 138244 B, stack free 6060 B
+[13:26:35] boot 4: handshake 1340 ms (X25519/Ed25519), 12/12 echoed, RTT p50 270 ms, heap min 136328 B, stack free 6060 B
+[13:27:15] boot 5: handshake 470 ms (X25519/Ed25519), 12/13 echoed, RTT p50 225 ms, heap min 138244 B, stack free 6060 B
+[13:27:55] boot 6: handshake 450 ms (X25519/Ed25519), 12/12 echoed, RTT p50 280 ms, heap min 138120 B, stack free 6060 B
+[13:28:35] boot 7: handshake 440 ms (X25519/Ed25519), 12/13 echoed, RTT p50 230 ms, heap min 138256 B, stack free 6060 B
+[13:29:15] boot 8: handshake 540 ms (X25519/Ed25519), 12/12 echoed, RTT p50 240 ms, heap min 138244 B, stack free 6108 B
+[13:29:56] boot 9: handshake 440 ms (X25519/Ed25519), 12/13 echoed, RTT p50 260 ms, heap min 138256 B, stack free 6060 B
+[13:29:56] ESP32 steps (p50 ms): identity 67.4, kem_keygen 31.1, kem_decap 48.7, kdf 3.4, cert_verify 64.0, sign 33.0, verify 63.2, finished 0.9, crypto 313.0, other 160.0, total 474.8
+[13:29:56] ESP32: 10/10 handshakes, p50 470.0 ms, p95 979.9999999999991 ms; RTT p50 250.0 ms
+[13:29:56] done: build/l2stats/esp32-20261124-132314
