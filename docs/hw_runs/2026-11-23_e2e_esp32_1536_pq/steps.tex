@@ -1,0 +1,22 @@
+\begin{table}[t]
+\centering
+\caption{ESP32: time per handshake step (ML-KEM-768 / ML-DSA-65).}
+\label{tab:l2-esp32-steps}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Step} & \textbf{n} & \textbf{p50 (ms)} & \textbf{p95 (ms)} & \textbf{Max (ms)} \\
+\midrule
+identity & 30 & 70.8 & 74.7 & 75.1 \\
+kem\_keygen & 30 & 16.8 & 19.6 & 20.1 \\
+kem\_decap & 30 & 21.5 & 24.9 & 25.6 \\
+kdf & 30 & 18.1 & 20.3 & 21.0 \\
+cert\_verify & 30 & 61.3 & 64.7 & 67.0 \\
+sign & 30 & 294.6 & 882.4 & 1000.1 \\
+verify & 30 & 51.8 & 56.1 & 59.4 \\
+finished & 30 & 0.8 & 1.9 & 2.3 \\
+crypto & 30 & 537.0 & 1125.3 & 1238.9 \\
+other & 30 & 551.8 & 641.0 & 654.2 \\
+total & 30 & 1101.5 & 1719.9 & 1825.9 \\
+\bottomrule
+\end{tabular}
+\end{table}
