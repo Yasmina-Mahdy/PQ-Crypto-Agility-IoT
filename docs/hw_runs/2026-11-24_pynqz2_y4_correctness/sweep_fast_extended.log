@@ -1,0 +1,7 @@
+# cmd: sudo env PQ_BOARD=pynqz2 PQ_HW_QUEUE=0 DMA_COPY_SIZES=257,512,1000,2048,3000,8192,16384,32768,50000,258,259,300,511,513,1023,1025,1501,2047,2049,4095,4097,5000,8191,8193,10000,16385,20000,32769,65535,65536 timeout 1800 /home/xilinx/pq/build_y3/dma_copy_test 60
+aes_gcm_dma: DMA buffer mode uncached write-combine (memcpy copies) (default for board pynqz2)
+dma_copy_test: 60 seeds x 30 sizes; AES_GCM_DMA_COPY=(unset: board default)
+A: 10800 copies, 130841280 bytes moved through the real mapping, checks so far 9000, mismatches 0
+B: 3780 HAL operations (180 tampered), checks so far 16380, mismatches 0
+RESULT: 16380 checks, 0 mismatches, ALL PASSED
+exit=0
