@@ -1,0 +1,7 @@
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: Keccak engine: lifetime lock /run/keccak_hw.lock is held by another process (Resource temporarily unavailable): this process uses SOFTWARE for it (retrying once per second)
+hal: lifetime_lock aes_owner=no aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=1
+[stage 0] registers
+  DMA buffer phys=0x44100000, max message=4193280 bytes
+  FAIL: keccak scratch reg readback 00000000 (AXI-Lite path / base address wrong?)
+[stage 0] FAILED
