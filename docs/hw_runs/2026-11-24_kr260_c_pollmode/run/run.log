@@ -1,0 +1,141 @@
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench list --board kr260_combined
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+dma_profile[aes]: calls=1 per call: total=35.83 us setup=7.61 us (21%) copy_in=12.77 us (36%) sync=3.53 us (10%) wait=5.13 us (14%) copy_out=1.05 us (3%) wipe=0.90 us (3%) book=4.84 us (14%) | reg_wr=15.0 reg_rd=1.0 reg_rd_in_wait=1.0 sync_calls=3.0 sync_bytes=1024
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=yes keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend libsodium --sizes 1024,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=libsodium HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl --sizes 1024,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=openssl HAL software AES backend: openssl
+
+$ PQ_ACCEL=1 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_accel --sizes 1024,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=openssl_accel HAL software AES backend: openssl
+
+$ OPENSSL_armcap=0 PQ_ACCEL=1 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_scalar --sizes 1024,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=openssl_scalar HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend axi_lite --sizes 1024,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=axi_lite HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_profile[aes]: calls=1 per call: total=31.66 us setup=7.15 us (23%) copy_in=11.04 us (35%) sync=3.08 us (10%) wait=4.76 us (15%) copy_out=0.85 us (3%) wipe=0.78 us (2%) book=4.00 us (13%) | reg_wr=15.0 reg_rd=1.0 reg_rd_in_wait=1.0 sync_calls=3.0 sync_bytes=1024
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_poll --sizes 1024,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=dma_poll HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_profile[dma_poll enc 1024 B x1]: calls=191596 per call: total=6.78 us setup=0.69 us (10%) copy_in=0.33 us (5%) sync=0.77 us (11%) wait=3.52 us (52%) copy_out=0.82 us (12%) wipe=0.31 us (5%) book=0.34 us (5%) | reg_wr=8.0 reg_rd=1.0 reg_rd_in_wait=5.8 sync_calls=3.0 sync_bytes=4224
+dma_profile[dma_poll enc 4096 B x1]: calls=118739 per call: total=11.57 us setup=0.70 us (6%) copy_in=0.87 us (8%) sync=1.63 us (14%) wait=5.34 us (46%) copy_out=2.04 us (18%) wipe=0.65 us (6%) book=0.35 us (3%) | reg_wr=8.0 reg_rd=1.0 reg_rd_in_wait=5.1 sync_calls=3.0 sync_bytes=16512
+dma_profile[dma_poll enc 65536 B x1]: calls=13757 per call: total=107.81 us setup=0.81 us (1%) copy_in=12.24 us (11%) sync=16.64 us (15%) wait=44.15 us (41%) copy_out=25.42 us (24%) wipe=8.19 us (8%) book=0.36 us (0%) | reg_wr=8.0 reg_rd=1.0 reg_rd_in_wait=44.5 sync_calls=3.0 sync_bytes=262272
+dma_profile[aes]: calls=13757 per call: total=107.81 us setup=0.81 us (1%) copy_in=12.24 us (11%) sync=16.64 us (15%) wait=44.15 us (41%) copy_out=25.42 us (24%) wipe=8.19 us (8%) book=0.36 us (0%) | reg_wr=8.0 reg_rd=1.0 reg_rd_in_wait=44.5 sync_calls=3.0 sync_bytes=262272
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_POLL_MODE=fixed PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 1024,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_profile[dma_irq enc 1024 B x1]: calls=89703 per call: total=15.23 us setup=8.09 us (53%) copy_in=0.41 us (3%) sync=0.83 us (5%) wait=4.18 us (27%) copy_out=0.90 us (6%) wipe=0.36 us (2%) book=0.45 us (3%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=7.0 sync_calls=3.0 sync_bytes=4224
+dma_irq stats (cumulative): jobs=89703 fast=89703 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=89703 presleep=0 poll_us=285917
+dma_profile[dma_irq enc 4096 B x1]: calls=83066 per call: total=16.60 us setup=5.23 us (31%) copy_in=0.93 us (6%) sync=1.73 us (10%) wait=5.52 us (33%) copy_out=2.08 us (13%) wipe=0.70 us (4%) book=0.40 us (2%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=12.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=172769 fast=172769 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=172769 presleep=0 poll_us=663180
+dma_profile[dma_irq enc 65536 B x1]: calls=13064 per call: total=113.24 us setup=5.74 us (5%) copy_in=12.47 us (11%) sync=16.69 us (15%) wait=44.35 us (39%) copy_out=25.45 us (22%) wipe=8.13 us (7%) book=0.42 us (0%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=121.6 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=185833 fast=185833 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=185833 presleep=0 poll_us=1229691
+dma_profile[aes]: calls=13064 per call: total=113.24 us setup=5.74 us (5%) copy_in=12.47 us (11%) sync=16.69 us (15%) wait=44.35 us (39%) copy_out=25.45 us (22%) wipe=8.13 us (7%) book=0.42 us (0%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=121.6 sync_calls=3.0 sync_bytes=262272
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_POLL_MODE=wakecost PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 1024,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_profile[dma_irq enc 1024 B x1]: calls=100173 per call: total=13.51 us setup=6.93 us (51%) copy_in=0.38 us (3%) sync=0.83 us (6%) wait=3.73 us (28%) copy_out=0.87 us (6%) wipe=0.36 us (3%) book=0.43 us (3%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=7.0 sync_calls=3.0 sync_bytes=4224
+dma_irq stats (cumulative): jobs=100173 fast=100139 slept=34 irq=34 missed_irq=0 timeouts=0 spurious=0 rearms=100207 presleep=0 poll_us=272414
+dma_profile[dma_irq enc 4096 B x1]: calls=82208 per call: total=16.73 us setup=5.30 us (32%) copy_in=0.99 us (6%) sync=1.75 us (10%) wait=5.50 us (33%) copy_out=2.09 us (12%) wipe=0.70 us (4%) book=0.40 us (2%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=12.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=182381 fast=182347 slept=34 irq=34 missed_irq=0 timeouts=0 spurious=0 rearms=182415 presleep=0 poll_us=642499
+dma_profile[dma_irq enc 65536 B x1]: calls=10014 per call: total=147.69 us setup=6.33 us (4%) copy_in=12.41 us (8%) sync=16.81 us (11%) wait=77.84 us (53%) copy_out=25.55 us (17%) wipe=8.20 us (6%) book=0.55 us (0%) | reg_wr=10.0 reg_rd=1.0 reg_rd_in_wait=3.0 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=192395 fast=182347 slept=10048 irq=10048 missed_irq=0 timeouts=0 spurious=0 rearms=202443 presleep=0 poll_us=648480
+dma_profile[aes]: calls=10014 per call: total=147.69 us setup=6.33 us (4%) copy_in=12.41 us (8%) sync=16.81 us (11%) wait=77.84 us (53%) copy_out=25.55 us (17%) wipe=8.20 us (6%) book=0.55 us (0%) | reg_wr=10.0 reg_rd=1.0 reg_rd_in_wait=3.0 sync_calls=3.0 sync_bytes=262272
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_POLL_MODE=predict PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 1024,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_profile[dma_irq enc 1024 B x1]: calls=69104 per call: total=20.11 us setup=10.53 us (52%) copy_in=0.40 us (2%) sync=0.85 us (4%) wait=6.58 us (33%) copy_out=0.89 us (4%) wipe=0.37 us (2%) book=0.48 us (2%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=7.0 sync_calls=3.0 sync_bytes=4224
+dma_irq stats (cumulative): jobs=69104 fast=69104 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=69104 presleep=0 poll_us=368310
+dma_profile[dma_irq enc 4096 B x1]: calls=71977 per call: total=19.32 us setup=6.92 us (36%) copy_in=0.99 us (5%) sync=1.76 us (9%) wait=6.41 us (33%) copy_out=2.10 us (11%) wipe=0.71 us (4%) book=0.43 us (2%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=12.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=141081 fast=141081 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=141081 presleep=0 poll_us=758618
+dma_profile[dma_irq enc 65536 B x1]: calls=12141 per call: total=121.77 us setup=11.14 us (9%) copy_in=12.37 us (10%) sync=16.81 us (14%) wait=47.31 us (39%) copy_out=25.46 us (21%) wipe=8.18 us (7%) book=0.49 us (0%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=122.2 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=153222 fast=153222 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=153222 presleep=0 poll_us=1320483
+dma_profile[aes]: calls=12141 per call: total=121.77 us setup=11.14 us (9%) copy_in=12.37 us (10%) sync=16.81 us (14%) wait=47.31 us (39%) copy_out=25.46 us (21%) wipe=8.18 us (7%) book=0.49 us (0%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=122.2 sync_calls=3.0 sync_bytes=262272
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_POLL_MODE=sleeppoll PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 1024,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_profile[dma_irq enc 1024 B x1]: calls=100002 per call: total=13.55 us setup=6.94 us (51%) copy_in=0.40 us (3%) sync=0.83 us (6%) wait=3.72 us (27%) copy_out=0.88 us (6%) wipe=0.36 us (3%) book=0.43 us (3%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=7.0 sync_calls=3.0 sync_bytes=4224
+dma_irq stats (cumulative): jobs=100002 fast=99976 slept=26 irq=26 missed_irq=0 timeouts=0 spurious=0 rearms=100028 presleep=0 poll_us=272847
+dma_profile[dma_irq enc 4096 B x1]: calls=82595 per call: total=16.67 us setup=5.26 us (32%) copy_in=0.96 us (6%) sync=1.74 us (10%) wait=5.50 us (33%) copy_out=2.09 us (13%) wipe=0.71 us (4%) book=0.40 us (2%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=12.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=182597 fast=182571 slept=26 irq=26 missed_irq=0 timeouts=0 spurious=0 rearms=182623 presleep=0 poll_us=645205
+dma_profile[dma_irq enc 65536 B x1]: calls=13088 per call: total=113.03 us setup=5.69 us (5%) copy_in=12.37 us (11%) sync=16.68 us (15%) wait=44.35 us (39%) copy_out=25.40 us (22%) wipe=8.12 us (7%) book=0.42 us (0%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=121.6 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=195685 fast=195659 slept=26 irq=26 missed_irq=0 timeouts=0 spurious=0 rearms=195711 presleep=0 poll_us=1212509
+dma_profile[aes]: calls=13088 per call: total=113.03 us setup=5.69 us (5%) copy_in=12.37 us (11%) sync=16.68 us (15%) wait=44.35 us (39%) copy_out=25.40 us (22%) wipe=8.12 us (7%) book=0.42 us (0%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=121.6 sync_calls=3.0 sync_bytes=262272
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_POLL_MODE=adaptive PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 1024,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_profile[dma_irq enc 1024 B x1]: calls=68511 per call: total=20.32 us setup=10.52 us (52%) copy_in=0.41 us (2%) sync=0.87 us (4%) wait=6.77 us (33%) copy_out=0.90 us (4%) wipe=0.37 us (2%) book=0.48 us (2%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=7.0 sync_calls=3.0 sync_bytes=4224
+dma_irq stats (cumulative): jobs=68511 fast=68511 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=68511 presleep=0 poll_us=379576
+dma_profile[dma_irq enc 4096 B x1]: calls=55734 per call: total=25.28 us setup=10.66 us (42%) copy_in=0.98 us (4%) sync=1.79 us (7%) wait=8.53 us (34%) copy_out=2.12 us (8%) wipe=0.72 us (3%) book=0.48 us (2%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=12.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=124245 fast=124245 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=124245 presleep=0 poll_us=784835
+dma_profile[dma_irq enc 65536 B x1]: calls=11961 per call: total=123.65 us setup=11.16 us (9%) copy_in=12.55 us (10%) sync=16.84 us (14%) wait=47.75 us (39%) copy_out=26.54 us (21%) wipe=8.30 us (7%) book=0.50 us (0%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=121.7 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=136206 fast=136203 slept=0 irq=3 missed_irq=0 timeouts=0 spurious=0 rearms=136209 presleep=3 poll_us=1340068
+dma_profile[aes]: calls=11961 per call: total=123.65 us setup=11.16 us (9%) copy_in=12.55 us (10%) sync=16.84 us (14%) wait=47.75 us (39%) copy_out=26.54 us (21%) wipe=8.30 us (7%) book=0.50 us (0%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=121.7 sync_calls=3.0 sync_bytes=262272
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_POLL_MODE=poll PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 1024,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_profile[dma_irq enc 1024 B x1]: calls=99528 per call: total=13.64 us setup=7.02 us (51%) copy_in=0.39 us (3%) sync=0.82 us (6%) wait=3.75 us (27%) copy_out=0.88 us (6%) wipe=0.36 us (3%) book=0.43 us (3%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=7.0 sync_calls=3.0 sync_bytes=4224
+dma_irq stats (cumulative): jobs=99528 fast=99528 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=99528 presleep=0 poll_us=274940
+dma_profile[dma_irq enc 4096 B x1]: calls=67087 per call: total=20.79 us setup=7.90 us (38%) copy_in=0.95 us (5%) sync=1.77 us (8%) wait=6.92 us (33%) copy_out=2.10 us (10%) wipe=0.71 us (3%) book=0.44 us (2%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=12.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=166615 fast=166615 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=166615 presleep=0 poll_us=672020
+dma_profile[dma_irq enc 65536 B x1]: calls=12910 per call: total=114.60 us setup=6.64 us (6%) copy_in=12.39 us (11%) sync=16.72 us (15%) wait=44.92 us (39%) copy_out=25.36 us (22%) wipe=8.15 us (7%) book=0.43 us (0%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=121.7 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=179525 fast=179525 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=179525 presleep=0 poll_us=1239007
+dma_profile[aes]: calls=12910 per call: total=114.60 us setup=6.64 us (6%) copy_in=12.39 us (11%) sync=16.72 us (15%) wait=44.92 us (39%) copy_out=25.36 us (22%) wipe=8.15 us (7%) book=0.43 us (0%) | reg_wr=9.0 reg_rd=1.0 reg_rd_in_wait=121.7 sync_calls=3.0 sync_bytes=262272
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_POLL_MODE=irq PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 1024,4096,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_profile[dma_irq enc 1024 B x1]: calls=61855 per call: total=22.63 us setup=5.38 us (24%) copy_in=0.43 us (2%) sync=0.86 us (4%) wait=14.20 us (63%) copy_out=0.90 us (4%) wipe=0.37 us (2%) book=0.49 us (2%) | reg_wr=10.0 reg_rd=1.0 reg_rd_in_wait=3.0 sync_calls=3.0 sync_bytes=4224
+dma_irq stats (cumulative): jobs=61855 fast=67 slept=61788 irq=61788 missed_irq=0 timeouts=0 spurious=0 rearms=123643 presleep=0 poll_us=42439
+dma_profile[dma_irq enc 4096 B x1]: calls=38233 per call: total=37.32 us setup=5.78 us (15%) copy_in=1.05 us (3%) sync=1.82 us (5%) wait=25.26 us (68%) copy_out=2.13 us (6%) wipe=0.74 us (2%) book=0.53 us (1%) | reg_wr=10.0 reg_rd=1.0 reg_rd_in_wait=3.0 sync_calls=3.0 sync_bytes=16512
+dma_irq stats (cumulative): jobs=100088 fast=112 slept=99976 irq=99976 missed_irq=0 timeouts=0 spurious=0 rearms=200064 presleep=0 poll_us=66881
+dma_profile[dma_irq enc 65536 B x1]: calls=10371 per call: total=142.60 us setup=6.28 us (4%) copy_in=12.41 us (9%) sync=16.82 us (12%) wait=72.80 us (51%) copy_out=25.48 us (18%) wipe=8.24 us (6%) book=0.55 us (0%) | reg_wr=10.0 reg_rd=1.0 reg_rd_in_wait=3.0 sync_calls=3.0 sync_bytes=262272
+dma_irq stats (cumulative): jobs=110459 fast=112 slept=110347 irq=110347 missed_irq=0 timeouts=0 spurious=0 rearms=220806 presleep=0 poll_us=73284
+dma_profile[aes]: calls=10371 per call: total=142.60 us setup=6.28 us (4%) copy_in=12.41 us (9%) sync=16.82 us (12%) wait=72.80 us (51%) copy_out=25.48 us (18%) wipe=8.24 us (6%) book=0.55 us (0%) | reg_wr=10.0 reg_rd=1.0 reg_rd_in_wait=3.0 sync_calls=3.0 sync_bytes=262272
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
