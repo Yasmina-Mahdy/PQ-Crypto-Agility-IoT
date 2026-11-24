@@ -1,0 +1,19 @@
+hal: AES engine: lifetime lock /run/aes_gcm_hw.lock is held by another process (Resource temporarily unavailable): this process uses SOFTWARE for it (retrying once per second)
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: lifetime_lock aes_owner=no aes_sw_calls_lock_held_elsewhere=10120 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
+hal_hw_test: N=200 seed=3 (replay: hal_hw_test 200 3)
+libsodium 1.0.23: crypto_aead_aes256gcm_is_available() = 1
+[AXI-Lite] NIST TC13/TC14
+[DMA] NIST TC13/TC14
+throughput (encrypt, no AAD):
+  OpenSSL (software)          16 B :      2.12 MB/s       7.6 us/op
+  HW AXI-Lite                 16 B :      2.31 MB/s       6.9 us/op
+  HW DMA                      16 B :      2.09 MB/s       7.6 us/op
+  OpenSSL (software)        1024 B :    104.14 MB/s       9.8 us/op
+  HW AXI-Lite               1024 B :      6.85 MB/s     149.6 us/op
+  HW DMA                    1024 B :    112.41 MB/s       9.1 us/op
+  OpenSSL (software)       65536 B :    504.86 MB/s     129.8 us/op
+  HW AXI-Lite              65536 B :      7.07 MB/s    9273.4 us/op
+  HW DMA                   65536 B :    581.78 MB/s     112.6 us/op
+RESULT [AXI-Lite]: 808 pass, 0 fail
+RESULT [DMA]: 808 pass, 0 fail

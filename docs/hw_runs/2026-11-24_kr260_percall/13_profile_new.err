@@ -1,0 +1,7 @@
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+keccak_hw profile (fast path): 18000 calls, avg us/call: checks+copy_in 1.15  start_regs 0.65  wait 1.48  finish+copy_out 1.06 | outside those phases: lock+unlock 0.42 (flock syscalls unless single owner)  cache-maintenance 0.97 (counted inside the phases)
+hal_keccak: memory poll: 24738 marker loads, mp_fallbacks=0 (polls that ran out of budget and took the register path)
+keccak_hw profile (fast path): 11254 calls, avg us/call: checks+copy_in 1.27  start_regs 0.68  wait 2.00  finish+copy_out 1.07 | outside those phases: lock+unlock 0.42 (flock syscalls unless single owner)  cache-maintenance 1.21 (counted inside the phases)
+hal_keccak: memory poll: 24986 marker loads, mp_fallbacks=0 (polls that ran out of budget and took the register path)
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=yes keccak_sw_calls_lock_held_elsewhere=0

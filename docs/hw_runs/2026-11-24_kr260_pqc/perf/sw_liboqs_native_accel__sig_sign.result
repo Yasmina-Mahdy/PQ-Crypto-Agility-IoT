@@ -1,0 +1,1 @@
+RESULT,sig_sign,native,keccak_backend=liboqs_native,n=1500,median_us=3973.44,p10_us=1810.89,p90_us=10020.66,min_us=1792.42,max_us=29986.94,failed_calls=0,final_check=pass
