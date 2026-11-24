@@ -18,3 +18,10 @@ Output: calibrate_output.txt, board_config.patch.
 Why AES moved so much: the hardware's fixed cost per call fell from 14.0 us (2026-11-23, per-call flock) to 5.0 us with the lifetime lock and the
 other per-call fixes; raw data: dma_poll 13.0 MB/s vs OpenSSL baseline 12.7 MB/s at 64 B, 3.25 vs 5.12 MB/s at 16 B (2026-11-24_kr260_bench).
 The change itself is on branch tune/kr260-lifetime-lock (separate PR); this branch carries the results only.
+
+## Board re-check after the change (branch tune/kr260-lifetime-lock 783c2d0, board worktree ~/w/tune1124)
+- `hal_hw_test 20 1`: AXI-Lite 88 pass / 0 fail, DMA 88 pass / 0 fail (after_hal_hw_test_20_1.txt).
+- `keccak_board_test`, KECCAK_MIN_HW_BYTES=0 PQ_HW_QUEUE=0 (the documented way to run it): ALL REQUESTED STAGES PASSED (after_keccak_board_test_forced.txt).
+- `keccak_board_test` with default routing fails stage 5 ("HAL did not use the FPGA (hw_calls=1)") because its HAL-layer stage uses inputs below
+  the cut-off; the OLD build (256 B) fails the same way (before_keccak_board_test_default_256.txt), so this is the test's documented requirement
+  (docs/KR260_TUNING_20261123.md: "Board tests that send small Keccak messages need KECCAK_MIN_HW_BYTES=0 (and PQ_HW_QUEUE=0)"), not a regression.
