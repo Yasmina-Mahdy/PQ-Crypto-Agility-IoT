@@ -13,4 +13,4 @@ C3 (single-device end-to-end with --aes-hw), C4 (ESP32 with the new gateway).
 To finish them: someone with the password runs, on the board,
   echo 'ubuntu ALL=(ALL) NOPASSWD: ALL' | sudo tee /etc/sudoers.d/90-pq-bench && sudo chmod 440 /etc/sudoers.d/90-pq-bench
 (or the narrower entry used before, if it was narrower), then the session is rerun; the entry is removed again at the end.
-Board state left: no process of this session running, state file `combined`, board worktree ~/w/stg1124b (removed at wrap-up).
+Part A merged: PR #25, merge commit 3df5858 (checks 69/69). Board state left: no process of this session running, state file `combined`, the session's board worktree removed.
