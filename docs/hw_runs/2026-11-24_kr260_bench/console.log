@@ -1,0 +1,38 @@
+[build] gcc -O2 -Wall ... -> build/pqbench/pqbench  (wolfSSL not found: wolfCrypt rows will be skipped)
+[build] WARNING: unaccelerated deps missing (openssl, liboqs): run tools/build_openssl.sh / tools/build_liboqs.sh. The AES rows are still masked (hal/sw_baseline.c) but are NOT verified; liboqs rows are labelled accelerated.
+Board: kr260_combined | machine aarch64 | HAL software AES backend: openssl | libsodium 1.0.23 | OpenSSL OpenSSL 3.0.13 30 Jan 2024 | wolfSSL not built in | liboqs 0.15.0
+== aes_grid: AES-256-GCM, sizes [16, 64, 256, 1024, 1500, 4096, 65536], sessions [1], variants enc:0:a
+   libsodium         35 rows, 0 skipped cells, 13 s
+   wolfcrypt        skipped: wolfSSL not found at build time (no libwolfssl.a / headers)
+   openssl           35 rows, 0 skipped cells, 11 s
+   openssl_accel     35 rows, 0 skipped cells, 11 s
+   openssl_scalar    35 rows, 0 skipped cells, 11 s
+   axi_lite          35 rows, 0 skipped cells, 11 s
+   dma_poll          35 rows, 0 skipped cells, 11 s
+   dma_irq           35 rows, 0 skipped cells, 11 s
+== openssl_speed: `openssl speed -seconds 1 -bytes N -evp aes-256-gcm`, 1 process and -multi 2
+   openssl_speed          70 rows
+   openssl_speed_accel    70 rows
+   openssl_speed_scalar   70 rows
+== aes_sweeps: AES-256-GCM, sizes [1024, 65536], sessions [1], variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u
+   libsodium         50 rows, 0 skipped cells, 16 s
+   wolfcrypt        skipped: wolfSSL not found at build time (no libwolfssl.a / headers)
+   openssl           50 rows, 0 skipped cells, 15 s
+   openssl_accel     50 rows, 0 skipped cells, 16 s
+   openssl_scalar    50 rows, 0 skipped cells, 15 s
+   axi_lite          50 rows, 0 skipped cells, 15 s
+   dma_poll          50 rows, 0 skipped cells, 15 s
+   dma_irq           50 rows, 0 skipped cells, 15 s
+== keccak: SHA3-256 and SHAKE128 raw hashes (32-byte output), sizes [16, 64, 256, 1024, 1500, 4096, 65536], sessions [1, 4]
+   keccak_sw        140 rows, 0 skipped cells, 48 s
+   keccak_openssl   140 rows, 0 skipped cells, 45 s
+   keccak_hw        140 rows, 0 skipped cells, 44 s
+   keccak_hw_async  140 rows, 0 skipped cells, 44 s
+== pq: ML-KEM-768 (keygen/encaps/decaps) and ML-DSA-65 (keygen/sign/verify), liboqs 0.15.0
+   kem liboqs_sw     15 rows, 0 skipped cells, 5 s
+   kem liboqs_keccak_hw  15 rows, 0 skipped cells, 5 s
+   sig liboqs_sw     15 rows, 0 skipped cells, 5 s
+   sig liboqs_keccak_hw  15 rows, 0 skipped cells, 5 s
+
+Wrote docs/hw_runs/2026-11-24_kr260_bench  (1425 raw rows, 285 summary cells, 4 skipped entries, 600 s)
+EXIT=0
