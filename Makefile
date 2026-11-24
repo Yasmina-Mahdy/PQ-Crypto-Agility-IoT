@@ -62,7 +62,8 @@ SERVER_INCLUDES = \
 LIBDIRS = -L$(SODIUM_LIB) -L$(OQS_LIB)
 
 # ── Shared source groups ──────────────────────────────────────────────────────
-# AES-256-GCM in crypto_api.c goes through the HAL (SW libsodium / HW backends)
+# AES-256-GCM in crypto_api.c goes through the HAL (SW backend: OpenSSL EVP when OpenSSL is compiled in, see HAL_OPENSSL
+# below, libsodium only without it / HW backends)
 HAL_SRCS = \
     hal/hal.c \
     hal/aes_gcm_sw.c \
@@ -70,9 +71,9 @@ HAL_SRCS = \
     hal/aes_gcm_dma.c \
     hal/fpga_personality.c
 
-# Optional OpenSSL software AES-GCM fallback (used only where libsodium's AES-GCM is unavailable, e.g.
-# PYNQ-Z2). HAL_OPENSSL=auto (default): on if <openssl/evp.h> compiles; 0: off, 1: force on.
-# -lcrypto is already in LDFLAGS. Without it the HAL behaves exactly as before.
+# OpenSSL software AES-GCM. When compiled in it is ALWAYS the HAL's software AES (the thesis baseline, OpenSSL EVP with the CPU
+# AES instructions masked; hal/aes_gcm_sw.c), on every board. HAL_OPENSSL=auto (default): on if <openssl/evp.h> compiles;
+# 0: off (the HAL's software AES is then libsodium's), 1: force on. -lcrypto is already in LDFLAGS.
 HAL_OPENSSL ?= auto
 ifeq ($(HAL_OPENSSL),auto)
 HAL_OPENSSL := $(shell echo '\#include <openssl/evp.h>' | $(CC) $(OSSL_INC) -E -x c - >/dev/null 2>&1 && echo 1 || echo 0)

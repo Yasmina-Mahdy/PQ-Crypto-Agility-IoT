@@ -1,6 +1,7 @@
 /*
  * hal/hal.c
- * Routes AES-GCM operations to SW (libsodium) or HW (FPGA) backend.
+ * Routes AES-GCM operations to the SW or the HW (FPGA) backend. SW (aes_gcm_sw.c) is OpenSSL EVP in the baseline builds
+ * (OpenSSL compiled in, -DHAL_SW_AES_OPENSSL: every Makefile build where <openssl/evp.h> exists), libsodium only without OpenSSL.
  * Team C calls hal_aes_gcm_encrypt/decrypt and never knows which ran.
  *
  * BACKEND_HW has two hardware paths that drive the SAME accelerator register
