@@ -12,3 +12,6 @@ E1: record plaintext 256 / 512 / 750 / 1000 / 1351 / 1500 B (payload = record - 
 e1_bulk*.csv (16 / 64 KB as back-to-back maximum records). E3: 100 handshakes, 1 device, classical / PQ, FPGA on / off (e3_handshake.csv),
 plus records at 64 / 1478 B (e3_records.csv). cpu_*.csv: per-core CPU samples. logs.tar.xz: per-process logs. console_attempt1.txt: the first
 attempt stopped at the device build (the worktree had no extern/libsodium; linked to the main checkout's for the second attempt).
+local_patches/: the two local, unpushed commits on top of staging 284243e that this run used (git format-patch): 0001 = d25067a cherry-picked
+(one conflict in gateway.c resolved keeping staging's semantics: a handshake fails only on a negative return), 0002 = the L2STATS_E_DEVS switch.
+`git am` them on 284243e to rebuild the exact tree.
