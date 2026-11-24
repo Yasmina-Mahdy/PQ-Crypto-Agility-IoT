@@ -11,7 +11,7 @@ Times are UTC on the board clock unless marked PC (EET = UTC+2). Hands-off sessi
 | Y10 AES | 18:50 | 18:52 | DONE (first attempt failed at compile: missing -I libsodium): 5 variants x enc/dec x 9 sizes x 3 reps, 0 KAT mismatches |
 | Y11 FPGA cost | 18:55 | 19:00 | DONE: from repo reports, sha256 matches the loaded bitstream; power not measured |
 | Y12 e2e single device | 18:55 | 19:21 | DONE (first try failed: sudo `~` = /root): E1 6 sizes + E3 on/off; PQ handshake p50 166 -> 110 ms |
-| Y13 E4 ramp | 19:21 | | running (FPGA on, then off) |
+| Y13 E4 ramp | 19:21 | 19:36 | DONE: PQ limit 64 (FPGA) vs 32 (no FPGA); classical 64 both; memory never limiting |
 
 ## Choices made alone
 - PR #31/#33 had no CI checks (0 status checks); my own `run_all_checks.sh` runs on the PR branches (70/70) were the "checks green".
