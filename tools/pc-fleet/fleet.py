@@ -543,7 +543,12 @@ RX_STATS = {
                lambda g: "hw=%s bytes=%s failed=%s sw=%s busy=%s" % g),
     "keccak_q": (r"Keccak queue: hw (\d+) \(waited (\d+), avg wait ([\d.]+) us, max ([\d.]+) us\), busy->sw (\d+), small->sw (\d+)",
                  lambda g: "hw=%s waited=%s avg_wait_us=%s max_wait_us=%s busy_sw=%s small_sw=%s" % g),
-    "lifetime_lock": (r"lifetime_lock (.*)$", lambda g: g[0]),
+    "lifetime_lock": (r"lifetime_lock[ =](\S.*?)\s*$", lambda g: g[0]),         # "lifetime_lock=off" since #28
+    # since #28 (staging 9dbaa6e): why HW-eligible calls stayed in software
+    "aes_sw_why": (r"HW sessions in software, why: below cut-off (\d+), busy (\d+), lock held elsewhere (\d+), "
+                   r"failed/detached/unsupported (\d+)", lambda g: "cutoff=%s busy=%s lock_elsewhere=%s failed=%s" % g),
+    "keccak_sw_why": (r"in software, why: below cut-off (\d+), busy or lock held elsewhere (\d+), failed (\d+), "
+                      r"other .*? (\d+)$", lambda g: "cutoff=%s busy_or_lock=%s failed=%s other=%s" % g),
 }
 RX_FPGA_EVENTS = r"hal: hardware backend failed|re-prob|hal_keccak.*(fail|error|re-?prob|fallback)|KAT|known-answer|DMA.*(error|timeout|reset)"
 RX_GW_TIMING = re.compile(r"\[TIMING\] router handshake (ok|FAILED) peer=(\S+) kem=(\S+) sig=(\S+) wall=([\d.]+) ms gateway-cpu=([\d.]+) ms")
@@ -729,8 +734,8 @@ def gw_cols(st):
             "gw_devices_seen": len(names), "gw_distinct_macs": len(macs),
             "gw_names_with_several_macs": sum(1 for s in names.values() if len(s) > 1),
             "gw_exit": st.get("gw_exit"), "gw_resource_errors": " | ".join(st.get("resource_errors", [])),
-            **{k: st.get(k) for k in ("aes_fpga", "aes_sw", "aes_busy_sw", "aes_sw_backend", "aes_q", "keccak", "keccak_q",
-                                      "lifetime_lock")},
+            **{k: st.get(k) for k in ("aes_fpga", "aes_sw", "aes_busy_sw", "aes_sw_backend", "aes_q", "aes_sw_why", "keccak",
+                                      "keccak_q", "keccak_sw_why", "lifetime_lock")},
             "fpga_events": len(st.get("fpga_events") or [])}
 
 
@@ -1163,8 +1168,9 @@ def main():
     ap.add_argument("--no-aes-hw", action="store_true")
     ap.add_argument("--pc-ip", default=None, help="where the board reaches the echo servers (default: route to --board)")
     ap.add_argument("--gw-extra", default="", help="extra gateway arguments")
-    ap.add_argument("--expect-commit", default="origin/staging",
-                    help="the board repo must be at this commit (resolved here; '' = no check). Default origin/staging")
+    ap.add_argument("--expect-commit", default="3a25613",
+                    help="the board repo must be at this commit ('' = no check). Default 3a25613 = staging with #25, the "
+                         "recalibrated cut-offs, #28 (exit HAL counters) and #29 ([TIMING] lines)")
     ap.add_argument("--force", action="store_true", help="continue past a non-'combined' state file / other processes")
     ap.add_argument("--smoke", action="store_true", help="skip the verified=yes check")
     # dry run
