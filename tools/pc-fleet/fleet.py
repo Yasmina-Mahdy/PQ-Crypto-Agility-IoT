@@ -970,8 +970,10 @@ class Step:
         self.fleet.stop()
         self.pc.stop()
         gws = self.gw.summary(t0, t1)
-        st = self.gw.stop()
-        self.srv.stop()
+        try:
+            st = self.gw.stop()
+        finally:
+            self.srv.stop()                               # also when the board cannot be reached (STOP)
         self.out.csv("board_%s.csv" % self.tag, self.gw.samples)
         self.out.csv("pc_%s.csv" % self.tag, self.pc.rows)
         self.out.csv("devices_%s.csv" % self.tag, self.fleet.device_rows())
