@@ -1,0 +1,22 @@
+\begin{table}[t]
+\centering
+\caption{ESP32: time per handshake step (X25519 / Ed25519).}
+\label{tab:l2-esp32-steps}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Step} & \textbf{n} & \textbf{p50 (ms)} & \textbf{p95 (ms)} & \textbf{Max (ms)} \\
+\midrule
+identity & 10 & 71.8 & 79.5 & 81.0 \\
+kem\_keygen & 10 & 31.9 & 33.6 & 33.9 \\
+kem\_decap & 10 & 50.2 & 52.2 & 52.3 \\
+kdf & 10 & 3.3 & 4.7 & 4.9 \\
+cert\_verify & 10 & 64.2 & 67.6 & 67.6 \\
+sign & 10 & 37.3 & 39.4 & 39.4 \\
+verify & 10 & 62.2 & 67.6 & 68.1 \\
+finished & 10 & 0.8 & 1.2 & 1.2 \\
+crypto & 10 & 321.5 & 333.5 & 335.1 \\
+other & 10 & 212.9 & 275.6 & 283.4 \\
+total & 10 & 532.2 & 604.8 & 610.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
