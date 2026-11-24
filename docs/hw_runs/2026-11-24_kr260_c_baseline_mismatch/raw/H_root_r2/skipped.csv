@@ -1,0 +1,2 @@
+section,op,backend,algorithm,size_bytes,sessions,reason
+aes_grid,aes,wolfcrypt,AES-256-GCM,all,all,wolfSSL not found at build time (no libwolfssl.a / headers)

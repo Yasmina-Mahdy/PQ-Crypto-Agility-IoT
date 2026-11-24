@@ -1,0 +1,155 @@
+$ git log --oneline -1; git status --short | grep -v '^??' | head -20   # commit
+4f72349 LOCAL ONLY: L2STATS_E_DEVS selects the E1/E3 device counts
+ T extern/libsodium
+
+$ echo CFLAGS=$CFLAGS; echo LDFLAGS=$LDFLAGS; echo LIBDIRS=$LIBDIRS; echo INCLUDES=$INCLUDES   # build variables
+CFLAGS=-Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW
+LDFLAGS=-Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+LIBDIRS=-L/home/ubuntu/PQ-Crypto-Agility-IoT/extern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib
+INCLUDES=-I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -I/home/ubuntu/PQ-Crypto-Agility-IoT/extern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include
+
+$ env | grep -E '^(PQ_|AES_|KECCAK_|OPENSSL_|L2STATS)' | sort   # environment
+L2STATS_ARGS=--only preflight,e1,e3
+L2STATS_E_DEVS=1
+L2STATS_REBUILD=1
+PQ_BOARD=kr260_combined
+PQ_LIBOQS_PREFIX=/home/ubuntu/pq-deps/aarch64/liboqs
+PQ_OPENSSL_PREFIX=/home/ubuntu/pq-deps/aarch64/openssl
+
+$ ldd build/l2s/rig/gateway   # ldd: libcrypto and liboqs must not come from /usr/lib (absent = static from the prefixes)
+	linux-vdso.so.1 (0x0000eeeb76f5e000)
+	libm.so.6 => /lib/aarch64-linux-gnu/libm.so.6 (0x0000eeeb764b0000)
+	libc.so.6 => /lib/aarch64-linux-gnu/libc.so.6 (0x0000eeeb762f0000)
+	/lib/ld-linux-aarch64.so.1 (0x0000eeeb76f10000)
+
+$ nm build/l2s/rig/gateway | grep -E ' (hal_aes_gcm_sw_encrypt|EVP_aes_256_gcm|oqs_sha3_hw_install|OQS_SHA3_set_callbacks|keccak_sw_[a-z_]+)$' | head   # software AES-GCM / SHA-3 symbols
+0000000000423940 T EVP_aes_256_gcm
+0000000000263e90 T OQS_SHA3_set_callbacks
+00000000000b9324 T hal_aes_gcm_sw_encrypt
+00000000000c6dd4 T keccak_sw_absorb
+00000000000c6f64 T keccak_sw_finalize
+00000000000c7114 T keccak_sw_hash
+00000000000c6c7c T keccak_sw_init
+00000000000c7020 T keccak_sw_squeeze
+00000000000d4768 T oqs_sha3_hw_install
+
+$ bash tools/check_no_cpu_crypto.sh --allow '^NEVER$' build/l2s/rig/gateway | awk '/VIOLATION/{print $2}' | sort | uniq -c | sort -rn | head -80; true   # CPU crypto instructions (strict: nothing allowed; see the allow-list check below)
+      1 vpsm4_ex_xts_encrypt_gb
+      1 vpsm4_ex_xts_encrypt
+      1 vpsm4_ex_encrypt
+      1 vpsm4_ex_ecb_encrypt
+      1 vpsm4_ex_decrypt
+      1 vpsm4_ex_ctr32_encrypt_blocks
+      1 vpsm4_ex_cbc_encrypt
+      1 unroll8_eor3_aes_gcm_enc_256_kernel
+      1 unroll8_eor3_aes_gcm_enc_192_kernel
+      1 unroll8_eor3_aes_gcm_enc_128_kernel
+      1 unroll8_eor3_aes_gcm_dec_256_kernel
+      1 unroll8_eor3_aes_gcm_dec_192_kernel
+      1 unroll8_eor3_aes_gcm_dec_128_kernel
+      1 sm4_v8_set_encrypt_key
+      1 sm4_v8_set_decrypt_key
+      1 sm4_v8_encrypt
+      1 sm4_v8_ecb_encrypt
+      1 sm4_v8_decrypt
+      1 sm4_v8_ctr32_encrypt_blocks
+      1 sm4_v8_cbc_encrypt
+      1 sha512_block_armv8
+      1 sha256_block_armv8
+      1 sha1_block_armv8
+      1 pqov_uov_V_pkc_skc_neon_ov_publicmap
+      1 pqov_uov_V_pkc_skc_neon_gf256mat_prod_neon
+      1 pqov_uov_V_pkc_skc_neon_gf256mat_back_substitute_neon
+      1 pqov_uov_V_pkc_skc_neon_batch_quad_trimat_eval_gf256
+      1 pqov_uov_V_pkc_neon_ov_publicmap
+      1 pqov_uov_V_pkc_neon_gf256mat_prod_neon
+      1 pqov_uov_V_pkc_neon_gf256mat_back_substitute_neon
+      1 pqov_uov_V_pkc_neon_batch_quad_trimat_eval_gf256
+      1 pqov_uov_V_neon_ov_publicmap
+      1 pqov_uov_V_neon_gf256mat_prod_neon
+      1 pqov_uov_V_neon_gf256mat_back_substitute_neon
+      1 pqov_uov_V_neon_batch_quad_trimat_eval_gf256
+      1 pqov_uov_Is_pkc_skc_neon_gf256mat_prod_neon
+      1 pqov_uov_Is_pkc_skc_neon_gf256mat_back_substitute_neon
+      1 pqov_uov_Is_pkc_neon_gf256mat_prod_neon
+      1 pqov_uov_Is_pkc_neon_gf256mat_back_substitute_neon
+      1 pqov_uov_Is_neon_gf256mat_prod_neon
+      1 pqov_uov_Is_neon_gf256mat_back_substitute_neon
+      1 pqov_uov_Ip_pkc_skc_neon_ov_publicmap
+      1 pqov_uov_Ip_pkc_skc_neon_gf256mat_prod_neon
+      1 pqov_uov_Ip_pkc_skc_neon_gf256mat_back_substitute_neon
+      1 pqov_uov_Ip_pkc_skc_neon_batch_quad_trimat_eval_gf256
+      1 pqov_uov_Ip_pkc_neon_ov_publicmap
+      1 pqov_uov_Ip_pkc_neon_gf256mat_prod_neon
+      1 pqov_uov_Ip_pkc_neon_gf256mat_back_substitute_neon
+      1 pqov_uov_Ip_pkc_neon_batch_quad_trimat_eval_gf256
+      1 pqov_uov_Ip_neon_ov_publicmap
+      1 pqov_uov_Ip_neon_gf256mat_prod_neon
+      1 pqov_uov_Ip_neon_gf256mat_back_substitute_neon
+      1 pqov_uov_Ip_neon_batch_quad_trimat_eval_gf256
+      1 pqov_uov_III_pkc_skc_neon_ov_publicmap
+      1 pqov_uov_III_pkc_skc_neon_gf256mat_prod_neon
+      1 pqov_uov_III_pkc_skc_neon_gf256mat_back_substitute_neon
+      1 pqov_uov_III_pkc_skc_neon_batch_quad_trimat_eval_gf256
+      1 pqov_uov_III_pkc_neon_ov_publicmap
+      1 pqov_uov_III_pkc_neon_gf256mat_prod_neon
+      1 pqov_uov_III_pkc_neon_gf256mat_back_substitute_neon
+      1 pqov_uov_III_pkc_neon_batch_quad_trimat_eval_gf256
+      1 pqov_uov_III_neon_ov_publicmap
+      1 pqov_uov_III_neon_gf256mat_prod_neon
+      1 pqov_uov_III_neon_gf256mat_back_substitute_neon
+      1 pqov_uov_III_neon_batch_quad_trimat_eval_gf256
+      1 pfx_encrypt
+      1 pfx_decrypt
+      1 ossl_hwsm3_block_data_order
+      1 ndx_encrypt
+      1 ndx_decrypt
+      1 nd_encrypt
+      1 nd_decrypt
+      1 gf256mat_block3_prod_lazy
+      1 gf256mat_block2_prod_lazy
+      1 gf256mat_block1_prod_lazy
+      1 gcm_init_v8
+      1 gcm_gmult_v8
+      1 gcm_ghash_v8_4x
+      1 gcm_ghash_v8
+      1 expand_key
+
+$ bash tools/check_no_cpu_crypto.sh --allow '^NEVER$' build/l2s/rig/gateway | awk '/VIOLATION/{print $2}' | sort -u | grep -Ev '^(aes_v8_|_?vpsm4_|sm4_v8_|sha(1|256|512)_block_armv8|gcm_(init|gmult|ghash)_v8|aes_gcm_(enc|dec)_|unroll8_eor3_|ossl_hwsm3|_armv8_|ChaCha20_ctr32_sve|ChaCha20_|poly1305_|keccak1600_|SHA3_|KeccakF1600|pqov_|gf256mat_|crypto_aead_aes256gcm_|encrypt$|decrypt$|encrypt_detached|decrypt_detached|expand_key|pfx_|ndx?_|nd_|\.)' ; echo '(end)'   # instructions outside the allow-list (must be empty)
+VIOLATIONS
+(end)
+
+$ grep -ln crypto_aead_aes256gcm gateway.c session-management/*.c Crypto/src/*.c hal/*.c | grep -v aes_gcm_sw.c; echo '(end)'   # libsodium AES-GCM callers in the gateway sources (only hal/aes_gcm_sw.c's test hook may name it)
+hal/hal_hw_test.c
+(end)
+
+$ cat /run/pq_fpga_personality; ls -la /run/pq_fpga_personality   # FPGA state file
+combined
+-rw-r--r-- 1 root root 9 Nov 24 10:41 /run/pq_fpga_personality
+
+$ cat /sys/kernel/debug/clk/pl0_ref/clk_rate 2>/dev/null || true   # PL clock
+99999999
+
+$ ps -eo pid,user,etime,args | grep -Ei 'gateway|server|bench|pqbench|l2_device|device_dev|hw_concurrent|keccak|aes' | grep -v grep || true   # processes using crypto on the board (must be none but ours)
+     75 root           28:51 [zynqmp-aes.0-engine]
+  19991 root           02:48 /bin/sh -c CC="gcc" CFLAGS="-Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW" CA_ENV="" L2_SRCS="session-management/l2_stream.c session-management/l2_link.c" WOLFSSL_ROOT="/home/ubuntu/.cache/pq-crypto-agility-iot/wolfssl-src" \ INCLUDES="-I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -I/home/ubuntu/PQ-Crypto-Agility-IoT/extern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include" SERVER_INCLUDES="-I. -I./session-management -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -I/home/ubuntu/PQ-Crypto-Agility-IoT/extern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include" LIBDIRS="-L/home/ubuntu/PQ-Crypto-Agility-IoT/extern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib" LDFLAGS="-Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm" \ CRYPTO_SRCS="Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c    hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c" RISK_SRCS="risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c" \ TRUST_CORE_SRCS="trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c" TRUST_ANCHOR_SRC="trust/src/trust_anchor.c" TRUST_CAPI_SRCS="trust/src/trust_backend_cryptoapi.c trust/src/cert_verify.c" \ TRUST_PORT_SRC="trust/port/posix/trust_port_posix.c" \ python3 tools/l2stats/run.py e2e --only preflight,e1,e3
+
+$ ulimit -n; ulimit -u; sysctl net.unix.max_dgram_qlen kernel.threads-max kernel.pid_max vm.max_map_count   # limits
+65536
+/bin/sh: 1: ulimit: Illegal option -u
+net.unix.max_dgram_qlen = 512
+kernel.threads-max = 24286
+kernel.pid_max = 4194304
+vm.max_map_count = 1048576
+
+$ uname -a; nproc; free -m   # board
+Linux kria 6.8.0-1036-xilinx #37-Ubuntu SMP PREEMPT_DYNAMIC Tue Aug 25 06:57:06 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux
+4
+               total        used        free      shared  buff/cache   available
+Mem:            3901         449        2643           3         980        3451
+Swap:              0           0           0
+
+gateway start-up:
+  [pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+  [pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=ON OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off
+exit statistics: {'aes_fpga': 0, 'aes_sw': 0, 'aes_busy_sw': 0, 'aes_sw_backend': 'openssl', 'aes_q': 'hw=0 waited=0 avg_wait_us=0.0 max_wait_us=0.0 busy_sw=0 small_sw=0', 'keccak': 'hw=126 bytes=131926 failed=0 sw=1589 busy=0', 'keccak_q': 'hw=126 waited=0 avg_wait_us=0.0 max_wait_us=0.0 busy_sw=0 small_sw=0', 'lifetime_lock': 'aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=yes keccak_sw_calls_lock_held_elsewhere=0', 'fpga_events': 1}

@@ -1,0 +1,25 @@
+14:03:14 reset -> {'ok': True}
+14:03:22 run 1 -> {'ok': True, 'error': None}
+   status running waiting_for=['kind=session_open device=Client-Node-01', 'kind=stream_accept device=Client-Node-01 type=device-heartbeat mode=classical']
+   status done waiting_for=None
+STEP 1 Connect device 1 · classical stream           status=done outcome=null error=None dur_ms=677
+   gateway status: {"gateway_up": true, "gateway_why": "gateway running on the KR260", "sessions": 1, "streams": {"classical": 1, "pq": 0, "held": 0, "refused": 0}, "jev": {"on": true, "status": "idle", "labelled": 0}, "fact": {"text": "ESP32-01 stream 1 device-heartbeat: accepted on Classical session", "kind": "strea
+14:03:26 run 2 -> {'ok': True, 'error': None}
+   status done waiting_for=None
+STEP 2 Device 1 · 2nd stream (stays classical)       status=done outcome=null error=None dur_ms=160
+   gateway status: {"gateway_up": true, "gateway_why": "gateway running on the KR260", "sessions": 1, "streams": {"classical": 2, "pq": 0, "held": 0, "refused": 0}, "jev": {"on": true, "status": "idle", "labelled": 0}, "fact": {"text": "ESP32-01 stream 2 battery-sensor-diagnostics: accepted on Classical session", "kin
+14:03:29 run 3 -> {'ok': True, 'error': None}
+   status running waiting_for=['kind=rekey_done device=Client-Node-01 kem=pq', 'kind=stream_accept device=Client-Node-01 type=ecg-waveform-stream mode=pq']
+   status done waiting_for=None
+STEP 3 Device 1 · new stream → PQ escalation         status=done outcome=null error=None dur_ms=510
+   gateway status: {"gateway_up": true, "gateway_why": "gateway running on the KR260", "sessions": 1, "streams": {"classical": 0, "pq": 3, "held": 0, "refused": 0}, "jev": {"on": true, "status": "idle", "labelled": 0}, "fact": {"text": "ESP32-01 stream 3 ecg-waveform-stream: accepted on PQ session", "kind": "stream_ac
+14:03:34 run 4 -> {'ok': True, 'error': None}
+   status running waiting_for=['kind=stream_pending device=Client-Node-02', 'kind=jev_start', 'kind=stream_open device=Client-Node-02 reason=label_ready']
+   status failed waiting_for=None
+STEP 4 Device 2 · unknown type → JEV                 status=failed outcome=null error=ESP32-02: handshake failed: E (54133633) l2spike: handshake failed: i/o error or timeout (-1) dur_ms=452
+   gateway status: {"gateway_up": true, "gateway_why": "gateway running on the KR260", "sessions": 1, "streams": {"classical": 0, "pq": 3, "held": 0, "refused": 0}, "jev": {"on": true, "status": "idle", "labelled": 0}, "fact": {"text": "ESP32-01 stream 3 ecg-waveform-stream: accepted on PQ session", "kind": "stream_ac
+14:03:38 run 5 -> {'ok': True, 'error': None}
+   status running waiting_for=['kind=stream_refused device=Client-Node-03 reason_code=peer_cannot_pq']
+   status failed waiting_for=None
+STEP 5 Device 3 · refused (no PQ support)            status=failed outcome=null error=ESP32-03: handshake failed: E (52988060) l2spike: handshake failed: i/o error or timeout (-1) dur_ms=1269
+   gateway status: {"gateway_up": true, "gateway_why": "gateway running on the KR260", "sessions": 1, "streams": {"classical": 0, "pq": 3, "held": 0, "refused": 0}, "jev": {"on": true, "status": "idle", "labelled": 0}, "fact": {"text": "ESP32-01 stream 3 ecg-waveform-stream: accepted on PQ session", "kind": "stream_ac

@@ -1,0 +1,30 @@
+H_root round 1 rc=0
+D_root round 1 rc=0
+D_root_c2 round 1 rc=0
+D_user round 1 rc=255
+D_user_c2 round 1 rc=255
+H_root round 2 rc=0
+D_root round 2 rc=0
+D_root_c2 round 2 rc=0
+D_user round 2 rc=255
+D_user_c2 round 2 rc=255
+{'variant': 'D_root_c2_r1', 'size': 16, 'MBps_median': 7.63, 'MBps_min': 7.58, 'MBps_max': 7.63, 'process_instructions': 7457812986.0, 'process_cycles': 6318181299.0, 'IPC': 1.18, 'effective_GHz': 1.333}
+{'variant': 'D_root_c2_r2', 'size': 16, 'MBps_median': 7.56, 'MBps_min': 7.52, 'MBps_max': 7.57, 'process_instructions': 7436748196.0, 'process_cycles': 6321471145.0, 'IPC': 1.176, 'effective_GHz': 1.333}
+{'variant': 'D_root_r1', 'size': 16, 'MBps_median': 7.6, 'MBps_min': 7.58, 'MBps_max': 7.62, 'process_instructions': 7446010930.0, 'process_cycles': 6315560403.0, 'IPC': 1.179, 'effective_GHz': 1.333}
+{'variant': 'D_root_r2', 'size': 16, 'MBps_median': 7.6, 'MBps_min': 7.51, 'MBps_max': 7.62, 'process_instructions': 7444981048.0, 'process_cycles': 6316795477.0, 'IPC': 1.179, 'effective_GHz': 1.333}
+{'variant': 'H_root_r1', 'size': 16, 'MBps_median': 7.62, 'MBps_min': 7.58, 'MBps_max': 7.62, 'process_instructions': '', 'process_cycles': '', 'IPC': '', 'effective_GHz': ''}
+{'variant': 'H_root_r2', 'size': 16, 'MBps_median': 7.62, 'MBps_min': 7.59, 'MBps_max': 7.64, 'process_instructions': '', 'process_cycles': '', 'IPC': '', 'effective_GHz': ''}
+{'variant': 'D_root_c2_r1', 'size': 1024, 'MBps_median': 29.07, 'MBps_min': 29.01, 'MBps_max': 29.09, 'process_instructions': 7457812986.0, 'process_cycles': 6318181299.0, 'IPC': 1.18, 'effective_GHz': 1.333}
+{'variant': 'D_root_c2_r2', 'size': 1024, 'MBps_median': 29.06, 'MBps_min': 28.98, 'MBps_max': 29.07, 'process_instructions': 7436748196.0, 'process_cycles': 6321471145.0, 'IPC': 1.176, 'effective_GHz': 1.333}
+{'variant': 'D_root_r1', 'size': 1024, 'MBps_median': 29.01, 'MBps_min': 28.98, 'MBps_max': 29.02, 'process_instructions': 7446010930.0, 'process_cycles': 6315560403.0, 'IPC': 1.179, 'effective_GHz': 1.333}
+{'variant': 'D_root_r2', 'size': 1024, 'MBps_median': 29.02, 'MBps_min': 28.98, 'MBps_max': 29.02, 'process_instructions': 7444981048.0, 'process_cycles': 6316795477.0, 'IPC': 1.179, 'effective_GHz': 1.333}
+{'variant': 'H_root_r1', 'size': 1024, 'MBps_median': 29.02, 'MBps_min': 29.0, 'MBps_max': 29.03, 'process_instructions': '', 'process_cycles': '', 'IPC': '', 'effective_GHz': ''}
+{'variant': 'H_root_r2', 'size': 1024, 'MBps_median': 29.02, 'MBps_min': 29.01, 'MBps_max': 29.03, 'process_instructions': '', 'process_cycles': '', 'IPC': '', 'effective_GHz': ''}
+{'variant': 'D_root_c2_r1', 'size': 65536, 'MBps_median': 28.44, 'MBps_min': 28.39, 'MBps_max': 28.45, 'process_instructions': 7457812986.0, 'process_cycles': 6318181299.0, 'IPC': 1.18, 'effective_GHz': 1.333}
+{'variant': 'D_root_c2_r2', 'size': 65536, 'MBps_median': 28.43, 'MBps_min': 28.42, 'MBps_max': 28.43, 'process_instructions': 7436748196.0, 'process_cycles': 6321471145.0, 'IPC': 1.176, 'effective_GHz': 1.333}
+{'variant': 'D_root_r1', 'size': 65536, 'MBps_median': 28.42, 'MBps_min': 28.34, 'MBps_max': 28.44, 'process_instructions': 7446010930.0, 'process_cycles': 6315560403.0, 'IPC': 1.179, 'effective_GHz': 1.333}
+{'variant': 'D_root_r2', 'size': 65536, 'MBps_median': 28.43, 'MBps_min': 28.39, 'MBps_max': 28.45, 'process_instructions': 7444981048.0, 'process_cycles': 6316795477.0, 'IPC': 1.179, 'effective_GHz': 1.333}
+{'variant': 'H_root_r1', 'size': 65536, 'MBps_median': 28.44, 'MBps_min': 28.43, 'MBps_max': 28.49, 'process_instructions': '', 'process_cycles': '', 'IPC': '', 'effective_GHz': ''}
+{'variant': 'H_root_r2', 'size': 65536, 'MBps_median': 28.45, 'MBps_min': 28.45, 'MBps_max': 28.46, 'process_instructions': '', 'process_cycles': '', 'IPC': '', 'effective_GHz': ''}
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
