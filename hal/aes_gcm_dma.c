@@ -195,7 +195,7 @@ static int dev_open(dma_dev_t *d) {
         int forced; char why[96], cwhy[96];
         d->cached = cached_mode_decide(board, &forced, why, sizeof why);
         d->fast_copy = !d->cached && fast_copy_decide(board, cwhy, sizeof cwhy);
-        cached_mode_report(d->cached, d->fast_copy, d->cached || !d->fast_copy ? why : cwhy);
+        cached_mode_report(d->cached, d->fast_copy, d->cached || !(d->fast_copy || strstr(cwhy, "forced")) ? why : cwhy);
     }
     uint32_t id = aes_gcm_sim_read(AES_REG_ID);          /* read once per open in the sim (harmless) */
     d->version = aes_gcm_sim_read(AES_REG_VERSION); d->id_class = pq_aes_id_classify(id);
@@ -306,7 +306,7 @@ static int dev_init_locked(void) {
     }
     char cwhy[96];
     const int fast_copy = !cached && fast_copy_decide(board, cwhy, sizeof cwhy);
-    cached_mode_report(cached, fast_copy, cached || !fast_copy ? why : cwhy);
+    cached_mode_report(cached, fast_copy, cached || !(fast_copy || strstr(cwhy, "forced")) ? why : cwhy);
 
     int fd = open("/dev/mem", O_RDWR | O_SYNC | O_CLOEXEC);
     if (fd < 0) {
