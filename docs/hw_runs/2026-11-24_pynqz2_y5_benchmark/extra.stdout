@@ -1,0 +1,12 @@
+Board: pynqz2 | machine armv7l | HAL software AES backend: openssl | libsodium 1.0.22 | OpenSSL OpenSSL 3.5.5 27 Jan 2026 | wolfSSL 5.9.4 | liboqs 0.15.0
+== aes_grid: AES-256-GCM, sizes [16, 64, 256, 1024, 4096, 16384, 65536], sessions [1, 2], variants enc:0:a
+   libsodium        skipped: crypto_aead_aes256gcm_is_available()==0: this CPU has no AES/PCLMUL instructions
+   wolfcrypt         70 rows, 0 skipped cells, 22 s
+   openssl           70 rows, 0 skipped cells, 22 s
+   openssl_accel     70 rows, 0 skipped cells, 22 s
+   openssl_scalar    70 rows, 0 skipped cells, 22 s
+   axi_lite          70 rows, 0 skipped cells, 22 s
+   dma_poll          70 rows, 0 skipped cells, 21 s
+   dma_irq          skipped: no UIO device named "aes_dma" in /sys/class/uio (present: uio1=fabric uio0=audio-codec-ctrl); /sys/class/uio has 2 node(s): uio1=fabric uio0=audio-codec-ctrl (the .dtbo must give the AES DMA interrupt node linux;uio-name = "aes_dma"; or set AES_GCM_UIO)
+
+Wrote /home/xilinx/results/y5/extra_copy_word  (420 raw rows, 84 summary cells, 2 skipped entries, 131 s)
