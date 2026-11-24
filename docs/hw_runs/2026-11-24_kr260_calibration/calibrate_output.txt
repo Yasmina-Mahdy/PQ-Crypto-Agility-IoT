@@ -1,0 +1,4 @@
+board           engine  primary sw row   hardware path(s) used     crossover B  model hw / sw (fixed us + us per KiB)
+kr260_combined  AES     openssl          dma_poll                           64  hw 5.01+1.66  sw 2.48+40.87  (fit err 5% / 5%)
+kr260_combined  KECCAK  keccak_sw        keccak_hw                         288  hw 3.60+1.09  sw 1.26+12.52  (fit err 4% / 19%)
+patch written to /tmp/claude-1001/-home-group01-Desktop-PQ-Crypto-Agility-IoT/8c3885e0-1644-4bc2-8938-b60c441d7079/scratchpad/calib.patch (git apply it from the repo root)
