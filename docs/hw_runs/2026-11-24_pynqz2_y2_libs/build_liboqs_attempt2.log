@@ -1,0 +1,1334 @@
+Tue Nov 24 03:52:45 PM UTC 2026
+/home/xilinx/pq-deps/src/liboqs-0.15.0.tar.gz: OK
+-- The C compiler identification is GNU 11.2.0
+-- The ASM compiler identification is GNU
+-- Found assembler: /usr/bin/cc
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Performing Test CC_SUPPORTS_WA_NOEXECSTACK
+-- Performing Test CC_SUPPORTS_WA_NOEXECSTACK - Success
+-- Performing Test LD_SUPPORTS_WL_Z_NOEXECSTACK
+-- Performing Test LD_SUPPORTS_WL_Z_NOEXECSTACK - Success
+CMake Warning at .CMake/compiler_opts.cmake:73 (message):
+  Setting OQS_OPT_TARGET=AUTO may not produce optimized code on this system.
+Call Stack (most recent call first):
+  CMakeLists.txt:190 (include)
+
+
+-- Looking for pthread.h
+-- Looking for pthread.h - found
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE  
+-- Alg enablement unchanged
+-- Looking for getentropy
+-- Looking for getentropy - found
+-- Looking for getentropy
+-- Looking for getentropy - found
+-- Looking for aligned_alloc
+-- Looking for aligned_alloc - found
+-- Looking for posix_memalign
+-- Looking for posix_memalign - found
+-- Looking for memalign
+-- Looking for memalign - found
+-- Looking for explicit_bzero
+-- Looking for explicit_bzero - found
+-- Looking for explicit_memset
+-- Looking for explicit_memset - not found
+-- Looking for memset_s
+-- Looking for memset_s - not found
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/xilinx/pq-deps/src/liboqs-0.15.0-build-armv7
+[  0%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/slh_dsa_c/sha2_256.c.o
+[  0%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/slh_dsa_c/sha2_512.c.o
+[  0%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/slh_dsa_c/sha3_api.c.o
+[  0%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/slh_dsa_c/sha3_f1600.c.o
+[  0%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/slh_dsa_c/slh_dsa.c.o
+[  0%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/slh_dsa_c/slh_prehash.c.o
+[  0%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/slh_dsa_c/slh_sha2.c.o
+[  0%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/slh_dsa_c/slh_shake.c.o
+[  1%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_224/slh_dsa_sha2_224_prehash_sha2_128f.c.o
+[  1%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_224/slh_dsa_sha2_224_prehash_sha2_128s.c.o
+[  1%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_224/slh_dsa_sha2_224_prehash_sha2_192f.c.o
+[  1%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_224/slh_dsa_sha2_224_prehash_sha2_192s.c.o
+[  1%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_224/slh_dsa_sha2_224_prehash_sha2_256f.c.o
+[  1%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_224/slh_dsa_sha2_224_prehash_sha2_256s.c.o
+[  1%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_224/slh_dsa_sha2_224_prehash_shake_128f.c.o
+[  1%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_224/slh_dsa_sha2_224_prehash_shake_128s.c.o
+[  1%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_224/slh_dsa_sha2_224_prehash_shake_192f.c.o
+[  1%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_224/slh_dsa_sha2_224_prehash_shake_192s.c.o
+[  1%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_224/slh_dsa_sha2_224_prehash_shake_256f.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_224/slh_dsa_sha2_224_prehash_shake_256s.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_256/slh_dsa_sha2_256_prehash_sha2_128f.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_256/slh_dsa_sha2_256_prehash_sha2_128s.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_256/slh_dsa_sha2_256_prehash_sha2_192f.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_256/slh_dsa_sha2_256_prehash_sha2_192s.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_256/slh_dsa_sha2_256_prehash_sha2_256f.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_256/slh_dsa_sha2_256_prehash_sha2_256s.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_256/slh_dsa_sha2_256_prehash_shake_128f.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_256/slh_dsa_sha2_256_prehash_shake_128s.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_256/slh_dsa_sha2_256_prehash_shake_192f.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_256/slh_dsa_sha2_256_prehash_shake_192s.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_256/slh_dsa_sha2_256_prehash_shake_256f.c.o
+[  3%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_256/slh_dsa_sha2_256_prehash_shake_256s.c.o
+[  3%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_384/slh_dsa_sha2_384_prehash_sha2_128f.c.o
+[  3%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_384/slh_dsa_sha2_384_prehash_sha2_128s.c.o
+[  3%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_384/slh_dsa_sha2_384_prehash_sha2_192f.c.o
+[  3%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_384/slh_dsa_sha2_384_prehash_sha2_192s.c.o
+[  3%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_384/slh_dsa_sha2_384_prehash_sha2_256f.c.o
+[  3%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_384/slh_dsa_sha2_384_prehash_sha2_256s.c.o
+[  3%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_384/slh_dsa_sha2_384_prehash_shake_128f.c.o
+[  3%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_384/slh_dsa_sha2_384_prehash_shake_128s.c.o
+[  3%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_384/slh_dsa_sha2_384_prehash_shake_192f.c.o
+[  3%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_384/slh_dsa_sha2_384_prehash_shake_192s.c.o
+[  4%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_384/slh_dsa_sha2_384_prehash_shake_256f.c.o
+[  4%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_384/slh_dsa_sha2_384_prehash_shake_256s.c.o
+[  4%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512/slh_dsa_sha2_512_prehash_sha2_128f.c.o
+[  4%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512/slh_dsa_sha2_512_prehash_sha2_128s.c.o
+[  4%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512/slh_dsa_sha2_512_prehash_sha2_192f.c.o
+[  4%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512/slh_dsa_sha2_512_prehash_sha2_192s.c.o
+[  4%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512/slh_dsa_sha2_512_prehash_sha2_256f.c.o
+[  4%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512/slh_dsa_sha2_512_prehash_sha2_256s.c.o
+[  4%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512/slh_dsa_sha2_512_prehash_shake_128f.c.o
+[  4%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512/slh_dsa_sha2_512_prehash_shake_128s.c.o
+[  4%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512/slh_dsa_sha2_512_prehash_shake_192f.c.o
+[  4%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512/slh_dsa_sha2_512_prehash_shake_192s.c.o
+[  5%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512/slh_dsa_sha2_512_prehash_shake_256f.c.o
+[  5%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512/slh_dsa_sha2_512_prehash_shake_256s.c.o
+[  5%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_224/slh_dsa_sha2_512_224_prehash_sha2_128f.c.o
+[  5%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_224/slh_dsa_sha2_512_224_prehash_sha2_128s.c.o
+[  5%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_224/slh_dsa_sha2_512_224_prehash_sha2_192f.c.o
+[  5%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_224/slh_dsa_sha2_512_224_prehash_sha2_192s.c.o
+[  5%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_224/slh_dsa_sha2_512_224_prehash_sha2_256f.c.o
+[  5%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_224/slh_dsa_sha2_512_224_prehash_sha2_256s.c.o
+[  5%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_224/slh_dsa_sha2_512_224_prehash_shake_128f.c.o
+[  5%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_224/slh_dsa_sha2_512_224_prehash_shake_128s.c.o
+[  5%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_224/slh_dsa_sha2_512_224_prehash_shake_192f.c.o
+[  6%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_224/slh_dsa_sha2_512_224_prehash_shake_192s.c.o
+[  6%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_224/slh_dsa_sha2_512_224_prehash_shake_256f.c.o
+[  6%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_224/slh_dsa_sha2_512_224_prehash_shake_256s.c.o
+[  6%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_256/slh_dsa_sha2_512_256_prehash_sha2_128f.c.o
+[  6%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_256/slh_dsa_sha2_512_256_prehash_sha2_128s.c.o
+[  6%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_256/slh_dsa_sha2_512_256_prehash_sha2_192f.c.o
+[  6%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_256/slh_dsa_sha2_512_256_prehash_sha2_192s.c.o
+[  6%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_256/slh_dsa_sha2_512_256_prehash_sha2_256f.c.o
+[  6%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_256/slh_dsa_sha2_512_256_prehash_sha2_256s.c.o
+[  6%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_256/slh_dsa_sha2_512_256_prehash_shake_128f.c.o
+[  6%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_256/slh_dsa_sha2_512_256_prehash_shake_128s.c.o
+[  6%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_256/slh_dsa_sha2_512_256_prehash_shake_192f.c.o
+[  7%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_256/slh_dsa_sha2_512_256_prehash_shake_192s.c.o
+[  7%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_256/slh_dsa_sha2_512_256_prehash_shake_256f.c.o
+[  7%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_512_256/slh_dsa_sha2_512_256_prehash_shake_256s.c.o
+[  7%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_224/slh_dsa_sha3_224_prehash_sha2_128f.c.o
+[  7%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_224/slh_dsa_sha3_224_prehash_sha2_128s.c.o
+[  7%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_224/slh_dsa_sha3_224_prehash_sha2_192f.c.o
+[  7%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_224/slh_dsa_sha3_224_prehash_sha2_192s.c.o
+[  7%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_224/slh_dsa_sha3_224_prehash_sha2_256f.c.o
+[  7%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_224/slh_dsa_sha3_224_prehash_sha2_256s.c.o
+[  7%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_224/slh_dsa_sha3_224_prehash_shake_128f.c.o
+[  7%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_224/slh_dsa_sha3_224_prehash_shake_128s.c.o
+[  8%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_224/slh_dsa_sha3_224_prehash_shake_192f.c.o
+[  8%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_224/slh_dsa_sha3_224_prehash_shake_192s.c.o
+[  8%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_224/slh_dsa_sha3_224_prehash_shake_256f.c.o
+[  8%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_224/slh_dsa_sha3_224_prehash_shake_256s.c.o
+[  8%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_256/slh_dsa_sha3_256_prehash_sha2_128f.c.o
+[  8%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_256/slh_dsa_sha3_256_prehash_sha2_128s.c.o
+[  8%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_256/slh_dsa_sha3_256_prehash_sha2_192f.c.o
+[  8%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_256/slh_dsa_sha3_256_prehash_sha2_192s.c.o
+[  8%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_256/slh_dsa_sha3_256_prehash_sha2_256f.c.o
+[  8%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_256/slh_dsa_sha3_256_prehash_sha2_256s.c.o
+[  8%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_256/slh_dsa_sha3_256_prehash_shake_128f.c.o
+[  8%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_256/slh_dsa_sha3_256_prehash_shake_128s.c.o
+[  9%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_256/slh_dsa_sha3_256_prehash_shake_192f.c.o
+[  9%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_256/slh_dsa_sha3_256_prehash_shake_192s.c.o
+[  9%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_256/slh_dsa_sha3_256_prehash_shake_256f.c.o
+[  9%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_256/slh_dsa_sha3_256_prehash_shake_256s.c.o
+[  9%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_384/slh_dsa_sha3_384_prehash_sha2_128f.c.o
+[  9%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_384/slh_dsa_sha3_384_prehash_sha2_128s.c.o
+[  9%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_384/slh_dsa_sha3_384_prehash_sha2_192f.c.o
+[  9%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_384/slh_dsa_sha3_384_prehash_sha2_192s.c.o
+[  9%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_384/slh_dsa_sha3_384_prehash_sha2_256f.c.o
+[  9%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_384/slh_dsa_sha3_384_prehash_sha2_256s.c.o
+[  9%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_384/slh_dsa_sha3_384_prehash_shake_128f.c.o
+[ 10%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_384/slh_dsa_sha3_384_prehash_shake_128s.c.o
+[ 10%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_384/slh_dsa_sha3_384_prehash_shake_192f.c.o
+[ 10%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_384/slh_dsa_sha3_384_prehash_shake_192s.c.o
+[ 10%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_384/slh_dsa_sha3_384_prehash_shake_256f.c.o
+[ 10%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_384/slh_dsa_sha3_384_prehash_shake_256s.c.o
+[ 10%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_512/slh_dsa_sha3_512_prehash_sha2_128f.c.o
+[ 10%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_512/slh_dsa_sha3_512_prehash_sha2_128s.c.o
+[ 10%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_512/slh_dsa_sha3_512_prehash_sha2_192f.c.o
+[ 10%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_512/slh_dsa_sha3_512_prehash_sha2_192s.c.o
+[ 10%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_512/slh_dsa_sha3_512_prehash_sha2_256f.c.o
+[ 10%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_512/slh_dsa_sha3_512_prehash_sha2_256s.c.o
+[ 10%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_512/slh_dsa_sha3_512_prehash_shake_128f.c.o
+[ 11%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_512/slh_dsa_sha3_512_prehash_shake_128s.c.o
+[ 11%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_512/slh_dsa_sha3_512_prehash_shake_192f.c.o
+[ 11%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_512/slh_dsa_sha3_512_prehash_shake_192s.c.o
+[ 11%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_512/slh_dsa_sha3_512_prehash_shake_256f.c.o
+[ 11%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha3_512/slh_dsa_sha3_512_prehash_shake_256s.c.o
+[ 11%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_128/slh_dsa_shake_128_prehash_sha2_128f.c.o
+[ 11%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_128/slh_dsa_shake_128_prehash_sha2_128s.c.o
+[ 11%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_128/slh_dsa_shake_128_prehash_sha2_192f.c.o
+[ 11%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_128/slh_dsa_shake_128_prehash_sha2_192s.c.o
+[ 11%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_128/slh_dsa_shake_128_prehash_sha2_256f.c.o
+[ 11%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_128/slh_dsa_shake_128_prehash_sha2_256s.c.o
+[ 12%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_128/slh_dsa_shake_128_prehash_shake_128f.c.o
+[ 12%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_128/slh_dsa_shake_128_prehash_shake_128s.c.o
+[ 12%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_128/slh_dsa_shake_128_prehash_shake_192f.c.o
+[ 12%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_128/slh_dsa_shake_128_prehash_shake_192s.c.o
+[ 12%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_128/slh_dsa_shake_128_prehash_shake_256f.c.o
+[ 12%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_128/slh_dsa_shake_128_prehash_shake_256s.c.o
+[ 12%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_256/slh_dsa_shake_256_prehash_sha2_128f.c.o
+[ 12%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_256/slh_dsa_shake_256_prehash_sha2_128s.c.o
+[ 12%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_256/slh_dsa_shake_256_prehash_sha2_192f.c.o
+[ 12%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_256/slh_dsa_shake_256_prehash_sha2_192s.c.o
+[ 12%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_256/slh_dsa_shake_256_prehash_sha2_256f.c.o
+[ 12%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_256/slh_dsa_shake_256_prehash_sha2_256s.c.o
+[ 13%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_256/slh_dsa_shake_256_prehash_shake_128f.c.o
+[ 13%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_256/slh_dsa_shake_256_prehash_shake_128s.c.o
+[ 13%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_256/slh_dsa_shake_256_prehash_shake_192f.c.o
+[ 13%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_256/slh_dsa_shake_256_prehash_shake_192s.c.o
+[ 13%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_256/slh_dsa_shake_256_prehash_shake_256f.c.o
+[ 13%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_shake_256/slh_dsa_shake_256_prehash_shake_256s.c.o
+[ 13%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/pure/slh_dsa_pure_sha2_128f.c.o
+[ 13%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/pure/slh_dsa_pure_sha2_128s.c.o
+[ 13%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/pure/slh_dsa_pure_sha2_192f.c.o
+[ 13%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/pure/slh_dsa_pure_sha2_192s.c.o
+[ 13%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/pure/slh_dsa_pure_sha2_256f.c.o
+[ 14%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/pure/slh_dsa_pure_sha2_256s.c.o
+[ 14%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/pure/slh_dsa_pure_shake_128f.c.o
+[ 14%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/pure/slh_dsa_pure_shake_128s.c.o
+[ 14%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/pure/slh_dsa_pure_shake_192f.c.o
+[ 14%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/pure/slh_dsa_pure_shake_192s.c.o
+[ 14%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/pure/slh_dsa_pure_shake_256f.c.o
+[ 14%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/pure/slh_dsa_pure_shake_256s.c.o
+[ 14%] Built target slh_dsa_c
+[ 14%] Building C object src/common/CMakeFiles/common.dir/aes/aes_impl.c.o
+[ 14%] Building C object src/common/CMakeFiles/common.dir/aes/aes_c.c.o
+[ 14%] Building C object src/common/CMakeFiles/common.dir/aes/aes.c.o
+[ 14%] Building C object src/common/CMakeFiles/common.dir/sha2/sha2_impl.c.o
+[ 14%] Building C object src/common/CMakeFiles/common.dir/sha2/sha2_c.c.o
+[ 14%] Building C object src/common/CMakeFiles/common.dir/sha2/sha2.c.o
+[ 14%] Building C object src/common/CMakeFiles/common.dir/sha3/xkcp_sha3.c.o
+[ 15%] Building C object src/common/CMakeFiles/common.dir/sha3/xkcp_sha3x4.c.o
+[ 15%] Building C object src/common/CMakeFiles/common.dir/sha3/sha3.c.o
+[ 15%] Building C object src/common/CMakeFiles/common.dir/sha3/sha3x4.c.o
+[ 15%] Building C object src/common/CMakeFiles/common.dir/common.c.o
+[ 15%] Building C object src/common/CMakeFiles/common.dir/pqclean_shims/fips202.c.o
+[ 15%] Building C object src/common/CMakeFiles/common.dir/pqclean_shims/fips202x4.c.o
+[ 15%] Building C object src/common/CMakeFiles/common.dir/rand/rand.c.o
+[ 15%] Built target common
+[ 15%] Building C object src/common/sha3/xkcp_low/CMakeFiles/xkcp_low_keccakp_1600_plain64.dir/KeccakP-1600/plain-64bits/KeccakP-1600-opt64.c.o
+[ 15%] Built target xkcp_low_keccakp_1600_plain64
+[ 16%] Building C object src/common/sha3/xkcp_low/CMakeFiles/xkcp_low_keccakp_1600times4_serial.dir/KeccakP-1600times4/serial/KeccakP-1600-times4-on1.c.o
+[ 16%] Built target xkcp_low_keccakp_1600times4_serial
+[ 16%] Building C object src/kem/frodokem/CMakeFiles/frodokem.dir/kem_frodokem640aes.c.o
+[ 16%] Building C object src/kem/frodokem/CMakeFiles/frodokem.dir/external/frodo640aes.c.o
+[ 16%] Building C object src/kem/frodokem/CMakeFiles/frodokem.dir/kem_frodokem640shake.c.o
+[ 16%] Building C object src/kem/frodokem/CMakeFiles/frodokem.dir/external/frodo640shake.c.o
+[ 16%] Building C object src/kem/frodokem/CMakeFiles/frodokem.dir/kem_frodokem976aes.c.o
+[ 16%] Building C object src/kem/frodokem/CMakeFiles/frodokem.dir/external/frodo976aes.c.o
+[ 16%] Building C object src/kem/frodokem/CMakeFiles/frodokem.dir/kem_frodokem976shake.c.o
+[ 16%] Building C object src/kem/frodokem/CMakeFiles/frodokem.dir/external/frodo976shake.c.o
+[ 16%] Building C object src/kem/frodokem/CMakeFiles/frodokem.dir/kem_frodokem1344aes.c.o
+[ 16%] Building C object src/kem/frodokem/CMakeFiles/frodokem.dir/external/frodo1344aes.c.o
+[ 16%] Building C object src/kem/frodokem/CMakeFiles/frodokem.dir/kem_frodokem1344shake.c.o
+[ 17%] Building C object src/kem/frodokem/CMakeFiles/frodokem.dir/external/frodo1344shake.c.o
+[ 17%] Built target frodokem
+[ 17%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/kem_ntruprime_sntrup761.c.o
+[ 17%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_core_inv3sntrup761.c.o
+[ 18%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_core_invsntrup761.c.o
+[ 18%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_core_mult3sntrup761.c.o
+[ 18%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_core_multsntrup761.c.o
+[ 18%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_core_scale3sntrup761.c.o
+[ 18%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_core_weightsntrup761.c.o
+[ 18%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_core_wforcesntrup761.c.o
+[ 18%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_decode_761x1531.c.o
+[ 18%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_decode_761x3.c.o
+[ 18%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_decode_761x4591.c.o
+[ 18%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_decode_761xint16.c.o
+[ 18%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_decode_761xint32.c.o
+[ 18%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_encode_761x1531.c.o
+[ 19%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_encode_761x1531round.c.o
+[ 19%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_encode_761x3.c.o
+[ 19%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_encode_761x4591.c.o
+[ 19%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_encode_761xfreeze3.c.o
+[ 19%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_encode_761xint16.c.o
+[ 19%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_encode_int16.c.o
+[ 19%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_sort_int32.c.o
+[ 19%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_sort_uint32.c.o
+[ 19%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/crypto_verify_1039.c.o
+[ 19%] Building C object src/kem/ntruprime/CMakeFiles/ntruprime_sntrup761_clean.dir/pqclean_sntrup761_clean/kem.c.o
+[ 19%] Built target ntruprime_sntrup761_clean
+[ 19%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048509_clean.dir/kem_ntru_hps2048509.c.o
+[ 19%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048509_clean.dir/pqclean_ntruhps2048509_clean/cmov.c.o
+[ 19%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048509_clean.dir/pqclean_ntruhps2048509_clean/crypto_sort_int32.c.o
+[ 19%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048509_clean.dir/pqclean_ntruhps2048509_clean/kem.c.o
+[ 19%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048509_clean.dir/pqclean_ntruhps2048509_clean/owcpa.c.o
+[ 19%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048509_clean.dir/pqclean_ntruhps2048509_clean/pack3.c.o
+[ 19%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048509_clean.dir/pqclean_ntruhps2048509_clean/packq.c.o
+[ 19%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048509_clean.dir/pqclean_ntruhps2048509_clean/poly.c.o
+[ 19%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048509_clean.dir/pqclean_ntruhps2048509_clean/poly_lift.c.o
+[ 20%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048509_clean.dir/pqclean_ntruhps2048509_clean/poly_mod.c.o
+[ 20%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048509_clean.dir/pqclean_ntruhps2048509_clean/poly_r2_inv.c.o
+[ 20%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048509_clean.dir/pqclean_ntruhps2048509_clean/poly_rq_mul.c.o
+[ 20%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048509_clean.dir/pqclean_ntruhps2048509_clean/poly_s3_inv.c.o
+[ 20%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048509_clean.dir/pqclean_ntruhps2048509_clean/sample.c.o
+[ 20%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048509_clean.dir/pqclean_ntruhps2048509_clean/sample_iid.c.o
+[ 20%] Built target ntru_hps2048509_clean
+[ 20%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048677_clean.dir/kem_ntru_hps2048677.c.o
+[ 20%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048677_clean.dir/pqclean_ntruhps2048677_clean/cmov.c.o
+[ 20%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048677_clean.dir/pqclean_ntruhps2048677_clean/crypto_sort_int32.c.o
+[ 20%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048677_clean.dir/pqclean_ntruhps2048677_clean/kem.c.o
+[ 20%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048677_clean.dir/pqclean_ntruhps2048677_clean/owcpa.c.o
+[ 20%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048677_clean.dir/pqclean_ntruhps2048677_clean/pack3.c.o
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048677_clean.dir/pqclean_ntruhps2048677_clean/packq.c.o
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048677_clean.dir/pqclean_ntruhps2048677_clean/poly.c.o
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048677_clean.dir/pqclean_ntruhps2048677_clean/poly_lift.c.o
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048677_clean.dir/pqclean_ntruhps2048677_clean/poly_mod.c.o
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048677_clean.dir/pqclean_ntruhps2048677_clean/poly_r2_inv.c.o
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048677_clean.dir/pqclean_ntruhps2048677_clean/poly_rq_mul.c.o
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048677_clean.dir/pqclean_ntruhps2048677_clean/poly_s3_inv.c.o
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048677_clean.dir/pqclean_ntruhps2048677_clean/sample.c.o
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps2048677_clean.dir/pqclean_ntruhps2048677_clean/sample_iid.c.o
+[ 21%] Built target ntru_hps2048677_clean
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps4096821_clean.dir/kem_ntru_hps4096821.c.o
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps4096821_clean.dir/pqclean_ntruhps4096821_clean/cmov.c.o
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps4096821_clean.dir/pqclean_ntruhps4096821_clean/crypto_sort_int32.c.o
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps4096821_clean.dir/pqclean_ntruhps4096821_clean/kem.c.o
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps4096821_clean.dir/pqclean_ntruhps4096821_clean/owcpa.c.o
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps4096821_clean.dir/pqclean_ntruhps4096821_clean/pack3.c.o
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps4096821_clean.dir/pqclean_ntruhps4096821_clean/packq.c.o
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps4096821_clean.dir/pqclean_ntruhps4096821_clean/poly.c.o
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps4096821_clean.dir/pqclean_ntruhps4096821_clean/poly_lift.c.o
+[ 21%] Building C object src/kem/ntru/CMakeFiles/ntru_hps4096821_clean.dir/pqclean_ntruhps4096821_clean/poly_mod.c.o
+[ 22%] Building C object src/kem/ntru/CMakeFiles/ntru_hps4096821_clean.dir/pqclean_ntruhps4096821_clean/poly_r2_inv.c.o
+[ 22%] Building C object src/kem/ntru/CMakeFiles/ntru_hps4096821_clean.dir/pqclean_ntruhps4096821_clean/poly_rq_mul.c.o
+[ 22%] Building C object src/kem/ntru/CMakeFiles/ntru_hps4096821_clean.dir/pqclean_ntruhps4096821_clean/poly_s3_inv.c.o
+[ 22%] Building C object src/kem/ntru/CMakeFiles/ntru_hps4096821_clean.dir/pqclean_ntruhps4096821_clean/sample.c.o
+[ 22%] Building C object src/kem/ntru/CMakeFiles/ntru_hps4096821_clean.dir/pqclean_ntruhps4096821_clean/sample_iid.c.o
+[ 22%] Built target ntru_hps4096821_clean
+[ 22%] Building C object src/kem/ntru/CMakeFiles/ntru_hps40961229_clean.dir/kem_ntru_hps40961229.c.o
+[ 22%] Building C object src/kem/ntru/CMakeFiles/ntru_hps40961229_clean.dir/pqclean_ntruhps40961229_clean/cmov.c.o
+[ 23%] Building C object src/kem/ntru/CMakeFiles/ntru_hps40961229_clean.dir/pqclean_ntruhps40961229_clean/crypto_sort_int32.c.o
+[ 23%] Building C object src/kem/ntru/CMakeFiles/ntru_hps40961229_clean.dir/pqclean_ntruhps40961229_clean/kem.c.o
+[ 23%] Building C object src/kem/ntru/CMakeFiles/ntru_hps40961229_clean.dir/pqclean_ntruhps40961229_clean/owcpa.c.o
+[ 23%] Building C object src/kem/ntru/CMakeFiles/ntru_hps40961229_clean.dir/pqclean_ntruhps40961229_clean/pack3.c.o
+[ 23%] Building C object src/kem/ntru/CMakeFiles/ntru_hps40961229_clean.dir/pqclean_ntruhps40961229_clean/packq.c.o
+[ 23%] Building C object src/kem/ntru/CMakeFiles/ntru_hps40961229_clean.dir/pqclean_ntruhps40961229_clean/poly.c.o
+[ 23%] Building C object src/kem/ntru/CMakeFiles/ntru_hps40961229_clean.dir/pqclean_ntruhps40961229_clean/poly_lift.c.o
+[ 23%] Building C object src/kem/ntru/CMakeFiles/ntru_hps40961229_clean.dir/pqclean_ntruhps40961229_clean/poly_mod.c.o
+[ 23%] Building C object src/kem/ntru/CMakeFiles/ntru_hps40961229_clean.dir/pqclean_ntruhps40961229_clean/poly_r2_inv.c.o
+[ 23%] Building C object src/kem/ntru/CMakeFiles/ntru_hps40961229_clean.dir/pqclean_ntruhps40961229_clean/poly_rq_mul.c.o
+[ 23%] Building C object src/kem/ntru/CMakeFiles/ntru_hps40961229_clean.dir/pqclean_ntruhps40961229_clean/poly_s3_inv.c.o
+[ 23%] Building C object src/kem/ntru/CMakeFiles/ntru_hps40961229_clean.dir/pqclean_ntruhps40961229_clean/sample.c.o
+[ 24%] Building C object src/kem/ntru/CMakeFiles/ntru_hps40961229_clean.dir/pqclean_ntruhps40961229_clean/sample_iid.c.o
+[ 24%] Built target ntru_hps40961229_clean
+[ 24%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss701_clean.dir/kem_ntru_hrss701.c.o
+[ 24%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss701_clean.dir/pqclean_ntruhrss701_clean/cmov.c.o
+[ 24%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss701_clean.dir/pqclean_ntruhrss701_clean/kem.c.o
+[ 24%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss701_clean.dir/pqclean_ntruhrss701_clean/owcpa.c.o
+[ 24%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss701_clean.dir/pqclean_ntruhrss701_clean/pack3.c.o
+[ 25%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss701_clean.dir/pqclean_ntruhrss701_clean/packq.c.o
+[ 25%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss701_clean.dir/pqclean_ntruhrss701_clean/poly.c.o
+[ 25%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss701_clean.dir/pqclean_ntruhrss701_clean/poly_lift.c.o
+[ 25%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss701_clean.dir/pqclean_ntruhrss701_clean/poly_mod.c.o
+[ 25%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss701_clean.dir/pqclean_ntruhrss701_clean/poly_r2_inv.c.o
+[ 25%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss701_clean.dir/pqclean_ntruhrss701_clean/poly_rq_mul.c.o
+[ 25%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss701_clean.dir/pqclean_ntruhrss701_clean/poly_s3_inv.c.o
+[ 25%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss701_clean.dir/pqclean_ntruhrss701_clean/sample.c.o
+[ 25%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss701_clean.dir/pqclean_ntruhrss701_clean/sample_iid.c.o
+[ 25%] Built target ntru_hrss701_clean
+[ 25%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss1373_clean.dir/kem_ntru_hrss1373.c.o
+[ 25%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss1373_clean.dir/pqclean_ntruhrss1373_clean/cmov.c.o
+[ 25%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss1373_clean.dir/pqclean_ntruhrss1373_clean/kem.c.o
+[ 25%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss1373_clean.dir/pqclean_ntruhrss1373_clean/owcpa.c.o
+[ 25%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss1373_clean.dir/pqclean_ntruhrss1373_clean/pack3.c.o
+[ 25%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss1373_clean.dir/pqclean_ntruhrss1373_clean/packq.c.o
+[ 25%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss1373_clean.dir/pqclean_ntruhrss1373_clean/poly.c.o
+[ 26%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss1373_clean.dir/pqclean_ntruhrss1373_clean/poly_lift.c.o
+[ 26%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss1373_clean.dir/pqclean_ntruhrss1373_clean/poly_mod.c.o
+[ 26%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss1373_clean.dir/pqclean_ntruhrss1373_clean/poly_r2_inv.c.o
+[ 26%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss1373_clean.dir/pqclean_ntruhrss1373_clean/poly_rq_mul.c.o
+[ 26%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss1373_clean.dir/pqclean_ntruhrss1373_clean/poly_s3_inv.c.o
+[ 26%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss1373_clean.dir/pqclean_ntruhrss1373_clean/sample.c.o
+[ 26%] Building C object src/kem/ntru/CMakeFiles/ntru_hrss1373_clean.dir/pqclean_ntruhrss1373_clean/sample_iid.c.o
+[ 26%] Built target ntru_hrss1373_clean
+[ 26%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/kem_classic_mceliece_348864.c.o
+[ 26%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/aes256ctr.c.o
+[ 26%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/benes.c.o
+[ 26%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/bm.c.o
+[ 26%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/controlbits.c.o
+[ 26%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/crypto_int16.c.o
+[ 26%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/crypto_int32.c.o
+[ 26%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/crypto_uint16.c.o
+[ 26%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/crypto_uint32.c.o
+[ 26%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/crypto_uint64.c.o
+[ 26%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/decrypt.c.o
+[ 27%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/encrypt.c.o
+[ 27%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/gf.c.o
+[ 27%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/operations.c.o
+[ 27%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/pk_gen.c.o
+[ 27%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/root.c.o
+[ 27%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/sk_gen.c.o
+[ 27%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/synd.c.o
+[ 27%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/transpose.c.o
+[ 27%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864_clean.dir/pqclean_mceliece348864_clean/util.c.o
+[ 27%] Built target classic_mceliece_348864_clean
+[ 27%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/kem_classic_mceliece_348864f.c.o
+[ 27%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/aes256ctr.c.o
+[ 27%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/benes.c.o
+[ 28%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/bm.c.o
+[ 28%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/controlbits.c.o
+[ 28%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/crypto_int16.c.o
+[ 28%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/crypto_int32.c.o
+[ 28%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/crypto_uint16.c.o
+[ 28%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/crypto_uint32.c.o
+[ 28%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/crypto_uint64.c.o
+[ 28%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/decrypt.c.o
+[ 28%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/encrypt.c.o
+[ 28%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/gf.c.o
+[ 28%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/operations.c.o
+[ 29%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/pk_gen.c.o
+[ 29%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/root.c.o
+[ 29%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/sk_gen.c.o
+[ 29%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/synd.c.o
+[ 29%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/transpose.c.o
+[ 29%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_348864f_clean.dir/pqclean_mceliece348864f_clean/util.c.o
+[ 29%] Built target classic_mceliece_348864f_clean
+[ 29%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/kem_classic_mceliece_460896.c.o
+[ 29%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/aes256ctr.c.o
+[ 29%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/benes.c.o
+[ 29%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/bm.c.o
+[ 29%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/controlbits.c.o
+[ 29%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/crypto_int16.c.o
+[ 30%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/crypto_int32.c.o
+[ 30%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/crypto_uint16.c.o
+[ 30%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/crypto_uint32.c.o
+[ 30%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/crypto_uint64.c.o
+[ 30%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/decrypt.c.o
+[ 30%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/encrypt.c.o
+[ 30%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/gf.c.o
+[ 30%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/operations.c.o
+[ 30%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/pk_gen.c.o
+[ 30%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/root.c.o
+[ 30%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/sk_gen.c.o
+[ 31%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/synd.c.o
+[ 31%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/transpose.c.o
+[ 31%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896_clean.dir/pqclean_mceliece460896_clean/util.c.o
+[ 31%] Built target classic_mceliece_460896_clean
+[ 31%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/kem_classic_mceliece_460896f.c.o
+[ 31%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/aes256ctr.c.o
+[ 31%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/benes.c.o
+[ 31%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/bm.c.o
+[ 31%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/controlbits.c.o
+[ 31%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/crypto_int16.c.o
+[ 31%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/crypto_int32.c.o
+[ 31%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/crypto_uint16.c.o
+[ 31%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/crypto_uint32.c.o
+[ 32%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/crypto_uint64.c.o
+[ 32%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/decrypt.c.o
+[ 32%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/encrypt.c.o
+[ 32%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/gf.c.o
+[ 32%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/operations.c.o
+[ 32%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/pk_gen.c.o
+[ 32%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/root.c.o
+[ 32%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/sk_gen.c.o
+[ 32%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/synd.c.o
+[ 32%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/transpose.c.o
+[ 32%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_460896f_clean.dir/pqclean_mceliece460896f_clean/util.c.o
+[ 32%] Built target classic_mceliece_460896f_clean
+[ 33%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/kem_classic_mceliece_6688128.c.o
+[ 33%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/aes256ctr.c.o
+[ 33%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/benes.c.o
+[ 33%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/bm.c.o
+[ 33%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/controlbits.c.o
+[ 33%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/crypto_int16.c.o
+[ 33%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/crypto_int32.c.o
+[ 33%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/crypto_uint16.c.o
+[ 33%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/crypto_uint32.c.o
+[ 33%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/crypto_uint64.c.o
+[ 33%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/decrypt.c.o
+[ 33%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/encrypt.c.o
+[ 34%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/gf.c.o
+[ 34%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/operations.c.o
+[ 34%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/pk_gen.c.o
+[ 34%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/root.c.o
+[ 34%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/sk_gen.c.o
+[ 34%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/synd.c.o
+[ 34%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/transpose.c.o
+[ 34%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128_clean.dir/pqclean_mceliece6688128_clean/util.c.o
+[ 34%] Built target classic_mceliece_6688128_clean
+[ 34%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/kem_classic_mceliece_6688128f.c.o
+[ 34%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/aes256ctr.c.o
+[ 34%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/benes.c.o
+[ 35%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/bm.c.o
+[ 35%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/controlbits.c.o
+[ 35%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/crypto_int16.c.o
+[ 35%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/crypto_int32.c.o
+[ 35%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/crypto_uint16.c.o
+[ 35%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/crypto_uint32.c.o
+[ 35%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/crypto_uint64.c.o
+[ 35%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/decrypt.c.o
+[ 35%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/encrypt.c.o
+[ 35%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/gf.c.o
+[ 35%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/operations.c.o
+[ 35%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/pk_gen.c.o
+[ 36%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/root.c.o
+[ 36%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/sk_gen.c.o
+[ 36%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/synd.c.o
+[ 36%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/transpose.c.o
+[ 36%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6688128f_clean.dir/pqclean_mceliece6688128f_clean/util.c.o
+[ 36%] Built target classic_mceliece_6688128f_clean
+[ 36%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/kem_classic_mceliece_6960119.c.o
+[ 36%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/aes256ctr.c.o
+[ 36%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/benes.c.o
+[ 36%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/bm.c.o
+[ 36%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/controlbits.c.o
+[ 36%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/crypto_int16.c.o
+[ 37%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/crypto_int32.c.o
+[ 37%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/crypto_uint16.c.o
+[ 37%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/crypto_uint32.c.o
+[ 37%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/crypto_uint64.c.o
+[ 37%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/decrypt.c.o
+[ 37%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/encrypt.c.o
+[ 37%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/gf.c.o
+[ 37%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/operations.c.o
+[ 37%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/pk_gen.c.o
+[ 37%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/root.c.o
+[ 37%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/sk_gen.c.o
+[ 37%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/synd.c.o
+[ 38%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/transpose.c.o
+[ 38%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119_clean.dir/pqclean_mceliece6960119_clean/util.c.o
+[ 38%] Built target classic_mceliece_6960119_clean
+[ 38%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/kem_classic_mceliece_6960119f.c.o
+[ 38%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/aes256ctr.c.o
+[ 38%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/benes.c.o
+[ 38%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/bm.c.o
+[ 38%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/controlbits.c.o
+[ 38%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/crypto_int16.c.o
+[ 38%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/crypto_int32.c.o
+[ 38%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/crypto_uint16.c.o
+[ 38%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/crypto_uint32.c.o
+[ 39%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/crypto_uint64.c.o
+[ 39%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/decrypt.c.o
+[ 39%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/encrypt.c.o
+[ 39%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/gf.c.o
+[ 39%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/operations.c.o
+[ 39%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/pk_gen.c.o
+[ 39%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/root.c.o
+[ 39%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/sk_gen.c.o
+[ 39%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/synd.c.o
+[ 39%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/transpose.c.o
+[ 39%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_6960119f_clean.dir/pqclean_mceliece6960119f_clean/util.c.o
+[ 39%] Built target classic_mceliece_6960119f_clean
+[ 39%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/kem_classic_mceliece_8192128.c.o
+[ 40%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/aes256ctr.c.o
+[ 40%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/benes.c.o
+[ 40%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/bm.c.o
+[ 40%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/controlbits.c.o
+[ 40%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/crypto_int16.c.o
+[ 40%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/crypto_int32.c.o
+[ 40%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/crypto_uint16.c.o
+[ 40%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/crypto_uint32.c.o
+[ 40%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/crypto_uint64.c.o
+[ 40%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/decrypt.c.o
+[ 40%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/encrypt.c.o
+[ 41%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/gf.c.o
+[ 41%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/operations.c.o
+[ 41%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/pk_gen.c.o
+[ 41%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/root.c.o
+[ 41%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/sk_gen.c.o
+[ 41%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/synd.c.o
+[ 41%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/transpose.c.o
+[ 41%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128_clean.dir/pqclean_mceliece8192128_clean/util.c.o
+[ 41%] Built target classic_mceliece_8192128_clean
+[ 41%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/kem_classic_mceliece_8192128f.c.o
+[ 41%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/aes256ctr.c.o
+[ 41%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/benes.c.o
+[ 41%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/bm.c.o
+[ 42%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/controlbits.c.o
+[ 42%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/crypto_int16.c.o
+[ 42%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/crypto_int32.c.o
+[ 42%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/crypto_uint16.c.o
+[ 42%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/crypto_uint32.c.o
+[ 42%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/crypto_uint64.c.o
+[ 42%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/decrypt.c.o
+[ 42%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/encrypt.c.o
+[ 42%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/gf.c.o
+[ 42%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/operations.c.o
+[ 42%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/pk_gen.c.o
+[ 43%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/root.c.o
+[ 43%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/sk_gen.c.o
+[ 43%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/synd.c.o
+[ 43%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/transpose.c.o
+[ 43%] Building C object src/kem/classic_mceliece/CMakeFiles/classic_mceliece_8192128f_clean.dir/pqclean_mceliece8192128f_clean/util.c.o
+[ 43%] Built target classic_mceliece_8192128f_clean
+[ 44%] Building C object src/kem/kyber/CMakeFiles/kyber_512_ref.dir/kem_kyber_512.c.o
+[ 44%] Building C object src/kem/kyber/CMakeFiles/kyber_512_ref.dir/pqcrystals-kyber_kyber512_ref/cbd.c.o
+[ 44%] Building C object src/kem/kyber/CMakeFiles/kyber_512_ref.dir/pqcrystals-kyber_kyber512_ref/indcpa.c.o
+[ 44%] Building C object src/kem/kyber/CMakeFiles/kyber_512_ref.dir/pqcrystals-kyber_kyber512_ref/kem.c.o
+[ 44%] Building C object src/kem/kyber/CMakeFiles/kyber_512_ref.dir/pqcrystals-kyber_kyber512_ref/ntt.c.o
+[ 44%] Building C object src/kem/kyber/CMakeFiles/kyber_512_ref.dir/pqcrystals-kyber_kyber512_ref/poly.c.o
+[ 44%] Building C object src/kem/kyber/CMakeFiles/kyber_512_ref.dir/pqcrystals-kyber_kyber512_ref/polyvec.c.o
+[ 44%] Building C object src/kem/kyber/CMakeFiles/kyber_512_ref.dir/pqcrystals-kyber_kyber512_ref/reduce.c.o
+[ 44%] Building C object src/kem/kyber/CMakeFiles/kyber_512_ref.dir/pqcrystals-kyber_kyber512_ref/symmetric-shake.c.o
+[ 44%] Building C object src/kem/kyber/CMakeFiles/kyber_512_ref.dir/pqcrystals-kyber_kyber512_ref/verify.c.o
+[ 44%] Built target kyber_512_ref
+[ 44%] Building C object src/kem/kyber/CMakeFiles/kyber_768_ref.dir/kem_kyber_768.c.o
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_768_ref.dir/pqcrystals-kyber_kyber768_ref/cbd.c.o
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_768_ref.dir/pqcrystals-kyber_kyber768_ref/indcpa.c.o
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_768_ref.dir/pqcrystals-kyber_kyber768_ref/kem.c.o
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_768_ref.dir/pqcrystals-kyber_kyber768_ref/ntt.c.o
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_768_ref.dir/pqcrystals-kyber_kyber768_ref/poly.c.o
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_768_ref.dir/pqcrystals-kyber_kyber768_ref/polyvec.c.o
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_768_ref.dir/pqcrystals-kyber_kyber768_ref/reduce.c.o
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_768_ref.dir/pqcrystals-kyber_kyber768_ref/symmetric-shake.c.o
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_768_ref.dir/pqcrystals-kyber_kyber768_ref/verify.c.o
+[ 45%] Built target kyber_768_ref
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_1024_ref.dir/kem_kyber_1024.c.o
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_1024_ref.dir/pqcrystals-kyber_kyber1024_ref/cbd.c.o
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_1024_ref.dir/pqcrystals-kyber_kyber1024_ref/indcpa.c.o
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_1024_ref.dir/pqcrystals-kyber_kyber1024_ref/kem.c.o
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_1024_ref.dir/pqcrystals-kyber_kyber1024_ref/ntt.c.o
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_1024_ref.dir/pqcrystals-kyber_kyber1024_ref/poly.c.o
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_1024_ref.dir/pqcrystals-kyber_kyber1024_ref/polyvec.c.o
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_1024_ref.dir/pqcrystals-kyber_kyber1024_ref/reduce.c.o
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_1024_ref.dir/pqcrystals-kyber_kyber1024_ref/symmetric-shake.c.o
+[ 45%] Building C object src/kem/kyber/CMakeFiles/kyber_1024_ref.dir/pqcrystals-kyber_kyber1024_ref/verify.c.o
+[ 45%] Built target kyber_1024_ref
+[ 45%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_512_ref.dir/kem_ml_kem_512.c.o
+[ 45%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_512_ref.dir/mlkem-native_ml-kem-512_ref/mlkem/src/compress.c.o
+[ 45%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_512_ref.dir/mlkem-native_ml-kem-512_ref/mlkem/src/debug.c.o
+[ 45%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_512_ref.dir/mlkem-native_ml-kem-512_ref/mlkem/src/indcpa.c.o
+[ 46%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_512_ref.dir/mlkem-native_ml-kem-512_ref/mlkem/src/kem.c.o
+[ 46%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_512_ref.dir/mlkem-native_ml-kem-512_ref/mlkem/src/poly.c.o
+[ 46%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_512_ref.dir/mlkem-native_ml-kem-512_ref/mlkem/src/poly_k.c.o
+[ 46%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_512_ref.dir/mlkem-native_ml-kem-512_ref/mlkem/src/sampling.c.o
+[ 46%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_512_ref.dir/mlkem-native_ml-kem-512_ref/mlkem/src/verify.c.o
+[ 46%] Built target ml_kem_512_ref
+[ 46%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_768_ref.dir/kem_ml_kem_768.c.o
+[ 46%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_768_ref.dir/mlkem-native_ml-kem-768_ref/mlkem/src/compress.c.o
+[ 46%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_768_ref.dir/mlkem-native_ml-kem-768_ref/mlkem/src/debug.c.o
+[ 46%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_768_ref.dir/mlkem-native_ml-kem-768_ref/mlkem/src/indcpa.c.o
+[ 46%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_768_ref.dir/mlkem-native_ml-kem-768_ref/mlkem/src/kem.c.o
+[ 46%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_768_ref.dir/mlkem-native_ml-kem-768_ref/mlkem/src/poly.c.o
+[ 46%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_768_ref.dir/mlkem-native_ml-kem-768_ref/mlkem/src/poly_k.c.o
+[ 47%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_768_ref.dir/mlkem-native_ml-kem-768_ref/mlkem/src/sampling.c.o
+[ 47%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_768_ref.dir/mlkem-native_ml-kem-768_ref/mlkem/src/verify.c.o
+[ 47%] Built target ml_kem_768_ref
+[ 47%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_1024_ref.dir/kem_ml_kem_1024.c.o
+[ 47%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_1024_ref.dir/mlkem-native_ml-kem-1024_ref/mlkem/src/compress.c.o
+[ 48%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_1024_ref.dir/mlkem-native_ml-kem-1024_ref/mlkem/src/debug.c.o
+[ 48%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_1024_ref.dir/mlkem-native_ml-kem-1024_ref/mlkem/src/indcpa.c.o
+[ 48%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_1024_ref.dir/mlkem-native_ml-kem-1024_ref/mlkem/src/kem.c.o
+[ 48%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_1024_ref.dir/mlkem-native_ml-kem-1024_ref/mlkem/src/poly.c.o
+[ 48%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_1024_ref.dir/mlkem-native_ml-kem-1024_ref/mlkem/src/poly_k.c.o
+[ 48%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_1024_ref.dir/mlkem-native_ml-kem-1024_ref/mlkem/src/sampling.c.o
+[ 48%] Building C object src/kem/ml_kem/CMakeFiles/ml_kem_1024_ref.dir/mlkem-native_ml-kem-1024_ref/mlkem/src/verify.c.o
+[ 48%] Built target ml_kem_1024_ref
+[ 48%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_44_ref.dir/sig_ml_dsa_44.c.o
+[ 48%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_44_ref.dir/pqcrystals-dilithium-standard_ml-dsa-44_ref/ntt.c.o
+[ 48%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_44_ref.dir/pqcrystals-dilithium-standard_ml-dsa-44_ref/packing.c.o
+[ 48%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_44_ref.dir/pqcrystals-dilithium-standard_ml-dsa-44_ref/poly.c.o
+[ 48%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_44_ref.dir/pqcrystals-dilithium-standard_ml-dsa-44_ref/polyvec.c.o
+[ 48%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_44_ref.dir/pqcrystals-dilithium-standard_ml-dsa-44_ref/reduce.c.o
+[ 49%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_44_ref.dir/pqcrystals-dilithium-standard_ml-dsa-44_ref/rounding.c.o
+[ 49%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_44_ref.dir/pqcrystals-dilithium-standard_ml-dsa-44_ref/sign.c.o
+[ 49%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_44_ref.dir/pqcrystals-dilithium-standard_ml-dsa-44_ref/symmetric-shake.c.o
+[ 49%] Built target ml_dsa_44_ref
+[ 49%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_65_ref.dir/sig_ml_dsa_65.c.o
+[ 49%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_65_ref.dir/pqcrystals-dilithium-standard_ml-dsa-65_ref/ntt.c.o
+[ 49%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_65_ref.dir/pqcrystals-dilithium-standard_ml-dsa-65_ref/packing.c.o
+[ 49%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_65_ref.dir/pqcrystals-dilithium-standard_ml-dsa-65_ref/poly.c.o
+[ 49%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_65_ref.dir/pqcrystals-dilithium-standard_ml-dsa-65_ref/polyvec.c.o
+[ 49%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_65_ref.dir/pqcrystals-dilithium-standard_ml-dsa-65_ref/reduce.c.o
+[ 49%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_65_ref.dir/pqcrystals-dilithium-standard_ml-dsa-65_ref/rounding.c.o
+[ 49%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_65_ref.dir/pqcrystals-dilithium-standard_ml-dsa-65_ref/sign.c.o
+[ 50%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_65_ref.dir/pqcrystals-dilithium-standard_ml-dsa-65_ref/symmetric-shake.c.o
+[ 50%] Built target ml_dsa_65_ref
+[ 50%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_87_ref.dir/sig_ml_dsa_87.c.o
+[ 50%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_87_ref.dir/pqcrystals-dilithium-standard_ml-dsa-87_ref/ntt.c.o
+[ 50%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_87_ref.dir/pqcrystals-dilithium-standard_ml-dsa-87_ref/packing.c.o
+[ 50%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_87_ref.dir/pqcrystals-dilithium-standard_ml-dsa-87_ref/poly.c.o
+[ 50%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_87_ref.dir/pqcrystals-dilithium-standard_ml-dsa-87_ref/polyvec.c.o
+[ 50%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_87_ref.dir/pqcrystals-dilithium-standard_ml-dsa-87_ref/reduce.c.o
+[ 50%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_87_ref.dir/pqcrystals-dilithium-standard_ml-dsa-87_ref/rounding.c.o
+[ 50%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_87_ref.dir/pqcrystals-dilithium-standard_ml-dsa-87_ref/sign.c.o
+[ 50%] Building C object src/sig/ml_dsa/CMakeFiles/ml_dsa_87_ref.dir/pqcrystals-dilithium-standard_ml-dsa-87_ref/symmetric-shake.c.o
+[ 50%] Built target ml_dsa_87_ref
+[ 50%] Building C object src/sig/falcon/CMakeFiles/falcon_512_clean.dir/sig_falcon_512.c.o
+[ 50%] Building C object src/sig/falcon/CMakeFiles/falcon_512_clean.dir/pqclean_falcon-512_clean/codec.c.o
+[ 50%] Building C object src/sig/falcon/CMakeFiles/falcon_512_clean.dir/pqclean_falcon-512_clean/common.c.o
+[ 50%] Building C object src/sig/falcon/CMakeFiles/falcon_512_clean.dir/pqclean_falcon-512_clean/fft.c.o
+[ 50%] Building C object src/sig/falcon/CMakeFiles/falcon_512_clean.dir/pqclean_falcon-512_clean/fpr.c.o
+[ 50%] Building C object src/sig/falcon/CMakeFiles/falcon_512_clean.dir/pqclean_falcon-512_clean/keygen.c.o
+[ 51%] Building C object src/sig/falcon/CMakeFiles/falcon_512_clean.dir/pqclean_falcon-512_clean/pqclean.c.o
+[ 51%] Building C object src/sig/falcon/CMakeFiles/falcon_512_clean.dir/pqclean_falcon-512_clean/rng.c.o
+[ 51%] Building C object src/sig/falcon/CMakeFiles/falcon_512_clean.dir/pqclean_falcon-512_clean/sign.c.o
+[ 51%] Building C object src/sig/falcon/CMakeFiles/falcon_512_clean.dir/pqclean_falcon-512_clean/vrfy.c.o
+[ 51%] Built target falcon_512_clean
+[ 51%] Building C object src/sig/falcon/CMakeFiles/falcon_1024_clean.dir/sig_falcon_1024.c.o
+[ 51%] Building C object src/sig/falcon/CMakeFiles/falcon_1024_clean.dir/pqclean_falcon-1024_clean/codec.c.o
+[ 51%] Building C object src/sig/falcon/CMakeFiles/falcon_1024_clean.dir/pqclean_falcon-1024_clean/common.c.o
+[ 51%] Building C object src/sig/falcon/CMakeFiles/falcon_1024_clean.dir/pqclean_falcon-1024_clean/fft.c.o
+[ 51%] Building C object src/sig/falcon/CMakeFiles/falcon_1024_clean.dir/pqclean_falcon-1024_clean/fpr.c.o
+[ 52%] Building C object src/sig/falcon/CMakeFiles/falcon_1024_clean.dir/pqclean_falcon-1024_clean/keygen.c.o
+[ 52%] Building C object src/sig/falcon/CMakeFiles/falcon_1024_clean.dir/pqclean_falcon-1024_clean/pqclean.c.o
+[ 52%] Building C object src/sig/falcon/CMakeFiles/falcon_1024_clean.dir/pqclean_falcon-1024_clean/rng.c.o
+[ 52%] Building C object src/sig/falcon/CMakeFiles/falcon_1024_clean.dir/pqclean_falcon-1024_clean/sign.c.o
+[ 52%] Building C object src/sig/falcon/CMakeFiles/falcon_1024_clean.dir/pqclean_falcon-1024_clean/vrfy.c.o
+[ 52%] Built target falcon_1024_clean
+[ 52%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_512_clean.dir/sig_falcon_padded_512.c.o
+[ 52%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_512_clean.dir/pqclean_falcon-padded-512_clean/codec.c.o
+[ 52%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_512_clean.dir/pqclean_falcon-padded-512_clean/common.c.o
+[ 52%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_512_clean.dir/pqclean_falcon-padded-512_clean/fft.c.o
+[ 52%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_512_clean.dir/pqclean_falcon-padded-512_clean/fpr.c.o
+[ 52%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_512_clean.dir/pqclean_falcon-padded-512_clean/keygen.c.o
+[ 52%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_512_clean.dir/pqclean_falcon-padded-512_clean/pqclean.c.o
+[ 52%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_512_clean.dir/pqclean_falcon-padded-512_clean/rng.c.o
+[ 52%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_512_clean.dir/pqclean_falcon-padded-512_clean/sign.c.o
+[ 53%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_512_clean.dir/pqclean_falcon-padded-512_clean/vrfy.c.o
+[ 53%] Built target falcon_padded_512_clean
+[ 53%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_1024_clean.dir/sig_falcon_padded_1024.c.o
+[ 53%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_1024_clean.dir/pqclean_falcon-padded-1024_clean/codec.c.o
+[ 53%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_1024_clean.dir/pqclean_falcon-padded-1024_clean/common.c.o
+[ 53%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_1024_clean.dir/pqclean_falcon-padded-1024_clean/fft.c.o
+[ 53%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_1024_clean.dir/pqclean_falcon-padded-1024_clean/fpr.c.o
+[ 53%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_1024_clean.dir/pqclean_falcon-padded-1024_clean/keygen.c.o
+[ 53%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_1024_clean.dir/pqclean_falcon-padded-1024_clean/pqclean.c.o
+[ 53%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_1024_clean.dir/pqclean_falcon-padded-1024_clean/rng.c.o
+[ 54%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_1024_clean.dir/pqclean_falcon-padded-1024_clean/sign.c.o
+[ 54%] Building C object src/sig/falcon/CMakeFiles/falcon_padded_1024_clean.dir/pqclean_falcon-padded-1024_clean/vrfy.c.o
+[ 54%] Built target falcon_padded_1024_clean
+[ 54%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128f_simple_clean.dir/sig_sphincs_sha2_128f_simple.c.o
+[ 54%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128f_simple_clean.dir/pqclean_sphincs-sha2-128f-simple_clean/address.c.o
+[ 55%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128f_simple_clean.dir/pqclean_sphincs-sha2-128f-simple_clean/context_sha2.c.o
+[ 55%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128f_simple_clean.dir/pqclean_sphincs-sha2-128f-simple_clean/fors.c.o
+[ 55%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128f_simple_clean.dir/pqclean_sphincs-sha2-128f-simple_clean/hash_sha2.c.o
+[ 55%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128f_simple_clean.dir/pqclean_sphincs-sha2-128f-simple_clean/merkle.c.o
+[ 55%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128f_simple_clean.dir/pqclean_sphincs-sha2-128f-simple_clean/sign.c.o
+[ 55%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128f_simple_clean.dir/pqclean_sphincs-sha2-128f-simple_clean/thash_sha2_simple.c.o
+[ 55%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128f_simple_clean.dir/pqclean_sphincs-sha2-128f-simple_clean/utils.c.o
+[ 55%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128f_simple_clean.dir/pqclean_sphincs-sha2-128f-simple_clean/utilsx1.c.o
+[ 55%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128f_simple_clean.dir/pqclean_sphincs-sha2-128f-simple_clean/wots.c.o
+[ 55%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128f_simple_clean.dir/pqclean_sphincs-sha2-128f-simple_clean/wotsx1.c.o
+[ 55%] Built target sphincs_sha2_128f_simple_clean
+[ 55%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128s_simple_clean.dir/sig_sphincs_sha2_128s_simple.c.o
+[ 56%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128s_simple_clean.dir/pqclean_sphincs-sha2-128s-simple_clean/address.c.o
+[ 56%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128s_simple_clean.dir/pqclean_sphincs-sha2-128s-simple_clean/context_sha2.c.o
+[ 56%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128s_simple_clean.dir/pqclean_sphincs-sha2-128s-simple_clean/fors.c.o
+[ 56%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128s_simple_clean.dir/pqclean_sphincs-sha2-128s-simple_clean/hash_sha2.c.o
+[ 56%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128s_simple_clean.dir/pqclean_sphincs-sha2-128s-simple_clean/merkle.c.o
+[ 56%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128s_simple_clean.dir/pqclean_sphincs-sha2-128s-simple_clean/sign.c.o
+[ 56%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128s_simple_clean.dir/pqclean_sphincs-sha2-128s-simple_clean/thash_sha2_simple.c.o
+[ 56%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128s_simple_clean.dir/pqclean_sphincs-sha2-128s-simple_clean/utils.c.o
+[ 56%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128s_simple_clean.dir/pqclean_sphincs-sha2-128s-simple_clean/utilsx1.c.o
+[ 56%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128s_simple_clean.dir/pqclean_sphincs-sha2-128s-simple_clean/wots.c.o
+[ 56%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_128s_simple_clean.dir/pqclean_sphincs-sha2-128s-simple_clean/wotsx1.c.o
+[ 56%] Built target sphincs_sha2_128s_simple_clean
+[ 56%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192f_simple_clean.dir/sig_sphincs_sha2_192f_simple.c.o
+[ 57%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192f_simple_clean.dir/pqclean_sphincs-sha2-192f-simple_clean/address.c.o
+[ 57%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192f_simple_clean.dir/pqclean_sphincs-sha2-192f-simple_clean/context_sha2.c.o
+[ 57%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192f_simple_clean.dir/pqclean_sphincs-sha2-192f-simple_clean/fors.c.o
+[ 57%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192f_simple_clean.dir/pqclean_sphincs-sha2-192f-simple_clean/hash_sha2.c.o
+[ 57%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192f_simple_clean.dir/pqclean_sphincs-sha2-192f-simple_clean/merkle.c.o
+[ 57%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192f_simple_clean.dir/pqclean_sphincs-sha2-192f-simple_clean/sign.c.o
+[ 57%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192f_simple_clean.dir/pqclean_sphincs-sha2-192f-simple_clean/thash_sha2_simple.c.o
+[ 57%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192f_simple_clean.dir/pqclean_sphincs-sha2-192f-simple_clean/utils.c.o
+[ 57%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192f_simple_clean.dir/pqclean_sphincs-sha2-192f-simple_clean/utilsx1.c.o
+[ 57%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192f_simple_clean.dir/pqclean_sphincs-sha2-192f-simple_clean/wots.c.o
+[ 57%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192f_simple_clean.dir/pqclean_sphincs-sha2-192f-simple_clean/wotsx1.c.o
+[ 57%] Built target sphincs_sha2_192f_simple_clean
+[ 58%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192s_simple_clean.dir/sig_sphincs_sha2_192s_simple.c.o
+[ 58%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192s_simple_clean.dir/pqclean_sphincs-sha2-192s-simple_clean/address.c.o
+[ 58%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192s_simple_clean.dir/pqclean_sphincs-sha2-192s-simple_clean/context_sha2.c.o
+[ 58%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192s_simple_clean.dir/pqclean_sphincs-sha2-192s-simple_clean/fors.c.o
+[ 58%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192s_simple_clean.dir/pqclean_sphincs-sha2-192s-simple_clean/hash_sha2.c.o
+[ 58%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192s_simple_clean.dir/pqclean_sphincs-sha2-192s-simple_clean/merkle.c.o
+[ 58%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192s_simple_clean.dir/pqclean_sphincs-sha2-192s-simple_clean/sign.c.o
+[ 58%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192s_simple_clean.dir/pqclean_sphincs-sha2-192s-simple_clean/thash_sha2_simple.c.o
+[ 58%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192s_simple_clean.dir/pqclean_sphincs-sha2-192s-simple_clean/utils.c.o
+[ 58%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192s_simple_clean.dir/pqclean_sphincs-sha2-192s-simple_clean/utilsx1.c.o
+[ 58%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192s_simple_clean.dir/pqclean_sphincs-sha2-192s-simple_clean/wots.c.o
+[ 58%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_192s_simple_clean.dir/pqclean_sphincs-sha2-192s-simple_clean/wotsx1.c.o
+[ 58%] Built target sphincs_sha2_192s_simple_clean
+[ 59%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256f_simple_clean.dir/sig_sphincs_sha2_256f_simple.c.o
+[ 59%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256f_simple_clean.dir/pqclean_sphincs-sha2-256f-simple_clean/address.c.o
+[ 59%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256f_simple_clean.dir/pqclean_sphincs-sha2-256f-simple_clean/context_sha2.c.o
+[ 59%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256f_simple_clean.dir/pqclean_sphincs-sha2-256f-simple_clean/fors.c.o
+[ 59%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256f_simple_clean.dir/pqclean_sphincs-sha2-256f-simple_clean/hash_sha2.c.o
+[ 59%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256f_simple_clean.dir/pqclean_sphincs-sha2-256f-simple_clean/merkle.c.o
+[ 59%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256f_simple_clean.dir/pqclean_sphincs-sha2-256f-simple_clean/sign.c.o
+[ 59%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256f_simple_clean.dir/pqclean_sphincs-sha2-256f-simple_clean/thash_sha2_simple.c.o
+[ 59%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256f_simple_clean.dir/pqclean_sphincs-sha2-256f-simple_clean/utils.c.o
+[ 59%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256f_simple_clean.dir/pqclean_sphincs-sha2-256f-simple_clean/utilsx1.c.o
+[ 59%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256f_simple_clean.dir/pqclean_sphincs-sha2-256f-simple_clean/wots.c.o
+[ 60%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256f_simple_clean.dir/pqclean_sphincs-sha2-256f-simple_clean/wotsx1.c.o
+[ 60%] Built target sphincs_sha2_256f_simple_clean
+[ 60%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256s_simple_clean.dir/sig_sphincs_sha2_256s_simple.c.o
+[ 60%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256s_simple_clean.dir/pqclean_sphincs-sha2-256s-simple_clean/address.c.o
+[ 60%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256s_simple_clean.dir/pqclean_sphincs-sha2-256s-simple_clean/context_sha2.c.o
+[ 60%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256s_simple_clean.dir/pqclean_sphincs-sha2-256s-simple_clean/fors.c.o
+[ 60%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256s_simple_clean.dir/pqclean_sphincs-sha2-256s-simple_clean/hash_sha2.c.o
+[ 60%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256s_simple_clean.dir/pqclean_sphincs-sha2-256s-simple_clean/merkle.c.o
+[ 60%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256s_simple_clean.dir/pqclean_sphincs-sha2-256s-simple_clean/sign.c.o
+[ 60%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256s_simple_clean.dir/pqclean_sphincs-sha2-256s-simple_clean/thash_sha2_simple.c.o
+[ 60%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256s_simple_clean.dir/pqclean_sphincs-sha2-256s-simple_clean/utils.c.o
+[ 60%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256s_simple_clean.dir/pqclean_sphincs-sha2-256s-simple_clean/utilsx1.c.o
+[ 60%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256s_simple_clean.dir/pqclean_sphincs-sha2-256s-simple_clean/wots.c.o
+[ 61%] Building C object src/sig/sphincs/CMakeFiles/sphincs_sha2_256s_simple_clean.dir/pqclean_sphincs-sha2-256s-simple_clean/wotsx1.c.o
+[ 61%] Built target sphincs_sha2_256s_simple_clean
+[ 61%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128f_simple_clean.dir/sig_sphincs_shake_128f_simple.c.o
+[ 61%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128f_simple_clean.dir/pqclean_sphincs-shake-128f-simple_clean/address.c.o
+[ 61%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128f_simple_clean.dir/pqclean_sphincs-shake-128f-simple_clean/context_shake.c.o
+[ 61%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128f_simple_clean.dir/pqclean_sphincs-shake-128f-simple_clean/fors.c.o
+[ 61%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128f_simple_clean.dir/pqclean_sphincs-shake-128f-simple_clean/hash_shake.c.o
+[ 61%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128f_simple_clean.dir/pqclean_sphincs-shake-128f-simple_clean/merkle.c.o
+[ 61%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128f_simple_clean.dir/pqclean_sphincs-shake-128f-simple_clean/sign.c.o
+[ 61%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128f_simple_clean.dir/pqclean_sphincs-shake-128f-simple_clean/thash_shake_simple.c.o
+[ 61%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128f_simple_clean.dir/pqclean_sphincs-shake-128f-simple_clean/utils.c.o
+[ 61%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128f_simple_clean.dir/pqclean_sphincs-shake-128f-simple_clean/utilsx1.c.o
+[ 62%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128f_simple_clean.dir/pqclean_sphincs-shake-128f-simple_clean/wots.c.o
+[ 62%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128f_simple_clean.dir/pqclean_sphincs-shake-128f-simple_clean/wotsx1.c.o
+[ 62%] Built target sphincs_shake_128f_simple_clean
+[ 62%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128s_simple_clean.dir/sig_sphincs_shake_128s_simple.c.o
+[ 62%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128s_simple_clean.dir/pqclean_sphincs-shake-128s-simple_clean/address.c.o
+[ 62%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128s_simple_clean.dir/pqclean_sphincs-shake-128s-simple_clean/context_shake.c.o
+[ 62%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128s_simple_clean.dir/pqclean_sphincs-shake-128s-simple_clean/fors.c.o
+[ 62%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128s_simple_clean.dir/pqclean_sphincs-shake-128s-simple_clean/hash_shake.c.o
+[ 62%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128s_simple_clean.dir/pqclean_sphincs-shake-128s-simple_clean/merkle.c.o
+[ 62%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128s_simple_clean.dir/pqclean_sphincs-shake-128s-simple_clean/sign.c.o
+[ 62%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128s_simple_clean.dir/pqclean_sphincs-shake-128s-simple_clean/thash_shake_simple.c.o
+[ 62%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128s_simple_clean.dir/pqclean_sphincs-shake-128s-simple_clean/utils.c.o
+[ 62%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128s_simple_clean.dir/pqclean_sphincs-shake-128s-simple_clean/utilsx1.c.o
+[ 63%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128s_simple_clean.dir/pqclean_sphincs-shake-128s-simple_clean/wots.c.o
+[ 63%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_128s_simple_clean.dir/pqclean_sphincs-shake-128s-simple_clean/wotsx1.c.o
+[ 63%] Built target sphincs_shake_128s_simple_clean
+[ 63%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192f_simple_clean.dir/sig_sphincs_shake_192f_simple.c.o
+[ 63%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192f_simple_clean.dir/pqclean_sphincs-shake-192f-simple_clean/address.c.o
+[ 63%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192f_simple_clean.dir/pqclean_sphincs-shake-192f-simple_clean/context_shake.c.o
+[ 63%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192f_simple_clean.dir/pqclean_sphincs-shake-192f-simple_clean/fors.c.o
+[ 63%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192f_simple_clean.dir/pqclean_sphincs-shake-192f-simple_clean/hash_shake.c.o
+[ 63%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192f_simple_clean.dir/pqclean_sphincs-shake-192f-simple_clean/merkle.c.o
+[ 63%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192f_simple_clean.dir/pqclean_sphincs-shake-192f-simple_clean/sign.c.o
+[ 63%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192f_simple_clean.dir/pqclean_sphincs-shake-192f-simple_clean/thash_shake_simple.c.o
+[ 63%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192f_simple_clean.dir/pqclean_sphincs-shake-192f-simple_clean/utils.c.o
+[ 64%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192f_simple_clean.dir/pqclean_sphincs-shake-192f-simple_clean/utilsx1.c.o
+[ 64%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192f_simple_clean.dir/pqclean_sphincs-shake-192f-simple_clean/wots.c.o
+[ 64%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192f_simple_clean.dir/pqclean_sphincs-shake-192f-simple_clean/wotsx1.c.o
+[ 64%] Built target sphincs_shake_192f_simple_clean
+[ 64%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192s_simple_clean.dir/sig_sphincs_shake_192s_simple.c.o
+[ 64%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192s_simple_clean.dir/pqclean_sphincs-shake-192s-simple_clean/address.c.o
+[ 64%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192s_simple_clean.dir/pqclean_sphincs-shake-192s-simple_clean/context_shake.c.o
+[ 64%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192s_simple_clean.dir/pqclean_sphincs-shake-192s-simple_clean/fors.c.o
+[ 64%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192s_simple_clean.dir/pqclean_sphincs-shake-192s-simple_clean/hash_shake.c.o
+[ 64%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192s_simple_clean.dir/pqclean_sphincs-shake-192s-simple_clean/merkle.c.o
+[ 64%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192s_simple_clean.dir/pqclean_sphincs-shake-192s-simple_clean/sign.c.o
+[ 64%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192s_simple_clean.dir/pqclean_sphincs-shake-192s-simple_clean/thash_shake_simple.c.o
+[ 64%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192s_simple_clean.dir/pqclean_sphincs-shake-192s-simple_clean/utils.c.o
+[ 65%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192s_simple_clean.dir/pqclean_sphincs-shake-192s-simple_clean/utilsx1.c.o
+[ 65%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192s_simple_clean.dir/pqclean_sphincs-shake-192s-simple_clean/wots.c.o
+[ 65%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_192s_simple_clean.dir/pqclean_sphincs-shake-192s-simple_clean/wotsx1.c.o
+[ 65%] Built target sphincs_shake_192s_simple_clean
+[ 65%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256f_simple_clean.dir/sig_sphincs_shake_256f_simple.c.o
+[ 65%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256f_simple_clean.dir/pqclean_sphincs-shake-256f-simple_clean/address.c.o
+[ 65%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256f_simple_clean.dir/pqclean_sphincs-shake-256f-simple_clean/context_shake.c.o
+[ 65%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256f_simple_clean.dir/pqclean_sphincs-shake-256f-simple_clean/fors.c.o
+[ 65%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256f_simple_clean.dir/pqclean_sphincs-shake-256f-simple_clean/hash_shake.c.o
+[ 65%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256f_simple_clean.dir/pqclean_sphincs-shake-256f-simple_clean/merkle.c.o
+[ 65%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256f_simple_clean.dir/pqclean_sphincs-shake-256f-simple_clean/sign.c.o
+[ 65%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256f_simple_clean.dir/pqclean_sphincs-shake-256f-simple_clean/thash_shake_simple.c.o
+[ 66%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256f_simple_clean.dir/pqclean_sphincs-shake-256f-simple_clean/utils.c.o
+[ 66%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256f_simple_clean.dir/pqclean_sphincs-shake-256f-simple_clean/utilsx1.c.o
+[ 66%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256f_simple_clean.dir/pqclean_sphincs-shake-256f-simple_clean/wots.c.o
+[ 66%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256f_simple_clean.dir/pqclean_sphincs-shake-256f-simple_clean/wotsx1.c.o
+[ 66%] Built target sphincs_shake_256f_simple_clean
+[ 66%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256s_simple_clean.dir/sig_sphincs_shake_256s_simple.c.o
+[ 66%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256s_simple_clean.dir/pqclean_sphincs-shake-256s-simple_clean/address.c.o
+[ 66%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256s_simple_clean.dir/pqclean_sphincs-shake-256s-simple_clean/context_shake.c.o
+[ 66%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256s_simple_clean.dir/pqclean_sphincs-shake-256s-simple_clean/fors.c.o
+[ 66%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256s_simple_clean.dir/pqclean_sphincs-shake-256s-simple_clean/hash_shake.c.o
+[ 66%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256s_simple_clean.dir/pqclean_sphincs-shake-256s-simple_clean/merkle.c.o
+[ 66%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256s_simple_clean.dir/pqclean_sphincs-shake-256s-simple_clean/sign.c.o
+[ 66%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256s_simple_clean.dir/pqclean_sphincs-shake-256s-simple_clean/thash_shake_simple.c.o
+[ 67%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256s_simple_clean.dir/pqclean_sphincs-shake-256s-simple_clean/utils.c.o
+[ 67%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256s_simple_clean.dir/pqclean_sphincs-shake-256s-simple_clean/utilsx1.c.o
+[ 67%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256s_simple_clean.dir/pqclean_sphincs-shake-256s-simple_clean/wots.c.o
+[ 67%] Building C object src/sig/sphincs/CMakeFiles/sphincs_shake_256s_simple_clean.dir/pqclean_sphincs-shake-256s-simple_clean/wotsx1.c.o
+[ 67%] Built target sphincs_shake_256s_simple_clean
+[ 67%] Building C object src/sig/mayo/CMakeFiles/mayo_1_opt.dir/sig_mayo_1.c.o
+[ 67%] Building C object src/sig/mayo/CMakeFiles/mayo_1_opt.dir/pqmayo_mayo-1_opt/api.c.o
+[ 67%] Building C object src/sig/mayo/CMakeFiles/mayo_1_opt.dir/pqmayo_mayo-1_opt/arithmetic.c.o
+[ 68%] Building C object src/sig/mayo/CMakeFiles/mayo_1_opt.dir/pqmayo_mayo-1_opt/mayo.c.o
+[ 68%] Building C object src/sig/mayo/CMakeFiles/mayo_1_opt.dir/pqmayo_mayo-1_opt/params.c.o
+[ 68%] Built target mayo_1_opt
+[ 68%] Building C object src/sig/mayo/CMakeFiles/mayo_2_opt.dir/sig_mayo_2.c.o
+[ 68%] Building C object src/sig/mayo/CMakeFiles/mayo_2_opt.dir/pqmayo_mayo-2_opt/api.c.o
+[ 68%] Building C object src/sig/mayo/CMakeFiles/mayo_2_opt.dir/pqmayo_mayo-2_opt/arithmetic.c.o
+[ 68%] Building C object src/sig/mayo/CMakeFiles/mayo_2_opt.dir/pqmayo_mayo-2_opt/mayo.c.o
+[ 68%] Building C object src/sig/mayo/CMakeFiles/mayo_2_opt.dir/pqmayo_mayo-2_opt/params.c.o
+[ 68%] Built target mayo_2_opt
+[ 68%] Building C object src/sig/mayo/CMakeFiles/mayo_3_opt.dir/sig_mayo_3.c.o
+[ 68%] Building C object src/sig/mayo/CMakeFiles/mayo_3_opt.dir/pqmayo_mayo-3_opt/api.c.o
+[ 68%] Building C object src/sig/mayo/CMakeFiles/mayo_3_opt.dir/pqmayo_mayo-3_opt/arithmetic.c.o
+[ 68%] Building C object src/sig/mayo/CMakeFiles/mayo_3_opt.dir/pqmayo_mayo-3_opt/mayo.c.o
+[ 69%] Building C object src/sig/mayo/CMakeFiles/mayo_3_opt.dir/pqmayo_mayo-3_opt/params.c.o
+[ 69%] Built target mayo_3_opt
+[ 69%] Building C object src/sig/mayo/CMakeFiles/mayo_5_opt.dir/sig_mayo_5.c.o
+[ 69%] Building C object src/sig/mayo/CMakeFiles/mayo_5_opt.dir/pqmayo_mayo-5_opt/api.c.o
+[ 69%] Building C object src/sig/mayo/CMakeFiles/mayo_5_opt.dir/pqmayo_mayo-5_opt/arithmetic.c.o
+[ 69%] Building C object src/sig/mayo/CMakeFiles/mayo_5_opt.dir/pqmayo_mayo-5_opt/mayo.c.o
+[ 69%] Building C object src/sig/mayo/CMakeFiles/mayo_5_opt.dir/pqmayo_mayo-5_opt/params.c.o
+[ 69%] Built target mayo_5_opt
+[ 69%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_balanced_clean.dir/sig_cross_rsdp_128_balanced.c.o
+[ 69%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_balanced_clean.dir/upcross_cross-rsdp-128-balanced_clean/CROSS.c.o
+[ 69%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_balanced_clean.dir/upcross_cross-rsdp-128-balanced_clean/csprng_hash.c.o
+[ 69%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_balanced_clean.dir/upcross_cross-rsdp-128-balanced_clean/merkle.c.o
+[ 70%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_balanced_clean.dir/upcross_cross-rsdp-128-balanced_clean/pack_unpack.c.o
+[ 70%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_balanced_clean.dir/upcross_cross-rsdp-128-balanced_clean/seedtree.c.o
+[ 70%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_balanced_clean.dir/upcross_cross-rsdp-128-balanced_clean/sign.c.o
+[ 70%] Built target cross_rsdp_128_balanced_clean
+[ 70%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_fast_clean.dir/sig_cross_rsdp_128_fast.c.o
+[ 70%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_fast_clean.dir/upcross_cross-rsdp-128-fast_clean/CROSS.c.o
+[ 70%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_fast_clean.dir/upcross_cross-rsdp-128-fast_clean/csprng_hash.c.o
+[ 70%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_fast_clean.dir/upcross_cross-rsdp-128-fast_clean/merkle.c.o
+[ 70%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_fast_clean.dir/upcross_cross-rsdp-128-fast_clean/pack_unpack.c.o
+[ 70%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_fast_clean.dir/upcross_cross-rsdp-128-fast_clean/seedtree.c.o
+[ 70%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_fast_clean.dir/upcross_cross-rsdp-128-fast_clean/sign.c.o
+[ 70%] Built target cross_rsdp_128_fast_clean
+[ 70%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_small_clean.dir/sig_cross_rsdp_128_small.c.o
+[ 70%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_small_clean.dir/upcross_cross-rsdp-128-small_clean/CROSS.c.o
+[ 71%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_small_clean.dir/upcross_cross-rsdp-128-small_clean/csprng_hash.c.o
+[ 71%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_small_clean.dir/upcross_cross-rsdp-128-small_clean/merkle.c.o
+[ 71%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_small_clean.dir/upcross_cross-rsdp-128-small_clean/pack_unpack.c.o
+[ 71%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_small_clean.dir/upcross_cross-rsdp-128-small_clean/seedtree.c.o
+[ 71%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_128_small_clean.dir/upcross_cross-rsdp-128-small_clean/sign.c.o
+[ 71%] Built target cross_rsdp_128_small_clean
+[ 71%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_balanced_clean.dir/sig_cross_rsdp_192_balanced.c.o
+[ 71%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_balanced_clean.dir/upcross_cross-rsdp-192-balanced_clean/CROSS.c.o
+[ 71%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_balanced_clean.dir/upcross_cross-rsdp-192-balanced_clean/csprng_hash.c.o
+[ 71%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_balanced_clean.dir/upcross_cross-rsdp-192-balanced_clean/merkle.c.o
+[ 71%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_balanced_clean.dir/upcross_cross-rsdp-192-balanced_clean/pack_unpack.c.o
+[ 71%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_balanced_clean.dir/upcross_cross-rsdp-192-balanced_clean/seedtree.c.o
+[ 72%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_balanced_clean.dir/upcross_cross-rsdp-192-balanced_clean/sign.c.o
+[ 72%] Built target cross_rsdp_192_balanced_clean
+[ 72%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_fast_clean.dir/sig_cross_rsdp_192_fast.c.o
+[ 72%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_fast_clean.dir/upcross_cross-rsdp-192-fast_clean/CROSS.c.o
+[ 72%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_fast_clean.dir/upcross_cross-rsdp-192-fast_clean/csprng_hash.c.o
+[ 72%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_fast_clean.dir/upcross_cross-rsdp-192-fast_clean/merkle.c.o
+[ 72%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_fast_clean.dir/upcross_cross-rsdp-192-fast_clean/pack_unpack.c.o
+[ 72%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_fast_clean.dir/upcross_cross-rsdp-192-fast_clean/seedtree.c.o
+[ 72%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_fast_clean.dir/upcross_cross-rsdp-192-fast_clean/sign.c.o
+[ 72%] Built target cross_rsdp_192_fast_clean
+[ 72%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_small_clean.dir/sig_cross_rsdp_192_small.c.o
+[ 72%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_small_clean.dir/upcross_cross-rsdp-192-small_clean/CROSS.c.o
+[ 72%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_small_clean.dir/upcross_cross-rsdp-192-small_clean/csprng_hash.c.o
+[ 72%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_small_clean.dir/upcross_cross-rsdp-192-small_clean/merkle.c.o
+[ 73%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_small_clean.dir/upcross_cross-rsdp-192-small_clean/pack_unpack.c.o
+[ 73%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_small_clean.dir/upcross_cross-rsdp-192-small_clean/seedtree.c.o
+[ 73%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_192_small_clean.dir/upcross_cross-rsdp-192-small_clean/sign.c.o
+[ 73%] Built target cross_rsdp_192_small_clean
+[ 73%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_balanced_clean.dir/sig_cross_rsdp_256_balanced.c.o
+[ 73%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_balanced_clean.dir/upcross_cross-rsdp-256-balanced_clean/CROSS.c.o
+[ 73%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_balanced_clean.dir/upcross_cross-rsdp-256-balanced_clean/csprng_hash.c.o
+[ 73%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_balanced_clean.dir/upcross_cross-rsdp-256-balanced_clean/merkle.c.o
+[ 73%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_balanced_clean.dir/upcross_cross-rsdp-256-balanced_clean/pack_unpack.c.o
+[ 73%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_balanced_clean.dir/upcross_cross-rsdp-256-balanced_clean/seedtree.c.o
+[ 73%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_balanced_clean.dir/upcross_cross-rsdp-256-balanced_clean/sign.c.o
+[ 73%] Built target cross_rsdp_256_balanced_clean
+[ 73%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_fast_clean.dir/sig_cross_rsdp_256_fast.c.o
+[ 74%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_fast_clean.dir/upcross_cross-rsdp-256-fast_clean/CROSS.c.o
+[ 74%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_fast_clean.dir/upcross_cross-rsdp-256-fast_clean/csprng_hash.c.o
+[ 74%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_fast_clean.dir/upcross_cross-rsdp-256-fast_clean/merkle.c.o
+[ 74%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_fast_clean.dir/upcross_cross-rsdp-256-fast_clean/pack_unpack.c.o
+[ 74%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_fast_clean.dir/upcross_cross-rsdp-256-fast_clean/seedtree.c.o
+[ 74%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_fast_clean.dir/upcross_cross-rsdp-256-fast_clean/sign.c.o
+[ 74%] Built target cross_rsdp_256_fast_clean
+[ 74%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_small_clean.dir/sig_cross_rsdp_256_small.c.o
+[ 74%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_small_clean.dir/upcross_cross-rsdp-256-small_clean/CROSS.c.o
+[ 74%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_small_clean.dir/upcross_cross-rsdp-256-small_clean/csprng_hash.c.o
+[ 74%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_small_clean.dir/upcross_cross-rsdp-256-small_clean/merkle.c.o
+[ 74%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_small_clean.dir/upcross_cross-rsdp-256-small_clean/pack_unpack.c.o
+[ 74%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_small_clean.dir/upcross_cross-rsdp-256-small_clean/seedtree.c.o
+[ 75%] Building C object src/sig/cross/CMakeFiles/cross_rsdp_256_small_clean.dir/upcross_cross-rsdp-256-small_clean/sign.c.o
+[ 75%] Built target cross_rsdp_256_small_clean
+[ 75%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_balanced_clean.dir/sig_cross_rsdpg_128_balanced.c.o
+[ 75%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_balanced_clean.dir/upcross_cross-rsdpg-128-balanced_clean/CROSS.c.o
+[ 75%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_balanced_clean.dir/upcross_cross-rsdpg-128-balanced_clean/csprng_hash.c.o
+[ 75%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_balanced_clean.dir/upcross_cross-rsdpg-128-balanced_clean/merkle.c.o
+[ 75%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_balanced_clean.dir/upcross_cross-rsdpg-128-balanced_clean/pack_unpack.c.o
+[ 75%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_balanced_clean.dir/upcross_cross-rsdpg-128-balanced_clean/seedtree.c.o
+[ 75%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_balanced_clean.dir/upcross_cross-rsdpg-128-balanced_clean/sign.c.o
+[ 75%] Built target cross_rsdpg_128_balanced_clean
+[ 75%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_fast_clean.dir/sig_cross_rsdpg_128_fast.c.o
+[ 75%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_fast_clean.dir/upcross_cross-rsdpg-128-fast_clean/CROSS.c.o
+[ 75%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_fast_clean.dir/upcross_cross-rsdpg-128-fast_clean/csprng_hash.c.o
+[ 76%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_fast_clean.dir/upcross_cross-rsdpg-128-fast_clean/merkle.c.o
+[ 76%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_fast_clean.dir/upcross_cross-rsdpg-128-fast_clean/pack_unpack.c.o
+[ 76%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_fast_clean.dir/upcross_cross-rsdpg-128-fast_clean/seedtree.c.o
+[ 76%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_fast_clean.dir/upcross_cross-rsdpg-128-fast_clean/sign.c.o
+[ 76%] Built target cross_rsdpg_128_fast_clean
+[ 76%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_small_clean.dir/sig_cross_rsdpg_128_small.c.o
+[ 76%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_small_clean.dir/upcross_cross-rsdpg-128-small_clean/CROSS.c.o
+[ 76%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_small_clean.dir/upcross_cross-rsdpg-128-small_clean/csprng_hash.c.o
+[ 76%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_small_clean.dir/upcross_cross-rsdpg-128-small_clean/merkle.c.o
+[ 76%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_small_clean.dir/upcross_cross-rsdpg-128-small_clean/pack_unpack.c.o
+[ 76%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_small_clean.dir/upcross_cross-rsdpg-128-small_clean/seedtree.c.o
+[ 76%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_128_small_clean.dir/upcross_cross-rsdpg-128-small_clean/sign.c.o
+[ 76%] Built target cross_rsdpg_128_small_clean
+[ 76%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_balanced_clean.dir/sig_cross_rsdpg_192_balanced.c.o
+[ 77%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_balanced_clean.dir/upcross_cross-rsdpg-192-balanced_clean/CROSS.c.o
+[ 77%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_balanced_clean.dir/upcross_cross-rsdpg-192-balanced_clean/csprng_hash.c.o
+[ 77%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_balanced_clean.dir/upcross_cross-rsdpg-192-balanced_clean/merkle.c.o
+[ 77%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_balanced_clean.dir/upcross_cross-rsdpg-192-balanced_clean/pack_unpack.c.o
+[ 77%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_balanced_clean.dir/upcross_cross-rsdpg-192-balanced_clean/seedtree.c.o
+[ 77%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_balanced_clean.dir/upcross_cross-rsdpg-192-balanced_clean/sign.c.o
+[ 77%] Built target cross_rsdpg_192_balanced_clean
+[ 77%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_fast_clean.dir/sig_cross_rsdpg_192_fast.c.o
+[ 77%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_fast_clean.dir/upcross_cross-rsdpg-192-fast_clean/CROSS.c.o
+[ 77%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_fast_clean.dir/upcross_cross-rsdpg-192-fast_clean/csprng_hash.c.o
+[ 77%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_fast_clean.dir/upcross_cross-rsdpg-192-fast_clean/merkle.c.o
+[ 77%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_fast_clean.dir/upcross_cross-rsdpg-192-fast_clean/pack_unpack.c.o
+[ 78%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_fast_clean.dir/upcross_cross-rsdpg-192-fast_clean/seedtree.c.o
+[ 78%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_fast_clean.dir/upcross_cross-rsdpg-192-fast_clean/sign.c.o
+[ 78%] Built target cross_rsdpg_192_fast_clean
+[ 78%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_small_clean.dir/sig_cross_rsdpg_192_small.c.o
+[ 78%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_small_clean.dir/upcross_cross-rsdpg-192-small_clean/CROSS.c.o
+[ 78%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_small_clean.dir/upcross_cross-rsdpg-192-small_clean/csprng_hash.c.o
+[ 78%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_small_clean.dir/upcross_cross-rsdpg-192-small_clean/merkle.c.o
+[ 78%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_small_clean.dir/upcross_cross-rsdpg-192-small_clean/pack_unpack.c.o
+[ 78%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_small_clean.dir/upcross_cross-rsdpg-192-small_clean/seedtree.c.o
+[ 78%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_192_small_clean.dir/upcross_cross-rsdpg-192-small_clean/sign.c.o
+[ 78%] Built target cross_rsdpg_192_small_clean
+[ 78%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_balanced_clean.dir/sig_cross_rsdpg_256_balanced.c.o
+[ 78%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_balanced_clean.dir/upcross_cross-rsdpg-256-balanced_clean/CROSS.c.o
+[ 78%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_balanced_clean.dir/upcross_cross-rsdpg-256-balanced_clean/csprng_hash.c.o
+[ 79%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_balanced_clean.dir/upcross_cross-rsdpg-256-balanced_clean/merkle.c.o
+[ 79%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_balanced_clean.dir/upcross_cross-rsdpg-256-balanced_clean/pack_unpack.c.o
+[ 79%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_balanced_clean.dir/upcross_cross-rsdpg-256-balanced_clean/seedtree.c.o
+[ 79%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_balanced_clean.dir/upcross_cross-rsdpg-256-balanced_clean/sign.c.o
+[ 79%] Built target cross_rsdpg_256_balanced_clean
+[ 79%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_fast_clean.dir/sig_cross_rsdpg_256_fast.c.o
+[ 79%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_fast_clean.dir/upcross_cross-rsdpg-256-fast_clean/CROSS.c.o
+[ 79%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_fast_clean.dir/upcross_cross-rsdpg-256-fast_clean/csprng_hash.c.o
+[ 79%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_fast_clean.dir/upcross_cross-rsdpg-256-fast_clean/merkle.c.o
+[ 79%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_fast_clean.dir/upcross_cross-rsdpg-256-fast_clean/pack_unpack.c.o
+[ 79%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_fast_clean.dir/upcross_cross-rsdpg-256-fast_clean/seedtree.c.o
+[ 79%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_fast_clean.dir/upcross_cross-rsdpg-256-fast_clean/sign.c.o
+[ 79%] Built target cross_rsdpg_256_fast_clean
+[ 80%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_small_clean.dir/sig_cross_rsdpg_256_small.c.o
+[ 80%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_small_clean.dir/upcross_cross-rsdpg-256-small_clean/CROSS.c.o
+[ 80%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_small_clean.dir/upcross_cross-rsdpg-256-small_clean/csprng_hash.c.o
+[ 80%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_small_clean.dir/upcross_cross-rsdpg-256-small_clean/merkle.c.o
+[ 80%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_small_clean.dir/upcross_cross-rsdpg-256-small_clean/pack_unpack.c.o
+[ 80%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_small_clean.dir/upcross_cross-rsdpg-256-small_clean/seedtree.c.o
+[ 80%] Building C object src/sig/cross/CMakeFiles/cross_rsdpg_256_small_clean.dir/upcross_cross-rsdpg-256-small_clean/sign.c.o
+[ 80%] Built target cross_rsdpg_256_small_clean
+[ 80%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_ref.dir/sig_uov_ov_Is.c.o
+[ 80%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_ref.dir/pqov_ov_Is_ref/blas_matrix.c.o
+[ 80%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_ref.dir/pqov_ov_Is_ref/blas_matrix_ref.c.o
+[ 81%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_ref.dir/pqov_ov_Is_ref/ov.c.o
+[ 81%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_ref.dir/pqov_ov_Is_ref/ov_keypair.c.o
+[ 81%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_ref.dir/pqov_ov_Is_ref/ov_keypair_computation.c.o
+[ 81%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_ref.dir/pqov_ov_Is_ref/ov_publicmap.c.o
+[ 81%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_ref.dir/pqov_ov_Is_ref/parallel_matrix_op.c.o
+[ 81%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_ref.dir/pqov_ov_Is_ref/sign.c.o
+[ 81%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_ref.dir/pqov_ov_Is_ref/utils_hash.c.o
+[ 81%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_ref.dir/pqov_ov_Is_ref/utils_prng.c.o
+[ 81%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_ref.dir/pqov_ov_Is_ref/utils_randombytes.c.o
+[ 81%] Built target uov_ov_Is_ref
+[ 81%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_ref.dir/sig_uov_ov_Ip.c.o
+[ 81%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_ref.dir/pqov_ov_Ip_ref/blas_matrix.c.o
+[ 81%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_ref.dir/pqov_ov_Ip_ref/blas_matrix_ref.c.o
+[ 81%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_ref.dir/pqov_ov_Ip_ref/ov.c.o
+[ 81%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_ref.dir/pqov_ov_Ip_ref/ov_keypair.c.o
+[ 82%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_ref.dir/pqov_ov_Ip_ref/ov_keypair_computation.c.o
+[ 82%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_ref.dir/pqov_ov_Ip_ref/ov_publicmap.c.o
+[ 82%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_ref.dir/pqov_ov_Ip_ref/parallel_matrix_op.c.o
+[ 82%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_ref.dir/pqov_ov_Ip_ref/sign.c.o
+[ 82%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_ref.dir/pqov_ov_Ip_ref/utils_hash.c.o
+[ 82%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_ref.dir/pqov_ov_Ip_ref/utils_prng.c.o
+[ 82%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_ref.dir/pqov_ov_Ip_ref/utils_randombytes.c.o
+[ 82%] Built target uov_ov_Ip_ref
+[ 82%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_ref.dir/sig_uov_ov_III.c.o
+[ 82%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_ref.dir/pqov_ov_III_ref/blas_matrix.c.o
+[ 82%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_ref.dir/pqov_ov_III_ref/blas_matrix_ref.c.o
+[ 82%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_ref.dir/pqov_ov_III_ref/ov.c.o
+[ 82%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_ref.dir/pqov_ov_III_ref/ov_keypair.c.o
+[ 82%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_ref.dir/pqov_ov_III_ref/ov_keypair_computation.c.o
+[ 83%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_ref.dir/pqov_ov_III_ref/ov_publicmap.c.o
+[ 83%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_ref.dir/pqov_ov_III_ref/parallel_matrix_op.c.o
+[ 83%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_ref.dir/pqov_ov_III_ref/sign.c.o
+[ 83%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_ref.dir/pqov_ov_III_ref/utils_hash.c.o
+[ 83%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_ref.dir/pqov_ov_III_ref/utils_prng.c.o
+[ 83%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_ref.dir/pqov_ov_III_ref/utils_randombytes.c.o
+[ 83%] Built target uov_ov_III_ref
+[ 83%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_ref.dir/sig_uov_ov_V.c.o
+[ 83%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_ref.dir/pqov_ov_V_ref/blas_matrix.c.o
+[ 84%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_ref.dir/pqov_ov_V_ref/blas_matrix_ref.c.o
+[ 84%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_ref.dir/pqov_ov_V_ref/ov.c.o
+[ 84%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_ref.dir/pqov_ov_V_ref/ov_keypair.c.o
+[ 84%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_ref.dir/pqov_ov_V_ref/ov_keypair_computation.c.o
+[ 84%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_ref.dir/pqov_ov_V_ref/ov_publicmap.c.o
+[ 84%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_ref.dir/pqov_ov_V_ref/parallel_matrix_op.c.o
+[ 84%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_ref.dir/pqov_ov_V_ref/sign.c.o
+[ 84%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_ref.dir/pqov_ov_V_ref/utils_hash.c.o
+[ 84%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_ref.dir/pqov_ov_V_ref/utils_prng.c.o
+[ 84%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_ref.dir/pqov_ov_V_ref/utils_randombytes.c.o
+[ 84%] Built target uov_ov_V_ref
+[ 84%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_ref.dir/sig_uov_ov_Is_pkc.c.o
+[ 84%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_ref.dir/pqov_ov_Is_pkc_ref/blas_matrix.c.o
+[ 84%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_ref.dir/pqov_ov_Is_pkc_ref/blas_matrix_ref.c.o
+[ 84%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_ref.dir/pqov_ov_Is_pkc_ref/ov.c.o
+[ 85%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_ref.dir/pqov_ov_Is_pkc_ref/ov_keypair.c.o
+[ 85%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_ref.dir/pqov_ov_Is_pkc_ref/ov_keypair_computation.c.o
+[ 85%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_ref.dir/pqov_ov_Is_pkc_ref/ov_publicmap.c.o
+[ 85%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_ref.dir/pqov_ov_Is_pkc_ref/parallel_matrix_op.c.o
+[ 85%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_ref.dir/pqov_ov_Is_pkc_ref/sign.c.o
+[ 85%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_ref.dir/pqov_ov_Is_pkc_ref/utils_hash.c.o
+[ 85%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_ref.dir/pqov_ov_Is_pkc_ref/utils_prng.c.o
+[ 85%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_ref.dir/pqov_ov_Is_pkc_ref/utils_randombytes.c.o
+[ 85%] Built target uov_ov_Is_pkc_ref
+[ 85%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_ref.dir/sig_uov_ov_Ip_pkc.c.o
+[ 85%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_ref.dir/pqov_ov_Ip_pkc_ref/blas_matrix.c.o
+[ 85%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_ref.dir/pqov_ov_Ip_pkc_ref/blas_matrix_ref.c.o
+[ 85%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_ref.dir/pqov_ov_Ip_pkc_ref/ov.c.o
+[ 85%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_ref.dir/pqov_ov_Ip_pkc_ref/ov_keypair.c.o
+[ 85%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_ref.dir/pqov_ov_Ip_pkc_ref/ov_keypair_computation.c.o
+[ 86%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_ref.dir/pqov_ov_Ip_pkc_ref/ov_publicmap.c.o
+[ 86%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_ref.dir/pqov_ov_Ip_pkc_ref/parallel_matrix_op.c.o
+[ 86%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_ref.dir/pqov_ov_Ip_pkc_ref/sign.c.o
+[ 86%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_ref.dir/pqov_ov_Ip_pkc_ref/utils_hash.c.o
+[ 86%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_ref.dir/pqov_ov_Ip_pkc_ref/utils_prng.c.o
+[ 86%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_ref.dir/pqov_ov_Ip_pkc_ref/utils_randombytes.c.o
+[ 86%] Built target uov_ov_Ip_pkc_ref
+[ 86%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_ref.dir/sig_uov_ov_III_pkc.c.o
+[ 86%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_ref.dir/pqov_ov_III_pkc_ref/blas_matrix.c.o
+[ 86%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_ref.dir/pqov_ov_III_pkc_ref/blas_matrix_ref.c.o
+[ 86%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_ref.dir/pqov_ov_III_pkc_ref/ov.c.o
+[ 86%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_ref.dir/pqov_ov_III_pkc_ref/ov_keypair.c.o
+[ 86%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_ref.dir/pqov_ov_III_pkc_ref/ov_keypair_computation.c.o
+[ 86%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_ref.dir/pqov_ov_III_pkc_ref/ov_publicmap.c.o
+[ 87%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_ref.dir/pqov_ov_III_pkc_ref/parallel_matrix_op.c.o
+[ 87%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_ref.dir/pqov_ov_III_pkc_ref/sign.c.o
+[ 87%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_ref.dir/pqov_ov_III_pkc_ref/utils_hash.c.o
+[ 87%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_ref.dir/pqov_ov_III_pkc_ref/utils_prng.c.o
+[ 87%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_ref.dir/pqov_ov_III_pkc_ref/utils_randombytes.c.o
+[ 87%] Built target uov_ov_III_pkc_ref
+[ 87%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_ref.dir/sig_uov_ov_V_pkc.c.o
+[ 87%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_ref.dir/pqov_ov_V_pkc_ref/blas_matrix.c.o
+[ 87%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_ref.dir/pqov_ov_V_pkc_ref/blas_matrix_ref.c.o
+[ 88%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_ref.dir/pqov_ov_V_pkc_ref/ov.c.o
+[ 88%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_ref.dir/pqov_ov_V_pkc_ref/ov_keypair.c.o
+[ 88%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_ref.dir/pqov_ov_V_pkc_ref/ov_keypair_computation.c.o
+[ 88%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_ref.dir/pqov_ov_V_pkc_ref/ov_publicmap.c.o
+[ 88%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_ref.dir/pqov_ov_V_pkc_ref/parallel_matrix_op.c.o
+[ 88%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_ref.dir/pqov_ov_V_pkc_ref/sign.c.o
+[ 88%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_ref.dir/pqov_ov_V_pkc_ref/utils_hash.c.o
+[ 88%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_ref.dir/pqov_ov_V_pkc_ref/utils_prng.c.o
+[ 88%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_ref.dir/pqov_ov_V_pkc_ref/utils_randombytes.c.o
+[ 88%] Built target uov_ov_V_pkc_ref
+[ 88%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_skc_ref.dir/sig_uov_ov_Is_pkc_skc.c.o
+[ 88%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_skc_ref.dir/pqov_ov_Is_pkc_skc_ref/blas_matrix.c.o
+[ 88%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_skc_ref.dir/pqov_ov_Is_pkc_skc_ref/blas_matrix_ref.c.o
+[ 88%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_skc_ref.dir/pqov_ov_Is_pkc_skc_ref/ov.c.o
+[ 89%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_skc_ref.dir/pqov_ov_Is_pkc_skc_ref/ov_keypair.c.o
+[ 89%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_skc_ref.dir/pqov_ov_Is_pkc_skc_ref/ov_keypair_computation.c.o
+[ 89%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_skc_ref.dir/pqov_ov_Is_pkc_skc_ref/ov_publicmap.c.o
+[ 89%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_skc_ref.dir/pqov_ov_Is_pkc_skc_ref/parallel_matrix_op.c.o
+[ 89%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_skc_ref.dir/pqov_ov_Is_pkc_skc_ref/sign.c.o
+[ 89%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_skc_ref.dir/pqov_ov_Is_pkc_skc_ref/utils_hash.c.o
+[ 89%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_skc_ref.dir/pqov_ov_Is_pkc_skc_ref/utils_prng.c.o
+[ 89%] Building C object src/sig/uov/CMakeFiles/uov_ov_Is_pkc_skc_ref.dir/pqov_ov_Is_pkc_skc_ref/utils_randombytes.c.o
+[ 89%] Built target uov_ov_Is_pkc_skc_ref
+[ 89%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_skc_ref.dir/sig_uov_ov_Ip_pkc_skc.c.o
+[ 89%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_skc_ref.dir/pqov_ov_Ip_pkc_skc_ref/blas_matrix.c.o
+[ 89%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_skc_ref.dir/pqov_ov_Ip_pkc_skc_ref/blas_matrix_ref.c.o
+[ 89%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_skc_ref.dir/pqov_ov_Ip_pkc_skc_ref/ov.c.o
+[ 89%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_skc_ref.dir/pqov_ov_Ip_pkc_skc_ref/ov_keypair.c.o
+[ 90%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_skc_ref.dir/pqov_ov_Ip_pkc_skc_ref/ov_keypair_computation.c.o
+[ 90%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_skc_ref.dir/pqov_ov_Ip_pkc_skc_ref/ov_publicmap.c.o
+[ 90%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_skc_ref.dir/pqov_ov_Ip_pkc_skc_ref/parallel_matrix_op.c.o
+[ 90%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_skc_ref.dir/pqov_ov_Ip_pkc_skc_ref/sign.c.o
+[ 90%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_skc_ref.dir/pqov_ov_Ip_pkc_skc_ref/utils_hash.c.o
+[ 90%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_skc_ref.dir/pqov_ov_Ip_pkc_skc_ref/utils_prng.c.o
+[ 90%] Building C object src/sig/uov/CMakeFiles/uov_ov_Ip_pkc_skc_ref.dir/pqov_ov_Ip_pkc_skc_ref/utils_randombytes.c.o
+[ 90%] Built target uov_ov_Ip_pkc_skc_ref
+[ 90%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_skc_ref.dir/sig_uov_ov_III_pkc_skc.c.o
+[ 90%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_skc_ref.dir/pqov_ov_III_pkc_skc_ref/blas_matrix.c.o
+[ 90%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_skc_ref.dir/pqov_ov_III_pkc_skc_ref/blas_matrix_ref.c.o
+[ 90%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_skc_ref.dir/pqov_ov_III_pkc_skc_ref/ov.c.o
+[ 90%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_skc_ref.dir/pqov_ov_III_pkc_skc_ref/ov_keypair.c.o
+[ 90%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_skc_ref.dir/pqov_ov_III_pkc_skc_ref/ov_keypair_computation.c.o
+[ 90%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_skc_ref.dir/pqov_ov_III_pkc_skc_ref/ov_publicmap.c.o
+[ 91%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_skc_ref.dir/pqov_ov_III_pkc_skc_ref/parallel_matrix_op.c.o
+[ 91%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_skc_ref.dir/pqov_ov_III_pkc_skc_ref/sign.c.o
+[ 91%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_skc_ref.dir/pqov_ov_III_pkc_skc_ref/utils_hash.c.o
+[ 91%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_skc_ref.dir/pqov_ov_III_pkc_skc_ref/utils_prng.c.o
+[ 91%] Building C object src/sig/uov/CMakeFiles/uov_ov_III_pkc_skc_ref.dir/pqov_ov_III_pkc_skc_ref/utils_randombytes.c.o
+[ 91%] Built target uov_ov_III_pkc_skc_ref
+[ 91%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_skc_ref.dir/sig_uov_ov_V_pkc_skc.c.o
+[ 91%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_skc_ref.dir/pqov_ov_V_pkc_skc_ref/blas_matrix.c.o
+[ 92%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_skc_ref.dir/pqov_ov_V_pkc_skc_ref/blas_matrix_ref.c.o
+[ 92%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_skc_ref.dir/pqov_ov_V_pkc_skc_ref/ov.c.o
+[ 92%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_skc_ref.dir/pqov_ov_V_pkc_skc_ref/ov_keypair.c.o
+[ 92%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_skc_ref.dir/pqov_ov_V_pkc_skc_ref/ov_keypair_computation.c.o
+[ 92%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_skc_ref.dir/pqov_ov_V_pkc_skc_ref/ov_publicmap.c.o
+[ 92%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_skc_ref.dir/pqov_ov_V_pkc_skc_ref/parallel_matrix_op.c.o
+[ 92%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_skc_ref.dir/pqov_ov_V_pkc_skc_ref/sign.c.o
+[ 92%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_skc_ref.dir/pqov_ov_V_pkc_skc_ref/utils_hash.c.o
+[ 92%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_skc_ref.dir/pqov_ov_V_pkc_skc_ref/utils_prng.c.o
+[ 92%] Building C object src/sig/uov/CMakeFiles/uov_ov_V_pkc_skc_ref.dir/pqov_ov_V_pkc_skc_ref/utils_randombytes.c.o
+[ 92%] Built target uov_ov_V_pkc_skc_ref
+[ 92%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_opt.dir/sig_snova_SNOVA_24_5_4.c.o
+[ 92%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_opt.dir/snova_SNOVA_24_5_4_opt/oqs_snova.c.o
+[ 92%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_opt.dir/snova_SNOVA_24_5_4_opt/snova.c.o
+[ 92%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_opt.dir/snova_SNOVA_24_5_4_opt/snova_aes.c.o
+[ 92%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_opt.dir/snova_SNOVA_24_5_4_opt/snova_common.c.o
+[ 92%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_opt.dir/snova_SNOVA_24_5_4_opt/snova_shake.c.o
+[ 92%] Built target snova_SNOVA_24_5_4_opt
+[ 92%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_SHAKE_opt.dir/sig_snova_SNOVA_24_5_4_SHAKE.c.o
+[ 92%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_SHAKE_opt.dir/snova_SNOVA_24_5_4_SHAKE_opt/oqs_snova.c.o
+[ 92%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_SHAKE_opt.dir/snova_SNOVA_24_5_4_SHAKE_opt/snova.c.o
+[ 92%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_SHAKE_opt.dir/snova_SNOVA_24_5_4_SHAKE_opt/snova_aes.c.o
+[ 92%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_SHAKE_opt.dir/snova_SNOVA_24_5_4_SHAKE_opt/snova_common.c.o
+[ 92%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_SHAKE_opt.dir/snova_SNOVA_24_5_4_SHAKE_opt/snova_shake.c.o
+[ 92%] Built target snova_SNOVA_24_5_4_SHAKE_opt
+[ 92%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_esk_opt.dir/sig_snova_SNOVA_24_5_4_esk.c.o
+[ 92%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_esk_opt.dir/snova_SNOVA_24_5_4_esk_opt/oqs_snova.c.o
+[ 92%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_esk_opt.dir/snova_SNOVA_24_5_4_esk_opt/snova.c.o
+[ 92%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_esk_opt.dir/snova_SNOVA_24_5_4_esk_opt/snova_aes.c.o
+[ 93%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_esk_opt.dir/snova_SNOVA_24_5_4_esk_opt/snova_common.c.o
+[ 93%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_esk_opt.dir/snova_SNOVA_24_5_4_esk_opt/snova_shake.c.o
+[ 93%] Built target snova_SNOVA_24_5_4_esk_opt
+[ 93%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_SHAKE_esk_opt.dir/sig_snova_SNOVA_24_5_4_SHAKE_esk.c.o
+[ 93%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_SHAKE_esk_opt.dir/snova_SNOVA_24_5_4_SHAKE_esk_opt/oqs_snova.c.o
+[ 93%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_SHAKE_esk_opt.dir/snova_SNOVA_24_5_4_SHAKE_esk_opt/snova.c.o
+[ 93%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_SHAKE_esk_opt.dir/snova_SNOVA_24_5_4_SHAKE_esk_opt/snova_aes.c.o
+[ 93%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_SHAKE_esk_opt.dir/snova_SNOVA_24_5_4_SHAKE_esk_opt/snova_common.c.o
+[ 94%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_4_SHAKE_esk_opt.dir/snova_SNOVA_24_5_4_SHAKE_esk_opt/snova_shake.c.o
+[ 94%] Built target snova_SNOVA_24_5_4_SHAKE_esk_opt
+[ 94%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_37_17_2_opt.dir/sig_snova_SNOVA_37_17_2.c.o
+[ 94%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_37_17_2_opt.dir/snova_SNOVA_37_17_2_opt/oqs_snova.c.o
+[ 94%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_37_17_2_opt.dir/snova_SNOVA_37_17_2_opt/snova.c.o
+[ 94%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_37_17_2_opt.dir/snova_SNOVA_37_17_2_opt/snova_aes.c.o
+[ 94%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_37_17_2_opt.dir/snova_SNOVA_37_17_2_opt/snova_common.c.o
+[ 94%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_37_17_2_opt.dir/snova_SNOVA_37_17_2_opt/snova_shake.c.o
+[ 94%] Built target snova_SNOVA_37_17_2_opt
+[ 94%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_25_8_3_opt.dir/sig_snova_SNOVA_25_8_3.c.o
+[ 94%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_25_8_3_opt.dir/snova_SNOVA_25_8_3_opt/oqs_snova.c.o
+[ 94%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_25_8_3_opt.dir/snova_SNOVA_25_8_3_opt/snova.c.o
+[ 94%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_25_8_3_opt.dir/snova_SNOVA_25_8_3_opt/snova_aes.c.o
+[ 94%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_25_8_3_opt.dir/snova_SNOVA_25_8_3_opt/snova_common.c.o
+[ 94%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_25_8_3_opt.dir/snova_SNOVA_25_8_3_opt/snova_shake.c.o
+[ 94%] Built target snova_SNOVA_25_8_3_opt
+[ 94%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_56_25_2_opt.dir/sig_snova_SNOVA_56_25_2.c.o
+[ 94%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_56_25_2_opt.dir/snova_SNOVA_56_25_2_opt/oqs_snova.c.o
+[ 95%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_56_25_2_opt.dir/snova_SNOVA_56_25_2_opt/snova.c.o
+[ 95%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_56_25_2_opt.dir/snova_SNOVA_56_25_2_opt/snova_aes.c.o
+[ 95%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_56_25_2_opt.dir/snova_SNOVA_56_25_2_opt/snova_common.c.o
+[ 95%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_56_25_2_opt.dir/snova_SNOVA_56_25_2_opt/snova_shake.c.o
+[ 95%] Built target snova_SNOVA_56_25_2_opt
+[ 95%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_49_11_3_opt.dir/sig_snova_SNOVA_49_11_3.c.o
+[ 95%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_49_11_3_opt.dir/snova_SNOVA_49_11_3_opt/oqs_snova.c.o
+[ 95%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_49_11_3_opt.dir/snova_SNOVA_49_11_3_opt/snova.c.o
+[ 95%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_49_11_3_opt.dir/snova_SNOVA_49_11_3_opt/snova_aes.c.o
+[ 95%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_49_11_3_opt.dir/snova_SNOVA_49_11_3_opt/snova_common.c.o
+[ 95%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_49_11_3_opt.dir/snova_SNOVA_49_11_3_opt/snova_shake.c.o
+[ 95%] Built target snova_SNOVA_49_11_3_opt
+[ 95%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_37_8_4_opt.dir/sig_snova_SNOVA_37_8_4.c.o
+[ 95%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_37_8_4_opt.dir/snova_SNOVA_37_8_4_opt/oqs_snova.c.o
+[ 95%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_37_8_4_opt.dir/snova_SNOVA_37_8_4_opt/snova.c.o
+[ 96%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_37_8_4_opt.dir/snova_SNOVA_37_8_4_opt/snova_aes.c.o
+[ 96%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_37_8_4_opt.dir/snova_SNOVA_37_8_4_opt/snova_common.c.o
+[ 96%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_37_8_4_opt.dir/snova_SNOVA_37_8_4_opt/snova_shake.c.o
+[ 96%] Built target snova_SNOVA_37_8_4_opt
+[ 96%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_5_opt.dir/sig_snova_SNOVA_24_5_5.c.o
+[ 96%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_5_opt.dir/snova_SNOVA_24_5_5_opt/oqs_snova.c.o
+[ 96%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_5_opt.dir/snova_SNOVA_24_5_5_opt/snova.c.o
+[ 96%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_5_opt.dir/snova_SNOVA_24_5_5_opt/snova_aes.c.o
+[ 97%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_5_opt.dir/snova_SNOVA_24_5_5_opt/snova_common.c.o
+[ 97%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_24_5_5_opt.dir/snova_SNOVA_24_5_5_opt/snova_shake.c.o
+[ 97%] Built target snova_SNOVA_24_5_5_opt
+[ 97%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_60_10_4_opt.dir/sig_snova_SNOVA_60_10_4.c.o
+[ 97%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_60_10_4_opt.dir/snova_SNOVA_60_10_4_opt/oqs_snova.c.o
+[ 97%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_60_10_4_opt.dir/snova_SNOVA_60_10_4_opt/snova.c.o
+[ 97%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_60_10_4_opt.dir/snova_SNOVA_60_10_4_opt/snova_aes.c.o
+[ 97%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_60_10_4_opt.dir/snova_SNOVA_60_10_4_opt/snova_common.c.o
+[ 97%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_60_10_4_opt.dir/snova_SNOVA_60_10_4_opt/snova_shake.c.o
+[ 97%] Built target snova_SNOVA_60_10_4_opt
+[ 97%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_29_6_5_opt.dir/sig_snova_SNOVA_29_6_5.c.o
+[ 97%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_29_6_5_opt.dir/snova_SNOVA_29_6_5_opt/oqs_snova.c.o
+[ 97%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_29_6_5_opt.dir/snova_SNOVA_29_6_5_opt/snova.c.o
+[ 98%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_29_6_5_opt.dir/snova_SNOVA_29_6_5_opt/snova_aes.c.o
+[ 98%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_29_6_5_opt.dir/snova_SNOVA_29_6_5_opt/snova_common.c.o
+[ 98%] Building C object src/sig/snova/CMakeFiles/snova_SNOVA_29_6_5_opt.dir/snova_SNOVA_29_6_5_opt/snova_shake.c.o
+[ 98%] Built target snova_SNOVA_29_6_5_opt
+[ 98%] Building C object src/CMakeFiles/oqs.dir/kem/kem.c.o
+[ 99%] Building C object src/CMakeFiles/oqs.dir/sig/sig.c.o
+[ 99%] Building C object src/CMakeFiles/oqs.dir/sig_stfl/sig_stfl.c.o
+[ 99%] Linking C static library ../lib/liboqs.a
+[ 99%] Built target oqs
+[ 99%] Building C object src/common/CMakeFiles/internal.dir/aes/aes_impl.c.o
+[ 99%] Building C object src/common/CMakeFiles/internal.dir/aes/aes_c.c.o
+[ 99%] Building C object src/common/CMakeFiles/internal.dir/aes/aes.c.o
+[ 99%] Building C object src/common/CMakeFiles/internal.dir/sha2/sha2_impl.c.o
+[ 99%] Building C object src/common/CMakeFiles/internal.dir/sha2/sha2_c.c.o
+[ 99%] Building C object src/common/CMakeFiles/internal.dir/sha2/sha2.c.o
+[ 99%] Building C object src/common/CMakeFiles/internal.dir/sha3/xkcp_sha3.c.o
+[ 99%] Building C object src/common/CMakeFiles/internal.dir/sha3/xkcp_sha3x4.c.o
+[ 99%] Building C object src/common/CMakeFiles/internal.dir/sha3/sha3.c.o
+[ 99%] Building C object src/common/CMakeFiles/internal.dir/sha3/sha3x4.c.o
+[100%] Building C object src/common/CMakeFiles/internal.dir/common.c.o
+[100%] Building C object src/common/CMakeFiles/internal.dir/rand/rand_nist.c.o
+[100%] Built target internal
+[100%] Linking C static library ../lib/liboqs-internal.a
+[100%] Built target oqs-internal
+-- Install configuration: "Release"
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/lib/cmake/liboqs/liboqsConfig.cmake
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/lib/cmake/liboqs/liboqsConfigVersion.cmake
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/lib/pkgconfig/liboqs.pc
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/lib/liboqs.a
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/lib/cmake/liboqs/liboqsTargets.cmake
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/lib/cmake/liboqs/liboqsTargets-release.cmake
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/oqs.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/aes_ops.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/common.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/rand.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/sha2_ops.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/sha3_ops.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/sha3x4_ops.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/kem.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/sig.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/sig_stfl.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/kem_frodokem.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/kem_ntruprime.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/kem_ntru.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/kem_classic_mceliece.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/kem_kyber.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/kem_ml_kem.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/sig_ml_dsa.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/sig_falcon.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/sig_sphincs.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/sig_mayo.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/sig_cross.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/sig_uov.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/sig_snova.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/sig_slh_dsa.h
+-- Installing: /home/xilinx/pq-deps/armv7/liboqs/include/oqs/oqsconfig.h
+[build_liboqs] installed: /home/xilinx/pq-deps/armv7/liboqs
+/* #undef OQS_DIST_BUILD */
+/* #undef OQS_USE_OPENSSL */
+/* #undef OQS_USE_AES_INSTRUCTIONS */
+/* #undef OQS_USE_ARM_AES_INSTRUCTIONS */
+/* #undef OQS_USE_ARM_SHA2_INSTRUCTIONS */
+/* #undef OQS_USE_ARM_SHA3_INSTRUCTIONS */
+/* #undef OQS_USE_ARM_NEON_INSTRUCTIONS */
+LIBOQS_RC=0
+Tue Nov 24 04:46:49 PM UTC 2026

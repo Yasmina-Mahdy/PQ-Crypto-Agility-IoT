@@ -1,0 +1,20 @@
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+built on: Tue Nov 24 16:04:51 2026 UTC
+platform: linux-armv4
+options:  bn(64,32)
+#define OQS_VERSION_TEXT "0.15.0"
+/* #undef OQS_DIST_BUILD */
+#define OQS_OPT_TARGET "auto"
+/* #undef OQS_USE_OPENSSL */
+/* #undef OQS_USE_ARM_AES_INSTRUCTIONS */
+/* #undef OQS_USE_ARM_SHA2_INSTRUCTIONS */
+/* #undef OQS_USE_ARM_SHA3_INSTRUCTIONS */
+/* #undef OQS_USE_ARM_NEON_INSTRUCTIONS */
+Command line (with current working directory = .):
+    CFLAGS => "-Wall -O3",
+    CFLAGS = -mfpu=vfpv3-d16
+    CPPFLAGS = 
+    CFLAGS          = -mfpu=vfpv3-d16
+    CPPFLAGS        = 
+c593936515f35e072ce01fd2463fe98e3ca7fd8cbc4944ce4e4a5e91ec6a25a9  /home/xilinx/pq-deps/armv7/openssl/lib/libcrypto.a
+2015e00894d66c7d01015f580295cbe12be82b3aa13554241aa32939c18ce200  /home/xilinx/pq-deps/armv7/liboqs/lib/liboqs.a

@@ -1,0 +1,180 @@
+Tue Nov 24 03:37:59 PM UTC 2026
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0
+  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:02 --:--:--     0  6 50.6M    6 3148k    0     0   773k      0  0:01:07  0:00:04  0:01:03 1202k 10 50.6M   10 5660k    0     0  1102k      0  0:00:47  0:00:05  0:00:42 1537k 13 50.6M   13 6892k    0     0  1267k      0  0:00:40  0:00:05  0:00:35 1728k 18 50.6M   18 9420k    0     0  1466k      0  0:00:35  0:00:06  0:00:29 1894k 23 50.6M   23 11.6M    0     0  1612k      0  0:00:32  0:00:07  0:00:25 2413k 28 50.6M   28 14.4M    0     0  1750k      0  0:00:29  0:00:08  0:00:21 2657k 33 50.6M   33 17.2M    0     0  1869k      0  0:00:27  0:00:09  0:00:18 2786k 39 50.6M   39 20.0M    0     0  1966k      0  0:00:26  0:00:10  0:00:16 2729k 45 50.6M   45 22.9M    0     0  2054k      0  0:00:25  0:00:11  0:00:14 2808k 51 50.6M   51 25.8M    0     0  2134k      0  0:00:24  0:00:12  0:00:12 2908k 57 50.6M   57 29.3M    0     0  2232k      0  0:00:23  0:00:13  0:00:10 3043k 63 50.6M   63 31.9M    0     0  2271k      0  0:00:22  0:00:14  0:00:08 3027k 68 50.6M   68 34.7M    0     0  1930k      0  0:00:26  0:00:18  0:00:08 1884k 78 50.6M   78 39.6M    0     0  2089k      0  0:00:24  0:00:19  0:00:05 2139k 84 50.6M   84 42.5M    0     0  2133k      0  0:00:24  0:00:20  0:00:04 2133k 88 50.6M   88 44.9M    0     0  2146k      0  0:00:24  0:00:21  0:00:03 2000k 93 50.6M   93 47.2M    0     0  2155k      0  0:00:24  0:00:22  0:00:02 1947k 98 50.6M   98 49.6M    0     0  2172k      0  0:00:23  0:00:23 --:--:-- 3067k100 50.6M  100 50.6M    0     0  2182k      0  0:00:23  0:00:23 --:--:-- 2601k
+/home/xilinx/pq-deps/src/openssl-3.5.5.tar.gz: OK
+Configuring OpenSSL version 3.5.5 for target linux-armv4
+Using os-specific seed configuration
+Created configdata.pm
+Running configdata.pm
+Created Makefile.in
+Created Makefile
+Created include/openssl/configuration.h
+
+**********************************************************************
+***                                                                ***
+***   OpenSSL has been successfully configured                     ***
+***                                                                ***
+***   If you encounter a problem while building, please open an    ***
+***   issue on GitHub <https://github.com/openssl/openssl/issues>  ***
+***   and include the output from the following command:           ***
+***                                                                ***
+***       perl configdata.pm --dump                                ***
+***                                                                ***
+***   (If you are new to OpenSSL, you might want to consult the    ***
+***   'Troubleshooting' section in the INSTALL.md file first)      ***
+***                                                                ***
+**********************************************************************
+/usr/bin/perl ../openssl-3.5.5/util/mkinstallvars.pl PREFIX=. BINDIR=apps APPLINKDIR=ms LIBDIR= INCLUDEDIR=include "INCLUDEDIR=../openssl-3.5.5/include" ENGINESDIR=engines MODULESDIR=providers "VERSION=3.5.5" "LDLIBS=-ldl -pthread -latomic " > builddata.pm
+/usr/bin/perl "-I." "-I../openssl-3.5.5/util/perl" "-Mconfigdata" "-MOpenSSL::paramnames" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/crypto/params_idx.c.in > crypto/params_idx.c
+DEBUG: all keys: APPLINKDIR, BINDIR, CMAKECONFIGDIR, ENGINESDIR, INCLUDEDIR, LDLIBS, LIBDIR, MODULESDIR, PKGCONFIGDIR, PREFIX, VERSION, libdir
+Use of uninitialized value in concatenation (.) or string at ../openssl-3.5.5/util/mkinstallvars.pl line 55.
+DEBUG: LIBDIR = , libdir =  => Use of uninitialized value in concatenation (.) or string at ../openssl-3.5.5/util/mkinstallvars.pl line 57.
+LIBDIR = 
+No value given for CMAKECONFIGDIR
+No value given for PKGCONFIGDIR
+No value given for libdir
+DEBUG: PREFIX = . => PREFIX = /home/xilinx/pq-deps/src/openssl-3.5.5-build-armv7
+Use of uninitialized value in concatenation (.) or string at ../openssl-3.5.5/util/mkinstallvars.pl line 72.
+DEBUG: libdir =  => Use of uninitialized value in concatenation (.) or string at ../openssl-3.5.5/util/mkinstallvars.pl line 75.
+libdir = 
+DEBUG: BINDIR = apps => BINDIR = /home/xilinx/pq-deps/src/openssl-3.5.5-build-armv7/apps, BINDIR_REL_PREFIX = apps
+DEBUG: LIBDIR = Use of uninitialized value in print at ../openssl-3.5.5/util/mkinstallvars.pl line 91.
+ => Use of uninitialized value in concatenation (.) or string at ../openssl-3.5.5/util/mkinstallvars.pl line 108.
+LIBDIR = /home/xilinx/pq-deps/src/openssl-3.5.5-build-armv7, LIBDIR_REL_PREFIX = 
+DEBUG: INCLUDEDIR = [ include, ../openssl-3.5.5/include ] => INCLUDEDIR = [ /home/xilinx/pq-deps/src/openssl-3.5.5-build-armv7/include, /home/xilinx/pq-deps/src/openssl-3.5.5-build-armv7/../openssl-3.5.5/include ], INCLUDEDIR_REL_PREFIX = [ include, ../openssl-3.5.5/include ]
+DEBUG: APPLINKDIR = ms => APPLINKDIR = /home/xilinx/pq-deps/src/openssl-3.5.5-build-armv7/ms, APPLINKDIR_REL_PREFIX = ms
+DEBUG: ENGINESDIR = engines => ENGINESDIR = /home/xilinx/pq-deps/src/openssl-3.5.5-build-armv7/engines, ENGINESDIR_REL_LIBDIR = engines
+DEBUG: MODULESDIR = providers => MODULESDIR = /home/xilinx/pq-deps/src/openssl-3.5.5-build-armv7/providers, MODULESDIR_REL_LIBDIR = providers
+DEBUG: PKGCONFIGDIR = . => PKGCONFIGDIR = /home/xilinx/pq-deps/src/openssl-3.5.5-build-armv7, PKGCONFIGDIR_REL_LIBDIR = .
+DEBUG: CMAKECONFIGDIR = . => CMAKECONFIGDIR = /home/xilinx/pq-deps/src/openssl-3.5.5-build-armv7, CMAKECONFIGDIR_REL_LIBDIR = .
+Use of uninitialized value in join or string at ../openssl-3.5.5/util/mkinstallvars.pl line 156.
+/usr/bin/perl ../openssl-3.5.5/util/mkinstallvars.pl "PREFIX=/home/xilinx/pq-deps/armv7/openssl" BINDIR=bin "LIBDIR=lib" "libdir=/home/xilinx/pq-deps/armv7/openssl/lib" INCLUDEDIR=include APPLINKDIR=include/openssl "ENGINESDIR=/home/xilinx/pq-deps/armv7/openssl/lib/engines-3" "MODULESDIR=/home/xilinx/pq-deps/armv7/openssl/lib/ossl-modules" "PKGCONFIGDIR=/home/xilinx/pq-deps/armv7/openssl/lib/pkgconfig" "CMAKECONFIGDIR=/home/xilinx/pq-deps/armv7/openssl/lib/cmake/OpenSSL" "LDLIBS=-ldl -pthread -latomic " "VERSION=3.5.5" > installdata.pm
+DEBUG: all keys: APPLINKDIR, BINDIR, CMAKECONFIGDIR, ENGINESDIR, INCLUDEDIR, LDLIBS, LIBDIR, MODULESDIR, PKGCONFIGDIR, PREFIX, VERSION, libdir
+DEBUG: LIBDIR = lib, libdir = /home/xilinx/pq-deps/armv7/openssl/lib => LIBDIR = lib
+DEBUG: PREFIX = /home/xilinx/pq-deps/armv7/openssl => PREFIX = /home/xilinx/pq-deps/armv7/openssl
+DEBUG: libdir = /home/xilinx/pq-deps/armv7/openssl/lib => libdir = /home/xilinx/pq-deps/armv7/openssl/lib
+DEBUG: BINDIR = bin => BINDIR = /home/xilinx/pq-deps/armv7/openssl/bin, BINDIR_REL_PREFIX = bin
+DEBUG: LIBDIR = lib => LIBDIR = /home/xilinx/pq-deps/armv7/openssl/lib, LIBDIR_REL_PREFIX = lib
+DEBUG: INCLUDEDIR = include => INCLUDEDIR = /home/xilinx/pq-deps/armv7/openssl/include, INCLUDEDIR_REL_PREFIX = include
+DEBUG: APPLINKDIR = include/openssl => APPLINKDIR = /home/xilinx/pq-deps/armv7/openssl/include/openssl, APPLINKDIR_REL_PREFIX = include/openssl
+DEBUG: ENGINESDIR = /home/xilinx/pq-deps/armv7/openssl/lib/engines-3 => ENGINESDIR = /home/xilinx/pq-deps/armv7/openssl/lib/engines-3, ENGINESDIR_REL_LIBDIR = engines-3
+DEBUG: MODULESDIR = /home/xilinx/pq-deps/armv7/openssl/lib/ossl-modules => MODULESDIR = /home/xilinx/pq-deps/armv7/openssl/lib/ossl-modules, MODULESDIR_REL_LIBDIR = ossl-modules
+DEBUG: PKGCONFIGDIR = /home/xilinx/pq-deps/armv7/openssl/lib/pkgconfig => PKGCONFIGDIR = /home/xilinx/pq-deps/armv7/openssl/lib/pkgconfig, PKGCONFIGDIR_REL_LIBDIR = pkgconfig
+DEBUG: CMAKECONFIGDIR = /home/xilinx/pq-deps/armv7/openssl/lib/cmake/OpenSSL => CMAKECONFIGDIR = /home/xilinx/pq-deps/armv7/openssl/lib/cmake/OpenSSL, CMAKECONFIGDIR_REL_LIBDIR = cmake/OpenSSL
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/crypto/bn_conf.h.in > include/crypto/bn_conf.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/crypto/dso_conf.h.in > include/crypto/dso_conf.h
+/usr/bin/perl "-I." "-I../openssl-3.5.5/util/perl" "-Mconfigdata" "-MOpenSSL::paramnames" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/internal/param_names.h.in > include/internal/param_names.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/asn1.h.in > include/openssl/asn1.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/asn1t.h.in > include/openssl/asn1t.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/bio.h.in > include/openssl/bio.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/cmp.h.in > include/openssl/cmp.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/cms.h.in > include/openssl/cms.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/comp.h.in > include/openssl/comp.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/conf.h.in > include/openssl/conf.h
+/usr/bin/perl "-I." "-I../openssl-3.5.5/util/perl" "-Mconfigdata" "-MOpenSSL::paramnames" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/core_names.h.in > include/openssl/core_names.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/crmf.h.in > include/openssl/crmf.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/crypto.h.in > include/openssl/crypto.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/ct.h.in > include/openssl/ct.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/err.h.in > include/openssl/err.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/ess.h.in > include/openssl/ess.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/fipskey.h.in > include/openssl/fipskey.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/lhash.h.in > include/openssl/lhash.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/ocsp.h.in > include/openssl/ocsp.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/opensslv.h.in > include/openssl/opensslv.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/pkcs12.h.in > include/openssl/pkcs12.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/pkcs7.h.in > include/openssl/pkcs7.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/safestack.h.in > include/openssl/safestack.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/srp.h.in > include/openssl/srp.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/ssl.h.in > include/openssl/ssl.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/ui.h.in > include/openssl/ui.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/x509.h.in > include/openssl/x509.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/x509_acert.h.in > include/openssl/x509_acert.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/x509_vfy.h.in > include/openssl/x509_vfy.h
+/usr/bin/perl "-I." "-Mconfigdata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/include/openssl/x509v3.h.in > include/openssl/x509v3.h
+/usr/bin/perl "-I." "-Mconfigdata" "-Mbuilddata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/exporters/pkg-config/libcrypto.pc.in > libcrypto.pc
+/usr/bin/perl "-I." "-Mconfigdata" "-Mbuilddata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/exporters/pkg-config/libssl.pc.in > libssl.pc
+/usr/bin/perl "-I." "-Mconfigdata" "-Mbuilddata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/exporters/cmake/OpenSSLConfig.cmake.in > OpenSSLConfig.cmake
+/usr/bin/perl "-I." "-Mconfigdata" "-Minstalldata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/exporters/cmake/OpenSSLConfig.cmake.in > exporters/OpenSSLConfig.cmake
+/usr/bin/perl "-I." "-Mconfigdata" "-Minstalldata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/exporters/pkg-config/libcrypto.pc.in > exporters/libcrypto.pc
+/usr/bin/perl "-I." "-Mconfigdata" "-Minstalldata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/exporters/pkg-config/libssl.pc.in > exporters/libssl.pc
+/usr/bin/perl "-I." "-Mconfigdata" "-Mbuilddata" "-Mbuilddata" "-Mbuilddata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/exporters/pkg-config/openssl.pc.in > openssl.pc
+/usr/bin/perl "-I." "-Mconfigdata" "-Mconfigdata" "-Mbuilddata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/exporters/cmake/OpenSSLConfigVersion.cmake.in > OpenSSLConfigVersion.cmake
+/usr/bin/perl "-I." "-Mconfigdata" "-Mconfigdata" "-Minstalldata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/exporters/cmake/OpenSSLConfigVersion.cmake.in > exporters/OpenSSLConfigVersion.cmake
+/usr/bin/perl "-I." "-Mconfigdata" "-Mconfigdata" "-Mconfigdata" "-Minstalldata" "../openssl-3.5.5/util/dofile.pl" "-oMakefile" ../openssl-3.5.5/exporters/pkg-config/openssl.pc.in > exporters/openssl.pc
+"make" depend && "make" _build_sw
+make[1]: Entering directory '/home/xilinx/pq-deps/src/openssl-3.5.5-build-armv7'
+make[1]: Leaving directory '/home/xilinx/pq-deps/src/openssl-3.5.5-build-armv7'
+make[1]: Entering directory '/home/xilinx/pq-deps/src/openssl-3.5.5-build-armv7'
+gcc  -I. -Iinclude -Iapps/include -I../openssl-3.5.5 -I../openssl-3.5.5/include -I../openssl-3.5.5/apps/include  -fPIC -pthread -march=armv7-a -Wa,--noexecstack -Wall -O3 -DOPENSSL_USE_NODELETE -DOPENSSL_PIC -DOPENSSLDIR="\"/home/xilinx/pq-deps/armv7/openssl/ssl\"" -DENGINESDIR="\"/home/xilinx/pq-deps/armv7/openssl/lib/engines-3\"" -DMODULESDIR="\"/home/xilinx/pq-deps/armv7/openssl/lib/ossl-modules\"" -DOPENSSL_BUILDING_OPENSSL -DNDEBUG  -MMD -MF apps/lib/libapps-lib-app_libctx.d.tmp -c -o apps/lib/libapps-lib-app_libctx.o ../openssl-3.5.5/apps/lib/app_libctx.c
+gcc  -I. -Iinclude -Iapps/include -I../openssl-3.5.5 -I../openssl-3.5.5/include -I../openssl-3.5.5/apps/include  -fPIC -pthread -march=armv7-a -Wa,--noexecstack -Wall -O3 -DOPENSSL_USE_NODELETE -DOPENSSL_PIC -DOPENSSLDIR="\"/home/xilinx/pq-deps/armv7/openssl/ssl\"" -DENGINESDIR="\"/home/xilinx/pq-deps/armv7/openssl/lib/engines-3\"" -DMODULESDIR="\"/home/xilinx/pq-deps/armv7/openssl/lib/ossl-modules\"" -DOPENSSL_BUILDING_OPENSSL -DNDEBUG  -MMD -MF apps/lib/libapps-lib-app_params.d.tmp -c -o apps/lib/libapps-lib-app_params.o ../openssl-3.5.5/apps/lib/app_params.c
+cc1: error: '-mfloat-abi=hard': selected architecture lacks an FPU
+make[1]: *** [Makefile:4731: apps/lib/libapps-lib-app_params.o] Error 1
+make[1]: *** Waiting for unfinished jobs....
+cc1: error: '-mfloat-abi=hard': selected architecture lacks an FPU
+make[1]: *** [Makefile:4723: apps/lib/libapps-lib-app_libctx.o] Error 1
+make[1]: Leaving directory '/home/xilinx/pq-deps/src/openssl-3.5.5-build-armv7'
+make: *** [Makefile:2494: build_sw] Error 2
+OPENSSL_RC=2
+Tue Nov 24 03:43:02 PM UTC 2026
+/home/xilinx/pq-deps/src/liboqs-0.15.0.tar.gz: OK
+-- The C compiler identification is GNU 11.2.0
+-- The ASM compiler identification is GNU
+-- Found assembler: /usr/bin/cc
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Performing Test CC_SUPPORTS_WA_NOEXECSTACK
+-- Performing Test CC_SUPPORTS_WA_NOEXECSTACK - Success
+-- Performing Test LD_SUPPORTS_WL_Z_NOEXECSTACK
+-- Performing Test LD_SUPPORTS_WL_Z_NOEXECSTACK - Success
+CMake Warning at .CMake/compiler_opts.cmake:73 (message):
+  Setting OQS_OPT_TARGET=AUTO may not produce optimized code on this system.
+Call Stack (most recent call first):
+  CMakeLists.txt:190 (include)
+
+
+-- Looking for pthread.h
+-- Looking for pthread.h - found
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE  
+-- Alg enablement unchanged
+-- Looking for getentropy
+-- Looking for getentropy - found
+-- Looking for getentropy
+-- Looking for getentropy - found
+-- Looking for aligned_alloc
+-- Looking for aligned_alloc - found
+-- Looking for posix_memalign
+-- Looking for posix_memalign - found
+-- Looking for memalign
+-- Looking for memalign - found
+-- Looking for explicit_bzero
+-- Looking for explicit_bzero - found
+-- Looking for explicit_memset
+-- Looking for explicit_memset - not found
+-- Looking for memset_s
+-- Looking for memset_s - not found
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/xilinx/pq-deps/src/liboqs-0.15.0-build-armv7
+[  0%] Building C object src/common/CMakeFiles/common.dir/aes/aes_impl.c.o
+[  1%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/slh_dsa_c/sha2_256.c.o
+[  2%] Building C object src/common/CMakeFiles/common.dir/aes/aes_c.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/slh_dsa_c/sha2_512.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/slh_dsa_c/sha3_api.c.o
+[  2%] Building C object src/common/CMakeFiles/common.dir/aes/aes.c.o
+[  2%] Building C object src/common/CMakeFiles/common.dir/sha2/sha2_impl.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/slh_dsa_c/sha3_f1600.c.o
+[  2%] Building C object src/common/CMakeFiles/common.dir/sha2/sha2_c.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/slh_dsa_c/slh_dsa.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/slh_dsa_c/slh_prehash.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/slh_dsa_c/slh_sha2.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/slh_dsa_c/slh_shake.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_224/slh_dsa_sha2_224_prehash_sha2_128f.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_224/slh_dsa_sha2_224_prehash_sha2_128s.c.o
+[  2%] Building C object src/sig/slh_dsa/CMakeFiles/slh_dsa_c.dir/wrappers/prehash_sha2_224/slh_dsa_sha2_224_prehash_sha2_192f.c.o
