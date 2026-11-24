@@ -1,0 +1,19 @@
+/sys/class/uio/uio0 name=audio-codec-ctrl addr=0x43c00000 size=0x00010000
+/sys/class/uio/uio1 name=fabric addr=0x40000000 size=0x00010000
+
+ 30:          0          0 GIC-0  45 Level     f8003000.dma-controller
+ 31:          0          0 GIC-0  46 Level     f8003000.dma-controller
+ 32:          0          0 GIC-0  47 Level     f8003000.dma-controller
+ 33:          0          0 GIC-0  48 Level     f8003000.dma-controller
+ 34:          0          0 GIC-0  49 Level     f8003000.dma-controller
+ 35:          0          0 GIC-0  72 Level     f8003000.dma-controller
+ 36:          0          0 GIC-0  73 Level     f8003000.dma-controller
+ 37:          0          0 GIC-0  74 Level     f8003000.dma-controller
+ 38:          0          0 GIC-0  75 Level     f8003000.dma-controller
+
+crw------- 1 root root 245, 0 Nov 19 14:35 /dev/uio0
+crw------- 1 root root 245, 1 Nov 19 14:35 /dev/uio1
+udmabuf0
+udmabuf1
+udmabuf0 size=1048576 phys=0x15a00000 sync_mode=2
+udmabuf1 size=4194304 phys=0x15b00000 sync_mode=1

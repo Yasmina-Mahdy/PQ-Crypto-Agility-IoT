@@ -1,0 +1,11 @@
+# cmd: sudo XILINX_XRT=/usr /usr/local/share/pynq-venv/bin/python3 tools/load_overlay.py --board pynqz2 --bit ~/pq-bit/pq_combined_z2.bit --dtbo ~/pq-bit/pq_combined_z2.dtbo
+load_overlay.py version 1.0.0
+board pynqz2: expected AES 100000000 Hz, Keccak 58823529 Hz, tolerance 10000 ppm (from hal/board_config.h)
+overlay loaded: pq_combined_z2.bit + pq_combined_z2.dtbo
+fclk0 MHz 100.000000
+fclk1 MHz 58.823529
+clocks OK: AES 100000000 Hz (expected 100000000), Keccak 58823529 Hz (expected 58823529)
+state file /run/pq_fpga_personality = combined (the gateway and the HALs now see the combined design)
+RULE: no other PYNQ process may run after this one (it could change the clocks or the bitstream).
+done; this process exits now and leaves nothing running.
+exit=0
