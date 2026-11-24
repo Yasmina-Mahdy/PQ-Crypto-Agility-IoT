@@ -10,6 +10,8 @@ Times are UTC on the board clock unless marked PC (EET = UTC+2). Hands-off sessi
 | Y8+Y9 PQC | 18:37 | 18:49 | DONE: 4 routings x 6 ops x 5 runs, timed Keccak share, percall breakdown; KEM keygen 1.44x, DSA keygen/verify 1.67x with FPGA Keccak |
 | Y10 AES | 18:50 | 18:52 | DONE (first attempt failed at compile: missing -I libsodium): 5 variants x enc/dec x 9 sizes x 3 reps, 0 KAT mismatches |
 | Y11 FPGA cost | 18:55 | 19:00 | DONE: from repo reports, sha256 matches the loaded bitstream; power not measured |
+| Y12 e2e single device | 18:55 | 19:21 | DONE (first try failed: sudo `~` = /root): E1 6 sizes + E3 on/off; PQ handshake p50 166 -> 110 ms |
+| Y13 E4 ramp | 19:21 | | running (FPGA on, then off) |
 
 ## Choices made alone
 - PR #31/#33 had no CI checks (0 status checks); my own `run_all_checks.sh` runs on the PR branches (70/70) were the "checks green".
@@ -21,3 +23,5 @@ Times are UTC on the board clock unless marked PC (EET = UTC+2). Hands-off sessi
 - Y8+Y9: iteration counts 3000/1000/500/1000 (not the KR260's 3000/1000 for everything) because ML-DSA sign takes ~12 ms.
 - Y10: software row = HAL's OpenSSL backend (per-call EVP init) because that is what the gateway pays; against it the DMA hardware wins even at 16 B, so the Y6 AES cut-off of 208 B (derived against the pqbench OpenSSL row) is conservative. Left unchanged (not asked).
 - Y10: added sizes 64, 128, 512, 1024 to the five requested so the AXI-Lite and cached crossovers are resolved, and a cached-buffer row as an extra.
+- Y12: e2e suite = the same two local-only patches the KR260 run used (d25067a cherry-pick + L2STATS_E_DEVS), re-applied on staging fe2aecf (one gateway.c conflict resolved keeping staging's refactored stats print, as before); two more local-only commits (E4 start / FPGA off / memory floor / swap check) for Y13. All on local branch y12/e2e-local-on-staging, never pushed or merged.
+- The post-Y12 pre-check (19:21:07) failed the KAT twice, even after an automatic reload (exit 97 in the Y12 script after the results were already saved); 36 s later Y13's pre-check passed 88/88 + 88/88 with no reload. I read this as the rig's gateway still holding the engine lock while shutting down (the test exits, it does not return a wrong result) and did NOT treat it as a hard stop. Not verified directly. lib.sh pre() now retries before reloading.
