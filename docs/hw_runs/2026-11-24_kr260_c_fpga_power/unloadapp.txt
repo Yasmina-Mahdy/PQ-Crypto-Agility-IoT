@@ -1,0 +1,2 @@
+remove from slot 0 returns: 0 (Ok)
+remove from slot 0 returns: 0 (Ok)

@@ -1,0 +1,10 @@
+combined
+99999999
+249999998
+operating
+                   Accelerator  Accel_type                    Base    Pid   Base_type  #slots(RPU+PL+AIE)    slot->handle
+                      combined    XRT_FLAT                combined  id_ok    XRT_FLAT             (0+0+0)           0->0,
+              k24-starter-kits    XRT_FLAT        k24-starter-kits  id_ok    XRT_FLAT             (0+0+0)              -1
+                        keccak    XRT_FLAT                  keccak  id_ok    XRT_FLAT             (0+0+0)              -1
+                           aes    XRT_FLAT                     aes  id_ok    XRT_FLAT             (0+0+0)              -1
+              k26-starter-kits    XRT_FLAT        k26-starter-kits  id_ok    XRT_FLAT             (0+0+0)              -1
