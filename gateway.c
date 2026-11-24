@@ -66,7 +66,11 @@
  *            --console   (send each stdin line to the server as a record;
  *                         "/renegotiate" instead sends a HelloRequest and runs a new handshake;
  *                         "/rekey [pq|classical]" starts the short rekey)
- *   hardware: [--aes-hw] [--fpga-swap] [--fpga-loaded aes|keccak|combined] [--fpga-cmd PATH]  (as in router mode)
+ *   hardware: [--aes-hw | --aes-sw] [--fpga-swap] [--fpga-loaded aes|keccak|combined] [--fpga-cmd PATH]  (as in router mode)
+ *            AES-GCM records: on the hardware BY DEFAULT when the state file says "combined" and PQ_BOARD is a combined preset
+ *            (kr260_combined, pynqz2); --aes-sw keeps them in software ("FPGA off" runs), --aes-hw forces the hardware on.
+ *            Otherwise software unless --aes-hw. One start-up line "AES-GCM backend: ... (why)" says which.
+ *   At exit (also SIGTERM / SIGINT) the gateway prints the crypto-path statistics, the same box as /stats.
  *   ./gateway --router --l2 <iface | unix:OWN> --servers FILE [--console] [...]
  *            many devices (layer 2) and many servers (TCP) at once, messages relayed hop by
  *            hop by name -- see "Router mode" below and `./gateway --router` for the options
@@ -110,11 +114,14 @@
 #ifdef USE_KECCAK_HW
 #include "hal_keccak/oqs_sha3_hw.h"
 #include "hal_keccak/hal_keccak.h"
+#include "hal_keccak/keccak_hw.h"
 #endif
 #include "hal/hal.h"
 #include "hal/fpga_state.h"
 #include "hal/fpga_personality.h"
 #include "hal/fpga_setup.h"
+#include "hal/pq_percall.h"
+#include "hal/hal_stats_print.h"
 #include "ca/include/ca.h"
 #include "session-management/net_utils.h"
 #include "session-management/data_channel.h"
@@ -3015,7 +3022,9 @@ static double rt_bench_ms(int mode)
 
 /* ── FPGA: AES-GCM for records, Keccak switched in for PQ handshakes (fpga_personality.h) ── */
 
-static int         g_aes_hw;                    /* --aes-hw: sessions encrypt records on the AES-GCM accelerator */
+static int         g_aes_hw;                    /* sessions encrypt records on the AES-GCM accelerator (rt_aes_decide) */
+static int         g_aes_flag;                  /* +1 --aes-hw, -1 --aes-sw, 0 neither */
+static fpga_aes_choice_t g_aes_choice;
 static int         g_aes_locked;                /* gw_quiesce_aes holds the AES hardware lock */
 static const char *g_swap_cmd = "scripts/fpga_swap.sh";
 
@@ -3084,6 +3093,25 @@ static void gw_keccak_force_sw(void)
 #endif
 }
 
+/* AES-GCM hardware or software (hal/fpga_setup.h fpga_aes_choose): --aes-hw / --aes-sw, else hardware by default with the
+ * combined design. Sets g_aes_hw, which rt_fpga_needed / rt_fpga_setup use. -1 = both flags given. */
+static int rt_aes_decide(void)
+{
+    if (g_aes_flag == 2) { fprintf(stderr, "--aes-hw and --aes-sw both given: pick one\n"); return -1; }
+    g_aes_choice = fpga_aes_choose(fpga_state_is_combined(), pq_board_get(), g_aes_flag);
+    g_aes_hw = g_aes_choice.hw;
+    return 0;
+}
+static void rt_aes_flag(int v) { g_aes_flag = (g_aes_flag && g_aes_flag != v) ? 2 : v; }
+/* The start-up line, after the set-up (setup_ran 0: nothing attached, nothing tried). */
+static void rt_aes_report(int setup_ran)
+{
+    char line[400];
+    fpga_aes_line(line, sizeof line, g_aes_choice, fpga_state_is_combined(), pq_board_get(),
+                  !g_aes_choice.hw ? -1 : setup_ran ? hal_aes_gcm_hw_attached() : 0);
+    printf("  %s\n", line);
+}
+
 /* --aes-hw / --fpga-swap set-up, before any session; also whenever the state file says "combined" (so the board-mismatch guard
  * runs before hal_keccak_init). The decisions are fpga_setup_plan() in hal/fpga_setup.h. */
 static int rt_fpga_needed(int fpga_swap) { return g_aes_hw || fpga_swap || fpga_state_is_combined() == 1; }
@@ -3122,22 +3150,29 @@ static int rt_fpga_setup(int fpga_swap, const char *loaded_opt, const fpga_polic
 
 static void rt_stats(void)
 {
+    hal_stats_snap_t sn;
+    memset(&sn, 0, sizeof sn);
     hal_stats_t h;
     hal_get_stats(&h);
-    printf("  ┌─ crypto paths ────────────────────────────────────\n");
-    printf("  │  AES-GCM  on the FPGA: AXI-Lite enc %llu dec %llu, DMA enc %llu dec %llu\n",
-           (unsigned long long)h.axi_enc, (unsigned long long)h.axi_dec, (unsigned long long)h.dma_enc, (unsigned long long)h.dma_dec);
-    printf("  │           in software: %llu enc %llu dec (HW sessions: %llu, %llu of them accelerator busy in this process, "
-           "%llu elsewhere); SW sessions %llu enc %llu dec\n",
-           (unsigned long long)h.sw_fallback_enc, (unsigned long long)h.sw_fallback_dec,
-           (unsigned long long)(h.sw_fallback_enc + h.sw_fallback_dec), (unsigned long long)h.hw_busy_fallbacks,
-           (unsigned long long)h.xproc_busy_fallbacks, (unsigned long long)h.sw_enc, (unsigned long long)h.sw_dec);
+    sn.axi_enc = h.axi_enc; sn.axi_dec = h.axi_dec; sn.dma_enc = h.dma_enc; sn.dma_dec = h.dma_dec;
+    sn.sw_fallback_enc = h.sw_fallback_enc; sn.sw_fallback_dec = h.sw_fallback_dec; sn.sw_enc = h.sw_enc; sn.sw_dec = h.sw_dec;
+    sn.hw_busy_fallbacks = h.hw_busy_fallbacks; sn.xproc_busy_fallbacks = h.xproc_busy_fallbacks;
+    hal_hwq_get_stats(&sn.aes_q);
+    sn.sw_aes_backend = hal_sw_aes_backend_name();
+    sn.state_path = fpga_state_path();
+    sn.state_combined = fpga_state_is_combined();
 #ifdef USE_KECCAK_HW
     hal_keccak_stats k;
     hal_keccak_get_stats(&k);
-    printf("  │  SHA-3    on the FPGA: %lu calls (%lu bytes), %lu failed; in software %lu (%lu accelerator busy)\n",
-           k.hw_calls, k.hw_bytes_in, k.hw_fail, k.sw_calls, k.hw_busy);
+    keccak_counts_t kc;
+    keccak_hw_counts_get(&kc);
+    sn.have_keccak = 1;
+    sn.k_hw_calls = k.hw_calls; sn.k_hw_bytes = k.hw_bytes_in; sn.k_hw_fail = k.hw_fail; sn.k_sw_calls = k.sw_calls; sn.k_hw_busy = k.hw_busy;
+    sn.k_mp_fallbacks = kc.mp_fallbacks;
+    hal_keccak_hwq_get_stats(&sn.keccak_q);
 #endif
+    pq_owner_format(sn.owner_line, sizeof sn.owner_line);
+    hal_stats_print_body(stdout, &sn);
     if (fpga_personality_active()) {
         fpga_stats_t f;
         fpga_get_stats(&f);
@@ -3147,7 +3182,7 @@ static void rt_stats(void)
         printf("  │           time loaded: AES-GCM %.1f s, Keccak %.1f s, none/switching %.1f s\n",
                f.ms_in[FPGA_AES] / 1000.0, f.ms_in[FPGA_KECCAK] / 1000.0, f.ms_in[FPGA_NONE] / 1000.0);
     }
-    printf("  └───────────────────────────────────────────────────\n");
+    hal_stats_print_end(stdout);
 }
 
 static uint32_t rt_secs(const char *v) { return (uint32_t)(atof(v) * 1000.0); }
@@ -3173,7 +3208,8 @@ static int router_main(int argc, char *argv[])
         if      (!strcmp(a, "--router"))  continue;
         else if (!strcmp(a, "--console")) console = 1;
         else if (!strcmp(a, "--standby")) R.standby = 1;
-        else if (!strcmp(a, "--aes-hw"))   g_aes_hw = 1;
+        else if (!strcmp(a, "--aes-hw"))   rt_aes_flag(1);
+        else if (!strcmp(a, "--aes-sw"))   rt_aes_flag(-1);
         else if (!strcmp(a, "--fpga-swap")) fpga_swap = 1;
         else if (!v) { fprintf(stderr, "option %s needs a value\n", a); return 2; }
         else if (!strcmp(a, "--l2"))              { l2_spec = v; i++; }
@@ -3217,7 +3253,7 @@ static int router_main(int argc, char *argv[])
                         "         [--idle-max S] [--keepalive S] [--pq-ratio R] [--queue N] [--queue-ttl S] [--outbox N]\n"
                         "         [--probe S] [--dial-timeout S] [--device-mode pq|classical|risk]\n"
                         "         [--manifest-dir DIR --manifest-issuer-pk FILE] [--policy F] [--registry F]\n"
-                        "         [--aes-hw] [--fpga-swap] [--fpga-loaded aes|keccak|combined] [--fpga-cmd PATH]\n"
+                        "         [--aes-hw | --aes-sw] [--fpga-swap] [--fpga-loaded aes|keccak|combined] [--fpga-cmd PATH]\n"
                         "         [--fpga-dwell S] [--fpga-grace S] [--fpga-wait S]\n");
         return 2;
     }
@@ -3240,7 +3276,11 @@ static int router_main(int argc, char *argv[])
                         "--manifest-issuer-pk FILE); or fix every device hop with --device-mode pq|classical\n");
         return 2;
     }
-    if (rt_fpga_needed(fpga_swap) && rt_fpga_setup(fpga_swap, fpga_loaded, &fpol) < 0) return 1;
+    if (rt_aes_decide() < 0) return 2;
+    int setup_ran = rt_fpga_needed(fpga_swap);
+    if (setup_ran && rt_fpga_setup(fpga_swap, fpga_loaded, &fpol) < 0) return 1;
+    rt_aes_report(setup_ran);
+    hal_exit_stats_install(rt_stats);           /* exit and SIGTERM / SIGINT: the /stats box once more */
 
     if (R.ratio_fixed <= 0) {
         double cls = rt_bench_ms(SIG_CLASSICAL), pq = rt_bench_ms(SIG_PQ);
@@ -3299,7 +3339,9 @@ static int router_main(int argc, char *argv[])
  *   --listen PORT   accept the TCP connection instead of dialing it
  *   --reconnect     after a dropped / failed session, wait and connect (or accept) again
  *   --console       send each line typed on stdin to the server as an encrypted record
- *   --aes-hw        records on the AES-GCM accelerator (the HAL falls back to software on its own)
+ *   --aes-hw        records on the AES-GCM accelerator (the HAL falls back to software on its own); the default
+ *                   anyway when the state file says "combined" and PQ_BOARD is a combined preset
+ *   --aes-sw        records in software even then ("FPGA off" runs)
  *   --fpga-swap     AES-GCM by default, Keccak loaded for PQ handshakes (single-design bitstreams)
  *   --fpga-loaded aes|keccak|combined   what is loaded when no loader wrote the state file
  *   --fpga-cmd PATH the loader --fpga-swap runs (default scripts/fpga_swap.sh)
@@ -3332,7 +3374,8 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[i], "--l2") && i + 1 < argc) { l2_spec = argv[++i]; g_peer_cn = TRUST_ROLE_DEVICE; }
         else if (!strcmp(argv[i], "--reconnect"))          reconnect = 1;
         else if (!strcmp(argv[i], "--console"))            g_console = 1;
-        else if (!strcmp(argv[i], "--aes-hw"))             g_aes_hw = 1;
+        else if (!strcmp(argv[i], "--aes-hw"))             rt_aes_flag(1);
+        else if (!strcmp(argv[i], "--aes-sw"))             rt_aes_flag(-1);
         else if (!strcmp(argv[i], "--fpga-swap"))          fpga_swap = 1;
         else if (!strcmp(argv[i], "--fpga-loaded") && i + 1 < argc) fpga_loaded = argv[++i];
         else if (!strcmp(argv[i], "--fpga-cmd") && i + 1 < argc)    g_swap_cmd = argv[++i];
@@ -3351,10 +3394,14 @@ int main(int argc, char *argv[]) {
                         "and --manifest-issuer-pk FILE. Without one every session is refused (fail closed).\n");
         return 2;
     }
-    if (rt_fpga_needed(fpga_swap)) {              /* the same hardware set-up and guard as router mode, a combined state included */
+    if (rt_aes_decide() < 0) return 2;
+    int setup_ran = rt_fpga_needed(fpga_swap);
+    if (setup_ran) {                              /* the same hardware set-up and guard as router mode, a combined state included */
         fpga_policy_t fpol = { .dwell_ms = 2000, .grace_ms = 500, .wait_ms = 0 };
         if (rt_fpga_setup(fpga_swap, fpga_loaded, &fpol) < 0) return 1;
     }
+    rt_aes_report(setup_ran);
+    hal_exit_stats_install(rt_stats);             /* exit and SIGTERM / SIGINT: the /stats box once more */
 
     signal(SIGUSR1,    handle_sigusr1);
     signal(SIGUSR2,    handle_sigusr2);

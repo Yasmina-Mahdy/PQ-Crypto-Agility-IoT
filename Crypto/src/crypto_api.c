@@ -191,8 +191,9 @@ int verify(session_ctx_t *ctx,
 }
 
 /*
- * AEAD goes through the HAL: hal_aes_gcm_encrypt/decrypt route to the SW
- * (libsodium) or HW backend according to ctx->backend (BACKEND_SW by default).
+ * AEAD goes through the HAL: hal_aes_gcm_encrypt/decrypt route to the SW backend (OpenSSL EVP in the baseline
+ * builds, libsodium only without OpenSSL; hal/aes_gcm_sw.c) or the HW backend according to ctx->backend
+ * (BACKEND_SW by default). A HW call that fails or finds the accelerator busy is redone in software by the HAL.
  * IV construction is unchanged and lives in the HAL backends:
  *   iv[0..3]  = iv_seed[0..3]
  *   iv[4..11] = iv_seed[4..11] XOR seq_num (little-endian)

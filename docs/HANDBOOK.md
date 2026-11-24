@@ -368,8 +368,9 @@ re-encrypts on the destination's session.
   connection". A device hop is PQ as soon as any of its streams needs PQ, and everything it sends then goes over the PQ
   server connection, so no PQ stream's record is ever on a Classical connection (a Classical stream on a PQ hop is
   over-protected, never under-protected). A per-stream split of the server connections would only save bytes.
-- **Hardware:** `--aes-hw` (records on the AES-GCM accelerator) and `--fpga-swap` (switch AES ↔ Keccak bitstreams)
-  are **router-mode options**.
+- **Hardware:** `--aes-hw` / `--aes-sw` (records on the AES-GCM accelerator / in software) and `--fpga-swap` (switch
+  AES ↔ Keccak bitstreams); router and single-peer mode take the same flags. With the combined design (state file
+  `combined`, `PQ_BOARD=kr260_combined` or `pynqz2`) AES-GCM is on the hardware **by default**; `--aes-sw` turns it off.
 
 **Go deeper:** `README.md` ("Router Mode"), `session-management/route.h`, `idle_timeout.h`, `scripts/test_router_e2e.sh`, `test_router_load.sh`, **`scripts/test_router_streams.sh`** (`make test-router-streams`: 4 devices, per-stream decisions, JEV behind the router), **`scripts/sim_fleet.sh`** (`make sim-fleet`, `make test-fleet`).
 
@@ -404,7 +405,8 @@ re-encrypts on the destination's session.
 
 ## 13. Hardware: KR260 FPGA (AES-GCM, Keccak) and ESP32 devices
 
-**AES-GCM accelerator** (`hal/`): three backends behind one HAL: software (libsodium), FPGA **AXI-Lite**, and FPGA
+**AES-GCM accelerator** (`hal/`): three backends behind one HAL: software (OpenSSL EVP in the baseline builds, libsodium
+only without OpenSSL), FPGA **AXI-Lite**, and FPGA
 **DMA** (for larger records; the measured threshold is in `hal.c`). Every call falls back to software if the
 hardware is missing, fails, or is detached. The hardware is attached only after a known-answer self-test against
 the software result (`hal_aes_gcm_hw_probe`).
@@ -420,6 +422,13 @@ Keccak; switch back after a `grace` period; keep at least a `dwell` time between
 
 **Combined bitstream** (`PQ_BOARD=pynqz2` or `kr260_combined`, state `combined`): both engines are in the PL at once, so the gateway attaches both and does not switch;
 `--fpga-swap` is refused on a combined board. See `docs/fpga_swap_board_hang.md` ("Combined bitstream").
+AES-GCM records go to the hardware **by default** here (Keccak always did); `--aes-sw` keeps them in software for "FPGA off" runs, `--aes-hw`
+still forces the hardware on (any design). No state file, a single design or a non-combined preset: software unless `--aes-hw`, as before.
+The gateway prints one start-up line with the choice and why, e.g.
+`AES-GCM backend: hardware (default with the combined design: state file "combined", preset kr260_combined; --aes-sw turns it off)`.
+At exit (also on SIGTERM / Ctrl-C) it prints the crypto-path statistics, the same box as the console's `/stats`: AES FPGA vs software
+calls and why software (below cut-off, busy, lock held elsewhere, failed), the same for Keccak, both queues, `mp_fallbacks` and the
+lifetime-lock owner line.
 
 **Board bring-up:** `docs/BOARD_BRINGUP.md` (AES-GCM, two stages: AXI-Lite then DMA), `hal_keccak/QUICKSTART.md`
 and `KECCAK_BRINGUP.md`, `docs/board_reload.md`. Evidence: `docs/hw_runs/` (raw logs, see its `README.md` and
@@ -539,8 +548,9 @@ is never a result.
   wolfSSL sources, which this repository's checks do not include.
 - **`wear_rekey_fresh_exchange` is reserved:** every wear/age rekey is a full fresh exchange; a derive-only update is a
   protocol change that needs a decision (section 7).
-- **Hardware flags** (`--aes-hw`, `--fpga-swap`) exist only in router mode; single-peer runs use Keccak on the FPGA
-  automatically and AES-GCM in software.
+- **Hardware flags** (`--aes-hw`, `--aes-sw`, `--fpga-swap`) work in router and single-peer mode. Keccak is used on the
+  FPGA automatically; AES-GCM is on the FPGA by default only with the combined design (`--aes-sw` turns it off), and
+  otherwise only with `--aes-hw`.
 - **Manifest binding** is by certificate name, not serial (each node has two certificates).
 - **Waiting for the data owner:** all policy numbers and registry labels (PLACEHOLDER); D-1 (is the arrival curve
   consistent with its GRI source: F(10) is 0.54 in the shipped curve against the report's 28–49%); D-2
@@ -775,9 +785,11 @@ then start the gateway in mode A. Full steps and the error table: `docs/esp32_pq
    overlay sets the 100 MHz PL clock it needs: `sudo sh hal/board/setup_aes_on_board.sh`
    (see `docs/fpga_swap_board_hang.md`). Check: `sudo scripts/fpga_swap.sh status`.
 2. Self-checks: `sudo tools/run_hw_checks.sh`, and the Keccak stages `sudo ./keccak_board_test`.
-3. Run the gateway with `--aes-hw` (records on the accelerator) and, in router mode, `--fpga-swap` (switch AES ↔
-   Keccak around PQ handshakes; `/fpga` in the console shows the state). Without `--aes-hw` records are encrypted in
-   software; Keccak is used automatically on the FPGA while it is loaded and falls back to software otherwise.
+3. Run the gateway with `--aes-hw` (records on the accelerator) and, with the single-design bitstreams, `--fpga-swap`
+   (switch AES ↔ Keccak around PQ handshakes; `/fpga` in the console shows the state). Without `--aes-hw` records are
+   encrypted in software, except with the combined design (state `combined`, combined `PQ_BOARD`), where the hardware
+   is the default and `--aes-sw` turns it off. Keccak is used automatically on the FPGA while it is loaded and falls
+   back to software otherwise. The start-up line `AES-GCM backend: ...` says which and why.
 4. The handshake log shows the backend: `[TIMING] ... keccak backend=FPGA` and `AES-GCM accelerator`.
 
 ### 20.10 Startup order, and what to check at each step
