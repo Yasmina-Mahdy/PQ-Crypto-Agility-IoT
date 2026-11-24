@@ -1,7 +1,7 @@
 # Building for the PYNQ-Z2 (native, on the board)
 
-Board: armv7 Cortex-A9, gcc 11.2, system OpenSSL 3.0.2. libsodium has no AES-GCM there, so the HAL software AES
-falls back to OpenSSL (`hal/aes_gcm_sw_openssl.c`, compiled only with `-DHAL_SW_AES_OPENSSL`). Dependencies come from
+Board: armv7 Cortex-A9, gcc 11.2, system OpenSSL 3.0.2. The HAL software AES is OpenSSL EVP (`hal/aes_gcm_sw_openssl.c`,
+compiled with `-DHAL_SW_AES_OPENSSL`), as in every baseline build; libsodium has no AES-GCM there anyway. Dependencies come from
 `tools/build_deps_armv7.sh`, one prefix per library: `P=$HOME/pq-deps/armv7` -> `$P/libsodium`, `$P/liboqs`
 (static only, `OQS_USE_OPENSSL=OFF`), `$P/wolfssl`. libsodium has both `.a` and `.so`.
 
@@ -11,9 +11,10 @@ clocks, and after a successful load it writes `combined` to the state file, `$PQ
 mode and the HALs see the combined design; there is no state-file step to do by hand. The state is reset to `none` at the start of every real load, so a
 failed load or a wrong clock leaves `none`, never an old `combined`; a `--fake-clocks` dry run writes nothing); nothing here starts PYNQ.
 The `pynqz2` preset now holds the combined addresses (AES core 0x43C00000, Keccak core 0x43C10000), so the Keccak hardware has addresses on the Z2.
-`KECCAK_HW` is a **make variable**, not an environment variable: build with `make KECCAK_HW=0 ...` for a binary without any Keccak hardware code, and keep
-that build until the combined bitstream has been loaded and checked on the board. A binary built with the default `KECCAK_HW=1` can still be kept in
-software at run time with the environment variable `KECCAK_BACKEND=sw`.
+`KECCAK_HW` is a **make variable**, not an environment variable, and the Makefile default is `KECCAK_HW=1` (Keccak hardware code built in; the
+HAL uses it only when the state file says the combined design is loaded, and falls back to software otherwise). The build below uses that default.
+`make KECCAK_HW=0 ...` gives a binary without any Keccak hardware code (software only); a default binary can also be kept in software at run time
+with the environment variable `KECCAK_BACKEND=sw`.
 
 Status legend: **VERIFIED** = run on the PC against the PC libraries (this proves the source list links; an armv7
 build was not possible); **NOT verified** = not run anywhere yet.
@@ -43,7 +44,7 @@ The root Makefile is read-only for this work and was **not run**, not even with 
 ```
 P=$HOME/pq-deps/armv7
 make gateway server \
-     HAL_OPENSSL=1 KECCAK_HW=0 \
+     HAL_OPENSSL=1 \
      SODIUM_INC=$P/libsodium/include  SODIUM_LIB=$P/libsodium/lib \
      OQS_INC=$P/liboqs/include        OQS_LIB=$P/liboqs/lib \
      SODIUM_MARKER=$P/libsodium/lib/libsodium.a \
@@ -52,8 +53,9 @@ make gateway server \
 Why each variable (all read from the Makefile):
 - `HAL_OPENSSL=1`: set explicitly (default `auto` probes `<openssl/evp.h>`). Adds `-DHAL_SW_AES_OPENSSL` to `CFLAGS` and
   `hal/aes_gcm_sw_openssl.c` to `HAL_SRCS` (Makefile lines 49-59). `-lcrypto` is already in `LDFLAGS`.
-- `KECCAK_HW=0`: no `-DUSE_KECCAK_HW`, no `hal_keccak/*` sources (lines 72-76). `gateway.c` and `server.c` guard all
-  Keccak code with `#ifdef USE_KECCAK_HW`, so this is a supported software-only build (HANDBOOK.md line 379).
+- `KECCAK_HW`: not set, so the Makefile default `KECCAK_HW=1` applies (`-DUSE_KECCAK_HW`, the `hal_keccak/*` sources). Add
+  `KECCAK_HW=0` only for a software-only binary: no `-DUSE_KECCAK_HW`, no `hal_keccak/*` sources; `gateway.c` and `server.c`
+  guard all Keccak code with `#ifdef USE_KECCAK_HW`, so that build is supported too.
 - `SODIUM_INC/SODIUM_LIB/OQS_INC/OQS_LIB`: the defaults point into `extern/` (lines 2-5), which does not exist on the board.
   `LIBDIRS`, `INCLUDES` and `SERVER_INCLUDES` are built from them.
 - `SODIUM_MARKER`, `LIBOQS_MARKER`: **essential.** `server`, `gateway` (and `device_pc`, `server_store`, `ca_tool`,

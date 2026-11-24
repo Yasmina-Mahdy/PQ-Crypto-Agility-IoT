@@ -11,8 +11,9 @@
  *
  * KEM_CLASSICAL is X25519. KEM_PQ is ML-KEM-768 (FIPS 203), key generation and decapsulation only
  * (the device never encapsulates), and only when built with WOLFSSL_HAVE_MLKEM (DEVICE_PQ_KEM in
- * wolfcrypt_min/user_settings.h); without it KEM_PQ returns CRYPTO_ERR_UNSUPPORTED. The signature
- * suites are classical only so far.
+ * wolfcrypt_min/user_settings.h); without it KEM_PQ returns CRYPTO_ERR_UNSUPPORTED. Signatures:
+ * SIG_CLASSICAL is Ed25519, SIG_PQ is ML-DSA-65 (FIPS 204, wolfCrypt), both through trust_backend_wolfssl.c,
+ * so the device signs and verifies ML-DSA-65.
  * Randomness comes from the platform through trust_port_random() (a TRNG on the ESP32).
  * Link this INSTEAD of crypto_api.c / kdf.c / kem.c / utils.c (never together).
  */
