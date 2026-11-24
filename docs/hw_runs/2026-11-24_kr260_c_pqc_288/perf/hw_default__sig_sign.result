@@ -1,0 +1,1 @@
+RESULT,sig_sign,hal,keccak_backend=fpga,n=1500,median_us=3920.39,p10_us=1729.36,p90_us=8802.00,min_us=1710.37,max_us=25673.72,failed_calls=0,final_check=pass,hw_calls_per_op=5.27,sw_calls_per_op=63.60,hw_bytes_per_op=4382,hw_fail=0,hw_busy=0
