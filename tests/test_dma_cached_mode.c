@@ -121,6 +121,31 @@ int main(void) {
         unsetenv("AES_GCM_DMA_CACHED");
     }
 
+    printf("\n[a2] uncached copy mode by board and AES_GCM_DMA_COPY (fast = memcpy, word = 32-bit accesses, audit F2)\n");
+    {
+        static const struct { const pq_board_t *b; const char *name; int def; } cb[] = {
+            {&PQ_BOARD_PYNQZ2, "pynqz2", 1}, {&PQ_BOARD_KR260_COMBINED, "kr260_combined", 0}, {&PQ_BOARD_KR260, "kr260 (single design)", 0}, {NULL, "unknown board", 0}};
+        static const struct { const char *env; int forced_to; } ce[] = {{NULL, -1}, {"", -1}, {"fast", 1}, {"word", 0}, {"memcpy", -1}, {"1", -1}, {"FAST", -1}};
+        for (unsigned e = 0; e < sizeof ce / sizeof ce[0]; e++) {
+            if (ce[e].env) setenv("AES_GCM_DMA_COPY", ce[e].env, 1); else unsetenv("AES_GCM_DMA_COPY");
+            for (unsigned k = 0; k < sizeof cb / sizeof cb[0]; k++) {
+                char why[160] = "", label[200];
+                int got = fast_copy_decide(cb[k].b, why, sizeof why), want = ce[e].forced_to >= 0 ? ce[e].forced_to : cb[k].def;
+                snprintf(label, sizeof label, "AES_GCM_DMA_COPY=%-7s %-22s -> %-5s \"%s\"", ce[e].env ? (ce[e].env[0] ? ce[e].env : "\"\"") : "(unset)", cb[k].name, want ? "fast" : "word", why);
+                CHECK(label, got == want);
+            }
+        }
+        dma_dev_t d; unsetenv("AES_GCM_DMA_COPY"); unsetenv("AES_GCM_DMA_CACHED");
+        pq_board_select("pynqz2");         CHECK("dev_open on pynqz2, env unset: uncached + fast copy", dev_open(&d) == CRYPTO_OK && d.cached == 0 && d.fast_copy == 1);
+        pq_board_select("kr260");          CHECK("dev_open on kr260, env unset: uncached + word-wise copy (F2 unchanged)", dev_open(&d) == CRYPTO_OK && d.cached == 0 && d.fast_copy == 0);
+        pq_board_select("kr260_combined"); CHECK("dev_open on kr260_combined, env unset: cached, fast_copy 0", dev_open(&d) == CRYPTO_OK && d.cached == 1 && d.fast_copy == 0);
+        pq_board_select("pynqz2"); setenv("AES_GCM_DMA_COPY", "word", 1);
+        CHECK("dev_open on pynqz2 with =word: word-wise copy", dev_open(&d) == CRYPTO_OK && d.fast_copy == 0);
+        setenv("AES_GCM_DMA_CACHED", "1", 1);
+        CHECK("dev_open on pynqz2 cached with =fast: cached wins, fast_copy 0", (setenv("AES_GCM_DMA_COPY", "fast", 1), dev_open(&d) == CRYPTO_OK && d.cached == 1 && d.fast_copy == 0));
+        unsetenv("AES_GCM_DMA_COPY"); unsetenv("AES_GCM_DMA_CACHED");
+    }
+
     printf("\n[b] cached mode (kr260_combined default): padding zero at job start, result vs OpenSSL, nothing left after\n");
     pq_board_select("kr260_combined"); unsetenv("AES_GCM_DMA_CACHED");
     {
