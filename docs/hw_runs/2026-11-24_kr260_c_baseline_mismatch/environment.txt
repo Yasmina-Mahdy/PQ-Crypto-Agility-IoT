@@ -1,0 +1,12 @@
+Tue Nov 24 11:01:56 UTC 2026
+284243e
+Linux kria 6.8.0-1036-xilinx #37-Ubuntu SMP PREEMPT_DYNAMIC Tue Aug 25 06:57:06 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux
+cpufreq: ls: cannot access '/sys/devices/system/cpu/cpu0/cpufreq': No such file or directory
+--- user env (OPENSSL/PQ/LD)
+HOME=/home/ubuntu
+USER=ubuntu
+--- sudo env (OPENSSL/PQ/LD)
+HOME=/root
+PQ_BOARD=kr260_combined
+USER=root
+--- loaded config: OPENSSL_CONF unset in both; static libcrypto, no providers
