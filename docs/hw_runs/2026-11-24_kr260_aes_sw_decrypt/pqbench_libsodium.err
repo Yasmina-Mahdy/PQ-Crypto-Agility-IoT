@@ -1,0 +1,2 @@
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=libsodium HAL software AES backend: openssl
