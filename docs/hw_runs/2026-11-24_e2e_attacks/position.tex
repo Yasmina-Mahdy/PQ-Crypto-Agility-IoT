@@ -1,0 +1,22 @@
+\begin{table}[t]
+\centering
+\caption{Attack at every handshake message (phase: before or after the frame keys); 45 s per run.}
+\label{tab:l2-att-pos}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Dir} & \textbf{Message} & \textbf{Phase} & \textbf{modify-once} & \textbf{forge-data} & \textbf{forge-epoch} \\
+\midrule
+d2g & GATEWAY\_HELLO & prekey & retried & retried & retried \\
+g2d & SERVER\_HELLO & prekey & retried & retried & retried \\
+d2g & CONFIRM\_MODE & prekey & retried & retried & retried \\
+d2g & KEY\_EXCHANGE & prekey & retried & retried & retried \\
+g2d & KEY\_EXCHANGE & prekey & retried & retried & retried \\
+d2g & SIGNED\_CERTIFICATE & handshake & survived & retried & survived \\
+g2d & SIGNED\_CERTIFICATE & handshake & survived & survived & survived \\
+d2g & CERT\_VERIFY & handshake & survived & survived & survived \\
+g2d & CERT\_VERIFY & handshake & survived & survived & survived \\
+d2g & FINISHED & handshake & survived & survived & survived \\
+g2d & FINISHED & handshake & survived & survived & survived \\
+\bottomrule
+\end{tabular}
+\end{table}

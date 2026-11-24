@@ -1,0 +1,1975 @@
+START Mon Nov 23 22:55:00 UTC 2026 commit 830de06
+== e2e Mon Nov 23 22:55:00 UTC 2026
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include -DOQSPROV_DEFAULT_DIR='"/home/ubuntu/PQ-Crypto-Agility-IoT/extern/oqs-provider/_build/lib"' \
+    -o ca_tool ca/tools/ca_tool.c ca/src/ca_openssl.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c trust/src/trust_backend_cryptoapi.c -Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:51:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/hal.c:78:49: warning: "/*" within comment [-Wcomment]
+   78 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1038:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1038:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include -o rv2_manifest_tool risk_v2/tools/rv2_manifest_tool.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c -Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:51:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/hal.c:78:49: warning: "/*" within comment [-Wcomment]
+   78 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1038:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1038:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+CC="gcc" CFLAGS="-Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW" CA_ENV="OPENSSL_MODULES=/home/ubuntu/PQ-Crypto-Agility-IoT/extern/oqs-provider/_build/lib" L2_SRCS="session-management/l2_stream.c session-management/l2_link.c" WOLFSSL_ROOT="/home/ubuntu/.cache/pq-crypto-agility-iot/wolfssl-src" \
+INCLUDES="-I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include" SERVER_INCLUDES="-I. -I./session-management -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include" LIBDIRS="-Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib" LDFLAGS="-Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm" \
+CRYPTO_SRCS="Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c    hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c" RISK_SRCS="risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c" \
+TRUST_CORE_SRCS="trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c" TRUST_ANCHOR_SRC="trust/src/trust_anchor.c" TRUST_CAPI_SRCS="trust/src/trust_backend_cryptoapi.c trust/src/cert_verify.c" \
+TRUST_PORT_SRC="trust/port/posix/trust_port_posix.c" \
+python3 tools/l2stats/run.py e2e 
+[22:55:34] results in build/l2stats/e2e-20261123-225534
+[22:55:34] ── preflight ──
+[22:55:34] rig: building the gateway and 3 servers
+[22:56:58] rig: compiling the device's session code (wolfCrypt -O1 + libsodium X25519/Ed25519)
+[22:57:06] rig: enrolling and linking 1 device identities (1..1)
+[22:58:24] preflight: [pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026" | sw AES openssl | aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=yes keccak_sw_calls_lock_held_elsewhere=0
+[22:58:24] ── e2 ──
+[22:58:24] rig: building the gateway and 3 servers
+[22:59:47] rig: compiling the device's session code (wolfCrypt -O1, small curve code (ESP32-like))
+[22:59:55] rig: enrolling and linking 1 device identities (1..1)
+[23:00:54] E2 small  classical: device hs p50 484.1 ms (device crypto 453.4, other 25.9), gateway wall 478.8 cpu 3.94 ms
+[23:01:08] E2 small  pq       : device hs p50 51.6 ms (device crypto 11.8, other 34.7), gateway wall 46.2 cpu 13.21 ms
+[23:01:08] rig: building the gateway and 3 servers
+[23:02:29] rig: compiling the device's session code (wolfCrypt -O1 + libsodium X25519/Ed25519)
+[23:02:37] rig: enrolling and linking 1 device identities (1..1)
+[23:02:50] E2 sodium classical: device hs p50 14.3 ms (device crypto 3.2, other 6.2), gateway wall 8.8 cpu 3.83 ms
+[23:03:04] E2 sodium pq       : device hs p50 50.1 ms (device crypto 14.9, other 23.9), gateway wall 44.8 cpu 13.14 ms
+[23:03:04] rig: building the gateway and 3 servers
+[23:04:25] rig: compiling the device's session code (wolfCrypt -O2, fe/ge_operations, no _SMALL)
+[23:04:40] rig: enrolling and linking 1 device identities (1..1)
+[23:04:52] E2 fast   classical: device hs p50 14.9 ms (device crypto 2.7, other 6.6), gateway wall 8.7 cpu 3.84 ms
+[23:05:06] E2 fast   pq       : device hs p50 44.7 ms (device crypto 10.1, other 25.9), gateway wall 39.5 cpu 13.14 ms
+[23:05:06] ── e1 ──
+[23:05:06] rig: building the gateway and 3 servers
+[23:06:28] rig: compiling the device's session code (wolfCrypt -O1 + libsodium X25519/Ed25519)
+[23:06:36] rig: enrolling and linking 16 device identities (1..16)
+[23:07:00] E1  1 dev fpga_off  256 B latency : 200/200 echoed, 0 bad, RTT p50 1.53 p99 12.80 ms, 0.012 MB/s, gw CPU 2%, AES fpga 0 sw 2000
+[23:07:00] E1  1 dev fpga_off  256 B goodput : 300/300 echoed, 0 bad, RTT p50 6.33 p99 8.61 ms, 0.359 MB/s, gw CPU 3%, AES fpga 0 sw 2000
+[23:07:17] E1  1 dev fpga_off  512 B latency : 200/200 echoed, 0 bad, RTT p50 1.83 p99 5.79 ms, 0.025 MB/s, gw CPU 2%, AES fpga 0 sw 2000
+[23:07:17] E1  1 dev fpga_off  512 B goodput : 300/300 echoed, 0 bad, RTT p50 5.18 p99 8.14 ms, 0.436 MB/s, gw CPU 4%, AES fpga 0 sw 2000
+[23:07:35] E1  1 dev fpga_off  750 B latency : 200/200 echoed, 0 bad, RTT p50 2.13 p99 18.96 ms, 0.037 MB/s, gw CPU 2%, AES fpga 0 sw 2000
+[23:07:35] E1  1 dev fpga_off  750 B goodput : 300/300 echoed, 0 bad, RTT p50 4.04 p99 4.22 ms, 0.461 MB/s, gw CPU 4%, AES fpga 0 sw 2000
+[23:07:53] E1  1 dev fpga_off 1000 B latency : 200/200 echoed, 0 bad, RTT p50 2.46 p99 7.91 ms, 0.049 MB/s, gw CPU 2%, AES fpga 0 sw 2000
+[23:07:53] E1  1 dev fpga_off 1000 B goodput : 300/300 echoed, 0 bad, RTT p50 5.20 p99 5.27 ms, 0.477 MB/s, gw CPU 4%, AES fpga 0 sw 2000
+[23:08:11] E1  1 dev fpga_off 1351 B latency : 200/200 echoed, 0 bad, RTT p50 3.17 p99 8.99 ms, 0.067 MB/s, gw CPU 2%, AES fpga 0 sw 2000
+[23:08:11] E1  1 dev fpga_off 1351 B goodput : 300/300 echoed, 0 bad, RTT p50 6.88 p99 6.97 ms, 0.489 MB/s, gw CPU 5%, AES fpga 0 sw 2000
+[23:08:29] E1  1 dev fpga_off 1500 B latency : 200/200 echoed, 0 bad, RTT p50 3.32 p99 9.11 ms, 0.074 MB/s, gw CPU 2%, AES fpga 0 sw 2000
+[23:08:29] E1  1 dev fpga_off 1500 B goodput : 300/300 echoed, 0 bad, RTT p50 7.58 p99 7.72 ms, 0.490 MB/s, gw CPU 5%, AES fpga 0 sw 2000
+[23:09:49] E1  1 dev fpga_on   256 B latency : 200/200 echoed, 0 bad, RTT p50 1.48 p99 2.56 ms, 0.012 MB/s, gw CPU 2%, AES fpga 0 sw 2000
+[23:09:49] E1  1 dev fpga_on   256 B goodput : 300/300 echoed, 0 bad, RTT p50 6.10 p99 8.28 ms, 0.361 MB/s, gw CPU 3%, AES fpga 0 sw 2000
+[23:10:06] E1  1 dev fpga_on   512 B latency : 200/200 echoed, 0 bad, RTT p50 1.77 p99 4.64 ms, 0.025 MB/s, gw CPU 2%, AES fpga 0 sw 2000
+[23:10:06] E1  1 dev fpga_on   512 B goodput : 300/300 echoed, 0 bad, RTT p50 4.02 p99 6.10 ms, 0.438 MB/s, gw CPU 3%, AES fpga 0 sw 2000
+[23:10:24] E1  1 dev fpga_on   750 B latency : 200/200 echoed, 0 bad, RTT p50 2.13 p99 18.23 ms, 0.037 MB/s, gw CPU 2%, AES fpga 0 sw 2000
+[23:10:24] E1  1 dev fpga_on   750 B goodput : 300/300 echoed, 0 bad, RTT p50 4.06 p99 4.22 ms, 0.461 MB/s, gw CPU 4%, AES fpga 0 sw 2000
+[23:10:42] E1  1 dev fpga_on  1000 B latency : 200/200 echoed, 0 bad, RTT p50 2.47 p99 6.67 ms, 0.049 MB/s, gw CPU 2%, AES fpga 0 sw 2000
+[23:10:42] E1  1 dev fpga_on  1000 B goodput : 300/300 echoed, 0 bad, RTT p50 5.19 p99 5.29 ms, 0.477 MB/s, gw CPU 4%, AES fpga 0 sw 2000
+[23:11:00] E1  1 dev fpga_on  1351 B latency : 200/200 echoed, 0 bad, RTT p50 2.96 p99 4.54 ms, 0.067 MB/s, gw CPU 2%, AES fpga 2000 sw 0
+[23:11:00] E1  1 dev fpga_on  1351 B goodput : 300/300 echoed, 0 bad, RTT p50 6.86 p99 6.91 ms, 0.489 MB/s, gw CPU 4%, AES fpga 2000 sw 0
+[23:11:18] E1  1 dev fpga_on  1500 B latency : 200/200 echoed, 0 bad, RTT p50 3.11 p99 23.62 ms, 0.074 MB/s, gw CPU 2%, AES fpga 2000 sw 0
+[23:11:18] E1  1 dev fpga_on  1500 B goodput : 300/300 echoed, 0 bad, RTT p50 4.57 p99 4.72 ms, 0.490 MB/s, gw CPU 4%, AES fpga 2000 sw 0
+[23:12:37] E1 16 dev fpga_off  256 B latency : 1600/1600 echoed, 0 bad, RTT p50 1.82 p99 24.30 ms, 0.164 MB/s, gw CPU 19%, AES fpga 0 sw 11079
+[23:12:37] E1 16 dev fpga_off  256 B goodput : 1010/1600 echoed, 0 bad, RTT p50 266.08 p99 1394.47 ms, 0.139 MB/s, gw CPU 10%, AES fpga 0 sw 11079
+[23:12:55] E1 16 dev fpga_off  512 B latency : 1600/1600 echoed, 0 bad, RTT p50 2.72 p99 31.17 ms, 0.311 MB/s, gw CPU 19%, AES fpga 0 sw 12800
+[23:12:55] E1 16 dev fpga_off  512 B goodput : 1600/1600 echoed, 0 bad, RTT p50 320.14 p99 719.69 ms, 0.617 MB/s, gw CPU 14%, AES fpga 0 sw 12800
+[23:13:13] E1 16 dev fpga_off  750 B latency : 1600/1600 echoed, 0 bad, RTT p50 4.46 p99 77.98 ms, 0.463 MB/s, gw CPU 20%, AES fpga 0 sw 12800
+[23:13:13] E1 16 dev fpga_off  750 B goodput : 1600/1600 echoed, 0 bad, RTT p50 305.02 p99 996.93 ms, 0.615 MB/s, gw CPU 14%, AES fpga 0 sw 12800
+[23:13:31] E1 16 dev fpga_off 1000 B latency : 1600/1600 echoed, 0 bad, RTT p50 7.58 p99 115.81 ms, 0.628 MB/s, gw CPU 18%, AES fpga 0 sw 11984
+[23:13:31] E1 16 dev fpga_off 1000 B goodput : 1327/1600 echoed, 0 bad, RTT p50 429.66 p99 1332.72 ms, 0.560 MB/s, gw CPU 15%, AES fpga 0 sw 11984
+[23:13:50] E1 16 dev fpga_off 1351 B latency : 1597/1600 echoed, 0 bad, RTT p50 17.89 p99 138.26 ms, 0.759 MB/s, gw CPU 21%, AES fpga 0 sw 12791
+[23:13:50] E1 16 dev fpga_off 1351 B goodput : 1600/1600 echoed, 0 bad, RTT p50 686.46 p99 1248.64 ms, 0.890 MB/s, gw CPU 15%, AES fpga 0 sw 12791
+[23:14:09] E1 16 dev fpga_off 1500 B latency : 1600/1600 echoed, 0 bad, RTT p50 18.75 p99 112.85 ms, 0.795 MB/s, gw CPU 21%, AES fpga 0 sw 12800
+[23:14:09] E1 16 dev fpga_off 1500 B goodput : 1600/1600 echoed, 0 bad, RTT p50 354.74 p99 1767.89 ms, 0.879 MB/s, gw CPU 17%, AES fpga 0 sw 12800
+[23:15:38] E1 16 dev fpga_on   256 B latency : 1600/1600 echoed, 0 bad, RTT p50 1.92 p99 57.46 ms, 0.167 MB/s, gw CPU 18%, AES fpga 0 sw 12800
+[23:15:38] E1 16 dev fpga_on   256 B goodput : 1600/1600 echoed, 0 bad, RTT p50 299.71 p99 628.06 ms, 0.343 MB/s, gw CPU 10%, AES fpga 0 sw 12800
+[23:15:54] E1 16 dev fpga_on   512 B latency : 1600/1600 echoed, 0 bad, RTT p50 2.90 p99 50.30 ms, 0.328 MB/s, gw CPU 18%, AES fpga 0 sw 9977
+[23:15:54] E1 16 dev fpga_on   512 B goodput : 644/1600 echoed, 0 bad, RTT p50 348.79 p99 1231.31 ms, 0.161 MB/s, gw CPU 8%, AES fpga 0 sw 9977
+[23:16:12] E1 16 dev fpga_on   750 B latency : 1600/1600 echoed, 0 bad, RTT p50 4.53 p99 67.92 ms, 0.501 MB/s, gw CPU 17%, AES fpga 0 sw 12800
+[23:16:12] E1 16 dev fpga_on   750 B goodput : 1600/1600 echoed, 0 bad, RTT p50 540.90 p99 1177.29 ms, 0.788 MB/s, gw CPU 13%, AES fpga 0 sw 12800
+[23:16:29] E1 16 dev fpga_on  1000 B latency : 1600/1600 echoed, 0 bad, RTT p50 7.32 p99 65.67 ms, 0.572 MB/s, gw CPU 16%, AES fpga 0 sw 12800
+[23:16:29] E1 16 dev fpga_on  1000 B goodput : 1600/1600 echoed, 0 bad, RTT p50 620.84 p99 1027.98 ms, 0.892 MB/s, gw CPU 15%, AES fpga 0 sw 12800
+[23:16:48] E1 16 dev fpga_on  1351 B latency : 1594/1600 echoed, 0 bad, RTT p50 16.83 p99 88.98 ms, 0.731 MB/s, gw CPU 18%, AES fpga 12529 sw 253
+[23:16:48] E1 16 dev fpga_on  1351 B goodput : 1600/1600 echoed, 0 bad, RTT p50 728.48 p99 2210.80 ms, 0.730 MB/s, gw CPU 14%, AES fpga 12529 sw 253
+[23:17:07] E1 16 dev fpga_on  1500 B latency : 1600/1600 echoed, 0 bad, RTT p50 17.66 p99 40.33 ms, 0.799 MB/s, gw CPU 18%, AES fpga 12615 sw 185
+[23:17:07] E1 16 dev fpga_on  1500 B goodput : 1600/1600 echoed, 0 bad, RTT p50 632.43 p99 1579.80 ms, 0.905 MB/s, gw CPU 12%, AES fpga 12615 sw 185
+[23:18:19] ── e3 ──
+[23:18:19] rig: building the gateway and 3 servers
+[23:19:41] rig: compiling the device's session code (wolfCrypt -O1 + libsodium X25519/Ed25519)
+[23:19:49] rig: enrolling and linking 16 device identities (1..16)
+[23:20:46] E3 fpga_off classical  1 dev: handshake p50 33.4 p99 35.9 ms (0 failed); gateway cpu p50 4.06 ms
+[23:20:46] E3 fpga_off classical 16 dev: handshake p50 26.4 p99 187.1 ms (0 failed); gateway cpu p50 4.06 ms
+[23:21:43] E3 fpga_off pq         1 dev: handshake p50 55.4 p99 90.3 ms (0 failed); gateway cpu p50 18.61 ms
+[23:21:43] E3 fpga_off pq        16 dev: handshake p50 102.8 p99 381.3 ms (0 failed); gateway cpu p50 18.61 ms
+[23:22:33] E3 fpga_on  classical  1 dev: handshake p50 33.4 p99 35.2 ms (0 failed); gateway cpu p50 4.06 ms
+[23:22:33] E3 fpga_on  classical 16 dev: handshake p50 26.6 p99 184.4 ms (0 failed); gateway cpu p50 4.06 ms
+[23:23:30] E3 fpga_on  pq         1 dev: handshake p50 49.7 p99 84.1 ms (0 failed); gateway cpu p50 13.00 ms
+[23:23:30] E3 fpga_on  pq        16 dev: handshake p50 96.3 p99 435.3 ms (0 failed); gateway cpu p50 13.00 ms
+[23:23:30] ── e5 ──
+[23:23:30] rig: building the gateway and 3 servers
+[23:24:53] rig: compiling the device's session code (wolfCrypt -O1 + libsodium X25519/Ed25519)
+[23:25:01] rig: enrolling and linking 16 device identities (1..16)
+[23:25:17] E5  16 dev q=1   64 B: 1595/1600 echoed, 0 corrupted, hs p50 152 p99 393, rtt p50 1.5 p99 79.6; AES q hw=0 waited=0 avg_wait_us=0.0 max_wait_us=0.0 busy_sw=0 small_sw=6385; Keccak q hw=288 waited=2 avg_wait_us=1004.0 max_wait_us=1999.9 busy_sw=0 small_sw=0
+[23:25:27] E5  16 dev q=1 1478 B: 1600/1600 echoed, 0 corrupted, hs p50 148 p99 445, rtt p50 17.6 p99 74.6; AES q hw=6342 waited=401 avg_wait_us=319.3 max_wait_us=6539.8 busy_sw=58 small_sw=0; Keccak q hw=278 waited=1 avg_wait_us=8.1 max_wait_us=8.1 busy_sw=1 small_sw=0
+[23:25:37] E5  16 dev q=0   64 B: 1600/1600 echoed, 0 corrupted, hs p50 110 p99 508, rtt p50 1.5 p99 24.3; AES q hw=0 waited=0 avg_wait_us=0.0 max_wait_us=0.0 busy_sw=0 small_sw=0; Keccak q hw=0 waited=0 avg_wait_us=0.0 max_wait_us=0.0 busy_sw=0 small_sw=0
+[23:25:47] E5  16 dev q=0 1478 B: 1600/1600 echoed, 0 corrupted, hs p50 181 p99 244, rtt p50 18.1 p99 73.5; AES q hw=0 waited=0 avg_wait_us=0.0 max_wait_us=0.0 busy_sw=0 small_sw=0; Keccak q hw=0 waited=0 avg_wait_us=0.0 max_wait_us=0.0 busy_sw=0 small_sw=0
+[23:25:47] rig: building the gateway and 3 servers
+[23:27:10] rig: compiling the device's session code (wolfCrypt -O1 + libsodium X25519/Ed25519)
+[23:27:18] rig: enrolling and linking 128 device identities (1..128)
+[23:28:24] E5 128 dev q=1   64 B: 4215/5120 echoed, 0 corrupted, hs p50 1514 p99 2445, rtt p50 2038.6 p99 4490.6; AES q hw=0 waited=0 avg_wait_us=0.0 max_wait_us=0.0 busy_sw=0 small_sw=17792; Keccak q hw=1420 waited=4 avg_wait_us=1365.3 max_wait_us=3335.5 busy_sw=12 small_sw=0
+[23:28:39] E5 128 dev q=1 1478 B: 1982/5120 echoed, 0 corrupted, hs p50 2030 p99 3550, rtt p50 3524.4 p99 6635.1; AES q hw=12394 waited=1024 avg_wait_us=1009.0 max_wait_us=15299.5 busy_sw=1675 small_sw=0; Keccak q hw=1490 waited=3 avg_wait_us=485.0 max_wait_us=2732.1 busy_sw=29 small_sw=0
+[23:28:52] E5 128 dev q=0   64 B: 3186/5120 echoed, 0 corrupted, hs p50 1505 p99 2336, rtt p50 2251.3 p99 4328.9; AES q hw=0 waited=0 avg_wait_us=0.0 max_wait_us=0.0 busy_sw=0 small_sw=0; Keccak q hw=0 waited=0 avg_wait_us=0.0 max_wait_us=0.0 busy_sw=0 small_sw=0
+[23:29:07] E5 128 dev q=0 1478 B: 914/5120 echoed, 0 corrupted, hs p50 1941 p99 3680, rtt p50 4221.9 p99 5765.6; AES q hw=0 waited=0 avg_wait_us=0.0 max_wait_us=0.0 busy_sw=0 small_sw=0; Keccak q hw=0 waited=0 avg_wait_us=0.0 max_wait_us=0.0 busy_sw=0 small_sw=0
+[23:29:07] ── e7 ──
+[23:29:07] rig: building the gateway and 3 servers
+[23:30:30] rig: compiling the device's session code (wolfCrypt -O1 + libsodium X25519/Ed25519)
+[23:30:38] rig: enrolling and linking 16 device identities (1..16)
+[23:31:04] E7: AES DMA reset at +18.0 s
+[23:31:24] E7: AES DMA reset at +39.0 s
+[23:33:28] E7 AES: 2 faults, dips [0, 0] s, 96000/96000 echoed, 0 corrupted, 0 sessions closed, events: ['hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)', 'hal: hardware backend failed (code -4); using the SW backend, re-probing the hardware in 1 s', 'hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)', 'hal: hardware backend failed (code -4); using the SW backend, re-probing the hardware in 1 s']
+[23:33:45] E7: Keccak DMA reset at +16.0 s
+[23:34:10] E7 Keccak: 16 handshakes, 0 failed, 0 after the fault; keccak hw=303 bytes=353676 failed=0 sw=4162 busy=4; events ['hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)']
+[23:34:10] ── e4 ──
+[23:34:10] rig: building the gateway and 3 servers
+[23:35:32] rig: compiling the device's session code (wolfCrypt -O1 + libsodium X25519/Ed25519)
+[23:35:40] rig: enrolling and linking 128 device identities (1..128)
+[23:36:47] E4 pq        N= 128: 128/128 up, hs p50 769 p99 1498 ms, rtt p99 1673 ms, gw cpu avg 41% peak 95% cores 91/93/92/94, RSS 42 MB, fds 530, threads 265, MemAvail min 3218 MB
+[23:36:52] rig: building the gateway and 3 servers
+[23:38:14] rig: compiling the device's session code (wolfCrypt -O1 + libsodium X25519/Ed25519)
+[23:38:22] rig: enrolling and linking 256 device identities (1..256)
+[23:40:46] E4 pq        N= 256: 256/256 up, hs p50 1738 p99 3332 ms, rtt p99 4904 ms, gw cpu avg 67% peak 127% cores 97/98/94/97, RSS 77 MB, fds 1042, threads 521, MemAvail min 3096 MB
+[23:40:51] rig: building the gateway and 3 servers
+[23:42:12] rig: compiling the device's session code (wolfCrypt -O1 + libsodium X25519/Ed25519)
+[23:42:20] rig: enrolling and linking 512 device identities (1..512)
+[23:47:00] E4 pq        N= 512: 512/512 up, hs p50 4879 p99 9784 ms, rtt p99 8224 ms, gw cpu avg 80% peak 168% cores 98/98/98/98, RSS 123 MB, fds 1664, threads 824, MemAvail min 2958 MB  <- BREAK: handshake p99 9784 ms > 5 s
+[23:47:05] rig: building the gateway and 3 servers
+[23:48:27] rig: compiling the device's session code (wolfCrypt -O1 + libsodium X25519/Ed25519)
+[23:48:35] rig: enrolling and linking 128 device identities (1..128)
+[23:49:43] E4 classical N= 128: 128/128 up, hs p50 480 p99 946 ms, rtt p99 1156 ms, gw cpu avg 31% peak 75% cores 76/80/82/79, RSS 33 MB, fds 530, threads 265, MemAvail min 3196 MB
+[23:49:48] rig: building the gateway and 3 servers
+[23:51:09] rig: compiling the device's session code (wolfCrypt -O1 + libsodium X25519/Ed25519)
+[23:51:17] rig: enrolling and linking 256 device identities (1..256)
+[23:53:21] E4 classical N= 256: 256/256 up, hs p50 1585 p99 2836 ms, rtt p99 3609 ms, gw cpu avg 60% peak 203% cores 89/90/87/90, RSS 58 MB, fds 1042, threads 521, MemAvail min 3124 MB
+[23:53:26] rig: building the gateway and 3 servers
+[23:54:48] rig: compiling the device's session code (wolfCrypt -O1 + libsodium X25519/Ed25519)
+[23:54:56] rig: enrolling and linking 512 device identities (1..512)
+[23:58:56] E4 classical N= 512: 512/512 up, hs p50 4572 p99 8282 ms, rtt p99 8348 ms, gw cpu avg 69% peak 157% cores 93/93/92/93, RSS 100 MB, fds 1867, threads 903, MemAvail min 2980 MB  <- BREAK: handshake p99 8282 ms > 5 s
+[23:59:01] ── e8 ──
+[23:59:01] rig: building the gateway and 3 servers
+[00:00:24] rig: compiling the device's session code (wolfCrypt -O1 + libsodium X25519/Ed25519)
+[00:00:32] rig: enrolling and linking 16 device identities (1..16)
+[00:10:51] E8 soak: 10 min, 16 devices, 29 restarts, 9 rekeys (0 failed): records 65671, lost 0, corrupted 0; RTT p99 4.0 -> 4.0 ms; RSS 12964 -> 13680 KB; fds 82 -> 82; threads 41 -> 41
+[00:10:51] rig: building the gateway and 3 servers
+[00:12:13] rig: compiling the device's session code (wolfCrypt -O1 + libsodium X25519/Ed25519)
+[00:12:21] rig: enrolling and linking 217 device identities (1..217)
+[00:47:49] E8 stress: 30 min, 217 devices, 0 restarts, 0 rekeys (0 failed): records 1552465, lost 82570, corrupted 0; RTT p99 2963.0 -> 40153.0 ms; RSS 68436 -> 69400 KB; fds 886 -> 886; threads 443 -> 443
+[00:47:49] done: build/l2stats/e2e-20261123-225534
+EXIT e2e=0
+== overhead Tue Nov 24 00:47:53 UTC 2026
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include -DOQSPROV_DEFAULT_DIR='"/home/ubuntu/PQ-Crypto-Agility-IoT/extern/oqs-provider/_build/lib"' \
+    -o ca_tool ca/tools/ca_tool.c ca/src/ca_openssl.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c trust/src/trust_backend_cryptoapi.c -Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:51:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/hal.c:78:49: warning: "/*" within comment [-Wcomment]
+   78 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1038:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1038:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include -o rv2_manifest_tool risk_v2/tools/rv2_manifest_tool.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c -Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:51:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/hal.c:78:49: warning: "/*" within comment [-Wcomment]
+   78 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1038:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1038:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+CC="gcc" CFLAGS="-Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW" CA_ENV="OPENSSL_MODULES=/home/ubuntu/PQ-Crypto-Agility-IoT/extern/oqs-provider/_build/lib" L2_SRCS="session-management/l2_stream.c session-management/l2_link.c" WOLFSSL_ROOT="/home/ubuntu/.cache/pq-crypto-agility-iot/wolfssl-src" \
+INCLUDES="-I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include" SERVER_INCLUDES="-I. -I./session-management -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include" LIBDIRS="-Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib" LDFLAGS="-Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm" \
+CRYPTO_SRCS="Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c    hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c" RISK_SRCS="risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c" \
+TRUST_CORE_SRCS="trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c" TRUST_ANCHOR_SRC="trust/src/trust_anchor.c" TRUST_CAPI_SRCS="trust/src/trust_backend_cryptoapi.c trust/src/cert_verify.c" \
+TRUST_PORT_SRC="trust/port/posix/trust_port_posix.c" \
+python3 tools/l2stats/run.py overhead 
+[00:48:22] results in build/l2stats/overhead-20261124-004822
+[00:48:31] classical handshake: 5376 protocol bytes -> 6032 wire bytes in 28.4 frames (x1.12)
+[00:48:37] classical record  16 B: 130 wire B device->gateway (x8.1), 2.0 frames
+[00:48:42] classical record  64 B: 178 wire B device->gateway (x2.8), 2.0 frames
+[00:48:48] classical record 128 B: 242 wire B device->gateway (x1.9), 2.0 frames
+[00:48:53] classical record 240 B: 354 wire B device->gateway (x1.5), 2.0 frames
+[00:49:03] pq handshake: 22249 protocol bytes -> 23749 wire bytes in 53.9 frames (x1.07)
+[00:49:09] pq record  16 B: 130 wire B device->gateway (x8.1), 2.0 frames
+[00:49:14] pq record  64 B: 178 wire B device->gateway (x2.8), 2.0 frames
+[00:49:20] pq record 128 B: 242 wire B device->gateway (x1.9), 2.0 frames
+[00:49:26] pq record 240 B: 354 wire B device->gateway (x1.5), 2.0 frames
+[00:49:26] done: build/l2stats/overhead-20261124-004822
+EXIT overhead=0
+== latency Tue Nov 24 00:49:26 UTC 2026
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include -DOQSPROV_DEFAULT_DIR='"/home/ubuntu/PQ-Crypto-Agility-IoT/extern/oqs-provider/_build/lib"' \
+    -o ca_tool ca/tools/ca_tool.c ca/src/ca_openssl.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c trust/src/trust_backend_cryptoapi.c -Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:51:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/hal.c:78:49: warning: "/*" within comment [-Wcomment]
+   78 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1038:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1038:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include -o rv2_manifest_tool risk_v2/tools/rv2_manifest_tool.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c -Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:51:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/hal.c:78:49: warning: "/*" within comment [-Wcomment]
+   78 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1038:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1038:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+CC="gcc" CFLAGS="-Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW" CA_ENV="OPENSSL_MODULES=/home/ubuntu/PQ-Crypto-Agility-IoT/extern/oqs-provider/_build/lib" L2_SRCS="session-management/l2_stream.c session-management/l2_link.c" WOLFSSL_ROOT="/home/ubuntu/.cache/pq-crypto-agility-iot/wolfssl-src" \
+INCLUDES="-I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include" SERVER_INCLUDES="-I. -I./session-management -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include" LIBDIRS="-Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib" LDFLAGS="-Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm" \
+CRYPTO_SRCS="Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c    hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c" RISK_SRCS="risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c" \
+TRUST_CORE_SRCS="trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c" TRUST_ANCHOR_SRC="trust/src/trust_anchor.c" TRUST_CAPI_SRCS="trust/src/trust_backend_cryptoapi.c trust/src/cert_verify.c" \
+TRUST_PORT_SRC="trust/port/posix/trust_port_posix.c" \
+python3 tools/l2stats/run.py latency 
+[00:49:55] results in build/l2stats/latency-20261124-004955
+[00:50:09] classical handshake: p50 33.4 ms, p95 34.2 ms over 100 (failures 0)
+[00:50:28] classical echo RTT: p50 1.32 ms, p95 1.47 ms (300/300 echoed)
+[00:51:23] classical rate: interval 100 ms -> 10 msg/s delivered, 100.0% echoed, p95 1.5 ms
+[00:51:54] classical rate: interval  50 ms -> 20 msg/s delivered, 100.0% echoed, p95 1.4 ms
+[00:52:10] classical rate: interval  20 ms -> 50 msg/s delivered, 100.0% echoed, p95 1.3 ms
+[00:52:21] classical rate: interval  10 ms -> 99 msg/s delivered, 100.0% echoed, p95 1.2 ms
+[00:52:30] classical rate: interval   5 ms -> 197 msg/s delivered, 100.0% echoed, p95 1.2 ms
+[00:52:37] classical rate: interval   2 ms -> 487 msg/s delivered, 100.0% echoed, p95 1.1 ms
+[00:52:43] classical rate: interval   1 ms -> 939 msg/s delivered, 100.0% echoed, p95 1.0 ms
+[00:52:50] classical rate: interval   0 ms -> 3501 msg/s delivered, 100.0% echoed, p95 21.9 ms
+[00:53:48] pq handshake: p50 54.0 ms, p95 76.3 ms over 100 (failures 0)
+[00:54:06] pq echo RTT: p50 1.29 ms, p95 1.48 ms (300/300 echoed)
+[00:55:01] pq rate: interval 100 ms -> 10 msg/s delivered, 100.0% echoed, p95 1.5 ms
+[00:55:32] pq rate: interval  50 ms -> 20 msg/s delivered, 100.0% echoed, p95 1.4 ms
+[00:55:49] pq rate: interval  20 ms -> 50 msg/s delivered, 100.0% echoed, p95 1.3 ms
+[00:56:00] pq rate: interval  10 ms -> 99 msg/s delivered, 100.0% echoed, p95 1.1 ms
+[00:56:08] pq rate: interval   5 ms -> 197 msg/s delivered, 100.0% echoed, p95 1.2 ms
+[00:56:16] pq rate: interval   2 ms -> 483 msg/s delivered, 100.0% echoed, p95 1.1 ms
+[00:56:22] pq rate: interval   1 ms -> 947 msg/s delivered, 100.0% echoed, p95 1.0 ms
+[00:56:28] pq rate: interval   0 ms -> 3725 msg/s delivered, 100.0% echoed, p95 40.0 ms
+[00:57:09] done: build/l2stats/latency-20261124-004955
+EXIT latency=0
+== impair Tue Nov 24 00:57:09 UTC 2026
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include -DOQSPROV_DEFAULT_DIR='"/home/ubuntu/PQ-Crypto-Agility-IoT/extern/oqs-provider/_build/lib"' \
+    -o ca_tool ca/tools/ca_tool.c ca/src/ca_openssl.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c trust/src/trust_backend_cryptoapi.c -Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:51:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/hal.c:78:49: warning: "/*" within comment [-Wcomment]
+   78 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1038:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1038:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include -o rv2_manifest_tool risk_v2/tools/rv2_manifest_tool.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c -Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:51:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/hal.c:78:49: warning: "/*" within comment [-Wcomment]
+   78 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1038:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1038:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+CC="gcc" CFLAGS="-Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW" CA_ENV="OPENSSL_MODULES=/home/ubuntu/PQ-Crypto-Agility-IoT/extern/oqs-provider/_build/lib" L2_SRCS="session-management/l2_stream.c session-management/l2_link.c" WOLFSSL_ROOT="/home/ubuntu/.cache/pq-crypto-agility-iot/wolfssl-src" \
+INCLUDES="-I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include" SERVER_INCLUDES="-I. -I./session-management -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include" LIBDIRS="-Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib" LDFLAGS="-Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm" \
+CRYPTO_SRCS="Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c    hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c" RISK_SRCS="risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c" \
+TRUST_CORE_SRCS="trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c" TRUST_ANCHOR_SRC="trust/src/trust_anchor.c" TRUST_CAPI_SRCS="trust/src/trust_backend_cryptoapi.c trust/src/cert_verify.c" \
+TRUST_PORT_SRC="trust/port/posix/trust_port_posix.c" \
+python3 tools/l2stats/run.py impair 
+[00:57:39] results in build/l2stats/impair-20261124-005739
+[00:59:23] classical loss=0: 20/20 handshakes, p50 32 ms, 100/100 echoed, retx/seg 0.04
+[01:01:14] classical loss=5: 20/20 handshakes, p50 194 ms, 100/100 echoed, retx/seg 0.15
+[01:03:10] classical loss=10: 20/20 handshakes, p50 504 ms, 100/100 echoed, retx/seg 0.29
+[01:05:17] classical loss=20: 20/20 handshakes, p50 997 ms, 100/100 echoed, retx/seg 0.70
+[01:07:42] classical loss=30: 20/20 handshakes, p50 1802 ms, 100/100 echoed, retx/seg 1.19
+[01:10:37] classical loss=40: 20/20 handshakes, p50 3081 ms, 100/100 echoed, retx/seg 2.10
+[01:14:16] classical loss=50: 20/20 handshakes, p50 4618 ms, 100/100 echoed, retx/seg 3.49
+[01:18:53] classical loss=60: 20/20 handshakes, p50 7757 ms, 100/100 echoed, retx/seg 5.84
+[01:24:23] classical loss=70: 13/20 handshakes, p50 13216 ms, 40/65 echoed, retx/seg 11.99
+[01:27:35] classical loss=80: 0/20 handshakes, p50 - ms, 0/0 echoed, retx/seg 23.24
+[01:30:39] classical loss=90: 0/20 handshakes, p50 - ms, 0/0 echoed, retx/seg 33.05
+[01:30:39] LIMIT classical loss: >= 90% success up to 60; below 50% from 80
+[01:32:23] classical delay=0: 20/20 handshakes, p50 32 ms, 100/100 echoed, retx/seg 0.04
+[01:34:16] classical delay=25: 20/20 handshakes, p50 460 ms, 100/100 echoed, retx/seg 0.04
+[01:36:19] classical delay=50: 20/20 handshakes, p50 890 ms, 100/100 echoed, retx/seg 0.04
+[01:38:32] classical delay=75: 20/20 handshakes, p50 1311 ms, 100/100 echoed, retx/seg 0.07
+[01:40:54] classical delay=100: 20/20 handshakes, p50 1736 ms, 100/100 echoed, retx/seg 1.09
+[01:43:35] classical delay=150: 20/20 handshakes, p50 2591 ms, 100/100 echoed, retx/seg 1.14
+[01:46:54] classical delay=250: 20/20 handshakes, p50 4286 ms, 100/100 echoed, retx/seg 3.21
+[01:51:54] classical delay=500: 20/20 handshakes, p50 8536 ms, 100/100 echoed, retx/seg 6.39
+[01:59:54] classical delay=1000: 20/20 handshakes, p50 17036 ms, 65/100 echoed, retx/seg 13.24
+[02:10:58] classical delay=1500: 20/20 handshakes, p50 25538 ms, 20/100 echoed, retx/seg 20.08
+[02:13:15] classical delay=2000: 0/20 handshakes, p50 - ms, 0/0 echoed, retx/seg 28.52
+[02:15:32] classical delay=3000: 0/20 handshakes, p50 - ms, 0/0 echoed, retx/seg 22.95
+[02:15:32] LIMIT classical delay: >= 90% success up to 1500; below 50% from 2000
+[02:17:19] classical jitter=0: 20/20 handshakes, p50 33 ms, 100/100 echoed, retx/seg 0.08
+[02:19:21] classical jitter=25: 20/20 handshakes, p50 635 ms, 100/100 echoed, retx/seg 0.29
+[02:21:28] classical jitter=50: 20/20 handshakes, p50 752 ms, 100/100 echoed, retx/seg 0.30
+[02:23:46] classical jitter=100: 20/20 handshakes, p50 1209 ms, 100/100 echoed, retx/seg 0.37
+[02:26:19] classical jitter=200: 20/20 handshakes, p50 1999 ms, 100/100 echoed, retx/seg 1.08
+[02:29:49] classical jitter=500: 20/20 handshakes, p50 4545 ms, 100/100 echoed, retx/seg 3.02
+[02:34:25] classical jitter=1000: 20/20 handshakes, p50 7576 ms, 94/100 echoed, retx/seg 6.16
+[02:40:55] classical jitter=2000: 20/20 handshakes, p50 12695 ms, 72/100 echoed, retx/seg 10.77
+[02:49:29] classical jitter=4000: 13/20 handshakes, p50 19634 ms, 14/65 echoed, retx/seg 17.44
+[02:49:29] LIMIT classical jitter: >= 90% success up to 2000; below 50% from None
+[02:51:14] pq loss=0: 20/20 handshakes, p50 55 ms, 100/100 echoed, retx/seg 0.03
+[02:53:07] pq loss=5: 20/20 handshakes, p50 448 ms, 100/100 echoed, retx/seg 0.14
+[02:55:10] pq loss=10: 20/20 handshakes, p50 1006 ms, 100/100 echoed, retx/seg 0.28
+[02:57:43] pq loss=20: 20/20 handshakes, p50 2240 ms, 100/100 echoed, retx/seg 0.64
+[03:00:52] pq loss=30: 20/20 handshakes, p50 3677 ms, 100/100 echoed, retx/seg 1.20
+[03:05:01] pq loss=40: 20/20 handshakes, p50 6646 ms, 100/100 echoed, retx/seg 2.02
+[03:10:26] pq loss=50: 20/20 handshakes, p50 10141 ms, 99/100 echoed, retx/seg 3.42
+[03:17:47] pq loss=60: 20/20 handshakes, p50 15585 ms, 90/100 echoed, retx/seg 5.66
+[03:27:38] pq loss=70: 10/20 handshakes, p50 29819 ms, 23/50 echoed, retx/seg 11.13
+[03:31:43] pq loss=80: 0/20 handshakes, p50 - ms, 0/0 echoed, retx/seg 22.97
+[03:34:33] pq loss=90: 0/20 handshakes, p50 - ms, 0/0 echoed, retx/seg 31.90
+[03:34:33] LIMIT pq loss: >= 90% success up to 60; below 50% from 80
+[03:36:18] pq delay=0: 20/20 handshakes, p50 52 ms, 100/100 echoed, retx/seg 0.03
+[03:38:23] pq delay=25: 20/20 handshakes, p50 1085 ms, 100/100 echoed, retx/seg 0.03
+[03:40:52] pq delay=50: 20/20 handshakes, p50 2120 ms, 100/100 echoed, retx/seg 0.03
+[03:43:42] pq delay=75: 20/20 handshakes, p50 3151 ms, 100/100 echoed, retx/seg 0.06
+[03:46:53] pq delay=100: 20/20 handshakes, p50 4171 ms, 100/100 echoed, retx/seg 1.06
+[03:50:48] pq delay=150: 20/20 handshakes, p50 6227 ms, 100/100 echoed, retx/seg 1.08
+[03:56:11] pq delay=250: 20/20 handshakes, p50 10319 ms, 100/100 echoed, retx/seg 3.15
+[04:05:07] pq delay=500: 20/20 handshakes, p50 20565 ms, 100/100 echoed, retx/seg 6.23
+[04:21:13] pq delay=1000: 20/20 handshakes, p50 41065 ms, 61/100 echoed, retx/seg 12.70
+[04:39:04] pq delay=1500: 11/20 handshakes, p50 61572 ms, 11/55 echoed, retx/seg 19.68
+[04:41:18] pq delay=2000: 0/20 handshakes, p50 - ms, 0/0 echoed, retx/seg 27.60
+[04:43:35] pq delay=3000: 0/20 handshakes, p50 - ms, 0/0 echoed, retx/seg 22.95
+[04:43:35] LIMIT pq delay: >= 90% success up to 1000; below 50% from 2000
+[04:45:22] pq jitter=0: 20/20 handshakes, p50 216 ms, 100/100 echoed, retx/seg 0.07
+[04:47:32] pq jitter=25: 20/20 handshakes, p50 789 ms, 100/100 echoed, retx/seg 0.19
+[04:49:50] pq jitter=50: 20/20 handshakes, p50 1346 ms, 100/100 echoed, retx/seg 0.23
+[04:52:32] pq jitter=100: 20/20 handshakes, p50 2314 ms, 100/100 echoed, retx/seg 0.34
+[04:55:55] pq jitter=200: 20/20 handshakes, p50 4447 ms, 100/100 echoed, retx/seg 1.04
+[05:01:11] pq jitter=500: 20/20 handshakes, p50 9705 ms, 100/100 echoed, retx/seg 2.96
+[05:08:57] pq jitter=1000: 20/20 handshakes, p50 17310 ms, 100/100 echoed, retx/seg 5.44
+[05:20:43] pq jitter=2000: 20/20 handshakes, p50 28834 ms, 60/100 echoed, retx/seg 10.15
+[05:33:44] pq jitter=4000: 6/20 handshakes, p50 46025 ms, 7/30 echoed, retx/seg 16.96
+[05:33:44] LIMIT pq jitter: >= 90% success up to 2000; below 50% from 4000
+[05:33:44] attack rig: building it with CASES=none make test-l2-attacks
+[05:38:49] rekey under 0% loss: 5/5 completed, request->keys active p50 516 ms
+[05:42:39] rekey under 10% loss: 5/5 completed, request->keys active p50 997 ms
+[05:46:30] rekey under 20% loss: 5/5 completed, request->keys active p50 1318 ms
+[05:50:20] rekey under 30% loss: 5/5 completed, request->keys active p50 1477 ms
+[05:54:11] rekey under 40% loss: 5/5 completed, request->keys active p50 2117 ms
+[05:58:02] rekey under 50% loss: 5/5 completed, request->keys active p50 5338 ms
+[05:58:02] done: build/l2stats/impair-20261124-005739
+EXIT impair=0
+== attacks Tue Nov 24 05:58:02 UTC 2026
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include -DOQSPROV_DEFAULT_DIR='"/home/ubuntu/PQ-Crypto-Agility-IoT/extern/oqs-provider/_build/lib"' \
+    -o ca_tool ca/tools/ca_tool.c ca/src/ca_openssl.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c trust/src/trust_backend_cryptoapi.c -Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:51:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/hal.c:78:49: warning: "/*" within comment [-Wcomment]
+   78 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1038:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1038:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include -o rv2_manifest_tool risk_v2/tools/rv2_manifest_tool.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c -Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:51:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/hal.c:78:49: warning: "/*" within comment [-Wcomment]
+   78 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1038:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1038:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+CC="gcc" CFLAGS="-Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW" CA_ENV="OPENSSL_MODULES=/home/ubuntu/PQ-Crypto-Agility-IoT/extern/oqs-provider/_build/lib" L2_SRCS="session-management/l2_stream.c session-management/l2_link.c" WOLFSSL_ROOT="/home/ubuntu/.cache/pq-crypto-agility-iot/wolfssl-src" \
+INCLUDES="-I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include" SERVER_INCLUDES="-I. -I./session-management -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include" LIBDIRS="-Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib" LDFLAGS="-Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm" \
+CRYPTO_SRCS="Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c    hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c" RISK_SRCS="risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c" \
+TRUST_CORE_SRCS="trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c" TRUST_ANCHOR_SRC="trust/src/trust_anchor.c" TRUST_CAPI_SRCS="trust/src/trust_backend_cryptoapi.c trust/src/cert_verify.c" \
+TRUST_PORT_SRC="trust/port/posix/trust_port_posix.c" \
+python3 tools/l2stats/run.py attacks 
+[05:58:32] results in build/l2stats/attacks-20261124-055832
+[05:58:55] rep 1 A0: PASS, handshakes 1, recovery None s
+[05:59:26] rep 1 A1: PASS, handshakes 1, recovery 1.0 s
+[05:59:57] rep 1 A2: PASS, handshakes 1, recovery 1.0 s
+[06:00:19] rep 1 A3: PASS, handshakes 1, recovery 1.2 s
+[06:00:41] rep 1 A4: PASS, handshakes 1, recovery 1.0 s
+[06:01:02] rep 1 A5: PASS, handshakes 1, recovery 1.0 s
+[06:01:24] rep 1 A6: PASS, handshakes 1, recovery 1.0 s
+[06:01:45] rep 1 A7: PASS, handshakes 1, recovery 0.2 s
+[06:02:07] rep 1 A8: PASS, handshakes 1, recovery 0.0 s
+[06:02:28] rep 1 A9: PASS, handshakes 1, recovery 0.0 s
+[06:02:50] rep 1 A10: PASS, handshakes 1, recovery 0.5 s
+[06:03:31] rep 1 A11: PASS, handshakes 2, recovery 13.0 s
+[06:04:03] rep 1 A12: PASS, handshakes 1, recovery 0.7 s
+[06:04:34] rep 1 A13: PASS, handshakes 1, recovery 0.5 s
+[06:05:06] rep 1 A14: PASS, handshakes 2, recovery 7.0 s
+[06:05:27] rep 2 A0: PASS, handshakes 1, recovery None s
+[06:05:59] rep 2 A1: PASS, handshakes 1, recovery 1.0 s
+[06:06:31] rep 2 A2: PASS, handshakes 1, recovery 1.0 s
+[06:06:52] rep 2 A3: PASS, handshakes 1, recovery 1.2 s
+[06:07:14] rep 2 A4: PASS, handshakes 1, recovery 1.0 s
+[06:07:36] rep 2 A5: PASS, handshakes 1, recovery 1.0 s
+[06:07:57] rep 2 A6: PASS, handshakes 1, recovery 1.0 s
+[06:08:19] rep 2 A7: PASS, handshakes 1, recovery 0.2 s
+[06:08:40] rep 2 A8: PASS, handshakes 1, recovery 0.0 s
+[06:09:02] rep 2 A9: PASS, handshakes 1, recovery 1.0 s
+[06:09:23] rep 2 A10: PASS, handshakes 1, recovery 0.5 s
+[06:10:05] rep 2 A11: PASS, handshakes 2, recovery 13.0 s
+[06:10:37] rep 2 A12: PASS, handshakes 1, recovery 0.7 s
+[06:11:08] rep 2 A13: PASS, handshakes 1, recovery 0.5 s
+[06:11:40] rep 2 A14: PASS, handshakes 2, recovery 7.0 s
+[06:12:02] rep 3 A0: PASS, handshakes 1, recovery None s
+[06:12:33] rep 3 A1: PASS, handshakes 1, recovery 1.0 s
+[06:13:05] rep 3 A2: PASS, handshakes 1, recovery 1.0 s
+[06:13:27] rep 3 A3: PASS, handshakes 1, recovery 1.2 s
+[06:13:48] rep 3 A4: PASS, handshakes 1, recovery 1.0 s
+[06:14:10] rep 3 A5: PASS, handshakes 1, recovery 1.0 s
+[06:14:31] rep 3 A6: PASS, handshakes 1, recovery 1.0 s
+[06:14:53] rep 3 A7: PASS, handshakes 1, recovery 0.2 s
+[06:15:14] rep 3 A8: PASS, handshakes 1, recovery 1.0 s
+[06:15:36] rep 3 A9: PASS, handshakes 1, recovery 0.0 s
+[06:15:57] rep 3 A10: PASS, handshakes 1, recovery 0.5 s
+[06:16:39] rep 3 A11: PASS, handshakes 2, recovery 13.0 s
+[06:17:10] rep 3 A12: PASS, handshakes 1, recovery 0.7 s
+[06:17:42] rep 3 A13: PASS, handshakes 1, recovery 0.5 s
+[06:18:14] rep 3 A14: PASS, handshakes 2, recovery 7.0 s
+[06:18:35] rep 4 A0: PASS, handshakes 1, recovery None s
+[06:19:07] rep 4 A1: PASS, handshakes 1, recovery 1.0 s
+[06:19:38] rep 4 A2: PASS, handshakes 1, recovery 1.0 s
+[06:20:00] rep 4 A3: PASS, handshakes 1, recovery 1.2 s
+[06:20:21] rep 4 A4: PASS, handshakes 1, recovery 1.0 s
+[06:20:42] rep 4 A5: PASS, handshakes 1, recovery 1.0 s
+[06:21:04] rep 4 A6: PASS, handshakes 1, recovery 1.0 s
+[06:21:25] rep 4 A7: PASS, handshakes 1, recovery 0.2 s
+[06:21:47] rep 4 A8: PASS, handshakes 1, recovery 1.0 s
+[06:22:08] rep 4 A9: PASS, handshakes 1, recovery 0.0 s
+[06:22:30] rep 4 A10: PASS, handshakes 1, recovery 0.5 s
+[06:23:11] rep 4 A11: PASS, handshakes 2, recovery 13.0 s
+[06:23:43] rep 4 A12: PASS, handshakes 1, recovery 0.7 s
+[06:24:14] rep 4 A13: PASS, handshakes 1, recovery 0.5 s
+[06:24:46] rep 4 A14: PASS, handshakes 2, recovery 7.0 s
+[06:25:07] rep 5 A0: PASS, handshakes 1, recovery None s
+[06:25:39] rep 5 A1: PASS, handshakes 1, recovery 1.0 s
+[06:26:11] rep 5 A2: PASS, handshakes 1, recovery 1.0 s
+[06:26:32] rep 5 A3: PASS, handshakes 1, recovery 1.2 s
+[06:26:53] rep 5 A4: PASS, handshakes 1, recovery 1.0 s
+[06:27:15] rep 5 A5: PASS, handshakes 1, recovery 1.0 s
+[06:27:36] rep 5 A6: PASS, handshakes 1, recovery 1.0 s
+[06:27:58] rep 5 A7: PASS, handshakes 1, recovery 0.2 s
+[06:28:19] rep 5 A8: PASS, handshakes 1, recovery 1.0 s
+[06:28:40] rep 5 A9: PASS, handshakes 1, recovery 1.0 s
+[06:29:02] rep 5 A10: PASS, handshakes 1, recovery 0.5 s
+[06:29:43] rep 5 A11: PASS, handshakes 2, recovery 13.0 s
+[06:30:14] rep 5 A12: PASS, handshakes 1, recovery 0.7 s
+[06:30:46] rep 5 A13: PASS, handshakes 1, recovery 0.5 s
+[06:31:17] rep 5 A14: PASS, handshakes 2, recovery 7.0 s
+[06:31:39] rep 6 A0: PASS, handshakes 1, recovery None s
+[06:32:10] rep 6 A1: PASS, handshakes 1, recovery 1.0 s
+[06:32:41] rep 6 A2: PASS, handshakes 1, recovery 1.0 s
+[06:33:03] rep 6 A3: PASS, handshakes 1, recovery 1.2 s
+[06:33:24] rep 6 A4: PASS, handshakes 1, recovery 1.0 s
+[06:33:46] rep 6 A5: PASS, handshakes 1, recovery 1.0 s
+[06:34:07] rep 6 A6: PASS, handshakes 1, recovery 1.0 s
+[06:34:28] rep 6 A7: PASS, handshakes 1, recovery 0.2 s
+[06:34:50] rep 6 A8: PASS, handshakes 1, recovery 1.0 s
+[06:35:11] rep 6 A9: PASS, handshakes 1, recovery 1.0 s
+[06:35:33] rep 6 A10: PASS, handshakes 1, recovery 0.5 s
+[06:36:15] rep 6 A11: PASS, handshakes 2, recovery 13.0 s
+[06:36:46] rep 6 A12: PASS, handshakes 1, recovery 0.7 s
+[06:37:18] rep 6 A13: PASS, handshakes 1, recovery 0.5 s
+[06:37:49] rep 6 A14: PASS, handshakes 2, recovery 7.0 s
+[06:38:11] rep 7 A0: PASS, handshakes 1, recovery None s
+[06:38:42] rep 7 A1: PASS, handshakes 1, recovery 1.0 s
+[06:39:13] rep 7 A2: PASS, handshakes 1, recovery 1.0 s
+[06:39:35] rep 7 A3: PASS, handshakes 1, recovery 1.2 s
+[06:39:56] rep 7 A4: PASS, handshakes 1, recovery 1.0 s
+[06:40:18] rep 7 A5: PASS, handshakes 1, recovery 1.0 s
+[06:40:39] rep 7 A6: PASS, handshakes 1, recovery 1.0 s
+[06:41:01] rep 7 A7: PASS, handshakes 1, recovery 0.2 s
+[06:41:22] rep 7 A8: PASS, handshakes 1, recovery 0.0 s
+[06:41:44] rep 7 A9: PASS, handshakes 1, recovery 0.0 s
+[06:42:05] rep 7 A10: PASS, handshakes 1, recovery 0.5 s
+[06:42:46] rep 7 A11: PASS, handshakes 2, recovery 13.0 s
+[06:43:18] rep 7 A12: PASS, handshakes 1, recovery 0.7 s
+[06:43:49] rep 7 A13: PASS, handshakes 1, recovery 0.5 s
+[06:44:21] rep 7 A14: PASS, handshakes 2, recovery 7.0 s
+[06:44:42] rep 8 A0: PASS, handshakes 1, recovery None s
+[06:45:14] rep 8 A1: PASS, handshakes 1, recovery 1.0 s
+[06:45:45] rep 8 A2: PASS, handshakes 1, recovery 1.0 s
+[06:46:07] rep 8 A3: PASS, handshakes 1, recovery 1.2 s
+[06:46:28] rep 8 A4: PASS, handshakes 1, recovery 1.0 s
+[06:46:50] rep 8 A5: PASS, handshakes 1, recovery 1.0 s
+[06:47:12] rep 8 A6: PASS, handshakes 1, recovery 1.0 s
+[06:47:33] rep 8 A7: PASS, handshakes 1, recovery 0.2 s
+[06:47:55] rep 8 A8: PASS, handshakes 1, recovery 0.0 s
+[06:48:16] rep 8 A9: PASS, handshakes 1, recovery 1.0 s
+[06:48:38] rep 8 A10: PASS, handshakes 1, recovery 0.5 s
+[06:49:19] rep 8 A11: PASS, handshakes 2, recovery 13.0 s
+[06:49:50] rep 8 A12: PASS, handshakes 1, recovery 0.7 s
+[06:50:22] rep 8 A13: PASS, handshakes 1, recovery 0.5 s
+[06:50:54] rep 8 A14: PASS, handshakes 2, recovery 7.0 s
+[06:51:15] rep 9 A0: PASS, handshakes 1, recovery None s
+[06:51:47] rep 9 A1: PASS, handshakes 1, recovery 1.0 s
+[06:52:18] rep 9 A2: PASS, handshakes 1, recovery 1.0 s
+[06:52:39] rep 9 A3: PASS, handshakes 1, recovery 1.2 s
+[06:53:01] rep 9 A4: PASS, handshakes 1, recovery 1.0 s
+[06:53:22] rep 9 A5: PASS, handshakes 1, recovery 1.0 s
+[06:53:44] rep 9 A6: PASS, handshakes 1, recovery 1.0 s
+[06:54:05] rep 9 A7: PASS, handshakes 1, recovery 0.2 s
+[06:54:27] rep 9 A8: PASS, handshakes 1, recovery 0.0 s
+[06:54:48] rep 9 A9: PASS, handshakes 1, recovery 0.0 s
+[06:55:10] rep 9 A10: PASS, handshakes 1, recovery 0.5 s
+[06:55:51] rep 9 A11: PASS, handshakes 2, recovery 13.0 s
+[06:56:23] rep 9 A12: PASS, handshakes 1, recovery 0.7 s
+[06:56:54] rep 9 A13: PASS, handshakes 1, recovery 0.5 s
+[06:57:26] rep 9 A14: PASS, handshakes 2, recovery 7.0 s
+[06:57:47] rep 10 A0: PASS, handshakes 1, recovery None s
+[06:58:18] rep 10 A1: PASS, handshakes 1, recovery 1.0 s
+[06:58:50] rep 10 A2: PASS, handshakes 1, recovery 1.0 s
+[06:59:11] rep 10 A3: PASS, handshakes 1, recovery 1.2 s
+[06:59:33] rep 10 A4: PASS, handshakes 1, recovery 1.0 s
+[06:59:54] rep 10 A5: PASS, handshakes 1, recovery 1.0 s
+[07:00:16] rep 10 A6: PASS, handshakes 1, recovery 1.0 s
+[07:00:37] rep 10 A7: PASS, handshakes 1, recovery 0.2 s
+[07:00:58] rep 10 A8: PASS, handshakes 1, recovery 1.0 s
+[07:01:20] rep 10 A9: PASS, handshakes 1, recovery 0.0 s
+[07:01:41] rep 10 A10: PASS, handshakes 1, recovery 0.5 s
+[07:02:23] rep 10 A11: PASS, handshakes 2, recovery 13.0 s
+[07:02:54] rep 10 A12: PASS, handshakes 1, recovery 0.7 s
+[07:03:26] rep 10 A13: PASS, handshakes 1, recovery 0.5 s
+[07:03:57] rep 10 A14: PASS, handshakes 2, recovery 7.0 s
+[07:04:14] position sweep over 11 handshake messages: d2g GATEWAY_HELLO, g2d SERVER_HELLO, d2g CONFIRM_MODE, d2g KEY_EXCHANGE, g2d KEY_EXCHANGE, d2g SIGNED_CERTIFICATE, g2d SIGNED_CERTIFICATE, d2g CERT_VERIFY, g2d CERT_VERIFY, d2g FINISHED, g2d FINISHED
+[07:05:00] d2g GATEWAY_HELLO      modify-once  -> retried (new handshake 7.6 s after the attack)
+[07:05:46] d2g GATEWAY_HELLO      forge-data   -> retried (new handshake 1.0 s after the attack)
+[07:06:32] d2g GATEWAY_HELLO      forge-epoch  -> retried (new handshake 7.0 s after the attack)
+[07:07:18] g2d SERVER_HELLO       modify-once  -> retried (new handshake 7.6 s after the attack)
+[07:08:04] g2d SERVER_HELLO       forge-data   -> retried (new handshake 1.0 s after the attack)
+[07:08:50] g2d SERVER_HELLO       forge-epoch  -> retried (new handshake 2.0 s after the attack)
+[07:09:36] d2g CONFIRM_MODE       modify-once  -> retried (new handshake 1.0 s after the attack)
+[07:10:22] d2g CONFIRM_MODE       forge-data   -> retried (new handshake 1.0 s after the attack)
+[07:11:09] d2g CONFIRM_MODE       forge-epoch  -> retried (new handshake 7.0 s after the attack)
+[07:11:55] d2g KEY_EXCHANGE       modify-once  -> retried (new handshake 1.0 s after the attack)
+[07:12:41] d2g KEY_EXCHANGE       forge-data   -> retried (new handshake 1.0 s after the attack)
+[07:13:27] d2g KEY_EXCHANGE       forge-epoch  -> retried (new handshake 7.0 s after the attack)
+[07:14:13] g2d KEY_EXCHANGE       modify-once  -> retried (new handshake 1.0 s after the attack)
+[07:14:59] g2d KEY_EXCHANGE       forge-data   -> retried (new handshake 1.0 s after the attack)
+[07:15:45] g2d KEY_EXCHANGE       forge-epoch  -> retried (new handshake 7.0 s after the attack)
+[07:16:31] d2g SIGNED_CERTIFICATE modify-once  -> survived
+[07:17:17] d2g SIGNED_CERTIFICATE forge-data   -> retried (new handshake 1.0 s after the attack)
+[07:18:04] d2g SIGNED_CERTIFICATE forge-epoch  -> survived
+[07:18:50] g2d SIGNED_CERTIFICATE modify-once  -> survived
+[07:19:36] g2d SIGNED_CERTIFICATE forge-data   -> survived
+[07:20:22] g2d SIGNED_CERTIFICATE forge-epoch  -> survived
+[07:21:08] d2g CERT_VERIFY        modify-once  -> survived
+[07:21:54] d2g CERT_VERIFY        forge-data   -> survived
+[07:22:40] d2g CERT_VERIFY        forge-epoch  -> survived
+[07:23:26] g2d CERT_VERIFY        modify-once  -> survived
+[07:24:12] g2d CERT_VERIFY        forge-data   -> survived
+[07:24:59] g2d CERT_VERIFY        forge-epoch  -> survived
+[07:25:45] d2g FINISHED           modify-once  -> survived
+[07:26:31] d2g FINISHED           forge-data   -> survived
+[07:27:17] d2g FINISHED           forge-epoch  -> survived
+[07:28:03] g2d FINISHED           modify-once  -> survived
+[07:28:49] g2d FINISHED           forge-data   -> survived
+[07:29:35] g2d FINISHED           forge-epoch  -> survived
+[07:29:58] flood badtag      100/s (achieved 100/s): echoes 100%, RTT p95 2.3 ms, gateway CPU 1%, new device ok
+[07:30:21] flood badtag      300/s (achieved 300/s): echoes 100%, RTT p95 2.1 ms, gateway CPU 2%, new device ok
+[07:30:44] flood badtag     1000/s (achieved 1000/s): echoes 100%, RTT p95 2.1 ms, gateway CPU 6%, new device ok
+[07:31:06] flood badtag     3000/s (achieved 3000/s): echoes 100%, RTT p95 2.0 ms, gateway CPU 13%, new device ok
+[07:31:29] flood badtag    10000/s (achieved 9999/s): echoes 100%, RTT p95 2.4 ms, gateway CPU 38%, new device ok
+[07:31:52] flood badtag    30000/s (achieved 21297/s): echoes 100%, RTT p95 9200.3 ms, gateway CPU 79%, new device ok
+[07:32:15] flood badtag   100000/s (achieved 20571/s): echoes 100%, RTT p95 9378.3 ms, gateway CPU 78%, new device ok
+[07:32:38] flood untagged    100/s (achieved 100/s): echoes 100%, RTT p95 2.1 ms, gateway CPU 1%, new device ok
+[07:33:00] flood untagged    300/s (achieved 300/s): echoes 100%, RTT p95 2.4 ms, gateway CPU 2%, new device ok
+[07:33:23] flood untagged   1000/s (achieved 1000/s): echoes 100%, RTT p95 2.1 ms, gateway CPU 5%, new device ok
+[07:33:46] flood untagged   3000/s (achieved 3000/s): echoes 100%, RTT p95 2.0 ms, gateway CPU 11%, new device ok
+[07:34:09] flood untagged  10000/s (achieved 9999/s): echoes 100%, RTT p95 2.4 ms, gateway CPU 30%, new device ok
+[07:34:22] flood untagged  30000/s (achieved -/s): echoes 10%, RTT p95 6244.2 ms, gateway CPU 75%, new device ok  <- LIMIT
+[07:34:45] flood wrongdst    100/s (achieved 100/s): echoes 100%, RTT p95 2.1 ms, gateway CPU 1%, new device ok
+[07:35:08] flood wrongdst    300/s (achieved 300/s): echoes 100%, RTT p95 2.3 ms, gateway CPU 2%, new device ok
+[07:35:30] flood wrongdst   1000/s (achieved 1000/s): echoes 100%, RTT p95 2.1 ms, gateway CPU 5%, new device ok
+[07:35:53] flood wrongdst   3000/s (achieved 3000/s): echoes 100%, RTT p95 2.0 ms, gateway CPU 11%, new device ok
+[07:36:16] flood wrongdst  10000/s (achieved 9999/s): echoes 100%, RTT p95 2.3 ms, gateway CPU 33%, new device ok
+[07:36:29] flood wrongdst  30000/s (achieved -/s): echoes 9%, RTT p95 7603.2 ms, gateway CPU 75%, new device ok  <- LIMIT
+[07:36:52] flood hello       100/s (achieved 100/s): echoes 100%, RTT p95 2.0 ms, gateway CPU 1%, new device ok
+[07:37:15] flood hello       300/s (achieved 300/s): echoes 100%, RTT p95 2.1 ms, gateway CPU 2%, new device ok
+[07:37:38] flood hello      1000/s (achieved 1000/s): echoes 100%, RTT p95 2.1 ms, gateway CPU 5%, new device ok
+[07:38:01] flood hello      3000/s (achieved 3000/s): echoes 100%, RTT p95 2.1 ms, gateway CPU 10%, new device ok
+[07:38:23] flood hello     10000/s (achieved 9999/s): echoes 100%, RTT p95 2.3 ms, gateway CPU 30%, new device ok
+[07:38:46] flood hello     30000/s (achieved 27513/s): echoes 100%, RTT p95 8095.3 ms, gateway CPU 79%, new device ok
+[07:39:09] flood hello    100000/s (achieved 27717/s): echoes 100%, RTT p95 9029.8 ms, gateway CPU 80%, new device ok
+[07:39:09] done: build/l2stats/attacks-20261124-055832
+EXIT attacks=0
+== scale Tue Nov 24 07:39:09 UTC 2026
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include -DOQSPROV_DEFAULT_DIR='"/home/ubuntu/PQ-Crypto-Agility-IoT/extern/oqs-provider/_build/lib"' \
+    -o ca_tool ca/tools/ca_tool.c ca/src/ca_openssl.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c trust/src/trust_backend_cryptoapi.c -Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:51:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/hal.c:78:49: warning: "/*" within comment [-Wcomment]
+   78 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1038:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1038:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include -o rv2_manifest_tool risk_v2/tools/rv2_manifest_tool.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c -Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:51:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/hal.c:78:49: warning: "/*" within comment [-Wcomment]
+   78 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1038:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1038:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+CC="gcc" CFLAGS="-Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW" CA_ENV="OPENSSL_MODULES=/home/ubuntu/PQ-Crypto-Agility-IoT/extern/oqs-provider/_build/lib" L2_SRCS="session-management/l2_stream.c session-management/l2_link.c" WOLFSSL_ROOT="/home/ubuntu/.cache/pq-crypto-agility-iot/wolfssl-src" \
+INCLUDES="-I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include" SERVER_INCLUDES="-I. -I./session-management -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include" LIBDIRS="-Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib" LDFLAGS="-Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm" \
+CRYPTO_SRCS="Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c    hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c" RISK_SRCS="risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c" \
+TRUST_CORE_SRCS="trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c" TRUST_ANCHOR_SRC="trust/src/trust_anchor.c" TRUST_CAPI_SRCS="trust/src/trust_backend_cryptoapi.c trust/src/cert_verify.c" \
+TRUST_PORT_SRC="trust/port/posix/trust_port_posix.c" \
+python3 tools/l2stats/run.py scale 
+[07:39:39] results in build/l2stats/scale-20261124-073939
+[07:39:49] ramp classical N=1: 1/1 up, handshake p50 34 p95 34 max 34 ms, all up in 0.0 s, echoes 100.0%, gateway CPU max 8%, RSS 7592 KB
+[07:39:59] ramp classical N=2: 2/2 up, handshake p50 19 p95 19 max 19 ms, all up in 0.0 s, echoes 100.0%, gateway CPU max 16%, RSS 8084 KB
+[07:40:09] ramp classical N=4: 4/4 up, handshake p50 39 p95 52 max 52 ms, all up in 0.1 s, echoes 100.0%, gateway CPU max 24%, RSS 8784 KB
+[07:40:19] ramp classical N=8: 8/8 up, handshake p50 81 p95 206 max 213 ms, all up in 0.2 s, echoes 100.0%, gateway CPU max 40%, RSS 9632 KB
+[07:40:29] ramp classical N=16: 16/16 up, handshake p50 115 p95 189 max 191 ms, all up in 0.2 s, echoes 100.0%, gateway CPU max 64%, RSS 11264 KB
+[07:40:40] ramp classical N=32: 32/32 up, handshake p50 271 p95 492 max 516 ms, all up in 0.5 s, echoes 100.0%, gateway CPU max 79%, RSS 14520 KB
+[07:40:51] ramp classical N=64: 64/64 up, handshake p50 599 p95 823 max 857 ms, all up in 0.9 s, echoes 100.0%, gateway CPU max 105%, RSS 21032 KB
+[07:41:03] ramp classical N=128: 128/128 up, handshake p50 1346 p95 1636 max 1724 ms, all up in 1.7 s, echoes 100.0%, gateway CPU max 135%, RSS 33956 KB
+[07:41:13] ramp pq N=1: 1/1 up, handshake p50 56 p95 56 max 56 ms, all up in 0.1 s, echoes 100.0%, gateway CPU max 16%, RSS 7748 KB
+[07:41:23] ramp pq N=2: 2/2 up, handshake p50 45 p95 47 max 47 ms, all up in 0.0 s, echoes 100.0%, gateway CPU max 36%, RSS 8396 KB
+[07:41:33] ramp pq N=4: 4/4 up, handshake p50 156 p95 333 max 351 ms, all up in 0.4 s, echoes 100.0%, gateway CPU max 52%, RSS 9340 KB
+[07:41:44] ramp pq N=8: 8/8 up, handshake p50 165 p95 383 max 385 ms, all up in 0.4 s, echoes 100.0%, gateway CPU max 67%, RSS 10500 KB
+[07:41:54] ramp pq N=16: 16/16 up, handshake p50 208 p95 510 max 529 ms, all up in 0.5 s, echoes 100.0%, gateway CPU max 135%, RSS 12756 KB
+[07:42:05] ramp pq N=32: 32/32 up, handshake p50 390 p95 776 max 805 ms, all up in 0.8 s, echoes 100.0%, gateway CPU max 138%, RSS 17200 KB
+[07:42:16] ramp pq N=64: 64/64 up, handshake p50 817 p95 1133 max 1391 ms, all up in 1.4 s, echoes 100.0%, gateway CPU max 141%, RSS 26100 KB
+[07:42:29] ramp pq N=128: 128/128 up, handshake p50 1335 p95 2669 max 2811 ms, all up in 2.8 s, echoes 100.0%, gateway CPU max 146%, RSS 43816 KB
+[07:42:35] storm classical N=64: back 64/64; 50% in 0.5 s, 95% in 0.8 s, all in 0.8 s; handshake failures device 0 / gateway 0
+[07:42:41] storm pq N=64: back 64/64; 50% in 0.7 s, 95% in 1.1 s, all in 1.3 s; handshake failures device 0 / gateway 0
+[07:42:47] mixed round 1, classical manifests: {'round': 1, 'manifest': 'classical', 'devices': 8, 'up': 8, 'got_pq': 8, 'got_classical': 0, 'hs_p50_ms': 83.5026502609253}
+[07:42:47] mixed round 1, pq manifests: {'round': 1, 'manifest': 'pq', 'devices': 8, 'up': 8, 'got_pq': 8, 'got_classical': 0, 'hs_p50_ms': 71.74980640411377}
+[07:42:47] mixed round 2, classical manifests: {'round': 2, 'manifest': 'classical', 'devices': 8, 'up': 8, 'got_pq': 0, 'got_classical': 8, 'hs_p50_ms': 33.63454341888428}
+[07:42:47] mixed round 2, pq manifests: {'round': 2, 'manifest': 'pq', 'devices': 8, 'up': 8, 'got_pq': 8, 'got_classical': 0, 'hs_p50_ms': 152.56118774414062}
+[07:52:55] soak classical: 16 devices, 10 min, 48000 messages, 0 lost, RSS 11256 -> 11256 KB (slope 0.0 KB/min)
+[08:03:05] soak pq: 16 devices, 10 min, 48000 messages, 0 lost, RSS 12764 -> 12764 KB (slope 0.0 KB/min)
+[08:03:05] done: build/l2stats/scale-20261124-073939
+EXIT scale=0
+== resources Tue Nov 24 08:03:05 UTC 2026
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include -DOQSPROV_DEFAULT_DIR='"/home/ubuntu/PQ-Crypto-Agility-IoT/extern/oqs-provider/_build/lib"' \
+    -o ca_tool ca/tools/ca_tool.c ca/src/ca_openssl.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c trust/src/trust_backend_cryptoapi.c -Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:51:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/hal.c:78:49: warning: "/*" within comment [-Wcomment]
+   78 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1038:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1038:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+gcc -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW -I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include -o rv2_manifest_tool risk_v2/tools/rv2_manifest_tool.c Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c -Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib -Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+In file included from hal/pq_percall.h:65,
+                 from hal/hal.c:51:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/hal.c:78:49: warning: "/*" within comment [-Wcomment]
+   78 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  
+In file included from hal/aes_gcm_hw.c:27:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal/poll_model.h:21,
+                 from hal/pollwin.h:25,
+                 from hal/dma_irq.h:43,
+                 from hal/aes_gcm_dma.h:18,
+                 from hal/aes_gcm_dma.c:32:
+hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/keccak_hw.c:56:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/keccak_hw.c: In function ‘start_core’:
+hal_keccak/keccak_hw.c:1038:70: warning: ‘%s’ directive output may be truncated writing up to 255 bytes into a region of size 226 [-Wformat-truncation=]
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |                                                                      ^~    ~~~~~~~~~~
+hal_keccak/keccak_hw.c:1038:9: note: ‘snprintf’ output between 32 and 287 bytes into a destination of size 256
+ 1038 |         snprintf(g_err, sizeof g_err, "cannot arm the UIO interrupt (%s)", g_irq.path);
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from hal_keccak/../hal/poll_model.h:21,
+                 from hal_keccak/../hal/pollwin.h:25,
+                 from hal_keccak/../hal/dma_irq.h:43,
+                 from hal_keccak/keccak_hw.h:12,
+                 from hal_keccak/hal_keccak.c:23:
+hal_keccak/../hal/board_config.h:201:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  201 |                                           PQ_HWQ_CFG(KR260, AES), PQ_HWQ_CFG(KR260, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+hal_keccak/../hal/board_config.h:225:43: warning: missing initializer for field ‘wake_us’ of ‘pq_board_t’ [-Wmissing-field-initializers]
+  225 |                                           PQ_HWQ_CFG(PYNQZ2, AES), PQ_HWQ_CFG(PYNQZ2, KECCAK) };
+      |                                           ^~~~~~~~~~
+hal_keccak/../hal/board_config.h:182:19: note: ‘wake_us’ declared here
+  182 |     double        wake_us;         /* measured sleep+wake cost, PQ_WAKE_US env overrides; 0 = pollwin.h default */
+      |                   ^~~~~~~
+CC="gcc" CFLAGS="-Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 -I/home/ubuntu/pq-deps/aarch64/openssl/include -DPQ_BASELINE_STRICT=1 -DHAL_SW_AES_OPENSSL -DUSE_KECCAK_HW" CA_ENV="OPENSSL_MODULES=/home/ubuntu/PQ-Crypto-Agility-IoT/extern/oqs-provider/_build/lib" L2_SRCS="session-management/l2_stream.c session-management/l2_link.c" WOLFSSL_ROOT="/home/ubuntu/.cache/pq-crypto-agility-iot/wolfssl-src" \
+INCLUDES="-I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include" SERVER_INCLUDES="-I. -I./session-management -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -I/home/ubuntu/pq-deps/aarch64/liboqs/include" LIBDIRS="-Lextern/libsodium/install/lib -L/home/ubuntu/pq-deps/aarch64/liboqs/lib" LDFLAGS="-Wl,-Bstatic -lsodium -loqs -L/home/ubuntu/pq-deps/aarch64/openssl/lib -lcrypto -Wl,-Bdynamic -ldl -lpthread -lm" \
+CRYPTO_SRCS="Crypto/src/crypto_api.c Crypto/src/kdf.c Crypto/src/kem.c Crypto/src/utils.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c hal/fpga_personality.c hal/aes_gcm_sw_openssl.c    hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c" RISK_SRCS="risk_v2/src/adapters/clock_sys.c risk_v2/src/adapters/enrolled_io.c risk_v2/src/adapters/file_load.c risk_v2/src/adapters/mutex_pthread.c risk_v2/src/adapters/rv2_label.c risk_v2/src/core/rv2_core.c risk_v2/src/core/rv2_json.c risk_v2/src/core/rv2_policy.c risk_v2/src/core/rv2_version.c risk_v2/src/engine/rv2_engine.c risk_v2/src/registry/rv2_manifest.c risk_v2/src/registry/rv2_registry.c risk_v2/src/rekey/rv2_wear.c risk_v2/src/wire/rv2_relay.c risk_v2/src/wire/rv2_wire.c risk_v2/src/wire/rv2_wire_codec.c risk_v2/optional/manifest_verify_cryptoapi.c" \
+TRUST_CORE_SRCS="trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c" TRUST_ANCHOR_SRC="trust/src/trust_anchor.c" TRUST_CAPI_SRCS="trust/src/trust_backend_cryptoapi.c trust/src/cert_verify.c" \
+TRUST_PORT_SRC="trust/port/posix/trust_port_posix.c" \
+python3 tools/l2stats/run.py resources 
+[08:03:35] results in build/l2stats/resources-20261124-080335
+[08:03:35] power sensor: ina260_u14; temperature sensors: 3
+[08:04:07] classical idle: power 3.399 W, gateway CPU 0.13 %
+[08:04:09] classical handshakes: 50/50 in 2.0 s, power 3.533 W (+0.134 over idle), 0.0053 J each; CPU per handshake: gateway 6.6 ms, device 9.4 ms
+[08:04:43] classical records every 10 ms: 99/s echoed, power 3.477 W, gateway CPU 7.0 % (704 us/record), device 541 us/record
+[08:05:18] classical records every 1 ms: 930/s echoed, power 3.880 W, gateway CPU 56.1 % (603 us/record), device 467 us/record
+[08:05:52] classical 32 devices (32 up), 1 msg/s each: power 3.452 W, gateway CPU 4.3 %, all devices 8.4 %, gateway RSS 14572 KB
+[08:06:36] classical 128 devices (128 up), 1 msg/s each: power 3.717 W, gateway CPU 33.8 %, all devices 41.3 %, gateway RSS 35104 KB
+[08:07:18] pq idle: power 3.420 W, gateway CPU 0.13 %
+[08:07:22] pq handshakes: 50/50 in 3.8 s, power 3.726 W (+0.305 over idle), 0.0234 J each; CPU per handshake: gateway 19.8 ms, device 24.7 ms
+[08:07:56] pq records every 10 ms: 99/s echoed, power 3.456 W, gateway CPU 6.7 % (676 us/record), device 521 us/record
+[08:08:31] pq records every 1 ms: 932/s echoed, power 3.893 W, gateway CPU 56.5 % (606 us/record), device 469 us/record
+[08:09:06] pq 32 devices (32 up), 1 msg/s each: power 3.463 W, gateway CPU 4.3 %, all devices 8.4 %, gateway RSS 17240 KB
+[08:09:50] pq 128 devices (128 up), 1 msg/s each: power 3.714 W, gateway CPU 33.8 %, all devices 41.0 %, gateway RSS 44952 KB
+[08:10:15] device process startup alone: 4.8 ms CPU
+[08:10:15] done: build/l2stats/resources-20261124-080335
+EXIT resources=0
+== bench Tue Nov 24 08:10:15 UTC 2026
+gcc -O2 -Wall -Wextra -std=gnu11 -I. -Iextern/libsodium/install/include -o build/bench_l2_stream tests/bench_l2_stream.c \
+    session-management/l2_stream.c extern/libsodium/install/lib/libsodium.a -lpthread
+./build/bench_l2_stream build/l2stats/bench-$(date +%Y%m%d-%H%M%S) 
+bench_l2_stream: MSS 1200 B, RTO 150 ms, 40 retries, idle limit 6000 ms; results in build/l2stats/bench-20261124-081018
+
+B1 loss sweep: 12000 bytes A->B, 100 seeds per point, symmetric loss, 10 ms steps
+  loss%  success   p50 time   p95 time retx/segment
+      0     100%       110 ms       110 ms         0.10
+      5     100%       260 ms       560 ms         0.19
+     10     100%       260 ms       860 ms         0.29
+     15     100%       710 ms      1310 ms         0.48
+     20     100%       860 ms      1460 ms         0.58
+     25     100%      1310 ms      2060 ms         0.88
+     30     100%      1460 ms      2660 ms         1.05
+     35     100%      2210 ms      3560 ms         1.52
+     40     100%      2810 ms      4160 ms         1.80
+     45     100%      3410 ms      5360 ms         2.30
+     50     100%      4610 ms      7310 ms         3.09
+     55     100%      5660 ms      9710 ms         3.92
+     60     100%      7160 ms     11210 ms         4.97
+     65      95%     10310 ms     15410 ms         6.73
+     70      88%     12060 ms     18060 ms         8.37
+     75      51%     17060 ms     23360 ms        11.45
+     80      12%     19910 ms     28310 ms        13.85
+     85       2%     21510 ms     21510 ms        12.70
+     90       0%         0 ms         0 ms         0.00
+     95       0%         0 ms         0 ms         0.00
+  -- with frame authentication
+      0     100%       110 ms       110 ms         0.10
+      5     100%       260 ms       560 ms         0.19
+     10     100%       260 ms       860 ms         0.29
+     15     100%       710 ms      1310 ms         0.48
+     20     100%       860 ms      1460 ms         0.58
+     25     100%      1310 ms      2060 ms         0.88
+     30     100%      1460 ms      2660 ms         1.05
+     35     100%      2210 ms      3560 ms         1.52
+     40     100%      2810 ms      4160 ms         1.80
+     45     100%      3410 ms      5360 ms         2.30
+     50     100%      4610 ms      7310 ms         3.09
+     55     100%      5660 ms      9710 ms         3.92
+     60     100%      7160 ms     11210 ms         4.97
+     65      95%     10310 ms     15410 ms         6.73
+     70      88%     12060 ms     18060 ms         8.37
+     75      51%     17060 ms     23360 ms        11.45
+     80      12%     19910 ms     28310 ms        13.85
+     85       2%     21510 ms     21510 ms        12.70
+     90       0%         0 ms         0 ms         0.00
+     95       0%         0 ms         0 ms         0.00
+  LIMIT: success first below 99% at 65% loss, below 50% at 80% loss (-1: never)
+
+B2 delay sweep: 12000 bytes, lossless, one-way delay d (RTT = 2d), 1 ms steps
+    d ms    RTT       time   frames/seg    goodput   dead
+       0      0       11 ms         1.10  1090909 B/s      -
+       5     10      111 ms         1.10   108108 B/s      -
+      10     20      211 ms         1.10    56872 B/s      -
+      25     50      511 ms         1.10    23483 B/s      -
+      50    100     1011 ms         1.10    11869 B/s      -
+      70    140     1411 ms         1.10     8505 B/s      -
+      74    148     1491 ms         1.10     8048 B/s      -
+      75    150     1511 ms         2.00     7942 B/s      -
+      76    152     1531 ms         2.00     7838 B/s      -
+      80    160     1611 ms         2.00     7449 B/s      -
+     100    200     2011 ms         2.00     5967 B/s      -
+     150    300     3011 ms         3.10     3985 B/s      -
+     200    400     4011 ms         3.10     2992 B/s      -
+     300    600     6011 ms         5.10     1996 B/s      -
+     500   1000    10011 ms         7.10     1199 B/s      -
+    1000   2000    20011 ms        14.00      600 B/s      -
+    1500   3000    30011 ms        21.10      400 B/s      -
+    2000   4000    40011 ms        27.10      300 B/s      -
+    2500   5000     6102 ms         4.10        0 B/s   DEAD
+    2900   5800     6052 ms         4.10        0 B/s   DEAD
+    3000   6000     6002 ms         4.10        0 B/s   DEAD
+    3100   6200     6102 ms         4.10        0 B/s   DEAD
+    3500   7000     6052 ms         4.10        0 B/s   DEAD
+    4000   8000     6102 ms         4.10        0 B/s   DEAD
+  LIMIT: segments sent more than once from RTT 150 ms (RTO 150 ms); transfers fail from RTT 5000 ms
+
+B3 jitter sweep: 12000 bytes, 5% loss, 5 ms base delay + uniform 0..J ms per frame (reordering), 100 seeds
+    J ms  success   p50 time   p95 time   frames/seg
+       0     100%      292 ms      592 ms         1.20
+      10     100%      386 ms      694 ms         1.20
+      50     100%      772 ms     1122 ms         1.20
+     100     100%     1254 ms     1582 ms         1.36
+     150     100%     1708 ms     2068 ms         1.70
+     200     100%     2200 ms     2720 ms         2.04
+     300     100%     3050 ms     3592 ms         2.55
+     500     100%     4604 ms     5388 ms         3.61
+     750     100%     6274 ms     7286 ms         4.63
+    1000     100%     7446 ms     9322 ms         5.55
+    2000     100%    11458 ms    13622 ms         8.23
+    3000     100%    15068 ms    18098 ms        10.67
+    4000     100%    18196 ms    22242 ms        12.77
+    6000      91%    23050 ms    27580 ms        15.79
+    8000      84%    26258 ms    31316 ms        18.12
+
+B4 throughput: 64 MB, lossless, no delay, real CPU time (both ends on one core)
+  untagged            346.5 MB/s     577598 frames/s    1.73 us/frame
+  tagged               21.8 MB/s      36362 frames/s   27.50 us/frame
+  tag + verify cost: 25.77 us per frame (1488% more CPU per frame)
+
+B5 reject cost: an authenticated receiver, 1000000 forged frames per kind, real CPU time
+  bad-tag       64 B data:     5303 ns/frame ->     188585 forged frames/s per core
+  bad-tag     1200 B data:    21243 ns/frame ->      47073 forged frames/s per core
+  untagged      64 B data:       45 ns/frame ->   22426493 forged frames/s per core
+  untagged    1200 B data:       45 ns/frame ->   22428369 forged frames/s per core
+  wrong-dst     64 B data:       64 ns/frame ->   15742911 forged frames/s per core
+EXIT bench=0
+combined
+DONE Tue Nov 24 08:10:54 UTC 2026

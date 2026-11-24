@@ -1,0 +1,1 @@
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)

@@ -1,0 +1,30 @@
+{
+ "test": "e2e",
+ "started": "2026-11-23 19:38:31",
+ "host": "kria",
+ "machine": "aarch64",
+ "only": [
+  "preflight",
+  "e2",
+  "e1",
+  "e3",
+  "e5",
+  "e7",
+  "e4",
+  "e8"
+ ],
+ "env": {
+  "L2STATS_REBUILD": "1",
+  "PQ_LIBOQS_PREFIX": "/home/ubuntu/pq-deps/aarch64/liboqs",
+  "PQ_BOARD": "kr260_combined",
+  "PQ_OPENSSL_PREFIX": "/home/ubuntu/pq-deps/aarch64/openssl",
+  "L2STATS_ARGS": "--quick --only preflight,e2,e1,e3,e5,e7,e4,e8"
+ },
+ "commit": "d25067a feat(l2stats): e2e E1-E8 suite; router exit stats, per-handshake timing; device --size",
+ "preflight": {
+  "baseline": "[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl=\"OpenSSL 3.5.5 27 Jan 2026\"",
+  "liboqs": "[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=ON OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off",
+  "sw_aes": "openssl",
+  "lifetime_lock": "aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=yes keccak_sw_calls_lock_held_elsewhere=0"
+ }
+}

@@ -1,0 +1,3 @@
+mode,devices,first_round_up,back,t50_s,t95_s,t100_s,device_hs_failures,gateway_hs_failures,gw_cpu_max_pct,gw_rss_max_kb
+classical,64,64,64,0.504915,0.768341,0.792352,0,0,110.819,26924
+pq,64,64,64,0.672136,1.08986,1.29907,0,0,146.01,33348

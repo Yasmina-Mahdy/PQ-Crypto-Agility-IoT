@@ -1,0 +1,27 @@
+\begin{table}[t]
+\centering
+\caption{Message-rate stress: one device, shrinking send interval.}
+\label{tab:l2-lat-rate}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Mode} & \textbf{Interval ms} & \textbf{Delivered/s} & \textbf{Echoed \%} & \textbf{RTT p50} & \textbf{RTT p95} \\
+\midrule
+classical & 100 & 10.0 & 100.0 & 1.3 & 1.5 \\
+classical & 50 & 20.0 & 100.0 & 1.3 & 1.4 \\
+classical & 20 & 49.8 & 100.0 & 1.1 & 1.3 \\
+classical & 10 & 99.3 & 100.0 & 1.0 & 1.2 \\
+classical & 5 & 197.1 & 100.0 & 1.0 & 1.2 \\
+classical & 2 & 486.8 & 100.0 & 1.0 & 1.1 \\
+classical & 1 & 939.0 & 100.0 & 1.0 & 1.0 \\
+classical & 0 & 3501.3 & 100.0 & 14.4 & 21.9 \\
+pq & 100 & 10.0 & 100.0 & 1.3 & 1.5 \\
+pq & 50 & 20.0 & 100.0 & 1.2 & 1.4 \\
+pq & 20 & 49.9 & 100.0 & 1.1 & 1.3 \\
+pq & 10 & 99.3 & 100.0 & 1.0 & 1.1 \\
+pq & 5 & 196.9 & 100.0 & 1.1 & 1.2 \\
+pq & 2 & 483.3 & 100.0 & 1.0 & 1.1 \\
+pq & 1 & 946.6 & 100.0 & 1.0 & 1.0 \\
+pq & 0 & 3724.9 & 100.0 & 25.2 & 40.0 \\
+\bottomrule
+\end{tabular}
+\end{table}

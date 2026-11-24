@@ -1,0 +1,27 @@
+\begin{table}[t]
+\centering
+\caption{Devices connecting at the same time to one router gateway.}
+\label{tab:l2-scale-ramp}
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+\textbf{Mode} & \textbf{Devices} & \textbf{Up \%} & \textbf{HS p50 ms} & \textbf{HS p95 ms} & \textbf{All up s} & \textbf{Echoes \%} & \textbf{GW CPU max \%} & \textbf{GW RSS MB} \\
+\midrule
+classical & 1 & 100.0 & 33.6 & 33.6 & 0.0 & 100.0 & 7.9 & 7.4 \\
+classical & 2 & 100.0 & 18.9 & 19.0 & 0.0 & 100.0 & 15.9 & 7.9 \\
+classical & 4 & 100.0 & 38.9 & 52.0 & 0.1 & 100.0 & 23.8 & 8.6 \\
+classical & 8 & 100.0 & 80.8 & 206.3 & 0.2 & 100.0 & 39.8 & 9.4 \\
+classical & 16 & 100.0 & 114.7 & 188.8 & 0.2 & 100.0 & 63.6 & 11.0 \\
+classical & 32 & 100.0 & 271.3 & 491.6 & 0.5 & 100.0 & 79.3 & 14.2 \\
+classical & 64 & 100.0 & 599.2 & 823.0 & 0.9 & 100.0 & 105.2 & 20.5 \\
+classical & 128 & 100.0 & 1346.2 & 1635.8 & 1.7 & 100.0 & 135.3 & 33.2 \\
+pq & 1 & 100.0 & 56.0 & 56.0 & 0.1 & 100.0 & 15.9 & 7.6 \\
+pq & 2 & 100.0 & 45.4 & 47.1 & 0.0 & 100.0 & 35.7 & 8.2 \\
+pq & 4 & 100.0 & 156.0 & 333.5 & 0.4 & 100.0 & 51.7 & 9.1 \\
+pq & 8 & 100.0 & 164.6 & 382.6 & 0.4 & 100.0 & 67.5 & 10.3 \\
+pq & 16 & 100.0 & 208.3 & 509.6 & 0.5 & 100.0 & 134.7 & 12.5 \\
+pq & 32 & 100.0 & 390.4 & 775.9 & 0.8 & 100.0 & 137.8 & 16.8 \\
+pq & 64 & 100.0 & 816.8 & 1133.4 & 1.4 & 100.0 & 140.7 & 25.5 \\
+pq & 128 & 100.0 & 1334.8 & 2668.6 & 2.8 & 100.0 & 146.2 & 42.8 \\
+\bottomrule
+\end{tabular}
+\end{table}

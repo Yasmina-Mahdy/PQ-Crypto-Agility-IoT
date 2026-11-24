@@ -1,0 +1,3 @@
+mode,first_failing_N,largest_ok_N
+classical,,128
+pq,,128
