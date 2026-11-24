@@ -1,0 +1,1 @@
+sudo env PQ_BOARD=kr260_combined PQ_DMA_PROFILE=1 taskset -c 2 build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_poll --sizes 16,64,256,1024,1500,4096,65536 --sessions 1 --variants enc:0:a,dec:0:a --seconds 0.5 --repeats 3
