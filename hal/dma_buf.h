@@ -76,4 +76,24 @@ static inline void pq_dmabuf_zero(volatile uint8_t *dst, size_t n) {
     __sync_synchronize();
 }
 
+
+/* ---- fast copies (AES_GCM_DMA_COPY=fast / pynqz2 default): plain memcpy / memset on the mapping ----------------------------
+ * ONLY valid where the uncached mapping is Normal (non-cacheable) memory: u-dma-buf sync_mode 2 (pgprot_writecombine) on armv7 and arm64. There glibc's
+ * memcpy/memset (burst loads/stores, unaligned head/tail handling, no DC ZVA on armv7) cannot fault. It is NOT valid on Device / strongly-ordered memory
+ * (sync_mode 1), which is what audit F2 was about; the HAL refuses the uncached backend unless sync_mode is 2 (aes_gcm_dma.c), whatever copy mode is chosen.
+ * Same contract as the word-wise helpers: byte-identical results, bytes outside [dst, dst+n) untouched, barrier before the DMA starts / after it ends. */
+static inline void pq_dmabuf_write_fast(volatile uint8_t *dst, const uint8_t *src, size_t n) {
+    if (n) memcpy((void *)(uintptr_t)dst, src, n);
+    __sync_synchronize();
+}
+static inline void pq_dmabuf_read_fast(uint8_t *dst, const volatile uint8_t *src, size_t n) {
+    __sync_synchronize();
+    if (n) memcpy(dst, (const void *)(uintptr_t)src, n);
+}
+static inline void pq_dmabuf_zero_fast(volatile uint8_t *dst, size_t n) {
+    if (n) memset((void *)(uintptr_t)dst, 0, n);
+    __asm__ __volatile__("" : : "r"(dst) : "memory");             /* the zeros are observable: the compiler may not drop the wipe */
+    __sync_synchronize();
+}
+
 #endif
