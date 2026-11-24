@@ -1,0 +1,5 @@
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+aes_gcm_dma: DMA buffer mode uncached write-combine (memcpy copies) (default for board pynqz2)
+keccak_hw profile (fast path): 18000 calls, avg us/call: checks+copy_in 12.22  start_regs 2.48  wait 6.62  finish+copy_out 3.33 | outside those phases: lock+unlock 8.47 (flock syscalls unless single owner)  cache-maintenance 0.00 (counted inside the phases)
+keccak_hw profile (fast path): 18004 calls, avg us/call: checks+copy_in 12.24  start_regs 2.49  wait 6.59  finish+copy_out 3.34 | outside those phases: lock+unlock 8.68 (flock syscalls unless single owner)  cache-maintenance 0.00 (counted inside the phases)
+dma_profile[aes]: calls=18000 per call: total=36.66 us setup=9.77 us (27%) copy_in=2.64 us (7%) sync=2.92 us (8%) wait=8.36 us (23%) copy_out=6.11 us (17%) wipe=2.15 us (6%) book=4.71 us (13%) | reg_wr=25.0 reg_rd=2.0 reg_rd_in_wait=1.0 sync_calls=0.0 sync_bytes=0
