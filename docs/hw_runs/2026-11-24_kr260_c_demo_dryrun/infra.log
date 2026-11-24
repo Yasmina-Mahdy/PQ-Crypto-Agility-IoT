@@ -1,0 +1,30 @@
+
+== [14:02:04] checks: the KR260, its Wi-Fi AP, the ESP32 ports
+
+== [14:02:10] servers: Server-Node-01 on 52.1.28.31, server-03 on 184.73.16.11 (port 9000)
+   52.1.28.31: running (left as it is)
+   184.73.16.11: running (left as it is)
+
+== [14:02:17] KR260: manifests (signed, one per device certificate name) and the server list
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=ON OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=ON OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=ON OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=ON OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off
+
+== [14:02:17] JEV: the real labeller at http://10.7.57.34:8791/v1/systemone
+
+== [14:02:20] KR260: starting the router gateway on wlx00e030939878 (FPGA: combined, PQ_BOARD=kr260_combined; log /tmp/gw-demo.log)
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=ON OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+╔══════════════════════════════════════╗
+║   GATEWAY  –  router                 ║
+╚══════════════════════════════════════╝
+  [trust] cannot open pki/gateway_identity_classical.key — enroll this node first (ca_tool keygen --node gateway)
+  [GW ERROR]  could not load the Gateway identity — see the messages above / README
+hal: lifetime_lock aes_owner=no aes_sw_calls_lock_held_elsewhere=0 keccak_owner=yes keccak_sw_calls_lock_held_elsewhere=0
+!! the gateway did not start (above: the end of /tmp/gw-demo.log on the KR260)

@@ -1,0 +1,13 @@
+diff --git a/trust/include/trust_anchor.h b/trust/include/trust_anchor.h
+index a53197d..2aaf432 100644
+--- a/trust/include/trust_anchor.h
++++ b/trust/include/trust_anchor.h
+@@ -38,7 +38,7 @@
+  * stay valid. Pass one of these as expected_cn below. */
+ #define TRUST_ROLE_GATEWAY TRUST_CN_GATEWAY "|gateway-*"
+ #define TRUST_ROLE_SERVER  TRUST_CN_SERVER  "|server-*"
+-#define TRUST_ROLE_DEVICE  TRUST_CN_CLIENT  "|device-*"
++#define TRUST_ROLE_DEVICE  TRUST_CN_CLIENT  "|Client-Node-*|device-*"
+ 
+ /* 1 if cn matches pattern (see above), else 0. */
+ int trust_cn_matches(const char *cn, const char *pattern);
