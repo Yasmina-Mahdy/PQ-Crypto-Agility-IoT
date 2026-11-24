@@ -194,6 +194,24 @@ dev dev1 "$T/d1g.log" --to server-a --count 1 --stay 1
 has "$T/d1g.log" "handshake FAILED"                                                  "device-01: refused by the PQ-only gateway"
 has "$T/g2.log"  "cannot satisfy the required mode"                                  "gateway: says why"
 
+echo "-- 10. [TIMING] router handshake: one line per device handshake, with wall time and the gateway's CPU time"
+timing() {  # gwlog result -> number of [TIMING] lines with that result and wall > 0, gateway-cpu > 0
+    grep -E "\[TIMING\] router handshake $2 peer=[^ ]+ kem=(pq|classical) sig=(pq|classical) wall=[0-9.]+ ms gateway-cpu=[0-9.]+ ms" "$1" |
+        awk '{for (i = 1; i <= NF; i++) { if ($i ~ /^wall=/) w = substr($i, 6); if ($i ~ /^gateway-cpu=/) c = substr($i, 13) }
+              if (w + 0 > 0 && c + 0 > 0) n++} END {print n + 0}'
+}
+up1=$(cat "$T"/d1*.log "$T/d3.log" | grep -c "session up")
+ok1=$(timing "$T/g.log" ok); all1=$(grep -c "\[TIMING\] router handshake ok" "$T/g.log")
+if [ "$up1" -gt 0 ] && [ "$ok1" = "$up1" ] && [ "$all1" = "$up1" ]; then ok "phase 1: $ok1 '[TIMING] ... ok' lines for $up1 device sessions, each with wall and CPU > 0"
+else bad "phase 1: $all1 '[TIMING] ... ok' lines ($ok1 with wall and CPU > 0) for $up1 device sessions"; fi
+up2=$(grep -c "session up" "$T/d2.log"); ok2=$(timing "$T/g2.log" ok)
+if [ "$up2" = 1 ] && [ "$ok2" = 1 ] && [ "$(grep -c '\[TIMING\] router handshake ok' "$T/g2.log")" = 1 ]; then
+    ok "phase 2: one '[TIMING] ... ok' line for device-02's PQ session"
+else bad "phase 2: $ok2 '[TIMING] ... ok' lines for $up2 device sessions"; fi
+has "$T/g2.log" "\[TIMING\] router handshake ok peer=device-02 kem=pq sig=pq"         "phase 2: the line names the device and its PQ modes"
+if [ "$(grep -c '\[TIMING\] router handshake FAILED' "$T/g2.log")" = 1 ]; then ok "phase 2: the refused handshake gets exactly one FAILED line"
+else bad "phase 2: $(grep -c '\[TIMING\] router handshake FAILED' "$T/g2.log") FAILED lines for one refused handshake"; fi
+
 echo
 if [ "$fail" = 0 ]; then echo "test-router-e2e: ALL PASSED"; else echo "test-router-e2e: FAILURES (logs in $T)"; fi
 exit "$fail"
