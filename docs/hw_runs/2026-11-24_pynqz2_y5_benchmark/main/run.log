@@ -1,0 +1,102 @@
+
+$ PQ_BOARD=pynqz2 build/pqbench/pqbench list --board pynqz2
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+aes_gcm_dma: DMA buffer mode uncached write-combine (memcpy copies) (default for board pynqz2)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+aes_gcm_dma: interrupt mode unavailable: no UIO device named "aes_dma" in /sys/class/uio (present: uio1=fabric uio0=audio-codec-ctrl)
+
+$ PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op aes --backend wolfcrypt --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=aes backend=wolfcrypt HAL software AES backend: openssl
+
+$ PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op aes --backend openssl --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=aes backend=openssl HAL software AES backend: openssl
+
+$ PQ_ACCEL=1 PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op aes --backend openssl_accel --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=aes backend=openssl_accel HAL software AES backend: openssl
+
+$ OPENSSL_armcap=0 PQ_ACCEL=1 PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op aes --backend openssl_scalar --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=aes backend=openssl_scalar HAL software AES backend: openssl
+
+$ PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op aes --backend axi_lite --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=aes backend=axi_lite HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode uncached write-combine (memcpy copies) (default for board pynqz2)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+
+$ PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op aes --backend dma_poll --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,2 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=aes backend=dma_poll HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode uncached write-combine (memcpy copies) (default for board pynqz2)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+
+$ PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op aes --backend wolfcrypt --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=aes backend=wolfcrypt HAL software AES backend: openssl
+
+$ PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op aes --backend openssl --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=aes backend=openssl HAL software AES backend: openssl
+
+$ PQ_ACCEL=1 PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op aes --backend openssl_accel --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=aes backend=openssl_accel HAL software AES backend: openssl
+
+$ OPENSSL_armcap=0 PQ_ACCEL=1 PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op aes --backend openssl_scalar --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=aes backend=openssl_scalar HAL software AES backend: openssl
+
+$ PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op aes --backend axi_lite --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=aes backend=axi_lite HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode uncached write-combine (memcpy copies) (default for board pynqz2)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+
+$ PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op aes --backend dma_poll --sizes 1024,65536 --sessions 1 --variants enc:0:a,dec:0:a,enc:16:a,enc:64:a,enc:0:u --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=aes backend=dma_poll HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode uncached write-combine (memcpy copies) (default for board pynqz2)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+
+$ PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op keccak --backend keccak_sw --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=keccak backend=keccak_sw HAL software AES backend: openssl
+
+$ PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op keccak --backend keccak_openssl --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=keccak backend=keccak_openssl HAL software AES backend: openssl
+
+$ PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op keccak --backend keccak_hw --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=keccak backend=keccak_hw HAL software AES backend: openssl
+
+$ PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op keccak --backend keccak_hw_async --sizes 16,64,256,1024,4096,16384,65536 --sessions 1,4 --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=keccak backend=keccak_hw_async HAL software AES backend: openssl
+
+$ PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op kem --backend liboqs_sw --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=kem backend=liboqs_sw HAL software AES backend: openssl
+
+$ PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op kem --backend liboqs_keccak_hw --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=kem backend=liboqs_keccak_hw HAL software AES backend: openssl
+
+$ PQ_ACCEL=1 PQ_BOARD=pynqz2 build/pqbench/pqbench_accel run --board pynqz2 --op kem --backend liboqs_sw_accel --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.0.2 15 Mar 2022"
+[pqbench] queue=off board=pynqz2 op=kem backend=liboqs_sw_accel HAL software AES backend: openssl
+
+$ PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op sig --backend liboqs_sw --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=sig backend=liboqs_sw HAL software AES backend: openssl
+
+$ PQ_BOARD=pynqz2 build/pqbench/pqbench run --board pynqz2 --op sig --backend liboqs_keccak_hw --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=pynqz2 op=sig backend=liboqs_keccak_hw HAL software AES backend: openssl
+
+$ PQ_ACCEL=1 PQ_BOARD=pynqz2 build/pqbench/pqbench_accel run --board pynqz2 --op sig --backend liboqs_sw_accel --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.0.2 15 Mar 2022"
+[pqbench] queue=off board=pynqz2 op=sig backend=liboqs_sw_accel HAL software AES backend: openssl

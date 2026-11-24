@@ -1,0 +1,4 @@
+board           engine  primary sw row   hardware path(s) used     crossover B  model hw / sw (fixed us + us per KiB)
+pynqz2          AES     openssl          axi_lite,dma_poll                 208  hw 24.10+7.32  sw 7.54+95.91  (fit err 7% / 5%)
+pynqz2          KECCAK  keccak_sw        keccak_hw                           0  hw 15.31+15.92  sw 12.99+129.06  (fit err 8% / 23%)
+   note: hardware is faster at every measured size

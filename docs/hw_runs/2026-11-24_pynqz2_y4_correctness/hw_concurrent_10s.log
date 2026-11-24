@@ -1,0 +1,34 @@
+# cmd: sudo env PQ_BOARD=pynqz2 timeout 300 /home/xilinx/pq/build_y3/hw_concurrent_test --seconds 10 --seed 1
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+aes_gcm_dma: DMA buffer mode uncached write-combine (memcpy copies) (default for board pynqz2)
+hw_concurrent_test: engines AES-GCM + Keccak, backend HARDWARE, timed, base seed 1 (rerun: --seed 1)
+  10.0 s per engine
+  AES-GCM thread seed 10451216379200822465
+  Keccak thread seed 10905525725756348110
+  env: PQ_BOARD=pynqz2 AES_GCM_DMA_IRQ=(unset) KECCAK_IRQ=(unset) AES_GCM_DMA_MIN_BYTES=(unset)
+       KECCAK_VERIFY=(unset) KECCAK_MIN_HW_BYTES=(unset) KECCAK_SQUEEZE_LANES=(unset) KECCAK_STRICT=(unset)
+  threads pinned: AES-GCM on core 0, Keccak on core 1
+  overlap requirement: at least one overlapping pair (--min-overlap 0)
+  FPGA state file /run/pq_fpga_personality: ok
+  Keccak HAL backend: FPGA
+  AES software backend (reference for fallbacks only): openssl
+
+[AES-GCM] 1530 ops (3155 HAL calls) in 10.010 s: 152.8 ops/s, 9.35 MB/s through the HAL (8.6% of the time inside HAL calls)
+  paths: AXI-Lite 4 DMA 3151
+  mismatches 0, auth-check failures 0, unexpected SW fallbacks 0, expected SW 0, HW failures 0, HW busy 0
+[Keccak] 2862 ops (2862 HAL calls) in 10.002 s: 286.1 ops/s, 8.44 MB/s through the HAL (14.3% of the time inside HAL calls)
+  paths: software 17 FPGA 2845
+  mismatches 0, auth-check failures 0, unexpected SW fallbacks 0, expected SW 17, HW failures 0, HW busy 0
+  HAL AES stats: axi 2/2 dma 1528/1623 (enc/dec), sw_fallback 0/0, sw 0/0, busy 0, other-process busy 0
+  HAL Keccak stats: hw_calls 2845 sw_calls 17 hw_fail 0 hw_busy 0
+
+Overlap of HAL calls served by the hardware in progress at the same time
+  (an interval is the whole HAL call: lock, buffer copies and register set-up included, so this is an
+   upper bound on the time both ENGINES computed together; the engine phase alone is not timed)
+  threads pinned to separate cores; both running: 10.002 s (start offset 0.025 ms)
+  AES calls overlapping a Keccak call: 638 of 3155 (20.2%)
+  Keccak calls overlapping an AES call: 474 of 2845 (16.7%)
+  time with both HAL calls in progress: 0.137 s = 15.9% of AES call time (0.866 s), 9.6% of Keccak call time (1.434 s), 1.4% of the common window; 15.9% of the smaller (checked against --min-overlap 0.0)
+
+RESULT: PASS
+exit=0

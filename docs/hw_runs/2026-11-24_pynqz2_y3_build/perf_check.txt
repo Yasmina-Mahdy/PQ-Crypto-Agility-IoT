@@ -1,0 +1,28 @@
+  395f38:	4384ffb0 	.word	0x4384ffb0
+  395f3c:	f922 0a8d 	vld1.32	{d0-d1}, [r2]!
+  395f40:	3b02      	subs	r3, #2
+  395f42:	ffb0      	.short	0xffb0
+  395f44:	ffb04302 	.word	0xffb04302
+  395f48:	4384      	.short	0x4384
+  395f4a:	f922 2a8d 	vld1.32	{d2-d3}, [r2]!
+  395f4e:	dcf1      	bgt.n	395f34 <aes_v8_encrypt+0x14>
+---perf
+bash: line 1: perf: command not found
+ls: cannot access '/usr/lib/linux-tools*': No such file or directory
+ls: cannot access '/usr/bin/perf*': No such file or directory
+gperf/now 3.1-1build1 armhf [installed,upgradable to: 3.1-1build1]
+6.6.10-xilinx-v2024.1-g3c0eca68c652
+armv7_cortex_a9
+breakpoint
+software
+CONFIG_PERF_EVENTS=y
+CONFIG_HW_PERF_EVENTS=y
+BOOT.BIN
+boot.py
+boot.scr
+image.ub
+REVISION
+linux-tools-common:
+  Installed: (none)
+  Candidate: 5.15.0-25.25
+  Version table:

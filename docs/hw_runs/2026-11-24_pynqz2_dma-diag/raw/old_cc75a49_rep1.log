@@ -1,0 +1,18 @@
+# cmd: cd ~/dmadiag/t_cc75a49; sudo env PQ_BOARD=pynqz2  timeout 300 ./hal_hw_bench 20 1
+hal_hw_test: N=20 seed=1 (replay: hal_hw_test 20 1)
+libsodium 1.0.22: crypto_aead_aes256gcm_is_available() = 0  <-- SW backend (aes_gcm_sw.c) cannot work on this CPU
+[AXI-Lite] NIST TC13/TC14
+[DMA] NIST TC13/TC14
+throughput (encrypt, no AAD):
+  OpenSSL (software)        1024 B :     12.18 MB/s      84.0 us/op
+  HW AXI-Lite               1024 B :      3.84 MB/s     266.5 us/op
+  HW DMA                    1024 B :     54.97 MB/s      18.6 us/op
+  OpenSSL (software)        4096 B :     14.99 MB/s     273.2 us/op
+  HW AXI-Lite               4096 B :      3.91 MB/s    1046.4 us/op
+  HW DMA                    4096 B :    104.53 MB/s      39.2 us/op
+  OpenSSL (software)       65536 B :     15.76 MB/s    4159.4 us/op
+  HW AXI-Lite              65536 B :      3.91 MB/s   16762.5 us/op
+  HW DMA                   65536 B :    135.31 MB/s     484.4 us/op
+RESULT [AXI-Lite]: 88 pass, 0 fail
+RESULT [DMA]: 88 pass, 0 fail
+exit=0

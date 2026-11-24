@@ -1,0 +1,175 @@
+[checks] copying repo to /tmp/pqc-checks.1qGORp
+[checks] configure + build
+[checks] ctest
+Test project /tmp/pqc-checks.1qGORp/build
+      Start  1: test_kem
+ 1/70 Test  #1: test_kem ..........................   Passed    0.01 sec
+      Start  2: test_kdf
+ 2/70 Test  #2: test_kdf ..........................   Passed    0.00 sec
+      Start  3: test_kdf_binding
+ 3/70 Test  #3: test_kdf_binding ..................   Passed    0.01 sec
+      Start  4: test_utils
+ 4/70 Test  #4: test_utils ........................   Passed    0.00 sec
+      Start  5: test_aead
+ 5/70 Test  #5: test_aead .........................   Passed    0.01 sec
+      Start  6: test_aead_len_cap
+ 6/70 Test  #6: test_aead_len_cap .................   Passed    0.01 sec
+      Start  7: test_hal_equiv
+ 7/70 Test  #7: test_hal_equiv ....................   Passed    0.02 sec
+      Start  8: test_hal_fallback
+ 8/70 Test  #8: test_hal_fallback .................   Passed    0.01 sec
+      Start  9: test_hal_reprobe
+ 9/70 Test  #9: test_hal_reprobe ..................   Passed    0.01 sec
+      Start 10: test_hal_dispatch
+10/70 Test #10: test_hal_dispatch .................   Passed    0.01 sec
+      Start 11: test_hal_probe
+11/70 Test #11: test_hal_probe ....................   Passed    0.01 sec
+      Start 12: test_hal_probe_log
+12/70 Test #12: test_hal_probe_log ................   Passed    0.01 sec
+      Start 13: test_seq_exhaustion
+13/70 Test #13: test_seq_exhaustion ...............   Passed    0.01 sec
+      Start 14: test_hw_oversize
+14/70 Test #14: test_hw_oversize ..................   Passed    0.00 sec
+      Start 15: test_aead_null
+15/70 Test #15: test_aead_null ....................   Passed    0.01 sec
+      Start 16: test_session_wipe
+16/70 Test #16: test_session_wipe .................   Passed    0.01 sec
+      Start 17: test_sw_aes_chooser
+17/70 Test #17: test_sw_aes_chooser ...............   Passed    0.03 sec
+      Start 18: test_sw_baseline
+18/70 Test #18: test_sw_baseline ..................   Passed    0.02 sec
+      Start 19: test_sw_aes_noinit
+19/70 Test #19: test_sw_aes_noinit ................   Passed    0.01 sec
+      Start 20: multi_session_stress
+20/70 Test #20: multi_session_stress ..............   Passed    0.05 sec
+      Start 21: test_e2e_loopback
+21/70 Test #21: test_e2e_loopback .................   Passed    4.21 sec
+      Start 22: test_multi_thread
+22/70 Test #22: test_multi_thread .................   Passed    0.03 sec
+      Start 23: test_failure_cases
+23/70 Test #23: test_failure_cases ................   Passed    0.02 sec
+      Start 24: test_outbox
+24/70 Test #24: test_outbox .......................   Passed    0.27 sec
+      Start 25: test_fpga_state
+25/70 Test #25: test_fpga_state ...................   Passed    0.00 sec
+      Start 26: test_fpga_setup
+26/70 Test #26: test_fpga_setup ...................   Passed    0.01 sec
+      Start 27: test_exit_stats
+27/70 Test #27: test_exit_stats ...................   Passed    0.01 sec
+      Start 28: test_fpga_personality
+28/70 Test #28: test_fpga_personality .............   Passed   12.22 sec
+      Start 29: test_board_config
+29/70 Test #29: test_board_config .................   Passed    0.00 sec
+      Start 30: test_keccak_board
+30/70 Test #30: test_keccak_board .................   Passed    0.15 sec
+      Start 31: test_keccak_suspend
+31/70 Test #31: test_keccak_suspend ...............   Passed    0.24 sec
+      Start 32: test_keccak_sreset
+32/70 Test #32: test_keccak_sreset ................   Passed    0.28 sec
+      Start 33: test_keccak_dma_cached
+33/70 Test #33: test_keccak_dma_cached ............   Passed    0.80 sec
+      Start 34: test_keccak_fastpath
+34/70 Test #34: test_keccak_fastpath ..............   Passed    6.10 sec
+      Start 35: test_lifetime_lock
+35/70 Test #35: test_lifetime_lock ................   Passed    5.80 sec
+      Start 36: test_lock_before_reset
+36/70 Test #36: test_lock_before_reset ............   Passed    5.58 sec
+      Start 37: test_dma_irq
+37/70 Test #37: test_dma_irq ......................   Passed    0.19 sec
+      Start 38: test_aes_dma_irq
+38/70 Test #38: test_aes_dma_irq ..................   Passed    0.62 sec
+      Start 39: test_pollwin
+39/70 Test #39: test_pollwin ......................   Passed    0.09 sec
+      Start 40: test_percall_aes
+40/70 Test #40: test_percall_aes ..................   Passed    0.06 sec
+      Start 41: test_pollmodel_tool
+41/70 Test #41: test_pollmodel_tool ...............   Passed    0.01 sec
+      Start 42: test_wakelat_sched
+42/70 Test #42: test_wakelat_sched ................   Passed    0.05 sec
+      Start 43: test_state_preset_guard
+43/70 Test #43: test_state_preset_guard ...........   Passed    0.01 sec
+      Start 44: test_aes_sreset
+44/70 Test #44: test_aes_sreset ...................   Passed    0.27 sec
+      Start 45: test_dma_cached_mode
+45/70 Test #45: test_dma_cached_mode ..............   Passed    0.22 sec
+      Start 46: test_reg_bounds
+46/70 Test #46: test_reg_bounds ...................   Passed    0.00 sec
+      Start 47: test_reg_bounds_keccak
+47/70 Test #47: test_reg_bounds_keccak ............   Passed    0.00 sec
+      Start 48: test_reg_bounds_hw
+48/70 Test #48: test_reg_bounds_hw ................   Passed    0.00 sec
+      Start 49: test_dma_buf
+49/70 Test #49: test_dma_buf ......................   Passed    0.01 sec
+      Start 50: test_keccak_irq
+50/70 Test #50: test_keccak_irq ...................   Passed    0.69 sec
+      Start 51: test_hal_backend_sim
+51/70 Test #51: test_hal_backend_sim ..............   Passed    0.11 sec
+      Start 52: test_hal_xproc
+52/70 Test #52: test_hal_xproc ....................   Passed    0.01 sec
+      Start 53: test_hal_xproc_nolock
+53/70 Test #53: test_hal_xproc_nolock .............   Passed    0.02 sec
+      Start 54: test_multi_session
+54/70 Test #54: test_multi_session ................   Passed    0.05 sec
+      Start 55: test_multi_session_keccak
+55/70 Test #55: test_multi_session_keccak .........   Passed    0.33 sec
+      Start 56: test_multi_session_tsan
+56/70 Test #56: test_multi_session_tsan ...........   Passed    0.08 sec
+      Start 57: test_multi_session_keccak_tsan
+57/70 Test #57: test_multi_session_keccak_tsan ....   Passed    0.46 sec
+      Start 58: test_outbox_tsan
+58/70 Test #58: test_outbox_tsan ..................   Passed    0.38 sec
+      Start 59: test_dma_irq_tsan
+59/70 Test #59: test_dma_irq_tsan .................   Passed    0.22 sec
+      Start 60: test_aes_dma_irq_tsan
+60/70 Test #60: test_aes_dma_irq_tsan .............   Passed    0.33 sec
+      Start 61: test_fpga_personality_tsan
+61/70 Test #61: test_fpga_personality_tsan ........   Passed   12.25 sec
+      Start 62: test_load_overlay
+62/70 Test #62: test_load_overlay .................   Passed    0.79 sec
+      Start 63: test_fpga_swap
+63/70 Test #63: test_fpga_swap ....................   Passed    3.90 sec
+      Start 64: test_calibrate_thresholds
+64/70 Test #64: test_calibrate_thresholds .........   Passed    0.11 sec
+      Start 65: test_hw_queue_aes
+65/70 Test #65: test_hw_queue_aes .................   Passed    0.59 sec
+      Start 66: test_hw_queue_keccak
+66/70 Test #66: test_hw_queue_keccak ..............   Passed    0.29 sec
+      Start 67: test_hw_queue_keccak_async
+67/70 Test #67: test_hw_queue_keccak_async ........   Passed    0.33 sec
+      Start 68: test_hw_queue_aes_tsan
+68/70 Test #68: test_hw_queue_aes_tsan ............   Passed    0.51 sec
+      Start 69: test_hw_queue_keccak_tsan
+69/70 Test #69: test_hw_queue_keccak_tsan .........   Passed    0.33 sec
+      Start 70: test_hw_queue_keccak_async_tsan
+70/70 Test #70: test_hw_queue_keccak_async_tsan ...   Passed    0.37 sec
+
+100% tests passed, 0 tests failed out of 70
+
+Total Test time (real) =  59.69 sec
+[checks] OK: 70 tests passed (required: 48)
+[checks] benchmark tool smoke (pc, schema)
+Wrote /tmp/pqbench_smoke_70wfbveu  (38 raw rows, 38 summary cells, 15 skipped entries, 5 s)
+[checks] benchmark --queue smoke (pc stand-in, schema, labels)
+[checks] benchmark --board names (pqbench + pq_benchmark.py)
+[checks] Crypto API surface (nm + typed function pointers)
+PASS  sodium defines every function of the header
+INFO  sodium also exports (not in the header): pq_oqs_build_info
+PASS  wolf defines every function of the header
+PASS  api_surface.c (typed function pointers) compiles and links against crypto_api.c
+PASS  api_surface.c (typed function pointers) compiles and links against crypto_api_wolf.c
+PASS  constants identical in both builds (35 values)
+API SURFACE: OK
+[checks] Crypto API conformance (libsodium/liboqs vs wolfCrypt, both directions)
+RESULT libsodium+liboqs (crypto_api.c): 14 groups (0 failed), 1343 checks, 0 failed
+RESULT wolfCrypt (crypto_api_wolf.c): 14 groups (0 failed), 1340 checks, 0 failed
+checked /tmp/pqc-checks.1qGORp/build/conformance/records_sodium.txt: A 57, T 228, K 12, H 12, X 4, S 4 records (failed: A 0, T 0, K 0, H 0, X 0, S 0) (some KEM encapsulations unsupported here)
+RESULT wolfCrypt (crypto_api_wolf.c) --check: 399 checks, 0 failed
+checked /tmp/pqc-checks.1qGORp/build/conformance/records_wolf.txt: A 57, T 228, K 12, H 12, X 4, S 4 records (failed: A 0, T 0, K 0, H 0, X 0, S 0)
+RESULT libsodium+liboqs (crypto_api.c) --check: 397 checks, 0 failed
+CONFORMANCE: ALL PASSED
+[checks] kdf_derive known-answer tests (test-kdf-kat, test-kdf-kat-pq; libsodium and wolfCrypt)
+PASS test_kdf_kat_sodium: ALL PASSED
+PASS test_kdf_kat_pq_sodium: ALL PASSED
+PASS test_kdf_kat_wolf: ALL PASSED
+PASS test_kdf_kat_pq_wolf: ALL PASSED
+rc=0

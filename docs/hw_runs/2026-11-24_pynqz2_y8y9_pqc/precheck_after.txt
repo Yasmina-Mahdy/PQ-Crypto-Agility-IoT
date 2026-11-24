@@ -1,0 +1,2 @@
+== pre-check 2026-11-24T18:48:29Z: fpga0=operating state_file=combined
+pre-check: hal_hw_test 20 1 = 88/88 + 88/88, bitstream is ours
