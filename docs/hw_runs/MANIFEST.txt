@@ -36,3 +36,30 @@ pynqz2 pynq_z2/pq_combined_z2.bit  058509b7244d63260b849b11ea34648dcf07b1fd88c15
 pynqz2 pynq_z2/pq_combined_z2.hwh  0d9fe0188112282746c57ae128bd4fac466c7013cf2822fba181bf1609ad9d80
 pynqz2 pynq_z2/pq_combined_z2.dtbo  4df5c84a46ca291811be05638eb93fbb7995d9ebacf1a3bbe6d4e8688a9d206b
 pynqz2 pynq_z2/pq_combined_z2.dtso  a6b94bc5f4d8772265ae8b24fc40244228be8466abce459a1e53facdcc9acafc
+
+# Runs of 2026-11-23/24 on the KR260 with the combined bitstream above (kr260_combined/combined/combined.bit.bin
+# sha256 2b168786cf5d5ccffa55cf0cc62d5ca302c095be6d5c5acc4de5e0fb64f1484f, checked on the board 2026-11-24; pl_clk0 99,999,999 Hz, pl_clk1 249,999,998 Hz).
+# Session of 2026-11-24 (origin/staging 252177f; cut-off change merged afterwards as PR #23):
+2026-11-24 kr260_combined  2026-11-24_kr260_preflight             step 0: build checks (verified=yes, liboqs flags, ldd, check_no_cpu_crypto, perf)
+2026-11-24 kr260_combined  2026-11-24_kr260_lifetime_lock         step 1: hal_hw_test, keccak_board_test, hw_concurrent_test, two-process lifetime lock
+2026-11-24 kr260_combined  2026-11-24_kr260_pqc                   steps 2-3: ML-KEM-768 / ML-DSA-65 latency and perf profiles, software vs Keccak FPGA
+2026-11-24 kr260_combined  2026-11-24_kr260_percall               step 3: per-call overhead and Keccak hardware-path breakdown (tools/percall_board.sh)
+2026-11-24 kr260_combined  2026-11-24_kr260_bench                 step 4: pq_benchmark.py AES grid / sweeps / openssl speed / Keccak / PQ
+2026-11-24 kr260_combined  2026-11-24_kr260_aes_profile           step 4: AES DMA per-phase profile (PQ_DMA_PROFILE=1)
+2026-11-24 kr260_combined  2026-11-24_kr260_aes_cpu_power         steps 4-5: AES 64 KiB CPU time per MB per poll mode, board power (INA260)
+2026-11-24 kr260_combined  2026-11-24_kr260_fpga_cost             step 5: FPGA cost from hw/reports/kr260 (no new build)
+2026-11-24 kr260_combined  2026-11-24_kr260_calibration           step 6: calibrate_thresholds.py, board re-check of the new cut-offs
+# Overnight L2 evaluation (board checkout merge/staging-demo-ui 830de06, suite code d25067a; local rig unless noted):
+2026-11-23 kr260_combined  2026-11-23_e2e_e1_e8                   E1-E8 (per-process logs not in git: PC ~/Desktop/pq-results-archive/2026-11-24_l2_logs/)
+2026-11-23 kr260_combined  2026-11-23_e2e_e1_e8_partial_stopped   quick-mode E1-E8, stopped at the user's request (incomplete)
+2026-11-23 kr260_combined  2026-11-23_e2e_e1_e8_build_failed      first quick-mode attempt, failed at the device build (no result files)
+2026-11-24 kr260_combined  2026-11-24_e2e_runner                  driver script and console log of the overnight suite
+2026-11-24 kr260_combined  2026-11-24_e2e_overhead                #1 overhead
+2026-11-24 kr260_combined  2026-11-24_e2e_latency                 #2 latency
+2026-11-24 kr260_combined  2026-11-24_e2e_impair                  #3 impair
+2026-11-24 kr260_combined  2026-11-24_e2e_attacks                 #4 attacks
+2026-11-24 kr260_combined  2026-11-24_e2e_scale                   #5 scale
+2026-11-24 kr260_combined  2026-11-24_e2e_resources               resources (CPU, memory, power)
+2026-11-24 kr260_combined  2026-11-24_e2e_bench                   stream bench (simulated wire)
+2026-11-24 kr260_combined  2026-11-24_e2e_esp32_classical         #7 real ESP32 over Wi-Fi, classical (gateway built at 0d4d669)
+2026-11-24 kr260_combined  2026-11-24_e2e_esp32_pq                #7 real ESP32 over Wi-Fi, PQ (gateway built at 0d4d669)
