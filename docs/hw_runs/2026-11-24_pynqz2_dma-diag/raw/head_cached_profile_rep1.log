@@ -1,0 +1,20 @@
+# cmd: cd ~/dmadiag/t_head; sudo env PQ_BOARD=pynqz2 AES_GCM_DMA_CACHED=1 PQ_DMA_PROFILE=1 timeout 300 ./hal_hw_bench 20 1
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (forced by AES_GCM_DMA_CACHED=1)
+dma_profile[aes]: calls=2310 per call: total=184.05 us setup=10.45 us (6%) copy_in=9.11 us (5%) sync=120.93 us (66%) wait=16.33 us (9%) copy_out=16.88 us (9%) wipe=5.44 us (3%) book=4.92 us (3%) | reg_wr=25.0 reg_rd=2.0 reg_rd_in_wait=5.8 sync_calls=3.0 sync_bytes=31930
+hal_hw_test: N=20 seed=1 (replay: hal_hw_test 20 1)
+libsodium 1.0.22: crypto_aead_aes256gcm_is_available() = 0  <-- SW backend (aes_gcm_sw.c) cannot work on this CPU
+[AXI-Lite] NIST TC13/TC14
+[DMA] NIST TC13/TC14
+throughput (encrypt, no AAD):
+  OpenSSL (software)        1024 B :     12.20 MB/s      84.0 us/op
+  HW AXI-Lite               1024 B :      3.63 MB/s     282.4 us/op
+  HW DMA                    1024 B :     12.78 MB/s      80.1 us/op
+  OpenSSL (software)        4096 B :     15.00 MB/s     273.0 us/op
+  HW AXI-Lite               4096 B :      3.68 MB/s    1113.1 us/op
+  HW DMA                    4096 B :     33.20 MB/s     123.4 us/op
+  OpenSSL (software)       65536 B :     15.75 MB/s    4159.9 us/op
+  HW AXI-Lite              65536 B :      3.69 MB/s   17749.3 us/op
+  HW DMA                   65536 B :     60.20 MB/s    1088.7 us/op
+RESULT [AXI-Lite]: 88 pass, 0 fail
+RESULT [DMA]: 88 pass, 0 fail
+exit=0
