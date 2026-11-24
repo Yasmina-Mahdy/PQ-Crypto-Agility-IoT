@@ -585,7 +585,7 @@ class Gateway:
     def start(self, mode, tag, logdir, console=False):
         self.samples = []
         if self.local:
-            rig = os.path.abspath(self.a.rig)
+            rig = os.path.abspath(self.a.gw_rig or self.a.rig)
             sv = os.path.join(logdir, "servers.txt")
             with open(sv, "w") as f:
                 f.write(self.servers_text())
@@ -686,6 +686,10 @@ class Gateway:
         st["timing"] = [RX_GW_TIMING.search(l).groups() for l in text if RX_GW_TIMING.search(l)]
         st["connected"] = [RX_CONNECTED.search(l).groups() for l in text if RX_CONNECTED.search(l)]
         st["resource_errors"] = [l for l in text if re.search(RX_RESOURCE, l)][:5]
+        if not st["timing"] or st.get("aes_q") is None:
+            log("note: this gateway printed no %s -- built without d25067a's gateway.c (router exit statistics, "
+                "[TIMING] lines); those columns stay empty" % " / ".join(
+                    x for x, miss in (("[TIMING] lines", not st["timing"]), ("exit HAL counters", st.get("aes_q") is None)) if miss))
         self.gw = None
         return st
 
@@ -799,7 +803,7 @@ def check_pc(a, n):
         raise SystemExit("ports %s1..%d do not have distinct MACs" % (a.prefix, n))
     files = [os.path.join(rig, "device_dev%03d_%s" % (i, a.flavour)) for i in range(1, n + 1)]
     if a.local_gateway:
-        files.append(os.path.join(rig, "gateway"))
+        files.append(os.path.join(os.path.abspath(a.gw_rig or a.rig), "gateway"))
     nocap = []
     for k in range(0, len(files), 500):
         o = subprocess.run(["getcap"] + files[k:k + 500], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout
@@ -815,6 +819,8 @@ def board_preflight(a, out, gw):
     script = r"""
 cd %(repo)s || exit 9
 echo "== commit"; git log --oneline -1; git status --short | grep -v '^??' | head -20
+echo "== head"; git rev-parse HEAD; git log -1 --format=%%ct
+echo "== gwtime"; stat -c %%Y %(rig)s/gateway
 echo "== state"; cat /run/pq_fpga_personality 2>&1
 echo "== procs"; ps -eo pid,user,etime,args | grep -E '[g]ateway|[s]erver_srv|[r]un\.py|[l]2_device|[d]evice_dev|[p]qbench|[p]q_benchmark|[h]w_concurrent' || true
 echo "== gateway"; ls -la %(rig)s/gateway; sha256sum %(rig)s/gateway
@@ -835,6 +841,14 @@ echo "== board"; uname -a; nproc; free -m; ulimit -n; sysctl kernel.threads-max 
         elif cur:
             sec[cur].append(line)
     probs = []
+    head = (sec.get("head") or ["", ""]) + ["", ""]
+    if a.expect_commit and head[0] != a.expect_commit:
+        probs.append("board repo is at %s, expected %s (--expect-commit)" % (head[0][:12] or "?", a.expect_commit[:12]))
+    try:
+        if int((sec.get("gwtime") or ["0"])[0]) < int(head[1]):
+            probs.append("board %s/gateway is older than the board's HEAD commit: rebuild it" % rig)
+    except ValueError:
+        probs.append("cannot read the board gateway's build time")
     state = " ".join(sec.get("state", [])).strip()
     if state != "combined":
         probs.append("FPGA state file says %r, not 'combined'" % state)
@@ -848,9 +862,10 @@ echo "== board"; uname -a; nproc; free -m; ulimit -n; sysctl kernel.threads-max 
     if ca.get("ca_pk_classical.bin") != local["ca_pk_classical_sha256"] or ca.get("ca_pk_pq.bin") != local["ca_pk_pq_sha256"]:
         probs.append("the board rig's CA is not the one the PC identities were signed with (board %s, PC %s)" % (
             ca, (local["ca_pk_classical_sha256"][:16], local["ca_pk_pq_sha256"][:16])))
-    out.summary["board"] = {"commit": (sec.get("commit") or [""])[0], "state": state, "iface": sec.get("iface"),
+    out.summary["board"] = {"commit": (sec.get("commit") or [""])[0], "head": head[0], "expected": a.expect_commit,
+                            "state": state, "iface": sec.get("iface"),
                             "gateway": sec.get("gateway"), "board": sec.get("board")}
-    fatal = [p for p in probs if a.force is False or "CA" in p or "sudo" in p]
+    fatal = [p for p in probs if a.force is False or "CA" in p or "sudo" in p or "expected" in p or "older" in p]
     for p in probs:
         log("board preflight: %s%s" % (p, "" if p in fatal else "  (--force: continuing)"))
     if rc != 0 or fatal:
@@ -1148,11 +1163,15 @@ def main():
     ap.add_argument("--no-aes-hw", action="store_true")
     ap.add_argument("--pc-ip", default=None, help="where the board reaches the echo servers (default: route to --board)")
     ap.add_argument("--gw-extra", default="", help="extra gateway arguments")
+    ap.add_argument("--expect-commit", default="origin/staging",
+                    help="the board repo must be at this commit (resolved here; '' = no check). Default origin/staging")
     ap.add_argument("--force", action="store_true", help="continue past a non-'combined' state file / other processes")
     ap.add_argument("--smoke", action="store_true", help="skip the verified=yes check")
     # dry run
     ap.add_argument("--local-gateway", default=None, metavar="IFACE", help="run the x86 gateway here on IFACE (dry run)")
     ap.add_argument("--dry-parent", default="pcf-dev", help="with --local-gateway: the macvlans' parent")
+    ap.add_argument("--gw-rig", default=None, help="with --local-gateway: the rig whose gateway (and pki) to run, e.g. "
+                    "build/pc-fleet/staging/rig (build.py --ref origin/staging --out build/pc-fleet/staging)")
     ap.add_argument("--unix", default=None, metavar="DIR", help=argparse.SUPPRESS)   # self-test: unix sockets, no root
     # e4
     ap.add_argument("--ramp", default=None, help="comma list of N (default: --start doubling to --max)")
@@ -1175,6 +1194,12 @@ def main():
     a.gw_extra = shlex.split(a.gw_extra)
     a.modes = a.modes or ("pq,classical" if a.test == "e4" else "pq")
     a.minutes = a.minutes if a.minutes is not None else (30 if a.test == "e8" else 10)
+    if a.expect_commit and not a.local_gateway:
+        r = subprocess.run(["git", "-C", REPO, "rev-parse", a.expect_commit + "^{commit}"], stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL, text=True)
+        if r.returncode:
+            raise SystemExit("--expect-commit %s: unknown here (git fetch?)" % a.expect_commit)
+        a.expect_commit = r.stdout.strip()
     if a.local_gateway:
         a.smoke = True
     else:
