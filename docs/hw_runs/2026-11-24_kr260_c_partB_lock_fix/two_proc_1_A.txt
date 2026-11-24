@@ -1,0 +1,35 @@
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal_keccak: memory poll: 13437613 marker loads, mp_fallbacks=0 (polls that ran out of budget and took the register path)
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=yes keccak_sw_calls_lock_held_elsewhere=0
+hw_concurrent_test: engines AES-GCM + Keccak, backend HARDWARE, timed, base seed 301 (rerun: --seed 301)
+  45.0 s per engine
+  AES-GCM thread seed 16511835209331650068
+  Keccak thread seed 10753997338266330072
+  env: PQ_BOARD=kr260_combined AES_GCM_DMA_IRQ=(unset) KECCAK_IRQ=(unset) AES_GCM_DMA_MIN_BYTES=(unset)
+       KECCAK_VERIFY=(unset) KECCAK_MIN_HW_BYTES=0 KECCAK_SQUEEZE_LANES=(unset) KECCAK_STRICT=(unset)
+  threads pinned: AES-GCM on core 0, Keccak on core 1
+  overlap requirement: at least one overlapping pair (--min-overlap 0)
+  FPGA state file /run/pq_fpga_personality: ok
+  Keccak HAL backend: FPGA
+  AES software backend (reference for fallbacks only): openssl
+
+[AES-GCM] 16114 ops (33235 HAL calls) in 45.000 s: 358.1 ops/s, 21.74 MB/s through the HAL (5.6% of the time inside HAL calls)
+  paths: AXI-Lite 1834 DMA 31401
+  mismatches 0, auth-check failures 0, unexpected SW fallbacks 0, expected SW 0, HW failures 0, HW busy 0
+[Keccak] 95881 ops (95881 HAL calls) in 45.000 s: 2130.7 ops/s, 62.85 MB/s through the HAL (8.5% of the time inside HAL calls)
+  paths: software 492 FPGA 95389
+  mismatches 0, auth-check failures 0, unexpected SW fallbacks 0, expected SW 492, HW failures 0, HW busy 0
+  HAL AES stats: axi 886/948 dma 15228/16173 (enc/dec), sw_fallback 0/0, sw 0/0, busy 0, other-process busy 0
+  HAL Keccak stats: hw_calls 95389 sw_calls 492 hw_fail 0 hw_busy 0
+
+Overlap of HAL calls served by the hardware in progress at the same time
+  (an interval is the whole HAL call: lock, buffer copies and register set-up included, so this is an
+   upper bound on the time both ENGINES computed together; the engine phase alone is not timed)
+  threads pinned to separate cores; both running: 45.000 s (start offset 0.255 ms)
+  AES calls overlapping a Keccak call: 6470 of 33235 (19.5%)
+  Keccak calls overlapping an AES call: 7127 of 95389 (7.5%)
+  time with both HAL calls in progress: 0.220 s = 8.7% of AES call time (2.517 s), 5.8% of Keccak call time (3.806 s), 0.5% of the common window; 8.7% of the smaller (checked against --min-overlap 0.0)
+
+RESULT: PASS
