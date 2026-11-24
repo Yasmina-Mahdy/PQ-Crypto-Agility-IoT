@@ -1,0 +1,34 @@
+# step 0 pre-flight, Tue Nov 24 09:38:09 UTC 2026
+commit: 252177f8752067f20c7707f87ada6cb54b09599d (origin/staging)
+board: Linux kria 6.8.0-1036-xilinx #37-Ubuntu SMP PREEMPT_DYNAMIC Tue Aug 25 06:57:06 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux
+
+## build (as normal user, worktree ~/w/stg1124 of origin/staging)
+make gateway server SODIUM_INC=$E/libsodium/install/include SODIUM_LIB=$E/libsodium/install/lib SODIUM_MARKER=$E/libsodium/install/lib/libsodium.a PQ_OPENSSL_PREFIX=~/pq-deps/aarch64/openssl PQ_LIBOQS_PREFIX=~/pq-deps/aarch64/liboqs   (E=~/PQ-Crypto-Agility-IoT/extern)
+NOTE: the task text said PQ_OPENSSL_PREFIX=~/pq-deps/aarch64 PQ_LIBOQS_PREFIX=~/pq-deps/aarch64; the prefixes are one directory per library (openssl/, liboqs/), so those were used.
+
+## start-up lines: sudo env PQ_BOARD=kr260_combined ./gateway --help
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=ON OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off
+
+## ldd ./gateway
+	linux-vdso.so.1 (0x0000e96cbfe5d000)
+	libm.so.6 => /lib/aarch64-linux-gnu/libm.so.6 (0x0000e96cbf3c0000)
+	libc.so.6 => /lib/aarch64-linux-gnu/libc.so.6 (0x0000e96cbf200000)
+	/lib/ld-linux-aarch64.so.1 (0x0000e96cbfe20000)
+
+## FPGA state and clocks
+combined
+99999999
+249999998
+2b168786cf5d5ccffa55cf0cc62d5ca302c095be6d5c5acc4de5e0fb64f1484f  /lib/firmware/xilinx/combined/combined.bit.bin
+
+## CPU features
+Features	: fp asimd evtstrm aes pmull sha1 sha2 crc32 cpuid
+
+## check_no_cpu_crypto.sh
+default: bash tools/check_no_cpu_crypto.sh ./gateway ~/pq-deps/aarch64/liboqs/lib/liboqs.a $E/libsodium/install/lib/libsodium.a -> ccc_default.txt (exit 1)
+strict:  bash tools/check_no_cpu_crypto.sh --allow "^NEVER$" ./gateway -> ccc_strict_gw.txt (exit 1, 126 functions)
+known tool bug: on an executable the member name is empty and matches the default --allow "^$", so the default scan lists nothing for ./gateway; the strict scan is the real one.
+
+## perf
+/usr/bin/perf is the Ubuntu wrapper and fails (no linux-tools for 6.8.0-1036). /usr/lib/linux-tools/6.8.0-1029-xilinx/perf (6.8.12) works: armv8_pmuv3 hardware cycles counted and sampled.

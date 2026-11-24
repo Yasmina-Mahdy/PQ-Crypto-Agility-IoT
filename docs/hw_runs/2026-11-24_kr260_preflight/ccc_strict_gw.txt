@@ -1,0 +1,127 @@
+== ./gateway
+  VIOLATION                                                  aes_v8_cbc_encrypt                             220   aese aesmc aesd aesimc
+  VIOLATION                                                  pqov_uov_Ip_pkc_neon_ov_publicmap                2   pmull pmull2
+  VIOLATION                                                  sm4_v8_encrypt                                   8   sm4e
+  VIOLATION                                                  nd_decrypt                                      29   aesimc aesd
+  VIOLATION                                                  pqov_uov_V_pkc_skc_neon_batch_quad_trimat_eval_gf256     4   pmull pmull2
+  VIOLATION                                                  .xts_encrypt_blocks                              4   aese
+  VIOLATION                                                  aes_gcm_enc_192_kernel                         318   aese aesmc pmull2 pmull
+  VIOLATION                                                  ndx_encrypt                                     38   aese aesmc
+  VIOLATION                                                  pqov_uov_Is_pkc_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION                                                  pqov_uov_III_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION                                                  pqov_uov_V_pkc_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION                                                  crypto_aead_aes256gcm_encrypt_detached_afternm  1347   aese aesmc pmull pmull2
+  VIOLATION                                                  unroll8_eor3_aes_gcm_enc_128_kernel            585   aese aesmc eor3 pmull2 pmull
+  VIOLATION                                                  _armv8_sve2_probe                                1   xar
+  VIOLATION                                                  ossl_hwsm3_block_data_order                    218   sm3partw1 sm3partw2 sm3ss1 sm3tt1a sm3tt2a sm3tt1b sm3tt2b
+  VIOLATION                                                  pqov_uov_Ip_neon_batch_quad_trimat_eval_gf256     4   pmull pmull2
+  VIOLATION                                                  vpsm4_ex_xts_encrypt                             4   aese
+  VIOLATION                                                  aes_v8_ecb_encrypt                             386   aese aesmc aesd aesimc
+  VIOLATION                                                  sha512_block_armv8                             144   sha512su0 sha512h sha512su1 sha512h2
+  VIOLATION                                                  pqov_uov_III_pkc_skc_neon_gf256mat_prod_neon     6   pmull pmull2
+  VIOLATION                                                  pqov_uov_Ip_pkc_skc_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION                                                  unroll8_eor3_aes_gcm_dec_192_kernel            680   aese aesmc eor3 pmull pmull2
+  VIOLATION                                                  .loop_gb                                         4   aese
+  VIOLATION                                                  vpsm4_ex_ctr32_encrypt_blocks                    8   aese
+  VIOLATION                                                  pqov_uov_Ip_pkc_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION                                                  expand_key                                      10   aese
+  VIOLATION                                                  decrypt                                         28   aesimc aesd
+  VIOLATION                                                  vpsm4_ex_encrypt                                 4   aese
+  VIOLATION                                                  pqov_uov_Is_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION                                                  aes_v8_decrypt                                   7   aesd aesimc
+  VIOLATION                                                  .loop                                            4   aese
+  VIOLATION                                                  KeccakF1600_ce                                  64   eor3 rax1 xar bcax
+  VIOLATION                                                  aes_v8_ctr32_encrypt_blocks_unroll12_eor3      384   aese aesmc eor3
+  VIOLATION                                                  sm4_v8_ctr32_encrypt_blocks                    104   sm4e
+  VIOLATION                                                  gf256mat_block2_prod_lazy                       48   pmull pmull2
+  VIOLATION                                                  vpsm4_ex_cbc_encrypt                            24   aese
+  VIOLATION                                                  aes_gcm_enc_128_kernel                         270   aese aesmc pmull2 pmull
+  VIOLATION                                                  _armv8_sm4_probe                                 1   sm4e
+  VIOLATION                                                  crypto_aead_aes256gcm_decrypt_detached_afternm  1236   aese aesmc pmull pmull2
+  VIOLATION                                                  pqov_uov_III_neon_batch_quad_trimat_eval_gf256     4   pmull pmull2
+  VIOLATION                                                  aes_v8_xts_decrypt                             214   aese aesmc aesd aesimc
+  VIOLATION                                                  pqov_uov_III_pkc_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION                                                  sm4_v8_cbc_encrypt                             144   sm4e
+  VIOLATION                                                  pqov_uov_Ip_pkc_skc_neon_batch_quad_trimat_eval_gf256     4   pmull pmull2
+  VIOLATION                                                  _armv8_eor3_probe                                1   eor3
+  VIOLATION                                                  sm4_v8_set_decrypt_key                           8   sm4ekey
+  VIOLATION                                                  pqov_uov_V_pkc_skc_neon_ov_publicmap             6   pmull pmull2
+  VIOLATION                                                  aes_gcm_dec_192_kernel                         318   aese aesmc pmull pmull2
+  VIOLATION                                                  pqov_uov_Ip_neon_gf256mat_prod_neon              6   pmull pmull2
+  VIOLATION                                                  sm4_v8_decrypt                                   8   sm4e
+  VIOLATION                                                  _vpsm4_ex_enc_8blks                              8   aese
+  VIOLATION                                                  aes_v8_ctr32_encrypt_blocks                    150   aese aesmc
+  VIOLATION                                                  gcm_init_v8                                     35   pmull pmull2
+  VIOLATION                                                  pqov_uov_III_pkc_neon_batch_quad_trimat_eval_gf256     4   pmull pmull2
+  VIOLATION                                                  vpsm4_ex_ecb_encrypt                             4   aese
+  VIOLATION                                                  unroll8_eor3_aes_gcm_enc_256_kernel            777   aese aesmc eor3 pmull2 pmull
+  VIOLATION                                                  pqov_uov_V_neon_gf256mat_prod_neon               6   pmull pmull2
+  VIOLATION                                                  pqov_uov_Ip_pkc_neon_batch_quad_trimat_eval_gf256     4   pmull pmull2
+  VIOLATION                                                  _armv8_sha256_probe                              1   sha256su0
+  VIOLATION                                                  .xts_encrypt_blocks_gb                           4   aese
+  VIOLATION                                                  unroll8_eor3_aes_gcm_dec_128_kernel            584   aese aesmc eor3 pmull2 pmull
+  VIOLATION                                                  gcm_ghash_v8_4x                                 52   pmull pmull2
+  VIOLATION                                                  nd_encrypt                                      19   aese aesmc
+  VIOLATION                                                  aes_v8_set_decrypt_key                           3   aesimc
+  VIOLATION                                                  sha1_block_armv8                                72   sha1h sha1c sha1su0 sha1su1 sha1p sha1m
+  VIOLATION                                                  decrypt_detached                               622   aese aesmc
+  VIOLATION                                                  pfx_encrypt                                     38   aese aesmc
+  VIOLATION                                                  _armv8_sha512_probe                              1   sha512su0
+  VIOLATION                                                  pqov_uov_Ip_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION                                                  gcm_gmult_v8                                     5   pmull pmull2
+  VIOLATION                                                  .composite_dec_loop                              7   aesd aesimc
+  VIOLATION                                                  ndx_decrypt                                     47   aese aesmc aesimc aesd
+  VIOLATION                                                  pqov_uov_III_neon_gf256mat_prod_neon             6   pmull pmull2
+  VIOLATION                                                  vpsm4_ex_xts_encrypt_gb                          4   aese
+  VIOLATION                                                  pqov_uov_Is_pkc_skc_neon_gf256mat_prod_neon      6   pmull pmull2
+  VIOLATION                                                  sm4_v8_ecb_encrypt                             104   sm4e
+  VIOLATION                                                  pqov_uov_V_neon_batch_quad_trimat_eval_gf256     4   pmull pmull2
+  VIOLATION                                                  pqov_uov_Ip_pkc_neon_gf256mat_prod_neon          6   pmull pmull2
+  VIOLATION                                                  aes_gcm_enc_256_kernel                         366   aese aesmc pmull2 pmull
+  VIOLATION                                                  sm4_v8_set_encrypt_key                           8   sm4ekey
+  VIOLATION                                                  pqov_uov_Ip_pkc_skc_neon_gf256mat_prod_neon      6   pmull pmull2
+  VIOLATION                                                  pqov_uov_Is_pkc_skc_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION                                                  unroll8_eor3_aes_gcm_dec_256_kernel            774   aese aesmc eor3 pmull pmull2
+  VIOLATION                                                  pqov_uov_V_pkc_skc_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION                                                  aes_gcm_dec_128_kernel                         270   aese aesmc pmull2 pmull
+  VIOLATION                                                  pqov_uov_III_pkc_neon_gf256mat_prod_neon         6   pmull pmull2
+  VIOLATION                                                  aes_v8_encrypt                                   7   aese aesmc
+  VIOLATION                                                  _armv8_aes_probe                                 1   aese
+  VIOLATION                                                  pqov_uov_V_pkc_neon_gf256mat_prod_neon           6   pmull pmull2
+  VIOLATION                                                  pqov_uov_III_pkc_neon_ov_publicmap               4   pmull pmull2
+  VIOLATION                                                  vpsm4_ex_decrypt                                 4   aese
+  VIOLATION                                                  pqov_uov_Ip_pkc_skc_neon_ov_publicmap            2   pmull pmull2
+  VIOLATION                                                  pqov_uov_Is_neon_gf256mat_prod_neon              6   pmull pmull2
+  VIOLATION                                                  _armv8_sm3_probe                                 1   sm3partw1
+  VIOLATION                                                  gf256mat_block3_prod_lazy                       72   pmull pmull2
+  VIOLATION                                                  aes_v8_set_encrypt_key                           6   aese
+  VIOLATION                                                  .composite_enc_loop                              7   aese aesmc
+  VIOLATION                                                  pqov_uov_III_pkc_skc_neon_ov_publicmap           4   pmull pmull2
+  VIOLATION                                                  encrypt_detached                               566   aese aesmc
+  VIOLATION                                                  pqov_uov_Is_pkc_neon_gf256mat_prod_neon          6   pmull pmull2
+  VIOLATION                                                  encrypt                                         19   aese aesmc
+  VIOLATION                                                  pqov_uov_V_pkc_neon_ov_publicmap                 6   pmull pmull2
+  VIOLATION                                                  aes_v8_xts_encrypt                             207   aese aesmc
+  VIOLATION                                                  pqov_uov_V_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION                                                  .process_last_2blks_gb                           4   aese
+  VIOLATION                                                  unroll8_eor3_aes_gcm_enc_192_kernel            681   aese aesmc eor3 pmull2 pmull
+  VIOLATION                                                  pqov_uov_Ip_neon_ov_publicmap                    2   pmull pmull2
+  VIOLATION                                                  gf256mat_block1_prod_lazy                       24   pmull pmull2
+  VIOLATION                                                  .process_last_2blks                              4   aese
+  VIOLATION                                                  aes_gcm_dec_256_kernel                         366   aese aesmc pmull2 pmull
+  VIOLATION                                                  pqov_uov_V_pkc_neon_batch_quad_trimat_eval_gf256     4   pmull pmull2
+  VIOLATION                                                  pqov_uov_V_neon_ov_publicmap                     6   pmull pmull2
+  VIOLATION                                                  gcm_ghash_v8                                    15   pmull pmull2
+  VIOLATION                                                  _vpsm4_ex_enc_4blks                              4   aese
+  VIOLATION                                                  pqov_uov_III_pkc_skc_neon_gf256mat_back_substitute_neon     2   pmull pmull2
+  VIOLATION                                                  _vpsm4_ex_set_key                                1   aese
+  VIOLATION                                                  pfx_decrypt                                     38   aese aesmc
+  VIOLATION                                                  pqov_uov_III_neon_ov_publicmap                   4   pmull pmull2
+  VIOLATION                                                  pqov_uov_III_pkc_skc_neon_batch_quad_trimat_eval_gf256     4   pmull pmull2
+  VIOLATION                                                  _armv8_sha1_probe                                1   sha1h
+  VIOLATION                                                  sha256_block_armv8                              56   sha256su0 sha256h sha256h2 sha256su1
+  VIOLATION                                                  _armv8_pmull_probe                               1   pmull
+  VIOLATION                                                  pqov_uov_V_pkc_skc_neon_gf256mat_prod_neon       6   pmull pmull2
+  VIOLATION                                                  ChaCha20_ctr32_sve                              64   xar
+  VIOLATION                                                  crypto_aead_aes256gcm_beforenm                  94   aese aesmc pmull pmull2
+[no-cpu-crypto] VIOLATIONS found

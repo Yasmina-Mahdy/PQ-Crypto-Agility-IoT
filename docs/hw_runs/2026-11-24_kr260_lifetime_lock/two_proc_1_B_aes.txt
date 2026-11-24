@@ -1,0 +1,20 @@
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+hal: AES engine: lifetime lock /run/aes_gcm_hw.lock is held by another process (Resource temporarily unavailable): this process uses SOFTWARE for it (retrying once per second)
+hal: lifetime_lock aes_owner=no aes_sw_calls_lock_held_elsewhere=4406 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
+hw_concurrent_test: engines AES-GCM, backend HARDWARE, timed, base seed 311 (rerun: --seed 311)
+  10.0 s per engine
+  AES-GCM thread seed 10530361403673299663
+  env: PQ_BOARD=kr260_combined AES_GCM_DMA_IRQ=(unset) KECCAK_IRQ=(unset) AES_GCM_DMA_MIN_BYTES=(unset)
+       KECCAK_VERIFY=(unset) KECCAK_MIN_HW_BYTES=(unset) KECCAK_SQUEEZE_LANES=(unset) KECCAK_STRICT=(unset)
+  FPGA state file /run/pq_fpga_personality: ok
+  AES software backend (reference for fallbacks only): openssl
+
+[AES-GCM] 2400 ops (4950 HAL calls) in 10.002 s: 240.0 ops/s, 14.89 MB/s through the HAL (49.3% of the time inside HAL calls)
+  paths: SW fallback 4950
+  mismatches 0, auth-check failures 0, unexpected SW fallbacks 4950, expected SW 0, HW failures 0, HW busy 4406
+  FAIL: the hardware served none of the calls
+  FAIL: hardware calls fell back to software
+  NOTE: no AES call used the DMA path (missing /dev/udmabuf0, or AES_GCM_DMA_MIN_BYTES): only AXI-Lite was tested
+  HAL AES stats: axi 0/0 dma 0/0 (enc/dec), sw_fallback 2400/2550, sw 0/0, busy 0, other-process busy 4406
+
+RESULT: FAIL
