@@ -1,0 +1,14 @@
+NOTE: fclk0 not provided (--overlay-log / --fclk0-mhz): recorded as 'not provided'.
+NOTE: fclk1 not provided (--overlay-log / --fclk1-mhz): recorded as 'not provided'.
+Board: kr260_combined | machine aarch64 | HAL software AES backend: openssl | libsodium 1.0.23 | OpenSSL OpenSSL 3.5.5 27 Jan 2026 | wolfSSL not built in | liboqs 0.15.0
+== aes_grid: AES-256-GCM, sizes [16, 1024, 65536], sessions [1], variants enc:0:a
+   libsodium         15 rows, 0 skipped cells, 6 s
+   wolfcrypt        skipped: wolfSSL not found at build time (no libwolfssl.a / headers)
+   openssl           15 rows, 0 skipped cells, 5 s
+   openssl_accel     15 rows, 0 skipped cells, 5 s
+   openssl_scalar    15 rows, 0 skipped cells, 5 s
+   axi_lite          15 rows, 0 skipped cells, 5 s
+   dma_poll          15 rows, 0 skipped cells, 5 s
+   dma_irq           15 rows, 0 skipped cells, 5 s
+
+Wrote docs/hw_runs/2026-11-24_kr260_c_baseline_mismatch/raw/H_root_r1  (105 raw rows, 21 summary cells, 1 skipped entries, 35 s)
