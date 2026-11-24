@@ -1,0 +1,6 @@
+Crypto/src/crypto_api.c:21:13: warning: ‘build_nonce’ defined but not used [-Wunused-function]
+   21 | static void build_nonce(uint8_t nonce[12], const uint8_t iv_seed[12], uint64_t seq_num) {
+      |             ^~~~~~~~~~~
+hal/hal.c:68:49: warning: "/*" within comment [-Wcomment]
+   68 | /* Measured on the board (stage 3b, docs/hw_runs/*_hd_part2/part3_threshold_*.txt, median of 200 interleaved calls):
+      |                                                  

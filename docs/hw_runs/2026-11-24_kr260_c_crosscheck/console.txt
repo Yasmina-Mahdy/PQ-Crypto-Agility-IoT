@@ -1,0 +1,7 @@
+crosscheck build rc=0
+crosscheck seed 1 rc=0
+crosscheck seed 2 rc=0
+crosscheck seed 3 rc=0
+crosscheck seed 4 for 30 s rc=0
+poll-mode sweep rc=0
+DONE

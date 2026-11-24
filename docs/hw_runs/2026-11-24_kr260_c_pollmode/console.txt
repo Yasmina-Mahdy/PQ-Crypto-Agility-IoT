@@ -1,0 +1,18 @@
+Board: kr260_combined | machine aarch64 | HAL software AES backend: openssl | libsodium 1.0.23 | OpenSSL OpenSSL 3.5.5 27 Jan 2026 | wolfSSL not built in | liboqs 0.15.0
+== aes_grid: AES-256-GCM, sizes [1024, 4096, 65536], sessions [1], variants enc:0:a
+   libsodium         15 rows, 0 skipped cells, 5 s
+   wolfcrypt        skipped: wolfSSL not found at build time (no libwolfssl.a / headers)
+   openssl           15 rows, 0 skipped cells, 5 s
+   openssl_accel     15 rows, 0 skipped cells, 5 s
+   openssl_scalar    15 rows, 0 skipped cells, 5 s
+   axi_lite          15 rows, 0 skipped cells, 5 s
+   dma_poll          15 rows, 0 skipped cells, 5 s
+   dma_irq:fixed     15 rows, 0 skipped cells, 5 s
+   dma_irq:wakecost  15 rows, 0 skipped cells, 5 s
+   dma_irq:predict   15 rows, 0 skipped cells, 5 s
+   dma_irq:sleeppoll  15 rows, 0 skipped cells, 5 s
+   dma_irq:adaptive  15 rows, 0 skipped cells, 5 s
+   dma_irq:poll      15 rows, 0 skipped cells, 5 s
+   dma_irq:irq       15 rows, 0 skipped cells, 5 s
+
+Wrote docs/hw_runs/2026-11-24_kr260_c_pollmode/run  (195 raw rows, 39 summary cells, 1 skipped entries, 60 s)
