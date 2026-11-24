@@ -1,0 +1,4 @@
+37c37
+< RDIR=PQ-Crypto-Agility-IoT                            # the repo on the KR260 and on the servers (home-relative)
+---
+> RDIR=w/s3                            # the repo on the KR260 and on the servers (home-relative)

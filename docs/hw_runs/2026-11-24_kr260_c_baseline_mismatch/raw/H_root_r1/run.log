@@ -1,0 +1,47 @@
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench list --board kr260_combined
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=yes keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend libsodium --sizes 16,1024,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=libsodium HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl --sizes 16,1024,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=openssl HAL software AES backend: openssl
+
+$ PQ_ACCEL=1 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_accel --sizes 16,1024,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=openssl_accel HAL software AES backend: openssl
+
+$ OPENSSL_armcap=0 PQ_ACCEL=1 PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend openssl_scalar --sizes 16,1024,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=ACCELERATED (PQ_ACCEL=1) arch=arm cpu-crypto-instructions=as-detected openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=openssl_scalar HAL software AES backend: openssl
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend axi_lite --sizes 16,1024,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=axi_lite HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_poll --sizes 16,1024,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=dma_poll HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
+
+$ PQ_BOARD=kr260_combined build/pqbench/pqbench run --board kr260_combined --op aes --backend dma_irq --sizes 16,1024,65536 --sessions 1 --variants enc:0:a --seconds 0.3 --repeats 5
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_irq stats (cumulative): jobs=138448 fast=138448 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=138448 presleep=0 poll_us=262579
+dma_irq stats (cumulative): jobs=256221 fast=256221 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=256221 presleep=0 poll_us=593280
+dma_irq stats (cumulative): jobs=269456 fast=269456 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=269456 presleep=0 poll_us=1167324
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0

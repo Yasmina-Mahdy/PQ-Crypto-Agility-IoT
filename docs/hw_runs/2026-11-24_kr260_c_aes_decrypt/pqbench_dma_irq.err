@@ -1,0 +1,19 @@
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+[pqbench] queue=off board=kr260_combined op=aes backend=dma_irq HAL software AES backend: openssl
+aes_gcm_dma: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: AES-GCM hardware known-answer test passed (AXI-Lite and DMA)
+dma_irq stats (cumulative): jobs=138741 fast=138741 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=138741 presleep=0 poll_us=268673
+dma_irq stats (cumulative): jobs=275485 fast=275485 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=275485 presleep=0 poll_us=561863
+dma_irq stats (cumulative): jobs=415668 fast=415668 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=415668 presleep=0 poll_us=863170
+dma_irq stats (cumulative): jobs=522922 fast=522922 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=522922 presleep=0 poll_us=1165837
+dma_irq stats (cumulative): jobs=627132 fast=627132 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=627132 presleep=0 poll_us=1496364
+dma_irq stats (cumulative): jobs=716315 fast=716315 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=716315 presleep=0 poll_us=1906288
+dma_irq stats (cumulative): jobs=729577 fast=729577 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=729577 presleep=0 poll_us=2481557
+dma_irq stats (cumulative): jobs=870734 fast=870734 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=870734 presleep=0 poll_us=2741916
+dma_irq stats (cumulative): jobs=1006668 fast=1006668 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1006668 presleep=0 poll_us=3023217
+dma_irq stats (cumulative): jobs=1148731 fast=1148731 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1148731 presleep=0 poll_us=3318547
+dma_irq stats (cumulative): jobs=1265058 fast=1265058 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1265058 presleep=0 poll_us=3639574
+dma_irq stats (cumulative): jobs=1366862 fast=1366862 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1366862 presleep=0 poll_us=3955367
+dma_irq stats (cumulative): jobs=1451081 fast=1451081 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1451081 presleep=0 poll_us=4337574
+dma_irq stats (cumulative): jobs=1462941 fast=1462941 slept=0 irq=0 missed_irq=0 timeouts=0 spurious=0 rearms=1462941 presleep=0 poll_us=4851170
+hal: lifetime_lock aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=no keccak_sw_calls_lock_held_elsewhere=0
