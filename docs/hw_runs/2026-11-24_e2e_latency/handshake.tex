@@ -1,0 +1,13 @@
+\begin{table}[t]
+\centering
+\caption{Handshake time on the device (ESP32 session code on the PC/board), 100 per mode.}
+\label{tab:l2-lat-hs}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+\textbf{Mode} & \textbf{n} & \textbf{Failures} & \textbf{Mean ms} & \textbf{p50} & \textbf{p95} & \textbf{p99} & \textbf{Max} \\
+\midrule
+classical & 100 & 0 & 27.2 & 33.4 & 34.2 & 35.5 & 38.9 \\
+pq & 100 & 0 & 54.6 & 54.0 & 76.3 & 88.8 & 102.5 \\
+\bottomrule
+\end{tabular}
+\end{table}

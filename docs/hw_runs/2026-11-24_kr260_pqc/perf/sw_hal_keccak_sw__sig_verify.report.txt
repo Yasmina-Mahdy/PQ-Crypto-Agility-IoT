@@ -1,0 +1,133 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 15K of event 'cycles'
+# Event count (approx.): 5183526738
+#
+# Overhead  Shared Object          Symbol                                                          
+# ........  .....................  ................................................................
+#
+    28.32%  perf_pq_baseline       [.] keccakf
+    21.11%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_montgomery_reduce
+    15.65%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_ntt
+     7.61%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_poly_uniform
+     7.16%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_invntt_tomont
+     5.58%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_poly_pointwise_montgomery
+     1.35%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_polyz_unpack
+     1.17%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_poly_add
+     1.16%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_use_hint
+     0.88%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_poly_chknorm
+     0.79%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_polyt1_unpack
+     0.78%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_poly_use_hint
+     0.76%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_reduce32
+     0.72%  libc.so.6              [.] __memcpy_generic
+     0.69%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_caddq
+     0.66%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_poly_caddq
+     0.65%  perf_pq_baseline       [.] keccak_sw_absorb
+     0.51%  libc.so.6              [.] __memset_generic
+     0.44%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_poly_reduce
+     0.32%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_poly_sub
+     0.31%  libc.so.6              [.] _int_malloc
+     0.29%  libc.so.6              [.] __libc_calloc
+     0.23%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_poly_shiftl
+     0.20%  perf_pq_baseline       [.] keccak_sw_squeeze
+     0.18%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_polyw1_pack
+     0.17%  libc.so.6              [.] cfree@GLIBC_2.17
+     0.15%  libc.so.6              [.] _int_free_maybe_consolidate.part.0
+     0.13%  perf_pq_baseline       [.] hal_keccak_absorb
+     0.13%  libc.so.6              [.] _int_free_merge_chunk
+     0.12%  perf_pq_baseline       [.] hal_keccak_squeeze
+     0.11%  libc.so.6              [.] _int_free
+     0.09%  libc.so.6              [.] __memset_zva64
+     0.09%  perf_pq_baseline       [.] switch_to_sw.part.0
+     0.09%  perf_pq_baseline       [.] maybe_reenable
+     0.08%  perf_pq_baseline       [.] keccak_sw_init
+     0.08%  perf_pq_baseline       [.] __aarch64_ldadd8_relax
+     0.07%  perf_pq_baseline       [.] keccak_sw_finalize
+     0.06%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_verify_internal
+     0.06%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_poly_challenge
+     0.06%  libc.so.6              [.] _int_free_create_chunk
+     0.06%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_unpack_sig
+     0.05%  perf_pq_baseline       [.] memcpy@plt
+     0.04%  perf_pq_baseline       [.] hal_keccak_ctx_new
+     0.04%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_polyvec_matrix_expand
+     0.04%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_polyvecl_pointwise_acc_montgomery
+     0.04%  perf_pq_baseline       [.] OQS_SHA3_shake128_inc_absorb
+     0.03%  perf_pq_baseline       [.] keccak_hw_max_input
+     0.03%  perf_pq_baseline       [.] OQS_SHA3_shake128_inc_finalize
+     0.03%  perf_pq_baseline       [.] hal_keccak_finalize
+     0.03%  perf_pq_baseline       [.] s128_release
+     0.03%  libc.so.6              [.] strcmp
+     0.03%  perf_pq_baseline       [.] OQS_SHA3_shake128_inc_ctx_release
+     0.03%  libc.so.6              [.] alloc_perturb
+     0.03%  perf_pq_baseline       [.] OQS_SHA3_shake128_inc_init
+     0.02%  perf_pq_baseline       [.] s128_init
+     0.02%  perf_pq_baseline       [.] hal_keccak_ctx_free
+     0.02%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_dilithium_shake128_stream_init
+     0.02%  perf_pq_baseline       [.] free@plt
+     0.01%  perf_pq_baseline       [.] OQS_SIG_verify
+     0.01%  perf_pq_baseline       [.] calloc@plt
+     0.01%  libc.so.6              [.] msort_with_tmp.part.0
+     0.01%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_verify
+     0.01%  [kernel.kallsyms]      [k] __update_cpu_freelist_fast
+     0.01%  ld-linux-aarch64.so.1  [.] init_tls
+     0.01%  [kernel.kallsyms]      [k] _raw_spin_unlock
+     0.01%  [kernel.kallsyms]      [k] anon_vma_clone
+     0.01%  [kernel.kallsyms]      [k] __d_lookup_rcu
+     0.01%  libc.so.6              [.] __strdup
+     0.01%  [kernel.kallsyms]      [k] init_file
+     0.01%  [kernel.kallsyms]      [k] mas_next
+     0.01%  [kernel.kallsyms]      [k] get_page_from_freelist
+     0.01%  [kernel.kallsyms]      [k] memset
+     0.01%  [kernel.kallsyms]      [k] _raw_spin_unlock_irqrestore
+     0.01%  [kernel.kallsyms]      [k] do_mmap
+     0.01%  [kernel.kallsyms]      [k] xas_load
+     0.01%  [kernel.kallsyms]      [k] mas_wr_store_entry.isra.0
+     0.01%  [kernel.kallsyms]      [k] percpu_counter_add_batch
+     0.01%  [kernel.kallsyms]      [k] __check_heap_object
+     0.01%  libc.so.6              [.] _nl_intern_locale_data
+     0.01%  [kernel.kallsyms]      [k] vma_is_secretmem
+     0.01%  [kernel.kallsyms]      [k] ext4_xattr_ibody_get
+     0.01%  [kernel.kallsyms]      [k] arch_local_irq_restore
+     0.01%  [kernel.kallsyms]      [k] perf_output_put_handle
+     0.01%  perf_pq_baseline       [.] s128_squeeze
+     0.01%  perf_pq_baseline       [.] hw_try
+     0.01%  ld-linux-aarch64.so.1  [.] _dl_sysdep_read_whole_file
+     0.01%  perf_pq_baseline       [.] main
+     0.01%  [kernel.kallsyms]      [k] zone_statistics
+     0.01%  perf_pq_baseline       [.] s256_squeeze
+     0.01%  [vdso]                 [.] 0x0000000000000580
+     0.01%  [vdso]                 [.] 0x0000000000000528
+     0.01%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_polyveck_reduce
+     0.01%  perf_pq_baseline       [.] keccak_sw_hash
+     0.01%  [vdso]                 [.] 0x0000000000000524
+     0.01%  [kernel.kallsyms]      [k] do_exit
+     0.01%  perf_pq_baseline       [.] clock_gettime@plt
+     0.01%  perf_pq_baseline       [.] OQS_SHA3_shake256
+     0.01%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_polyveck_use_hint
+     0.01%  [vdso]                 [.] 0x00000000000004f4
+     0.01%  perf_pq_baseline       [.] now_us
+     0.01%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_polyveck_sub
+     0.01%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_polyveck_shiftl
+     0.01%  perf_pq_baseline       [.] hal_keccak_hash
+     0.01%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_polyvecl_chknorm
+     0.01%  [kernel.kallsyms]      [k] sanitize_fault_flags
+     0.01%  libc.so.6              [.] clock_gettime@@GLIBC_2.17
+     0.01%  perf_pq_baseline       [.] cmpd
+     0.01%  [kernel.kallsyms]      [k] rseq_update_cpu_node_id
+     0.01%  perf_pq_baseline       [.] memset@plt
+     0.01%  [kernel.kallsyms]      [k] handle_mm_fault
+     0.01%  ld-linux-aarch64.so.1  [.] _dl_relocate_object
+     0.01%  [kernel.kallsyms]      [k] release_pages
+     0.01%  [kernel.kallsyms]      [k] set_pte_range
+     0.01%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_poly_uniform_eta
+     0.01%  perf_pq_baseline       [.] pqcrystals_ml_dsa_65_ref_polyvec_matrix_pointwise_montgomery
+     0.00%  [kernel.kallsyms]      [k] vma_expand
+     0.00%  [kernel.kallsyms]      [k] perf_event_enable_on_exec
+
+
+#
+# (Cannot load tips.txt file, please install perf!)
+#

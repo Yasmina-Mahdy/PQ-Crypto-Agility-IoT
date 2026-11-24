@@ -1,0 +1,3 @@
+mode,largest_ok,first_failing,reason
+pq,256,512,"handshake p99 9784 ms > 5 s"
+classical,256,512,"handshake p99 8282 ms > 5 s"

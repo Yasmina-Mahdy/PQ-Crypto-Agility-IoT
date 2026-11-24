@@ -1,0 +1,3 @@
+mode,secs,power_w_mean,power_w_max,gw_cpu_pct,temp_max_c
+classical,30,3.39859,3.43,0.133333,29.469
+pq,30,3.42034,3.97,0.133333,29.998

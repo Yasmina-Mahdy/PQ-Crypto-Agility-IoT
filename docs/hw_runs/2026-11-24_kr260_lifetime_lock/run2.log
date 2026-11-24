@@ -1,0 +1,18 @@
+hw_concurrent_test 10 s forced rc=0
+[1] B_aes start 09:20:46.012497752
+[1] B_aes rc=1 end 09:20:56.044412971
+[1] B_keccak start 09:20:59.055384560
+[1] B_keccak rc=1 end 09:20:59.069299623
+[1] A rc=1 end 09:21:23.046301592
+[2] B_aes start 09:21:31.057660772
+[2] B_aes rc=1 end 09:21:41.089059980
+[2] B_keccak start 09:21:44.099810165
+[2] B_keccak rc=1 end 09:21:44.113693353
+[2] A rc=1 end 09:22:08.089139956
+[3] B_aes start 09:22:16.100430820
+[3] B_aes rc=1 end 09:22:26.134245386
+[3] B_keccak start 09:22:29.145309132
+[3] B_keccak rc=1 end 09:22:29.159242638
+[3] A rc=1 end 09:22:53.131341563
+after the holders, forced rc=0
+combined

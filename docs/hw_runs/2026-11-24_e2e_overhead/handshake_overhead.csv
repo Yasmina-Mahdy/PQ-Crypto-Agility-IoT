@@ -1,0 +1,3 @@
+mode,handshakes,device_ok,attempts,proto_bytes,wire_bytes,wire_plus_eth,frames,overhead_ratio,dur_ms_p50,d2g_frames_mean,d2g_bytes_mean,d2g_tagged_mean,d2g_data_first_mean,d2g_data_retx_mean,g2d_frames_mean,g2d_bytes_mean,g2d_tagged_mean,g2d_data_first_mean,g2d_data_retx_mean
+classical,30,30,30,5376,6032.1,6542.7,28.3667,1.12204,13.1633,13,2990,5,7,1,15.3667,3042.1,7.36667,6,0
+pq,30,30,30,22249,23748.8,24719.6,53.9333,1.06741,50.5601,25,11823,17,13,1,28.9333,11925.8,20.9333,12,0

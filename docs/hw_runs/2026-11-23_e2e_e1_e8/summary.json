@@ -1,0 +1,84 @@
+{
+ "test": "e2e",
+ "started": "2026-11-23 22:55:34",
+ "host": "kria",
+ "machine": "aarch64",
+ "only": [
+  "preflight",
+  "e2",
+  "e1",
+  "e3",
+  "e5",
+  "e7",
+  "e4",
+  "e8"
+ ],
+ "env": {
+  "L2STATS_REBUILD": "1",
+  "PQ_LIBOQS_PREFIX": "/home/ubuntu/pq-deps/aarch64/liboqs",
+  "PQ_BOARD": "kr260_combined",
+  "PQ_OPENSSL_PREFIX": "/home/ubuntu/pq-deps/aarch64/openssl"
+ },
+ "commit": "830de06 build(esp32): PQ_NODE selects which trust/generated identity the pq_trust component embeds",
+ "preflight": {
+  "baseline": "[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl=\"OpenSSL 3.5.5 27 Jan 2026\"",
+  "liboqs": "[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=ON OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off",
+  "sw_aes": "openssl",
+  "lifetime_lock": "aes_owner=yes aes_sw_calls_lock_held_elsewhere=0 keccak_owner=yes keccak_sw_calls_lock_held_elsewhere=0"
+ },
+ "e1": {
+  "hops_for_payload": {
+   "242": {
+    "dev_to_gw": 256,
+    "gw_to_srv": 258,
+    "srv_to_gw": 264,
+    "gw_to_dev": 262
+   },
+   "498": {
+    "dev_to_gw": 512,
+    "gw_to_srv": 514,
+    "srv_to_gw": 520,
+    "gw_to_dev": 518
+   },
+   "736": {
+    "dev_to_gw": 750,
+    "gw_to_srv": 752,
+    "srv_to_gw": 758,
+    "gw_to_dev": 756
+   },
+   "986": {
+    "dev_to_gw": 1000,
+    "gw_to_srv": 1002,
+    "srv_to_gw": 1008,
+    "gw_to_dev": 1006
+   },
+   "1337": {
+    "dev_to_gw": 1351,
+    "gw_to_srv": 1353,
+    "srv_to_gw": 1359,
+    "gw_to_dev": 1357
+   },
+   "1478": {
+    "dev_to_gw": 1492,
+    "gw_to_srv": 1494,
+    "srv_to_gw": 1500,
+    "gw_to_dev": 1498
+   }
+  }
+ },
+ "e4_limits": [
+  {
+   "mode": "pq",
+   "largest_ok": 256,
+   "first_failing": 512,
+   "reason": "handshake p99 9784 ms > 5 s"
+  },
+  {
+   "mode": "classical",
+   "largest_ok": 256,
+   "first_failing": 512,
+   "reason": "handshake p99 8282 ms > 5 s"
+  }
+ ],
+ "finished": "2026-11-24 00:47:49"
+}

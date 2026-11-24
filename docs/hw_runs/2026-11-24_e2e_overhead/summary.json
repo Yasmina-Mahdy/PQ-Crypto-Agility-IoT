@@ -1,0 +1,143 @@
+{
+ "test": "overhead",
+ "started": "2026-11-24 00:48:22",
+ "host": "kria",
+ "machine": "aarch64",
+ "handshakes": [
+  {
+   "mode": "classical",
+   "handshakes": 30,
+   "device_ok": 30,
+   "attempts": 30,
+   "proto_bytes": 5376.0,
+   "wire_bytes": 6032.1,
+   "wire_plus_eth": 6542.700000000001,
+   "frames": 28.366666666666667,
+   "overhead_ratio": 1.1220424107142857,
+   "dur_ms_p50": 13.163328170776367,
+   "d2g_frames_mean": 13.0,
+   "d2g_bytes_mean": 2990.0,
+   "d2g_tagged_mean": 5.0,
+   "d2g_data_first_mean": 7.0,
+   "d2g_data_retx_mean": 1.0,
+   "g2d_frames_mean": 15.366666666666667,
+   "g2d_bytes_mean": 3042.1,
+   "g2d_tagged_mean": 7.366666666666666,
+   "g2d_data_first_mean": 6.0,
+   "g2d_data_retx_mean": 0.0
+  },
+  {
+   "mode": "pq",
+   "handshakes": 30,
+   "device_ok": 30,
+   "attempts": 30,
+   "proto_bytes": 22249.0,
+   "wire_bytes": 23748.8,
+   "wire_plus_eth": 24719.6,
+   "frames": 53.93333333333334,
+   "overhead_ratio": 1.067409771225673,
+   "dur_ms_p50": 50.5601167678833,
+   "d2g_frames_mean": 25.0,
+   "d2g_bytes_mean": 11823.0,
+   "d2g_tagged_mean": 17.0,
+   "d2g_data_first_mean": 13.0,
+   "d2g_data_retx_mean": 1.0,
+   "g2d_frames_mean": 28.933333333333334,
+   "g2d_bytes_mean": 11925.8,
+   "g2d_tagged_mean": 20.933333333333334,
+   "g2d_data_first_mean": 12.0,
+   "g2d_data_retx_mean": 0.0
+  }
+ ],
+ "records": [
+  {
+   "mode": "classical",
+   "app_bytes": 16,
+   "records": 100,
+   "echoed": 100,
+   "d2g_wire_per_record": 130.02,
+   "d2g_frames_per_record": 2.04,
+   "g2d_wire_per_record": 136.22,
+   "g2d_frames_per_record": 2.04,
+   "d2g_overhead_ratio": 8.12625
+  },
+  {
+   "mode": "classical",
+   "app_bytes": 64,
+   "records": 100,
+   "echoed": 100,
+   "d2g_wire_per_record": 178.35,
+   "d2g_frames_per_record": 2.05,
+   "g2d_wire_per_record": 183.89,
+   "g2d_frames_per_record": 2.03,
+   "d2g_overhead_ratio": 2.78671875
+  },
+  {
+   "mode": "classical",
+   "app_bytes": 128,
+   "records": 100,
+   "echoed": 100,
+   "d2g_wire_per_record": 242.35,
+   "d2g_frames_per_record": 2.05,
+   "g2d_wire_per_record": 247.89,
+   "g2d_frames_per_record": 2.03,
+   "d2g_overhead_ratio": 1.893359375
+  },
+  {
+   "mode": "classical",
+   "app_bytes": 240,
+   "records": 100,
+   "echoed": 100,
+   "d2g_wire_per_record": 354.02,
+   "d2g_frames_per_record": 2.04,
+   "g2d_wire_per_record": 360.22,
+   "g2d_frames_per_record": 2.04,
+   "d2g_overhead_ratio": 1.4750833333333333
+  },
+  {
+   "mode": "pq",
+   "app_bytes": 16,
+   "records": 100,
+   "echoed": 100,
+   "d2g_wire_per_record": 129.69,
+   "d2g_frames_per_record": 2.03,
+   "g2d_wire_per_record": 136.22,
+   "g2d_frames_per_record": 2.04,
+   "d2g_overhead_ratio": 8.105625
+  },
+  {
+   "mode": "pq",
+   "app_bytes": 64,
+   "records": 100,
+   "echoed": 100,
+   "d2g_wire_per_record": 178.02,
+   "d2g_frames_per_record": 2.04,
+   "g2d_wire_per_record": 184.22,
+   "g2d_frames_per_record": 2.04,
+   "d2g_overhead_ratio": 2.7815625
+  },
+  {
+   "mode": "pq",
+   "app_bytes": 128,
+   "records": 100,
+   "echoed": 100,
+   "d2g_wire_per_record": 242.02,
+   "d2g_frames_per_record": 2.04,
+   "g2d_wire_per_record": 248.55,
+   "g2d_frames_per_record": 2.05,
+   "d2g_overhead_ratio": 1.89078125
+  },
+  {
+   "mode": "pq",
+   "app_bytes": 240,
+   "records": 100,
+   "echoed": 100,
+   "d2g_wire_per_record": 354.35,
+   "d2g_frames_per_record": 2.05,
+   "g2d_wire_per_record": 359.89,
+   "g2d_frames_per_record": 2.03,
+   "d2g_overhead_ratio": 1.4764583333333334
+  }
+ ],
+ "finished": "2026-11-24 00:49:26"
+}
