@@ -1,0 +1,8 @@
+sudo env SODIUM_DIR=$HOME/PQ-Crypto-Agility-IoT/extern/libsodium/install OQS_DIR=$HOME/PQ-Crypto-Agility-IoT/extern/liboqs/build KECCAK_MIN_HW_BYTES=0 python3 tools/pq_benchmark.py --board kr260_combined --only aes_grid,openssl_speed,aes_sweeps,keccak,pq --sizes 16,64,256,1024,1500,4096,65536 --sessions 1 --repeats 5 --seconds 0.3 --out docs/hw_runs/2026-11-24_kr260_bench --bitstream /lib/firmware/xilinx/combined/combined.bit.bin --fclk0-mhz 99.999999 --fclk1-mhz 249.999998
+
+Notes (2026-11-24 session):
+- run from the board worktree ~/w/stg1124 (origin/staging 252177f) as root; SODIUM_DIR/OQS_DIR point at the board's main checkout extern libraries.
+- KECCAK_MIN_HW_BYTES=0 for the whole run so the Keccak hardware cells below the 256 B cut-off are measured (not discarded) and calibrate_thresholds.py
+  sees them; the PQ rows liboqs_keccak_hw are therefore FORCED routing (pqbench also sets PQ_HW_QUEUE=0 itself for every non-queue run).
+- AES hardware rows: pqbench sets PQ_HW_QUEUE=0 -> hardware at every size (the crossover is visible). --sessions 1 only (multi-session not requested).
+- the openssl_speed anchor rows use the board's system `openssl` CLI (3.0.13) with the baseline mask; the harness rows use the static baseline OpenSSL 3.5.5.

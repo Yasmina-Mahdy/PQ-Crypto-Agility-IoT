@@ -1,0 +1,113 @@
+{
+ "test": "scale",
+ "started": "2026-11-24 07:39:39",
+ "host": "kria",
+ "machine": "aarch64",
+ "ramp_limits": [
+  {
+   "mode": "classical",
+   "first_failing_N": null,
+   "largest_ok_N": 128
+  },
+  {
+   "mode": "pq",
+   "first_failing_N": null,
+   "largest_ok_N": 128
+  }
+ ],
+ "storm": [
+  {
+   "mode": "classical",
+   "devices": 64,
+   "first_round_up": 64,
+   "back": 64,
+   "t50_s": 0.5049147605895996,
+   "t95_s": 0.7683413028717041,
+   "t100_s": 0.7923521995544434,
+   "device_hs_failures": 0,
+   "gateway_hs_failures": 0,
+   "gw_cpu_max_pct": 110.81938613650236,
+   "gw_rss_max_kb": 26924
+  },
+  {
+   "mode": "pq",
+   "devices": 64,
+   "first_round_up": 64,
+   "back": 64,
+   "t50_s": 0.6721363067626953,
+   "t95_s": 1.0898563861846924,
+   "t100_s": 1.299074411392212,
+   "device_hs_failures": 0,
+   "gateway_hs_failures": 0,
+   "gw_cpu_max_pct": 146.0098096884731,
+   "gw_rss_max_kb": 33348
+  }
+ ],
+ "mixed": [
+  {
+   "round": 1,
+   "manifest": "classical",
+   "devices": 8,
+   "up": 8,
+   "got_pq": 8,
+   "got_classical": 0,
+   "hs_p50_ms": 83.5026502609253
+  },
+  {
+   "round": 1,
+   "manifest": "pq",
+   "devices": 8,
+   "up": 8,
+   "got_pq": 8,
+   "got_classical": 0,
+   "hs_p50_ms": 71.74980640411377
+  },
+  {
+   "round": 2,
+   "manifest": "classical",
+   "devices": 8,
+   "up": 8,
+   "got_pq": 0,
+   "got_classical": 8,
+   "hs_p50_ms": 33.63454341888428
+  },
+  {
+   "round": 2,
+   "manifest": "pq",
+   "devices": 8,
+   "up": 8,
+   "got_pq": 8,
+   "got_classical": 0,
+   "hs_p50_ms": 152.56118774414062
+  }
+ ],
+ "soak": [
+  {
+   "mode": "classical",
+   "devices": 16,
+   "minutes": 10.0,
+   "messages": 48000,
+   "lost": 0,
+   "rss_start_kb": 11256,
+   "rss_end_kb": 11256,
+   "rss_slope_kb_per_min": 0.0,
+   "rtt_p95_first_quarter_ms": 1.5583515167236321,
+   "rtt_p95_last_quarter_ms": 1.5652179718017578,
+   "gw_cpu_mean_pct": 7.465576106610421
+  },
+  {
+   "mode": "pq",
+   "devices": 16,
+   "minutes": 10.0,
+   "messages": 48000,
+   "lost": 0,
+   "rss_start_kb": 12764,
+   "rss_end_kb": 12764,
+   "rss_slope_kb_per_min": 0.0,
+   "rtt_p95_first_quarter_ms": 1.5461564064025877,
+   "rtt_p95_last_quarter_ms": 1.4191031455993648,
+   "gw_cpu_mean_pct": 7.493300884316517
+  }
+ ],
+ "finished": "2026-11-24 08:03:05"
+}

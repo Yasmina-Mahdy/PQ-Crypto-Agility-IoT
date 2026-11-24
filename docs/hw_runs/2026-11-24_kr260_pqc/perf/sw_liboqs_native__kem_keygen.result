@@ -1,0 +1,1 @@
+RESULT,kem_keygen,native,keccak_backend=liboqs_native,n=20000,median_us=113.51,p10_us=106.62,p90_us=122.59,min_us=105.80,max_us=264.46,failed_calls=0,final_check=pass

@@ -1,0 +1,5 @@
+ROW,aes,openssl_accel,ACCELERATED (secondary): OpenSSL 3.0.13 30 Jan 2024 EVP; default CPU detection (PQ_ACCEL=1),AES-256-GCM,enc,65536,0,1,aligned64,2.000,1,548.771,MB/s,117.852,132.802,1.000,16748,2.0001,pass,openssl,
+ROW,aes,openssl_accel,ACCELERATED (secondary): OpenSSL 3.0.13 30 Jan 2024 EVP; default CPU detection (PQ_ACCEL=1),AES-256-GCM,enc,65536,0,1,aligned64,2.000,2,548.97,MB/s,117.852,131.983,1.000,16754,2.0001,pass,openssl,
+ROW,aes,openssl_accel,ACCELERATED (secondary): OpenSSL 3.0.13 30 Jan 2024 EVP; default CPU detection (PQ_ACCEL=1),AES-256-GCM,enc,65536,0,1,aligned64,2.000,3,549.017,MB/s,117.843,131.972,1.000,16755,2.0000,pass,openssl,
+ROW,aes,openssl_accel,ACCELERATED (secondary): OpenSSL 3.0.13 30 Jan 2024 EVP; default CPU detection (PQ_ACCEL=1),AES-256-GCM,enc,65536,0,1,aligned64,2.000,4,548.867,MB/s,117.852,133.262,1.000,16751,2.0001,pass,openssl,
+ROW,aes,openssl_accel,ACCELERATED (secondary): OpenSSL 3.0.13 30 Jan 2024 EVP; default CPU detection (PQ_ACCEL=1),AES-256-GCM,enc,65536,0,1,aligned64,2.000,5,548.968,MB/s,117.852,132.182,1.000,16754,2.0001,pass,openssl,

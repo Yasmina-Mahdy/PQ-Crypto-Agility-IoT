@@ -1,0 +1,1 @@
+RESULT,kem_encaps,hal,keccak_backend=hal_sw,n=20000,median_us=127.73,p10_us=121.83,p90_us=136.57,min_us=121.19,max_us=204.11,failed_calls=0,final_check=pass,hw_calls_per_op=0.00,sw_calls_per_op=19.00,hw_bytes_per_op=0,hw_fail=0,hw_busy=0

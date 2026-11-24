@@ -1,0 +1,6 @@
+kind,data_bytes,frames,seconds,ns_per_frame,max_frames_per_s_per_core
+bad-tag,64,1000000,5.3027,5302.7,188585
+bad-tag,1200,1000000,21.2434,21243.4,47073
+untagged,64,1000000,0.0446,44.6,22426493
+untagged,1200,1000000,0.0446,44.6,22428369
+wrong-dst,64,1000000,0.0635,63.5,15742911

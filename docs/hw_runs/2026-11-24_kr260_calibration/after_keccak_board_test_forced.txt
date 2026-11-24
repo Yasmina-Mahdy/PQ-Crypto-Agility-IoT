@@ -1,0 +1,41 @@
+hal_keccak: DMA buffer mode cached (memcpy copies, cache maintenance through u-dma-buf sync) (default for board kr260_combined)
+hal: lifetime_lock aes_owner=no aes_sw_calls_lock_held_elsewhere=0 keccak_owner=yes keccak_sw_calls_lock_held_elsewhere=0
+[stage 0] registers
+  DMA buffer phys=0x44100000, max message=4193280 bytes
+  after reset: MM2S SR=00000001 S2MM SR=00000001 (halted bit expected)
+  keccak STATUS=00000000
+  ID=4b454343 VERSION=00010001 (class 0)
+  soft reset ok: STATUS cleared, MODE/OUT_LANES/SCRATCH kept
+[stage 0] PASS
+[stage 1] single vector
+    hw : 3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532
+[stage 1] PASS
+[stage 2] modes x lengths
+  270 vectors matched
+[stage 2] PASS
+[stage 3] squeeze lengths
+  30 squeeze lengths matched
+[stage 3] PASS
+[stage 4] large messages
+  4096 bytes ok
+  65536 bytes ok
+  65537 bytes ok
+  1048576 bytes ok
+[stage 4] PASS
+[stage 5] HAL layer
+  HAL stats: hw_calls=4 hw_fail=0 sw_calls=5
+[stage 5] PASS
+[stage 6] speed
+  bytes        HW us/op     SW us/op
+  32                3.1          1.7
+  168               3.1          3.4
+  1024              3.9         13.8
+  65536            71.7        835.4
+[stage 6] PASS
+[stage 7] async API
+  48 async jobs matched
+  busy handling ok (second and synchronous calls fell back to software)
+  64 KB hash: submit 18 us (copy in), CPU free 53 us, finish 2 us, total 72 us
+  HAL stats: hw_calls=52 hw_fail=0 sw_calls=2
+[stage 7] PASS
+ALL REQUESTED STAGES PASSED

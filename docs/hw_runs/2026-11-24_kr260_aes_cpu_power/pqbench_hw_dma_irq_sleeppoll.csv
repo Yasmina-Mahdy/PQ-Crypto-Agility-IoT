@@ -1,0 +1,5 @@
+ROW,aes,dma_irq,HAL DMA with UIO interrupt wait (hal_aes_gcm_dma_irq_*); board kr260_combined; poll mode sleeppoll,AES-256-GCM,enc,65536,0,1,aligned64,2.000,1,575.087,MB/s,112.132,131.103,1.000,17551,2.0001,pass,openssl,
+ROW,aes,dma_irq,HAL DMA with UIO interrupt wait (hal_aes_gcm_dma_irq_*); board kr260_combined; poll mode sleeppoll,AES-256-GCM,enc,65536,0,1,aligned64,2.000,2,575.566,MB/s,112.102,129.632,1.000,17565,2.0000,pass,openssl,
+ROW,aes,dma_irq,HAL DMA with UIO interrupt wait (hal_aes_gcm_dma_irq_*); board kr260_combined; poll mode sleeppoll,AES-256-GCM,enc,65536,0,1,aligned64,2.000,3,575.249,MB/s,112.132,130.592,1.000,17556,2.0001,pass,openssl,
+ROW,aes,dma_irq,HAL DMA with UIO interrupt wait (hal_aes_gcm_dma_irq_*); board kr260_combined; poll mode sleeppoll,AES-256-GCM,enc,65536,0,1,aligned64,2.000,4,575.491,MB/s,112.092,129.482,1.000,17563,2.0000,pass,openssl,
+ROW,aes,dma_irq,HAL DMA with UIO interrupt wait (hal_aes_gcm_dma_irq_*); board kr260_combined; poll mode sleeppoll,AES-256-GCM,enc,65536,0,1,aligned64,2.000,5,575.78,MB/s,112.072,129.762,1.000,17572,2.0001,pass,openssl,

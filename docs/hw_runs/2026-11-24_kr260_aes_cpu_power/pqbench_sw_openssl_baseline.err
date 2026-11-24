@@ -1,0 +1,3 @@
+[pq-baseline] WARNING: OPENSSL_armcap_P not readable (shared libcrypto): the baseline is set but NOT verified
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 verified=no openssl="OpenSSL 3.0.13 30 Jan 2024"
+[pqbench] queue=off board=kr260_combined op=aes backend=openssl HAL software AES backend: openssl
