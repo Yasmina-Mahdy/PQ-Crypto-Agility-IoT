@@ -103,3 +103,4 @@ pynqz2 pynq_z2/pq_combined_z2.dtso  a6b94bc5f4d8772265ae8b24fc40244228be8466abce
 2026-11-24 pynqz2  2026-11-24_pynqz2_y12_e2e_single      single-device end-to-end, LOCAL RIG, FPGA on/off: E1 record sizes and E3 handshakes (local-only e2e patches on staging fe2aecf)
 2026-11-24 pynqz2  2026-11-24_pynqz2_y13_e4_ramp         E4 session ramp, LOCAL RIG, FPGA on/off: PQ limit 64 vs 32 devices, classical 64
 2026-11-24 pynqz2  2026-11-24_pynqz2_summary             OVERNIGHT_LOG.md and COMPARISON.md (KR260 vs PYNQ-Z2)
+2026-11-24 pynqz2  2026-11-24_pynqz2_followup            follow-up checks: post-Y12 KAT cause (script bug), KAT repeats, queue ON/OFF reruns, Keccak cut-off table, AES cut-off vs HAL software row, saved e2e patches; FULL_REPORT.md (all tests, software vs hardware)

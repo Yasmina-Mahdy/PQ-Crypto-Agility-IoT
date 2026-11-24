@@ -12,7 +12,7 @@ Times are UTC on the board clock unless marked PC (EET = UTC+2). Hands-off sessi
 | Y11 FPGA cost | 18:55 | 19:00 | DONE: from repo reports, sha256 matches the loaded bitstream; power not measured |
 | Y12 e2e single device | 18:55 | 19:21 | DONE (first try failed: sudo `~` = /root): E1 6 sizes + E3 on/off; PQ handshake p50 166 -> 110 ms |
 | Y13 E4 ramp | 19:21 | 19:36 | DONE: PQ limit 64 (FPGA) vs 32 (no FPGA); classical 64 both; memory never limiting |
-| Y14 comparison + wrap-up | 19:45 | 20:05 | DONE: COMPARISON.md from the CSVs of both boards (make_comparison.py); run_all_checks.sh 70/70; PR #32 merged = staging dd38c2a with all 16 run folders and the MANIFEST entries; board left idle with our bitstream (checked) |
+| Y14 comparison + wrap-up | about 19:37 | about 19:43 (earlier version of this row said 19:45-20:05: wrong, corrected in the follow-up) | DONE: COMPARISON.md from the CSVs of both boards (make_comparison.py); run_all_checks.sh 70/70; PR #32 merged = staging dd38c2a with all 16 run folders and the MANIFEST entries; board left idle with our bitstream (checked) |
 
 ## Choices made alone
 - PR #31/#33 had no CI checks (0 status checks); my own `run_all_checks.sh` runs on the PR branches (70/70) were the "checks green".
@@ -30,3 +30,9 @@ Times are UTC on the board clock unless marked PC (EET = UTC+2). Hands-off sessi
 - Step 'Y7' does not exist in the prompt (Y6 -> Y8+Y9).
 - Not run: E2, E5-E8, ESP32, poll-mode sweep, interrupt path (no UIO), power (no sensor), KR260 FPGA-off E4 (KR260 is not ours to run tonight).
 - The board was left running with our bitstream (fpga0 operating, state combined); nothing of mine is running on it; ~/pq (staging fe2aecf), ~/pq-y12 (local e2e tree), ~/pq.prev, ~/pq.pre-y4, ~/pq.integ-y4 are build trees kept on the board.
+
+## Follow-up checks (20:00-20:20 UTC, folder 2026-11-24_pynqz2_followup)
+- The post-Y12 'known-answer failure' was a script bug (variable B overwritten after sourcing lib.sh), not a lock or a hardware problem; my earlier lock explanation above was wrong. Reproduced; KAT x5, Keccak forced x5 and hal_hw_test 200 all pass.
+- Hardware queue: default ON on pynqz2 since PR #34 (choice above); queue OFF/ON reruns of E3 and one E4 step show no clear difference; the 64-device PQ step is at the 5 s threshold in all variants (4.6-5.1 s).
+- AES cut-off against the HAL's software path would be 0 B (208 B as merged).
+- The e2e local patches are now saved in the Y12/Y13 folders and in the follow-up folder.

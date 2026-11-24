@@ -1,0 +1,28 @@
+hal_hw_test_200_1.log:RESULT [AXI-Lite]: 808 pass, 0 fail
+hal_hw_test_200_1.log:RESULT [DMA]: 808 pass, 0 fail
+hal_hw_test_200_1.log:exit=0
+hal_hw_test_20_1_run1.log:RESULT [AXI-Lite]: 88 pass, 0 fail
+hal_hw_test_20_1_run1.log:RESULT [DMA]: 88 pass, 0 fail
+hal_hw_test_20_1_run1.log:exit=0
+hal_hw_test_20_1_run2.log:RESULT [AXI-Lite]: 88 pass, 0 fail
+hal_hw_test_20_1_run2.log:RESULT [DMA]: 88 pass, 0 fail
+hal_hw_test_20_1_run2.log:exit=0
+hal_hw_test_20_1_run3.log:RESULT [AXI-Lite]: 88 pass, 0 fail
+hal_hw_test_20_1_run3.log:RESULT [DMA]: 88 pass, 0 fail
+hal_hw_test_20_1_run3.log:exit=0
+hal_hw_test_20_1_run4.log:RESULT [AXI-Lite]: 88 pass, 0 fail
+hal_hw_test_20_1_run4.log:RESULT [DMA]: 88 pass, 0 fail
+hal_hw_test_20_1_run4.log:exit=0
+hal_hw_test_20_1_run5.log:RESULT [AXI-Lite]: 88 pass, 0 fail
+hal_hw_test_20_1_run5.log:RESULT [DMA]: 88 pass, 0 fail
+hal_hw_test_20_1_run5.log:exit=0
+keccak_forced_run1.log:ALL REQUESTED STAGES PASSED
+keccak_forced_run1.log:exit=0
+keccak_forced_run2.log:ALL REQUESTED STAGES PASSED
+keccak_forced_run2.log:exit=0
+keccak_forced_run3.log:ALL REQUESTED STAGES PASSED
+keccak_forced_run3.log:exit=0
+keccak_forced_run4.log:ALL REQUESTED STAGES PASSED
+keccak_forced_run4.log:exit=0
+keccak_forced_run5.log:ALL REQUESTED STAGES PASSED
+keccak_forced_run5.log:exit=0
