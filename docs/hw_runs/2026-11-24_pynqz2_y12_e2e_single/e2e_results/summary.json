@@ -1,0 +1,67 @@
+{
+ "test": "e2e",
+ "started": "2026-11-24 18:56:48",
+ "host": "pynq",
+ "machine": "armv7l",
+ "only": [
+  "preflight",
+  "e1",
+  "e3"
+ ],
+ "env": {
+  "L2STATS_E_DEVS": "1",
+  "L2STATS_REBUILD": "1",
+  "PQ_LIBOQS_PREFIX": "/home/xilinx/pq-deps/armv7/liboqs",
+  "PQ_BOARD": "pynqz2",
+  "PQ_OPENSSL_PREFIX": "/home/xilinx/pq-deps/armv7/openssl",
+  "L2STATS_ARGS": "--only preflight,e1,e3"
+ },
+ "commit": "",
+ "preflight": {
+  "baseline": "[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl=\"OpenSSL 3.5.5 27 Jan 2026\"",
+  "liboqs": "[pq-baseline] liboqs 0.15.0 OQS_DIST_BUILD=off OQS_USE_OPENSSL=off OQS_USE_ARM_NEON_INSTRUCTIONS=off OQS_USE_ARM_AES_INSTRUCTIONS=off OQS_USE_ARM_SHA2_INSTRUCTIONS=off OQS_USE_ARM_SHA3_INSTRUCTIONS=off OQS_USE_AES_INSTRUCTIONS=off OQS_USE_SHA2_INSTRUCTIONS=off",
+  "sw_aes": "openssl",
+  "lifetime_lock": null
+ },
+ "e1": {
+  "hops_for_payload": {
+   "242": {
+    "dev_to_gw": 256,
+    "gw_to_srv": 258,
+    "srv_to_gw": 264,
+    "gw_to_dev": 262
+   },
+   "498": {
+    "dev_to_gw": 512,
+    "gw_to_srv": 514,
+    "srv_to_gw": 520,
+    "gw_to_dev": 518
+   },
+   "736": {
+    "dev_to_gw": 750,
+    "gw_to_srv": 752,
+    "srv_to_gw": 758,
+    "gw_to_dev": 756
+   },
+   "986": {
+    "dev_to_gw": 1000,
+    "gw_to_srv": 1002,
+    "srv_to_gw": 1008,
+    "gw_to_dev": 1006
+   },
+   "1337": {
+    "dev_to_gw": 1351,
+    "gw_to_srv": 1353,
+    "srv_to_gw": 1359,
+    "gw_to_dev": 1357
+   },
+   "1478": {
+    "dev_to_gw": 1492,
+    "gw_to_srv": 1494,
+    "srv_to_gw": 1500,
+    "gw_to_dev": 1498
+   }
+  }
+ },
+ "finished": "2026-11-24 19:21:06"
+}
