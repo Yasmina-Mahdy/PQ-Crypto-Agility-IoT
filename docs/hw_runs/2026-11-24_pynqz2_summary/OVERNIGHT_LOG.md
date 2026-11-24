@@ -12,6 +12,7 @@ Times are UTC on the board clock unless marked PC (EET = UTC+2). Hands-off sessi
 | Y11 FPGA cost | 18:55 | 19:00 | DONE: from repo reports, sha256 matches the loaded bitstream; power not measured |
 | Y12 e2e single device | 18:55 | 19:21 | DONE (first try failed: sudo `~` = /root): E1 6 sizes + E3 on/off; PQ handshake p50 166 -> 110 ms |
 | Y13 E4 ramp | 19:21 | 19:36 | DONE: PQ limit 64 (FPGA) vs 32 (no FPGA); classical 64 both; memory never limiting |
+| Y14 comparison + wrap-up | 19:45 | | COMPARISON.md written from the CSVs of both boards (make_comparison.py); results PR next |
 
 ## Choices made alone
 - PR #31/#33 had no CI checks (0 status checks); my own `run_all_checks.sh` runs on the PR branches (70/70) were the "checks green".
@@ -25,3 +26,7 @@ Times are UTC on the board clock unless marked PC (EET = UTC+2). Hands-off sessi
 - Y10: added sizes 64, 128, 512, 1024 to the five requested so the AXI-Lite and cached crossovers are resolved, and a cached-buffer row as an extra.
 - Y12: e2e suite = the same two local-only patches the KR260 run used (d25067a cherry-pick + L2STATS_E_DEVS), re-applied on staging fe2aecf (one gateway.c conflict resolved keeping staging's refactored stats print, as before); two more local-only commits (E4 start / FPGA off / memory floor / swap check) for Y13. All on local branch y12/e2e-local-on-staging, never pushed or merged.
 - The post-Y12 pre-check (19:21:07) failed the KAT twice, even after an automatic reload (exit 97 in the Y12 script after the results were already saved); 36 s later Y13's pre-check passed 88/88 + 88/88 with no reload. I read this as the rig's gateway still holding the engine lock while shutting down (the test exits, it does not return a wrong result) and did NOT treat it as a hard stop. Not verified directly. lib.sh pre() now retries before reloading.
+- Y14: the first draft of the AES comparison put the PYNQ HAL-path software row (about 40 us per 16 B call) next to the KR260 pqbench row (about 2 us): not like-for-like. COMPARISON.md now uses pqbench on both boards in section 1a and shows the HAL-path numbers separately in 1b with that caveat.
+- Step 'Y7' does not exist in the prompt (Y6 -> Y8+Y9).
+- Not run: E2, E5-E8, ESP32, poll-mode sweep, interrupt path (no UIO), power (no sensor), KR260 FPGA-off E4 (KR260 is not ours to run tonight).
+- The board was left running with our bitstream (fpga0 operating, state combined); nothing of mine is running on it; ~/pq (staging fe2aecf), ~/pq-y12 (local e2e tree), ~/pq.prev, ~/pq.pre-y4, ~/pq.integ-y4 are build trees kept on the board.

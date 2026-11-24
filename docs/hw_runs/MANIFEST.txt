@@ -85,3 +85,21 @@ pynqz2 pynq_z2/pq_combined_z2.dtso  a6b94bc5f4d8772265ae8b24fc40244228be8466abce
 2026-11-24 kr260_combined  2026-11-24_kr260_c_pollmode           poll-mode sweep at 1/4/64 KiB, PQ_DMA_PROFILE=1
 2026-11-24 kr260_combined  2026-11-24_kr260_c_fpga_power         board power: combined vs no PL app vs k26-starter-kits (bitstream reloaded after)
 2026-11-24 kr260_combined  2026-11-24_kr260_c_demo_dryrun        demo dry run on the staging build (steps 1-3 pass, 4-5 fail)
+
+# PYNQ-Z2 session of 2026-11-24 (combined bitstream hw/release/pynq_z2/pq_combined_z2.bit sha256 058509b7244d63260b849b11ea34648dcf07b1fd88c1587a81c21addc8d9f9ef, PQ_BOARD=pynqz2, FCLK0 100 MHz / FCLK1 58.823529 MHz, kernel 6.6.10-xilinx, armv7)
+2026-11-24 pynqz2  2026-11-24_pynqz2_y1_bringup           bring-up: overlay load, clocks, addresses, AES + Keccak known-answer tests, no UIO nodes on this image
+2026-11-24 pynqz2  2026-11-24_pynqz2_y2_libs             static OpenSSL 3.5.5 and liboqs 0.15.0 (no NEON on armv7) built on the board, two build-script bugs found
+2026-11-24 pynqz2  2026-11-24_pynqz2_y3_build            staging 198cb09 built against them: verified=yes, no dynamic crypto libraries, scans, perf unavailable
+2026-11-24 pynqz2  2026-11-24_pynqz2_dma-diag            why HW DMA AES read 24 MB/s: the word-wise copy of commit 5a2bfff (135 MB/s with memcpy)
+2026-11-24 pynqz2  2026-11-24_pynqz2_dma-copy            F2 does not apply to the armv7 write-combine mapping; fast copy tested (700k checks), 5.5x faster; PR 33
+2026-11-24 pynqz2  2026-11-24_pynqz2_y0_merge_rebuild    PR 31 + 33 merged (staging 2ea1b72), rebuilt on the board
+2026-11-24 pynqz2  2026-11-24_pynqz2_y4_correctness      hal_hw_test 200 (808/808), Keccak forced, concurrent 10 s, DMA sweep 257..65536 fast copy: 0 mismatches
+2026-11-24 pynqz2  2026-11-24_pynqz2_y4_dma_sweep        scripts of the large-size sweep (run as part of y4_correctness)
+2026-11-24 pynqz2  2026-11-24_pynqz2_y5_benchmark        full pqbench (sessions 1,2, Keccak forced) + AES rows with the word-wise copy as a labelled extra
+2026-11-24 pynqz2  2026-11-24_pynqz2_y6_calibration      cut-offs AES 208 B / Keccak 0 B, PR 34 merged (staging fe2aecf), board rebuilt and re-verified
+2026-11-24 pynqz2  2026-11-24_pynqz2_y8y9_pqc            ML-KEM-768 / ML-DSA-65: software vs calibrated vs forced FPGA Keccak, calls per op, Keccak share by direct timing, per-call breakdown
+2026-11-24 pynqz2  2026-11-24_pynqz2_y10_aes             AES-GCM encrypt+decrypt: software vs DMA (fast / word-wise / cached) vs AXI-Lite, CPU per MB, crossovers
+2026-11-24 pynqz2  2026-11-24_pynqz2_y11_fpga_cost       LUT/FF/BRAM/DSP, clocks, slack from the repo's PYNQ reports (power not measured)
+2026-11-24 pynqz2  2026-11-24_pynqz2_y12_e2e_single      single-device end-to-end, LOCAL RIG, FPGA on/off: E1 record sizes and E3 handshakes (local-only e2e patches on staging fe2aecf)
+2026-11-24 pynqz2  2026-11-24_pynqz2_y13_e4_ramp         E4 session ramp, LOCAL RIG, FPGA on/off: PQ limit 64 vs 32 devices, classical 64
+2026-11-24 pynqz2  2026-11-24_pynqz2_summary             OVERNIGHT_LOG.md and COMPARISON.md (KR260 vs PYNQ-Z2)
