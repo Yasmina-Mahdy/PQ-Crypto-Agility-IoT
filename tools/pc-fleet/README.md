@@ -26,7 +26,8 @@ python3 tools/pc-fleet/fleet.py scale --devices 512 --minutes 10 --churn-s 1
 sudo tools/pc-fleet/rmports.sh --purge
 ```
 
-Before it starts anything, `fleet.py` checks the board: the FPGA state file says `combined`, no other
+Before it starts anything, `fleet.py` checks the board: the repo is at `--expect-commit` (default: this PC's
+`origin/staging`, so `git fetch` first) and `build/l2s/rig/gateway` is newer than that commit, the FPGA state file says `combined`, no other
 gateway / server / device / benchmark is running, `sudo -n` works, and the board rig's CA matches the PC identities.
 It also checks that the gateway prints `verified=yes`. If any check fails, it stops.
 On the PC it checks that every port exists, sits on `--parent`, is private and up, and has a distinct MAC, and that
@@ -55,5 +56,12 @@ device reached the gateway from its own port.
 ```
 sudo tools/pc-fleet/dryrun_veth.sh up 64
 python3 tools/pc-fleet/fleet.py e4 --local-gateway pcf-gw --ramp 4,64 --modes pq
+# the same against an x86 gateway built from latest staging (wire-format check):
+python3 tools/pc-fleet/build.py --ref origin/staging --out build/pc-fleet/staging --ca build/pc-fleet/board-ca --devices 1 --flavours small
+python3 tools/pc-fleet/fleet.py e4 --local-gateway pcf-gw --gw-rig build/pc-fleet/staging/rig --ramp 4 --modes pq,classical
 sudo tools/pc-fleet/dryrun_veth.sh down
 ```
+
+Note: the `[TIMING]` columns (gateway handshake wall/CPU) and the exit HAL counters (`aes_q`, `keccak`, ...) need
+the router exit statistics from d25067a's `gateway.c`. Staging does not have them yet (284243e). A gateway without
+them still runs, but those columns stay empty and `fleet.py` says so.
