@@ -4,6 +4,8 @@
 % Code under test: commit fd9478c (branch staging) plus the device changes of 23 Nov 2026
 % (classical crypto on libsodium, step timers). Runs: 22-23 Nov 2026.
 % Raw results: build/l2stats/ on the PC and on the KR260 (see Appendix B).
+% Section "Scalability on Hardware" (PC device fleet, E4/E8/scale): gateway at commit 198cb09 (staging),
+% runs of 24 Nov 2026, raw results in build/pc-fleet/runs/ of the tools/pc-fleet worktree.
 % ===========================================================================
 \documentclass[11pt,a4paper]{article}
 \usepackage[margin=2.2cm]{geometry}
@@ -32,7 +34,7 @@
 
 \title{Layer-2 Reliable Stream and End-to-End System:\\Test Methodology and Results}
 \author{PQ Crypto-Agility IoT --- hardware group}
-\date{Code version \texttt{fd9478c} plus the device changes of 23 November 2026; measurements of 22--23 November 2026}
+\date{Code version \texttt{fd9478c} plus the device changes of 23 November 2026 (fleet tests: \texttt{198cb09}); measurements of 22--24 November 2026}
 
 \begin{document}
 \maketitle
@@ -52,7 +54,10 @@ drops, replays and floods frames at every protocol step; and
 (iv)~\emph{hardware validation} with an ESP32 device, the KR260 gateway and two
 cloud servers. All tests were run on a PC (x86\_64) and on the KR260 gateway
 board (4$\times$ Cortex-A53); the hardware tests used the real ESP32 over
-Wi-Fi. For every test we describe its purpose, how it works, what is measured
+Wi-Fi. A last group of tests moves up to 1\,024 simulated devices to a separate
+PC, connected to the KR260 by Ethernet, so that the board runs only the gateway
+(maximum sessions, a 30-minute stress hold, and continuous reconnections).
+For every test we describe its purpose, how it works, what is measured
 and what was observed, including the limits we found and the problems the
 tests uncovered (all fixed before the final runs). The device's classical
 cryptography (X25519/Ed25519) was moved from wolfCrypt to libsodium during the
@@ -102,6 +107,16 @@ Scalability & 128 simultaneous devices: 128/128 sessions up, all echoes returned
 on both platforms; on the KR260 all 128 were up within 1.7\,s (classical) and
 2.6\,s (PQ). 64 devices restarting at once: all back within 0.4\,s (PC) and
 1.2\,s (KR260), 0 failures. \\
+\addlinespace
+Scalability, KR260 with devices on a separate PC & 1\,024 simultaneous devices
+(the gateway's session limit) in both modes: 1\,024/1\,024 up, all records
+echoed; gateway at 1.4 cores (PQ) and 1.0 core (classical), 264 / 202\,MB.
+Churn of 870 PQ devices, one restarted per second for 10\,min: 578/578 back
+within 0.25\,s, 0 failed handshakes, 4 of 517\,658 records not echoed, no
+growth in files or threads. 30-minute hold of 870 devices: held throughout,
+but 3\,480 records/s offered is above the gateway's forwarding limit
+($\approx$3\,000/s; 2.9\,\% not echoed), and the KR260's Ethernet port dropped
+its link in minute 26 (Section~\ref{sec:fleet}). \\
 \addlinespace
 Endurance & 10-minute soak, 16 devices, per mode and platform: 48\,000 messages,
 \textbf{0 lost}, no memory growth (slope 0.0\,KB/min). \\
@@ -936,7 +951,8 @@ the gateway share its four cores: at 128 devices the gateway uses 1.3 cores
 was the slow mode here (13.2\,s p50 at 128 devices), entirely because of the
 simulated devices' own computation. Gateway memory grows by about 0.2--0.3\,MB per
 device session and stays below 47\,MB at 128 devices. The gateway supports up
-to 1\,024 sessions; the limit above 128 has not been measured.
+to 1\,024 sessions; Section~\ref{sec:fleet} measures up to that limit with the
+devices on a separate machine.
 
 \subsection{Reconnection Storm}
 
@@ -1020,6 +1036,406 @@ KR260 & PQ        & 0 & 12.3 $\rightarrow$ 12.3\,MB & 0.0\,KB/min \\
 
 192\,000 records were sent in total and none was lost; the gateway's memory did
 not grow during steady operation.
+
+% ===========================================================================
+\section{Scalability on Hardware: a PC Device Fleet against the KR260 (E4, E8, Scale)}
+\label{sec:fleet}
+
+\emph{Purpose.} The scalability tests of Section~\ref{sec:scale} ran the
+simulated devices on the same machine as the gateway, so on the KR260 the
+devices took CPU away from the gateway, and they stopped at 128 devices. The
+tests in this section move every device to a separate machine, so that the
+KR260 runs \emph{only} the gateway, as in the deployment. They answer three
+questions:
+\begin{description}[nosep]
+\item[E4 (maximum sessions):] how many devices can connect and work at the
+same time before handshakes fail or become too slow?
+\item[E8 (stress hold):] can the gateway keep a large fleet connected and
+sending for 30 minutes without degrading or leaking?
+\item[Scale (churn):] with a large fleet connected, does the gateway survive
+devices disconnecting and reconnecting continuously, and does it release
+everything a closed session used?
+\end{description}
+All three were run on 24 November 2026.
+
+\subsection{Setup}
+\label{sec:fleet-setup}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=8mm and 16mm,
+  box/.style={draw, rounded corners, minimum width=26mm, minimum height=10mm, align=center, font=\small},
+  arr/.style={{Latex[length=2mm]}-{Latex[length=2mm]}, thick}]
+\node[box, minimum height=30mm, minimum width=40mm] (pc) {};
+\node[font=\small\bfseries, anchor=north] at (pc.north) {PC (x86\_64, 32 cores)};
+\node[box, fill=blue!8, minimum width=34mm] at ([yshift=2mm]pc.center) (dev) {Devices 1--1\,024\\\footnotesize one process and one\\\footnotesize macvlan port each};
+\node[box, fill=green!8, minimum width=34mm, below=2mm of dev] (srv) {Echo servers 1--3};
+\node[box, right=22mm of pc, minimum height=20mm, fill=red!8] (gw) {KR260\\\footnotesize gateway only\\\footnotesize (+ FPGA: AES-GCM,\\\footnotesize Keccak)};
+\draw[arr] (pc.east) -- node[above, font=\footnotesize, align=center] {1\,Gbps Ethernet\\cable} node[below, font=\footnotesize, align=center] {raw L2 frames\\+ TCP} (gw.west);
+\end{tikzpicture}
+\caption{Fleet setup. Each device sends raw L2 frames (EtherType \texttt{0x88B5})
+from its own network port and MAC address. The gateway forwards each record over
+TCP to one of three echo servers, which also run on the PC, and the echo comes
+back the same way.}
+\label{fig:fleet}
+\end{figure}
+
+\begin{description}
+\item[Devices.] Up to 1\,024 simulated devices, each a separate process with
+its own enrolled identity (certificate signed by the gateway's CA). They run the
+ESP32's session code, built for x86 with the ESP32's wolfCrypt configuration
+(the \emph{small} curve and GCM code, \texttt{-O1}), so their protocol
+behaviour and message sizes are those of the real device. Classical
+cryptography on these devices is wolfCrypt's small curve code (the ESP32's
+earlier configuration); this only affects the devices' own computing time, a
+few tens of milliseconds on the PC. The devices were built from commit
+\texttt{830de06}; their wire format is the same as the gateway's (checked,
+see below).
+\item[One network port per device.] Each device has its own Linux
+\emph{macvlan} interface on the PC's Ethernet port, in private mode, with a
+fixed address \texttt{02:50:46:00:HH:LL} derived from its number. To the
+gateway the fleet therefore looks like 1\,024 separate machines on the cable.
+The interfaces carry no IP address and are not managed by NetworkManager.
+\item[Link.] One Ethernet cable from the PC to the KR260's \texttt{eth1},
+1\,Gbps full duplex (the highest speed the KR260's port supports).
+\item[Gateway.] The router gateway, alone on the KR260, built from branch
+\texttt{staging} at commit \texttt{198cb09} as the \emph{software baseline}
+build: OpenSSL linked statically with the ARM cryptographic extensions disabled,
+liboqs without the ARM AES/SHA-2/SHA-3 instructions (the gateway checks this at
+start-up and prints \texttt{verified=yes}). The \texttt{combined} FPGA design was
+loaded, so AES-GCM records go to the AES accelerator (\texttt{--aes-hw},
+records of 64\,bytes and more) and SHA-3/Keccak calls of PQ handshakes to the
+Keccak accelerator. Options: \texttt{--router --l2 eth1 --outbox 64
+--keepalive 30 --idle-init 60}, open-file limit 65\,536. The gateway accepts at
+most 1\,024 device sessions (\texttt{RT\_MAX\_DEVICES}).
+\item[Echo servers.] Three instances of the project's server in router mode
+with echo, on the PC. Device $i$ sends to server $((i-1) \bmod 3)+1$, so each
+server carries a third of the traffic over its own TCP connection from the
+gateway.
+\end{description}
+
+\paragraph{What is measured.}
+\begin{itemize}[nosep]
+\item \textbf{On each device} (its own log): time to complete the handshake,
+every record sent and whether its echo came back, the echo round trip, and
+whether the gateway closed the session.
+\item \textbf{On the gateway}, once per second over SSH (read from
+\texttt{/proc} and \texttt{/sys}): CPU use of each of the four cores, the
+gateway's own CPU use per core, memory (RSS), threads, open files, the board's
+free memory, power (INA260) and temperature.
+\item \textbf{The gateway's own counters}, printed when it is stopped (SIGTERM)
+after each step: one \texttt{[TIMING]} line per handshake (wall time and CPU
+time of the gateway thread), the number of AES-GCM and Keccak operations done
+on the FPGA and in software, and why each software fall-back happened.
+\item \textbf{On the PC:} CPU use per core, the devices' CPU use, and traffic on
+the Ethernet port. A step is flagged if the link is above 80\,\% of its speed
+or the PC above 80\,\% CPU, i.e.\ if the test rig rather than the gateway could
+be the limit. Neither flag was raised in any run.
+\item \textbf{Address check:} from the gateway's log, which device connected
+from which address. Every step was checked to have as many distinct addresses
+as devices, each matching its device's port.
+\end{itemize}
+The gateway is restarted fresh for every step, so each step starts from the
+same state.
+
+\paragraph{Pass/fail rule (E4).} A step \emph{breaks} if any of these holds:
+fewer than 95\,\% of the devices complete their handshake; handshake p99 above
+5\,s; the gateway died; the gateway logged a resource error (out of memory,
+threads or files); the board's free memory fell below 150\,MB; the gateway's
+open files reached 95\,\% of its limit; or its threads reached 95\,\% of the
+kernel's limit. The ramp stops at the first step that breaks.
+
+\paragraph{Start-up spread.} In each step the devices are started evenly over
+10\,s (for 1\,024 devices, about 100 per second) instead of all at the same
+instant. Real devices do not switch on in the same millisecond, and the first
+attempt, with every device starting at once, made the KR260's network port
+reset (Section~\ref{sec:eth1}).
+
+\paragraph{Checks before the real runs.}
+\begin{itemize}[nosep]
+\item \emph{Dry run on the PC only.} The macvlan ports were attached to a
+virtual Ethernet pair, with an x86 build of the gateway on the other end:
+4 and 64 devices, both modes. All handshakes completed, 640/640 records were
+echoed at 64 devices, and the gateway saw 64 distinct addresses, each matching
+its port.
+\item \emph{Wire format.} The devices were run against an x86 gateway built
+from the same commit as the board's (4 devices, both modes): 4/4 up, 40/40
+echoes, so the device build and the new gateway agree on the wire.
+\item \emph{Before every run,} on the board: the gateway binary is newer than
+its source commit, the commit is the expected one, the FPGA state is
+\texttt{combined}, no other gateway, server or benchmark is running, and the
+CA is the one the devices were signed with.
+\end{itemize}
+
+\subsection{E4: Maximum Simultaneous Sessions}
+\label{sec:e4}
+
+\emph{Procedure.} For $N = 128, 256, 512, 1\,024$, first in PQ mode
+(ML-KEM-768/ML-DSA-65) and then in classical mode (X25519/Ed25519): start $N$
+devices over 10\,s; each completes a handshake, sends 10 records 500\,ms apart
+and waits for each echo, stays connected 5\,s more, and exits. 1\,024 is the
+top of the ramp because it is the gateway's session limit.
+
+\begin{table}[htbp]
+\centering
+\caption{E4 on the KR260 (devices on the PC). HS: handshake time measured by
+the device. Echo: echo round trip. CPU: gateway, in \% of one core (400\,\% =
+all four cores), mean and peak. RSS: largest resident memory of the gateway.}
+\label{tab:e4}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l r r rr rr rr r r r@{}}
+\toprule
+& & & \multicolumn{2}{c}{\textbf{HS (ms)}} & \multicolumn{2}{c}{\textbf{Echo (ms)}} & \multicolumn{2}{c}{\textbf{CPU (\%)}} & \textbf{RSS} & \textbf{Thr.} & \textbf{Gw CPU/HS} \\
+\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+\textbf{Mode} & \textbf{N} & \textbf{Up} & \textbf{p50} & \textbf{p99} & \textbf{p50} & \textbf{p99} & \textbf{mean} & \textbf{peak} & \textbf{(MB)} & & \textbf{p50 (ms)} \\
+\midrule
+PQ        & 128    & 128    & 58  & 1\,341 & 2.7  & 5\,384$^{\ast}$ & 20  & 53  & 41.5  & 256    & 12.9 \\
+PQ        & 256    & 256    & 54  & 1\,435 & 2.6  & 2\,058$^{\ast}$ & 56  & 126 & 75.0  & 498    & 14.5 \\
+PQ        & 512    & 512    & 74  & 153    & 5.0  & 12.2   & 106 & 173 & 141.5 & 964    & 14.7 \\
+PQ        & 1\,024 & 1\,024 & 263 & 1\,398 & 18.8 & 691    & 142 & 225 & 264.3 & 1\,870 & 14.8 \\
+\midrule
+Classical & 128    & 128    & 64  & 91     & 1.9  & 2.8    & 14  & 31  & 32.2  & 249    & 4.1 \\
+Classical & 256    & 256    & 60  & 88     & 2.3  & 4.5    & 38  & 82  & 58.7  & 497    & 4.2 \\
+Classical & 512    & 512    & 65  & 95     & 4.1  & 8.3    & 74  & 119 & 106.3 & 962    & 4.4 \\
+Classical & 1\,024 & 1\,024 & 96  & 213    & 11.3 & 30.5   & 101 & 129 & 202.2 & 1\,946 & 4.8 \\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\footnotesize $^{\ast}$ These two steps ran while the KR260's network port was
+dropping and restoring its link (Section~\ref{sec:eth1}); in the first one 26 of
+1\,280 records were not echoed and the gateway logged 4 failed handshakes. In
+all other steps every record was echoed and no handshake failed.
+\end{table}
+
+\emph{Results.}
+\begin{itemize}
+\item \textbf{No step broke.} All 1\,024 devices connected and worked in both
+modes; the largest passing step is the gateway's session limit, so the KR260
+was not the limit. Every step had exactly as many distinct addresses at the
+gateway as devices, all matching their ports.
+\item \textbf{CPU.} At 1\,024 devices the gateway used on average 1.4 cores in
+PQ mode and 1.0 core in classical mode, with peaks of 2.2 and 1.3 cores, during
+the start-up, while 100 devices per second were handshaking. The gateway's CPU
+per handshake stayed the same at every size: about 14--15\,ms for PQ and
+4--5\,ms for classical. This is lower than the 22.6\,ms (PQ) and 6.5\,ms
+(classical) of Table~\ref{tab:cpu}, probably because there the simulated
+devices shared the board's cores and caches with the gateway; the gateway build
+also differs (here the software baseline build, with the Keccak accelerator).
+\item \textbf{Handshake time.} Classical handshakes take 60--96\,ms at the
+median, with p99 below 0.22\,s at every size. PQ handshakes take 54--74\,ms at
+the median up to 512 devices and 263\,ms at 1\,024 devices; the p99 of 1.3--1.4\,s
+at 128 and 256 devices comes from the link problem (footnote), at 1\,024 devices
+from queueing while 100 PQ handshakes per second arrive.
+\item \textbf{Memory.} The gateway needs about 0.25\,MB per PQ session and
+0.19\,MB per classical session (264\,MB and 202\,MB at 1\,024 devices), about
+1.8--1.9 threads and 3.7--3.8 open files per session. The board still had 3.1\,GB of
+memory free at 1\,024 devices; the limits on files (65\,536) and threads
+(24\,286) are far away. Memory, files and threads would allow several thousand
+sessions; the gateway's own limit of 1\,024 sessions is the binding one.
+\item \textbf{Power and temperature.} Board power averaged 3.7\,W at 128
+devices and 4.1--4.2\,W at 1\,024 devices; the board stayed below 30\,$^\circ$C.
+\item \textbf{The test rig was never the limit:} the PC peaked at 14\,\% CPU
+and the link at 2.7\,\% of 1\,Gbps.
+\item \textbf{FPGA use.} The E4 records are short text messages (about
+26\,bytes), below the 64-byte AES cut-off, so all of them were encrypted in
+software (40\,960 AES-GCM calls at 1\,024 devices: four per record, for the
+device hop and the server hop). In PQ mode, the Keccak accelerator took
+11\,400 calls (13.5\,MB) at 1\,024 devices; 149\,000 smaller calls stayed in
+software. No hardware call failed.
+\end{itemize}
+
+\paragraph{With all devices starting at the same instant.} The first attempt
+started every device of a step at the same moment. 128 and 256 devices still
+all connected (PQ handshake p50 1.0 and 1.7\,s, p99 1.6 and 2.8\,s; gateway CPU
+peak 1.9 and 2.1 cores), but at 512 devices the KR260's network port reset
+3\,s into the step and only 84 devices connected. Spreading the start over
+10\,s brought the PQ handshake p50 at 128 devices from 1.0\,s down to 58\,ms,
+because handshakes no longer queue behind each other. Whether the burst caused
+the port reset, or only coincided with it, is not certain
+(Section~\ref{sec:eth1}).
+
+\subsection{E8: 870 Devices for 30 Minutes}
+\label{sec:e8}
+
+\emph{Procedure.} 870 devices (85\,\% of the largest E4 step that passed in PQ
+mode), PQ mode, started over 10\,s. Each sends a 64-byte record every 250\,ms
+(4 records/s; 3\,480 records/s offered in total) and keeps sending for
+30 minutes. Memory, open files and threads are compared between the start and
+the end of the hold, to detect leaks.
+
+\begin{table}[htbp]
+\centering
+\caption{E8: 870 PQ devices, 64-byte records every 250\,ms, 30 minutes.}
+\label{tab:e8}
+\small
+\begin{tabularx}{\linewidth}{@{}L r@{}}
+\toprule
+\textbf{Metric} & \textbf{Result} \\
+\midrule
+Devices connected                                   & 870/870, within 24.9\,s \\
+Records sent / echoed / not echoed / corrupted      & 4\,860\,113 / 4\,617\,540 / 242\,573 (5.0\,\%) / 0 \\
+Records sent / echoed per second, minutes 3--26 (steady) & 3\,109 / 3\,019 (2.9\,\% not echoed) \\
+Echo round trip p50 / p99, start and end            & 0.75 / 5.5\,s and 0.76 / 6.0\,s \\
+Sessions closed by the gateway (all reconnected)    & 4\,625: 806 at start-up, 2\,740 while steady (12--212 per minute), 1\,079 at the link failure \\
+Gateway handshakes completed / failed               & 4\,632 / 347 \\
+Gateway messages to a server dropped (queue full)   & 36\,802 events \\
+Server connections closed for not keeping up        & 8 \\
+Gateway CPU, mean (peak), minutes 3--25             & 2.4 cores (3.0) \\
+Board cores busy, mean, minutes 3--25               & 78--81\,\% each \\
+Gateway memory, minutes 3--25                       & 264--289\,MB, no upward trend \\
+Board power, mean (minutes 3--25) / temperature, max & 4.4\,W / 31.1\,$^\circ$C \\
+AES-GCM calls on the FPGA / in software (engine busy) & 15.5\,M / 3.4\,M (18\,\%) \\
+Keccak calls on the FPGA / busy fall-backs to software & 51\,514 / 230 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\emph{Results.}
+\begin{itemize}
+\item \textbf{The gateway held the fleet for the whole 30 minutes} and never
+crashed; its memory, open files and threads stayed flat during the hold, so
+there is no sign of a leak. No record was corrupted.
+\item \textbf{The offered load was above what the gateway can forward.} The
+devices were set to send 3\,480 records per second; while the system was
+steady (minutes 3--26) they managed 3\,109 per second and received 3\,019
+echoes per second, so 2.9\,\% of the records were not echoed. The gateway used 2.4 of its 4 cores, the board's cores were
+78--81\,\% busy, and the echo round trip was 0.75\,s at the median, so records
+were queueing. The gateway's queues towards the three servers overflowed
+(36\,802 times it dropped the oldest waiting message), and it closed 8 server
+connections that were not keeping up and 12--212 device sessions per minute,
+which reconnected at once. The PC was not the limit (at most 29\,\% on its
+busiest core, link 4.4\,\%). About 3\,000 records per second is consistent with
+the 3\,600--3\,700 records per second that a single device reached on the KR260
+(Table~\ref{tab:latency}); with 64-byte records the per-record work of the
+gateway, not the number of sessions, is the limit.
+\item \textbf{The last five minutes were lost to the network port.} In minute 26
+(15:53) the KR260's network port dropped and restored its link about
+25 times in two minutes (Section~\ref{sec:eth1}); traffic stopped, 1\,079
+sessions closed in that minute, and the devices then made about 29\,000
+failed reconnection attempts while the port did not pass traffic. Of the
+242\,573 records not echoed over the whole run, about 129\,000 were lost to the
+overload while steady, 43\,000 during the start-up minute and 70\,000 in the
+minute of the link failure.
+\item \textbf{FPGA under load.} With 64-byte records the AES accelerator did
+82\,\% of the AES-GCM work; the other 18\,\% fell back to software because the
+accelerator was busy at that moment, which is the intended behaviour. The
+Keccak accelerator was busy for 230 calls, which then ran in software; 740
+calls waited for it, 0.9\,ms on average.
+\item \textbf{E8 should be repeated} with the network-port problem resolved and
+an offered load below the forwarding limit (for example 2\,500 records per
+second), to obtain a clean 30-minute result.
+\end{itemize}
+
+\subsection{Scale: Continuous Disconnects and Reconnects}
+\label{sec:churn}
+
+\emph{Procedure.} 870 devices in PQ mode, started over 10\,s, each sending a
+64-byte record every second (870 records/s in total), for 10 minutes. Every
+second one device is picked at random and killed, half of the time with
+SIGKILL (like a power loss: no goodbye, the gateway must notice the silence)
+and half of the time with SIGTERM (a clean shutdown), and immediately
+restarted on the same port with the same identity. Each restart therefore
+costs the gateway one session to tear down and one PQ handshake. The test
+measures how fast restarted devices are back, whether any reconnection fails,
+whether the other devices notice, and whether the gateway's memory, files and
+threads drift.
+
+\begin{table}[htbp]
+\centering
+\caption{Scale: 870 PQ devices, one random device killed and restarted every second, 10 minutes.}
+\label{tab:churn}
+\small
+\begin{tabularx}{\linewidth}{@{}L r@{}}
+\toprule
+\textbf{Metric} & \textbf{Result} \\
+\midrule
+Devices restarted / back                             & 578 / 578 \\
+Time until a restarted device is back, p50 / p99 / max & 0.20 / 0.23 / 0.25\,s \\
+Reconnection handshake p50 / p99                     & 176 / 207\,ms \\
+Failed handshakes (device / gateway)                 & 0 / 0 (gateway: 1\,448 completed) \\
+Sessions closed by the gateway                       & 0 \\
+Records sent / echoed / not echoed / corrupted       & 517\,658 / 517\,648 / 4 / 0 \\
+Echo round trip p50 / p99, first and last minute     & 12.7 / 18.5\,ms and 13.0 / 19.0\,ms \\
+Gateway CPU, mean (peak)                             & 1.4 cores (2.1) \\
+Gateway open files / threads, start and end of the churn & 3\,505 / 1\,750 and 3\,506 / 1\,750 \\
+Gateway memory, start and end of the churn           & 246 $\rightarrow$ 260\,MB \\
+Board power, mean / temperature, max                 & 4.1\,W / 30.9\,$^\circ$C \\
+AES-GCM calls on the FPGA / in software (engine busy) & 1.95\,M / 0.12\,M (5.7\,\%) \\
+Link drops logged by the board during the run        & 0 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\emph{Results.}
+\begin{itemize}
+\item \textbf{Every one of the 578 restarted devices was back within 0.25\,s},
+with a complete PQ handshake (176\,ms median), and no handshake failed on either
+side.
+\item \textbf{The rest of the fleet did not notice}: 4 records out of 517\,658
+were not echoed, none was corrupted, and the echo round trip was the same in the
+first and in the last minute (p99 18.5 and 19.0\,ms).
+\item \textbf{Clean-up works.} Open files and threads did not change over 578
+session tear-downs (3\,505 and 1\,750 throughout), whether the device vanished
+(SIGKILL) or closed properly (SIGTERM). Memory grew by 14\,MB over the
+10 minutes (about 24\,KB per restart); whether this is a slow leak or memory the
+allocator keeps for reuse needs a longer churn run to decide. (In E8, memory did
+not grow while devices reconnected 60--210 times per minute.)
+\item At 870 records per second, well below the forwarding limit found in E8, the gateway
+used 1.4 cores and the AES accelerator took 94\,\% of the AES-GCM work.
+\end{itemize}
+
+\subsection{Finding: the KR260's Network Port Drops its Link}
+\label{sec:eth1}
+
+During the runs of 24 November the KR260's Ethernet port (\texttt{eth1}: the
+Zynq UltraScale+ GEM with the \texttt{macb} driver and a TI DP83867 PHY) logged
+142 ``Link is Down'' / ``Link is Up'' events, in bursts of 5 to 25 within one
+or two minutes. The PC's side of the same cable logged \emph{no} link change
+in any of those minutes and received no damaged frames. After some bursts the
+port came back up but sent nothing at all until the cable was unplugged and
+plugged in again at the board; the board itself kept running (no reboot was
+needed, and the gateway was still running).
+\begin{itemize}[nosep]
+\item It happened with two different cables, and once with nothing running on
+the board, so it is neither the cable nor load alone. The board stayed at
+28--31\,$^\circ$C.
+\item Every time the link came back, the board logged ``unable to generate
+target frequency: 125000000\,Hz'', i.e.\ the Ethernet controller could not set
+the exact 125\,MHz clock that 1\,Gbps needs.
+\item It caused every failure of the day: the first E4 attempt (128 devices,
+new cable), the 512-device step started all at once, the last 5 minutes of
+E8, and the first scale attempt (after 5 minutes).
+\item After Energy-Efficient Ethernet (EEE) was switched off on the PC's port,
+the 10-minute scale run had no link drop at all. The PC had reported EEE as
+``enabled, inactive'' before, so it is not certain that EEE was the cause; the
+earlier bursts were about 30 minutes apart, so one clean 10-minute run is not
+yet proof.
+\end{itemize}
+This is a property of the board's Ethernet set-up (driver, clock or PHY
+settings), not of the gateway or the protocol. For the deployment it matters
+only if the gateway uses this port for devices or for its uplink. For the tests
+it means that results over this cable must be checked against the board's
+kernel log; the test tooling now does this before and after each run.
+
+\subsection{Problems Found in the Test Tooling}
+
+\begin{enumerate}[nosep]
+\item \textbf{A gateway left running on the board.} When the SSH session that
+controls the board's gateway died (because of the link drops above), the
+gateway kept running; the next step then started a second gateway, which could
+not get the FPGA locks, and later runs refused to start. \emph{Fix:} before and
+after every step the tool opens a fresh connection and stops any gateway still
+running, retrying while the board's link recovers; if it cannot, it stops the
+run cleanly.
+\item \textbf{Echo servers left running on the PC} after such a stop.
+\emph{Fix:} the servers are stopped even when the board cannot be reached.
+\item \textbf{The board check matched itself}: the check for ``no other gateway
+running'' found its own command line. \emph{Fix:} it excludes its own process.
+\end{enumerate}
+None of these affected the results reported above: every reported step ran
+with a single, freshly started gateway (checked in the gateway logs).
 
 % ===========================================================================
 \section{Robustness on Bad Links}
@@ -1829,9 +2245,12 @@ certificates cost proportionally more time.
 (B5). On the KR260 the practical limit of about 10\,000 forged frames/s with
 unchanged service is set by per-frame system overhead and the single pump thread,
 measured with the attacker sharing the board's CPUs.
-\item \emph{Scale:} no limit found up to 128 devices; the gateway used less than
-half of one core (classical) and under two cores (PQ) on the KR260 while 128
-devices connected at once.
+\item \emph{Scale:} no limit found up to 128 devices with the devices on the
+board, and none up to 1\,024 devices (the gateway's session limit) with the
+devices on a separate PC (Section~\ref{sec:fleet}). With many busy devices the
+limit is the record rate, about 3\,000 forwarded records per second on the KR260,
+not the number of sessions; memory, files and threads would allow several
+thousand sessions.
 \end{itemize}
 
 \paragraph{Classical versus post-quantum.} With the final device code, PQ costs
@@ -1862,6 +2281,10 @@ by any protocol layer; A11 shows that it ends the session cleanly, delivers
 nothing tampered, and that a new session follows once the attack stops.
 \item The device's libsodium curve code has not been checked for timing
 side channels on Xtensa (the concern for which wolfSSL forces its small code).
+\item The KR260's Ethernet port dropped its link repeatedly during the fleet
+tests (Section~\ref{sec:eth1}); the 30-minute hold (E8) lost its last five
+minutes to it, and the fix (EEE off on the PC) is confirmed by one 10-minute run
+only.
 \item Repetitions: 5 per attack case and per impairment value, 3 per rekey loss
 value. They are enough to establish outcomes and orders of magnitude, but not
 narrow confidence intervals at the breaking points.
@@ -1874,8 +2297,10 @@ and measure the ESP32's energy with an external meter.
 \item Consider requiring tagged frames as soon as both sides hold keys, to close
 the 1--2\,ms window in which a forged frame can force a handshake retry
 (Table~\ref{tab:position}).
-\item Measure scalability beyond 128 devices (the gateway supports 1\,024) with
-the devices on separate machines.
+\item Repeat the 30-minute hold (E8) with the Ethernet-port problem resolved
+and an offered load below the forwarding limit; run the churn test for longer
+to tell whether the 24\,KB per reconnection of memory growth is a leak; find the
+cause of the KR260's link drops (Section~\ref{sec:eth1}).
 \item Repeat the attack tests over the radio.
 \end{enumerate}
 
@@ -1909,6 +2334,9 @@ Position & 3 actions $\times$ 11 messages & 66 & 0 failed \\
 Flood & 4 kinds $\times$ up to 7 rates & 55 & limits found \\
 ESP32 & Boots per mode, real Wi-Fi, cloud echo & 60 & 60/60 \\
 S5 & Resources: power, energy, CPU, memory, per-step timing, code size & 2 platforms + 60 ESP32 boots & measured \\
+E4 & Fleet on a PC: 128--1\,024 devices per mode, KR260 gateway alone & 8 steps & 1\,024/1\,024, \pass \\
+E8 & Fleet: 870 PQ devices, 4 records/s each, 30\,min & 1 & held; overload and link drop \\
+Churn & Fleet: 870 PQ devices, one restarted per second, 10\,min & 578 restarts & 578/578, \pass \\
 Rerun & Classical tests with the final device code (overhead, latency, scale, impairment, resources; ESP32 30+30 boots) & 2 platforms + 60 ESP32 boots & measured \\
 \bottomrule
 \end{tabularx}
@@ -1953,6 +2381,15 @@ ESP32            & \texttt{esp32-20261123-151530} (classical), \texttt{esp32-202
 \end{table}
 
 The KR260 directories are also copied to \texttt{build/l2stats/kria/} on the PC.
+
+The fleet tests of Section~\ref{sec:fleet} (driven by
+\texttt{tools/pc-fleet/fleet.py}) write \texttt{build/pc-fleet/runs/<test>-<date>-<time>/}
+on the PC, with per-step CSV files for the board, the PC and every device, the
+commands run, the board check, and all logs: E4 \texttt{e4-20261124-152341},
+E8 \texttt{e8-20261124-152744}, scale \texttt{scale-20261124-162526}. The
+attempts stopped by the link problem are \texttt{e4-20261124-151111},
+\texttt{e4-20261124-151739} (all devices starting at once) and
+\texttt{scale-20261124-155825}.
 The first KR260 attack run, made with stale binaries, is kept as
 \texttt{attacks-20261122-170530-STALE} and is not used in this report.
 
