@@ -1,0 +1,3 @@
+      |                                    ~~~~~~~~~~~~~~~~~
+-rwxrwxr-x 1 xilinx xilinx 3447528 Nov 24 18:37 /home/xilinx/pq/build_y3/perf_pq_baseline
+-rwxrwxr-x 1 xilinx xilinx 3453188 Nov 24 18:37 /home/xilinx/pq/build_y3/perf_pq_timed

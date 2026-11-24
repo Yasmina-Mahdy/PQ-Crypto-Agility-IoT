@@ -1,0 +1,16 @@
+/home/xilinx/results/y4/hal_hw_test_200_1.log:RESULT [AXI-Lite]: 808 pass, 0 fail
+/home/xilinx/results/y4/hal_hw_test_200_1.log:RESULT [DMA]: 808 pass, 0 fail
+/home/xilinx/results/y4/hw_concurrent_10s.log:  overlap requirement: at least one overlapping pair (--min-overlap 0)
+/home/xilinx/results/y4/hw_concurrent_10s.log:  mismatches 0, auth-check failures 0, unexpected SW fallbacks 0, expected SW 0, HW failures 0, HW busy 0
+/home/xilinx/results/y4/hw_concurrent_10s.log:  mismatches 0, auth-check failures 0, unexpected SW fallbacks 0, expected SW 17, HW failures 0, HW busy 0
+/home/xilinx/results/y4/hw_concurrent_10s.log:  AES calls overlapping a Keccak call: 638 of 3155 (20.2%)
+/home/xilinx/results/y4/hw_concurrent_10s.log:  Keccak calls overlapping an AES call: 474 of 2845 (16.7%)
+/home/xilinx/results/y4/hw_concurrent_10s.log:  time with both HAL calls in progress: 0.137 s = 15.9% of AES call time (0.866 s), 9.6% of Keccak call time (1.434 s), 1.4% of the common window; 15.9% o
+/home/xilinx/results/y4/hw_concurrent_10s.log:RESULT: PASS
+/home/xilinx/results/y4/keccak_board_forced.log:ALL REQUESTED STAGES PASSED
+/home/xilinx/results/y4/sweep_fast_extended.log:A: 10800 copies, 130841280 bytes moved through the real mapping, checks so far 9000, mismatches 0
+/home/xilinx/results/y4/sweep_fast_extended.log:B: 3780 HAL operations (180 tampered), checks so far 16380, mismatches 0
+/home/xilinx/results/y4/sweep_fast_extended.log:RESULT: 16380 checks, 0 mismatches, ALL PASSED
+/home/xilinx/results/y4/sweep_fast_listed.log:A: 5400 copies, 68496600 bytes moved through the real mapping, checks so far 4500, mismatches 0
+/home/xilinx/results/y4/sweep_fast_listed.log:B: 1890 HAL operations (90 tampered), checks so far 8190, mismatches 0
+/home/xilinx/results/y4/sweep_fast_listed.log:RESULT: 8190 checks, 0 mismatches, ALL PASSED

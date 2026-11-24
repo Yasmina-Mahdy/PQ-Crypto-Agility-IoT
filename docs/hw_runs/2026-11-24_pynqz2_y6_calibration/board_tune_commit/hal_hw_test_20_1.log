@@ -1,0 +1,19 @@
+[pq-baseline] mode=baseline arch=arm OPENSSL_armcap=0x1 armcap_P=0x0 verified=yes openssl="OpenSSL 3.5.5 27 Jan 2026"
+aes_gcm_dma: DMA buffer mode uncached write-combine (memcpy copies) (default for board pynqz2)
+hal_hw_test: N=20 seed=1 (replay: hal_hw_test 20 1)
+libsodium 1.0.22: crypto_aead_aes256gcm_is_available() = 0  <-- SW backend (aes_gcm_sw.c) cannot work on this CPU
+[AXI-Lite] NIST TC13/TC14
+[DMA] NIST TC13/TC14
+throughput (encrypt, no AAD):
+  OpenSSL (software)          16 B :      0.46 MB/s      34.5 us/op
+  HW AXI-Lite                 16 B :      1.20 MB/s      13.4 us/op
+  HW DMA                      16 B :      1.06 MB/s      15.1 us/op
+  OpenSSL (software)        1024 B :      8.24 MB/s     124.3 us/op
+  HW AXI-Lite               1024 B :      3.51 MB/s     291.4 us/op
+  HW DMA                    1024 B :     46.71 MB/s      21.9 us/op
+  OpenSSL (software)       65536 B :     10.85 MB/s    6038.2 us/op
+  HW AXI-Lite              65536 B :      3.60 MB/s   18221.3 us/op
+  HW DMA                   65536 B :    133.25 MB/s     491.8 us/op
+RESULT [AXI-Lite]: 88 pass, 0 fail
+RESULT [DMA]: 88 pass, 0 fail
+exit=0

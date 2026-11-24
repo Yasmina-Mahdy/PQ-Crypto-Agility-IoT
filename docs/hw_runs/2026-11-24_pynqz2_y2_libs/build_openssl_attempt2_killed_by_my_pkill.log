@@ -1,0 +1,10 @@
+Tue Nov 24 03:51:56 PM UTC 2026
+/home/xilinx/pq-deps/src/openssl-3.5.5.tar.gz: OK
+Configuring OpenSSL version 3.5.5 for target linux-armv4
+Using os-specific seed configuration
+
+Failure!  Makefile wasn't produced.
+Please read INSTALL.md and associated NOTES-* files.  You may also have to
+look over your available compiler tool chain or change your configuration.
+
+Trying to create configdata.pm.new: No such file or directory at /home/xilinx/pq-deps/src/openssl-3.5.5/Configure line 2987.

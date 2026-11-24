@@ -1,0 +1,2 @@
+# Early large-size DMA sweep tooling (scripts only)
+`dma_copy_test.c` (the copy/HAL correctness test with a DMA_COPY_SIZES override) and `run_sweep.sh` were prepared before the overnight session for the 257..65536 B known-answer sweep. They were not run from here; the sweep was run, with the same program, as part of Y4: see `../2026-11-24_pynqz2_y4_correctness/` (8,190 + 16,380 checks, 0 mismatches).

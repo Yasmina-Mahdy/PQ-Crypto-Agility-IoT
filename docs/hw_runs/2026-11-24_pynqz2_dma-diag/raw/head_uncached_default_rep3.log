@@ -1,0 +1,19 @@
+# cmd: cd ~/dmadiag/t_head; sudo env PQ_BOARD=pynqz2  timeout 300 ./hal_hw_bench 20 1
+aes_gcm_dma: DMA buffer mode uncached write-combine (32-bit copies) (default for board pynqz2)
+hal_hw_test: N=20 seed=1 (replay: hal_hw_test 20 1)
+libsodium 1.0.22: crypto_aead_aes256gcm_is_available() = 0  <-- SW backend (aes_gcm_sw.c) cannot work on this CPU
+[AXI-Lite] NIST TC13/TC14
+[DMA] NIST TC13/TC14
+throughput (encrypt, no AAD):
+  OpenSSL (software)        1024 B :     12.14 MB/s      84.3 us/op
+  HW AXI-Lite               1024 B :      3.63 MB/s     282.1 us/op
+  HW DMA                    1024 B :     18.02 MB/s      56.8 us/op
+  OpenSSL (software)        4096 B :     14.95 MB/s     273.9 us/op
+  HW AXI-Lite               4096 B :      3.68 MB/s    1113.4 us/op
+  HW DMA                    4096 B :     22.66 MB/s     180.7 us/op
+  OpenSSL (software)       65536 B :     15.76 MB/s    4158.0 us/op
+  HW AXI-Lite              65536 B :      3.69 MB/s   17745.9 us/op
+  HW DMA                   65536 B :     24.29 MB/s    2698.5 us/op
+RESULT [AXI-Lite]: 88 pass, 0 fail
+RESULT [DMA]: 88 pass, 0 fail
+exit=0
