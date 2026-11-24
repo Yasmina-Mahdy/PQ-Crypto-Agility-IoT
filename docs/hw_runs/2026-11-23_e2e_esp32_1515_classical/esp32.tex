@@ -1,0 +1,17 @@
+\begin{table}[t]
+\centering
+\caption{ESP32 over Wi-Fi to the KR260 gateway (30 boots; modes: X25519 / Ed25519).}
+\label{tab:l2-esp32}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Metric} & \textbf{n} & \textbf{p50} & \textbf{p95} & \textbf{Max} \\
+\midrule
+Wi-Fi association (ms after boot) & 30 & 3374.0 & 3435.0 & 3454.0 \\
+Handshake (ms) & 30 & 585.0 & 655.5 & 670.0 \\
+Echo round trip (ms) & 351 & 240.0 & 380.0 & 1510.0 \\
+Free heap after handshake (B) & 30 & 142056.0 & -- & -- \\
+Lowest free heap (B) & 30 & 138376.0 & -- & 138244.0 \\
+Unused task stack (B) & 30 & 6060.0 & -- & 6060.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
