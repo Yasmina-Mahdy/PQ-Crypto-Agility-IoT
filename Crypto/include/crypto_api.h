@@ -43,7 +43,10 @@
  *    advance. CRYPTO_ERR_GENERAL: an internal/library failure (e.g. libsodium or HKDF
  *    returned an error); it says nothing about the peer or the data. CRYPTO_ERR_INVALID:
  *    bad arguments (NULL pointer, bad length) or sequence-number exhaustion on encrypt.
- *    CRYPTO_ERR_BACKEND: hardware not reachable or timed out.
+ *    CRYPTO_ERR_BACKEND: a backend library could not be used (sig_keygen / sig_sign / sig_verify with
+ *    SIG_PQ when liboqs cannot create ML-DSA-65). aead_encrypt / aead_decrypt never return it: a
+ *    hardware AES-GCM call that is not reachable, times out, fails or finds the accelerator busy is
+ *    redone in software by the HAL, silently (same output; hal_get_stats() counts it).
  * 7. Rekey. When aead_encrypt returns CRYPTO_ERR_INVALID at seq_num_enc == UINT64_MAX, run a
  *    new handshake and call kdf_derive again with fresh nonces (see aead_encrypt).
  * ───────────────────────────────────────── */
@@ -349,7 +352,8 @@ int verify(session_ctx_t *ctx,
 
 /* ─────────────────────────────────────────
  * Authenticated Encryption (AEAD)
- * AES-256-GCM. Routes to SW (libsodium) or HW (FPGA) based on ctx->backend
+ * AES-256-GCM. Routes to SW (OpenSSL EVP in the baseline builds, libsodium only without OpenSSL) or HW (FPGA)
+ * based on ctx->backend; a failed or busy HW call falls back to SW silently
  * Called on every packet after session is established.
  * ───────────────────────────────────────── */
 
