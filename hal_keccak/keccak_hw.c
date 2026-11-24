@@ -259,6 +259,7 @@ static uintptr_t g_phys;
 static size_t    g_bufsize;
 static int       g_open;
 static int       g_dirty;       /* last transfer failed: recover before next */
+static int       g_reset_pending;   /* opened, the DMA not reset yet: done by the first job, AFTER this process holds the engine's lock */
 _Static_assert(KECCAK_ID_VALUE == PQ_KECCAK_ID_VALUE, "Keccak ID value differs between keccak_regs.h and board_config.h");
 static pq_id_class_t g_kid_class = PQ_ID_ABSENT;   /* classified ID register, read once at open */
 static uint32_t  g_kver;        /* VERSION register, read once at open */
@@ -340,9 +341,17 @@ static inline void wr_msb(unsigned off) {
 uint32_t keccak_hw_reg_read(int block, unsigned off) {
     return rd(block ? g_ip : g_dma, off);
 }
+static int access_lock_locked(int *took);
+static void access_unlock_locked(int took);
 void keccak_hw_reg_write(int block, unsigned off, uint32_t v) {
-    wr(block ? g_ip : g_dma, off, v);
-    g_rs_ready = 0; g_clean = 0; g_mode_c = g_lanes_c = -1; g_dmacr_irq = 0; g_armed_lanes = -1;    /* caller may have changed anything */
+    pthread_mutex_lock(&g_lock);
+    int took;
+    if (g_open && access_lock_locked(&took) == KECCAK_OK) {     /* never a write without the engine's lock */
+        wr(block ? g_ip : g_dma, off, v);
+        g_rs_ready = 0; g_clean = 0; g_mode_c = g_lanes_c = -1; g_dmacr_irq = 0; g_armed_lanes = -1;    /* caller may have changed anything */
+        access_unlock_locked(took);
+    }
+    pthread_mutex_unlock(&g_lock);
 }
 uintptr_t keccak_hw_buf_phys(void) { return g_phys; }
 size_t keccak_hw_max_input(void) { return g_bufsize > OUT_AREA ? g_bufsize - OUT_AREA : 0; }
@@ -534,7 +543,10 @@ static void dump_regs(const char *why) {
         rd(g_ip, KECCAK_REG_STATUS));
 }
 
-void keccak_hw_dma_reset(void) {
+/* Caller holds g_lock AND the engine's cross-process lock (lifetime lock or per-call flock): a process that does not hold it must
+ * never write a register of the engine, a reset least of all (it would abort the holder's job in flight). */
+static void dma_reset_locked(void) {
+    g_reset_pending = 0;
     wr(g_dma, DMA_MM2S_DMACR, DMACR_RESET);
     wr(g_dma, DMA_S2MM_DMACR, DMACR_RESET);
     g_rs_ready = 0; g_clean = 0; g_mode_c = g_lanes_c = -1; g_dmacr_irq = 0; g_armed_lanes = -1;
@@ -574,16 +586,43 @@ static int core_reset_locked(void) {
  * overflow bit. KECCAK_OK, or KECCAK_E_SRESET (the caller keeps g_dirty set and fails the job: hal_keccak falls back to
  * software and re-probes later). */
 static int recover_locked(void) {
-    keccak_hw_dma_reset();
+    dma_reset_locked();
     int rc = core_reset_locked();
     if (rc < 0) return rc;
     wr(g_ip, KECCAK_REG_STATUS, KECCAK_ST_OVERFLOW);
     return KECCAK_OK;
 }
 
+/* The engine's cross-process lock for a register access outside a job (diagnostics, keccak_board_test). Caller holds g_lock.
+ * KECCAK_OK: held (*took = 1 if taken here, release with lk_release() after the access); KECCAK_E_BUSY: another process holds it,
+ * nothing may be written. */
+static int access_lock_locked(int *took) {
+    *took = 0;
+    if (g_lk_held) return KECCAK_OK;                   /* this process already holds it (a job in flight, or the lifetime lock with g_lk_held set) */
+    int rc = lk_acquire();
+    if (rc != KECCAK_OK) {
+        snprintf(g_err, sizeof g_err, "the Keccak engine is held by another process (or the lock file is unusable): no register was written");
+        return rc;
+    }
+    *took = 1;
+    return KECCAK_OK;
+}
+static void access_unlock_locked(int took) { if (took && !g_busy) lk_release(); }
+
+void keccak_hw_dma_reset(void) {
+    pthread_mutex_lock(&g_lock);
+    int took;
+    if (g_open && access_lock_locked(&took) == KECCAK_OK) { dma_reset_locked(); access_unlock_locked(took); }
+    pthread_mutex_unlock(&g_lock);
+}
+
 int keccak_hw_core_reset(void) {
     pthread_mutex_lock(&g_lock);
-    int rc = g_open ? core_reset_locked() : KECCAK_E_NODEV;
+    int rc = KECCAK_E_NODEV, took;
+    if (g_open) {
+        rc = access_lock_locked(&took);
+        if (rc == KECCAK_OK) { rc = core_reset_locked(); access_unlock_locked(took); }
+    }
     pthread_mutex_unlock(&g_lock);
     return rc;
 }
@@ -764,7 +803,10 @@ int keccak_hw_open(void) {
         g_kid_class = pq_keccak_id_classify(id);
         if (pq_id_check_mode() == 1) pq_keccak_id_report(id, g_kver);
     }
-    keccak_hw_dma_reset();
+    /* No register write here: this process may not hold the engine (another process's job may be in flight). The DMA reset the
+     * open used to do is done by the first job, after lk_acquire() (g_reset_pending); until then the cached register state is unknown. */
+    g_rs_ready = 0; g_clean = 0; g_mode_c = g_lanes_c = -1; g_dmacr_irq = 0; g_armed_lanes = -1;
+    g_reset_pending = 1;
     g_dirty = 0;
     g_open = 1;
     rc = KECCAK_OK;
@@ -866,6 +908,7 @@ static int run_safe(int mode, const uint8_t *in, size_t inlen,
     if ((rc = lk_acquire()) != KECCAK_OK) goto done;       /* another process owns the accelerator */
     locked = 1;
 
+    if (g_reset_pending && !g_dirty) dma_reset_locked();  /* the open's DMA reset, now that the engine is ours (recovery below does it too) */
     if (g_dirty) {                       /* recover from an earlier failure: DMA reset, then the core soft reset */
         if ((rc = recover_locked()) != KECCAK_OK) { dump_regs("core soft reset"); goto done; }   /* g_dirty stays set */
         g_dirty = 0;
@@ -967,6 +1010,7 @@ static int start_core(int mode, const uint8_t *in, size_t inlen,
     g_job_prof = prof && g_prof;
     uint64_t p0 = g_job_prof ? now_ns() : 0;
 
+    if (g_reset_pending && !g_dirty) dma_reset_locked();  /* the open's DMA reset, now that the engine is ours (recovery below does it too) */
     if (g_dirty) {                       /* recover from an earlier failure: DMA reset, then the core soft reset */
         if ((rc = recover_locked()) != KECCAK_OK) { dump_regs("core soft reset"); return rc; }   /* g_dirty stays set */
         g_dirty = 0;
