@@ -293,6 +293,53 @@ Lowest free heap & 138.2\,KB & 109.6\,KB \\
 
 \begin{table}[htbp]
 \centering
+\caption{End-to-end suite E1--E8 on the KR260 (gateway, servers and devices all on the board; 23--24 Nov; Section ``End-to-End Suite'' of the report).}
+\small
+\begin{tabularx}{\linewidth}{@{}l L L l@{}}
+\toprule
+\textbf{Test} & \textbf{What it does} & \textbf{Main result} & \textbf{Outcome} \\
+\midrule
+E1 & Records of 256--1\,500\,B, 1 and 16 PQ devices, FPGA off/on; latency, goodput and 16/64\,KB bulk passes &
+Records $\ge$1\,351\,B go to the AES accelerator (98--100\,\%), smaller stay in
+software; latency and goodput unchanged by the FPGA (one device: RTT p50
+1.5--3.3\,ms, 0.36--0.49\,MB/s); 0 corrupted; losses only in 3 of 24 saturated
+16-device goodput passes & \pass \\
+\addlinespace
+E2 & 100 handshakes per mode with 3 device builds; device steps vs the gateway's \texttt{[TIMING]} &
+Gateway CPU per handshake 3.8--3.9\,ms classical, 13.1--13.2\,ms PQ for every
+build; the 484\,ms classical handshake of the ESP32-like build is 453\,ms of
+device curve code (14\,ms with libsodium); 598/600 succeeded & \pass \\
+\addlinespace
+E3 & Software vs FPGA: 1 and 16 devices, handshakes and records, both modes &
+FPGA cuts the gateway's CPU per PQ handshake 18.6\,$\rightarrow$\,13.0\,ms
+($-30$\,\%) and the 1-device PQ handshake 55\,$\rightarrow$\,50\,ms; classical
+and records unchanged; 0 failures & \pass \\
+\addlinespace
+E4 & 128, 256, 512 devices on the board, all at once &
+Limit 256 in both modes (512: handshake p99 9.8\,s PQ, 8.3\,s classical); the
+gateway used $\le$0.8 core, the simulated devices filled the CPU & limit found \\
+\addlinespace
+E5 & Hardware queue on/off, 16 and 128 devices, 64 and 1\,478\,B &
+16 devices fine either way; queue waits 0.3\,ms mean, 6.5\,ms max; with the
+queue off the size cut-off is off too; 128 devices overload the board & measured \\
+\addlinespace
+E6 & Per-core CPU, gateway CPU, memory and power, every second in every test &
+Gateway 2--5\,\% of a core with 1 device, 8--23\,\% with 16; board 3.4--4.4\,W & measured \\
+\addlinespace
+E7 & AES DMA reset twice under 16 devices' traffic; Keccak DMA reset during handshakes &
+AES: 96\,000/96\,000 echoed, 0 corrupted, 0 sessions closed, back on hardware
+after 1\,s; Keccak: no handshake after the reset, so not tested & \partres \\
+\addlinespace
+E8 & Soak: 16 devices, 10\,min, restarts every 20\,s, rekeys every 60\,s. Stress: 217 devices, 868 records/s, 30\,min &
+Soak: 65\,671 records, 0 lost, 29 restarts, 9/9 rekeys, no growth. Stress: no
+crash or leak, 0 corrupted, but 5.3\,\% not echoed and RTT 0.27\,$\rightarrow$\,14\,s
+(board CPU 91\,\% busy) & \partres \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
 \caption{Resource use.}
 \small
 \begin{tabularx}{\linewidth}{@{}l L@{}}
@@ -306,7 +353,7 @@ devices. \\
 \addlinespace
 Gateway CPU per handshake & PC 2.6 / 4.2\,ms, KR260 6.5 / 22.6\,ms (classical /
 PQ), devices on the board; 4--5 / 13--15\,ms on the KR260 with the devices on
-a PC. \\
+a PC; 3.9 / 13.2\,ms (FPGA on) and 4.1 / 18.6\,ms (FPGA off) in E2/E3. \\
 \addlinespace
 ESP32 handshake steps & All classical cryptography 324\,ms (6\,730\,ms with
 wolfCrypt's curve code); all PQ cryptography 537\,ms, of which ML-DSA-65
@@ -332,6 +379,7 @@ accepted, or a record fail decryption. The stream is reliable up to 60\,\% loss,
 1.5\,s one-way delay and seconds of jitter. The KR260 gateway serves 1\,024
 devices at once in both modes and forwards about 3\,000 records per second, and
 both modes work on the real ESP32: a classical handshake takes 0.59\,s and a
-post-quantum one 1.1\,s.
+post-quantum one 1.1\,s. The FPGA's measurable gain in the full gateway is on
+the PQ handshake (30\,\% less gateway CPU), not on records.
 
 \end{document}

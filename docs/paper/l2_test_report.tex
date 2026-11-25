@@ -6,6 +6,8 @@
 % Raw results: build/l2stats/ on the PC and on the KR260 (see Appendix B).
 % Section "Scalability on Hardware" (PC device fleet, E4/E8/scale): gateway at commit 198cb09 (staging),
 % runs of 24 Nov 2026, raw results in build/pc-fleet/runs/ of the tools/pc-fleet worktree.
+% Section "End-to-End Suite on the KR260 (E1-E8)": commit 830de06 (suite d25067a), run 23-24 Nov 2026,
+% raw results in docs/hw_runs/2026-11-23_e2e_e1_e8/.
 % ===========================================================================
 \documentclass[11pt,a4paper]{article}
 \usepackage[margin=2.2cm]{geometry}
@@ -34,7 +36,7 @@
 
 \title{Layer-2 Reliable Stream and End-to-End System:\\Test Methodology and Results}
 \author{PQ Crypto-Agility IoT --- hardware group}
-\date{Code version \texttt{fd9478c} plus the device changes of 23 November 2026 (fleet tests: \texttt{198cb09}); measurements of 22--24 November 2026}
+\date{Code version \texttt{fd9478c} plus the device changes of 23 November 2026 (E1--E8 suite: \texttt{830de06}; fleet tests: \texttt{198cb09}); measurements of 22--24 November 2026}
 
 \begin{document}
 \maketitle
@@ -54,7 +56,10 @@ drops, replays and floods frames at every protocol step; and
 (iv)~\emph{hardware validation} with an ESP32 device, the KR260 gateway and two
 cloud servers. All tests were run on a PC (x86\_64) and on the KR260 gateway
 board (4$\times$ Cortex-A53); the hardware tests used the real ESP32 over
-Wi-Fi. A last group of tests moves up to 1\,024 simulated devices to a separate
+Wi-Fi. An end-to-end suite (E1--E8) on the KR260 measures what the FPGA
+accelerators change (record sizes, handshake split, software vs FPGA, the
+hardware queue, a DMA fault under traffic) and runs a soak and a stress test.
+A last group of tests moves up to 1\,024 simulated devices to a separate
 PC, connected to the KR260 by Ethernet, so that the board runs only the gateway
 (maximum sessions, a 30-minute stress hold, and continuous reconnections).
 For every test we describe its purpose, how it works, what is measured
@@ -117,6 +122,13 @@ growth in files or threads. 30-minute hold of 870 devices: held throughout,
 but 3\,480 records/s offered is above the gateway's forwarding limit
 ($\approx$3\,000/s; 2.9\,\% not echoed), and the KR260's Ethernet port dropped
 its link in minute 26 (Section~\ref{sec:fleet}). \\
+\addlinespace
+FPGA in the full gateway (E1--E8) & The FPGA cuts the gateway's CPU per PQ
+handshake by 30\,\% (18.6\,$\rightarrow$\,13.0\,ms); records are no faster
+with the AES accelerator. Gateway CPU per handshake: 3.9\,ms classical,
+13.2\,ms PQ; a slow classical handshake (484\,ms) is the device's curve code.
+Two AES DMA resets under 16 devices' traffic: 96\,000/96\,000 records echoed,
+0 corrupted (Section~\ref{sec:e2e}). \\
 \addlinespace
 Endurance & 10-minute soak, 16 devices, per mode and platform: 48\,000 messages,
 \textbf{0 lost}, no memory growth (slope 0.0\,KB/min). \\
@@ -1038,12 +1050,461 @@ KR260 & PQ        & 0 & 12.3 $\rightarrow$ 12.3\,MB & 0.0\,KB/min \\
 not grow during steady operation.
 
 % ===========================================================================
+\section{End-to-End Suite on the KR260 (E1--E8)}
+\label{sec:e2e}
+
+\emph{Purpose.} The tests of the earlier sections exercise the stream and the
+system as a whole. This suite asks narrower questions about the gateway on its
+real hardware, with the FPGA accelerators in the loop:
+\begin{description}[nosep]
+\item[E1 (record sizes):] does the AES-GCM accelerator change the latency or
+throughput of records, below and above the size at which records move to it?
+\item[E2 (handshake split):] how much of a handshake is the device's work and
+how much the gateway's?
+\item[E3 (software vs FPGA):] what does the whole gateway gain from the FPGA,
+for handshakes and for records?
+\item[E4 (maximum sessions):] how many simultaneous devices does the board
+take?
+\item[E5 (hardware queue):] does the queue in front of the accelerators
+(\texttt{PQ\_HW\_QUEUE}) help when many devices compete for them?
+\item[E6 (CPU):] how busy is each core, and how much of that is the gateway?
+\item[E7 (FPGA fault):] what happens to live traffic when an accelerator's DMA
+is reset in the middle of a transfer?
+\item[E8 (soak and stress):] does the gateway stay correct and stable over a
+long run with restarts and rekeys, and under a load near its limit?
+\end{description}
+The suite ran on 23--24 November 2026 (22:55--00:47 UTC), unattended and
+without failures of the runner.
+
+\subsection{Setup}
+\label{sec:e2e-setup}
+
+\begin{itemize}
+\item \textbf{Rig.} Everything ran on the KR260: the gateway (router mode),
+three echo servers and the simulated devices (the ESP32's session code built
+for Linux), connected by local sockets instead of Ethernet. The devices and
+servers therefore share the four Cortex-A53 cores with the gateway; the
+device-count limits of E4, E5 and E8 are the \emph{whole board's}, not the
+gateway's. Section~\ref{sec:fleet} repeats E4 and E8 with the devices moved to
+a PC.
+\item \textbf{Gateway build.} Code at commit \texttt{830de06} (suite
+\texttt{d25067a}). Unaccelerated software baseline: static OpenSSL 3.5.5 with
+the ARM crypto instructions off, liboqs 0.15.0 without ARM AES/SHA-2/SHA-3
+instructions; the gateway prints \texttt{verified=yes} at start-up and the
+suite stops if it does not.
+\item \textbf{FPGA.} Combined bitstream (AES-GCM and Keccak loaded together,
+100 and 250\,MHz clocks). \emph{FPGA on}: the gateway runs with
+\texttt{--aes-hw}; records whose AES-GCM input is at least 1\,360\,B
+(including the associated data) go to the AES accelerator, SHA-3 inputs of at
+least 256\,B to the Keccak accelerator. \emph{FPGA off}: the gateway is told the
+FPGA holds nothing, so both run in software; the bitstream stays loaded. The
+1\,360\,B cut-off was that commit's; it was lowered later, so in this suite
+only the two largest record sizes reach the AES accelerator.
+\item \textbf{Measured.} The devices log every handshake time and echo round
+trip and check every echoed byte. The gateway prints a \texttt{[TIMING]} line
+per handshake (wall time and the handshake thread's own CPU time) and, at the
+end, how many AES-GCM and SHA-3 calls ran on the FPGA and in software. A
+monitor samples each core, the gateway's CPU, memory, threads and files, and
+board power once a second (E6).
+\item \textbf{Record sizes.} A device's payload of $P$ bytes becomes AES-GCM
+inputs of $P{+}14$, $P{+}16$, $P{+}22$ and $P{+}20$\,B on the four hops of an echo
+(device$\rightarrow$gateway, gateway$\rightarrow$server and back). The largest
+payload whose echo fits a 1\,500\,B frame on every hop is 1\,478\,B.
+\end{itemize}
+
+\subsection{E1: Record Sizes Around the AES Cut-off}
+\label{sec:e1}
+
+\emph{Procedure.} PQ sessions; record sizes 256, 512, 750, 1\,000, 1\,351 and
+1\,500\,B on the device hop; 1 and 16 devices; FPGA off, then on. Each
+combination runs two passes on one gateway: a \emph{latency} pass (one record
+every 20\,ms; 200 records per device with 1 device, 100 with 16) and a
+\emph{goodput} pass (records back to back, as fast as the echo returns; 300 and
+100 records). Then a \emph{bulk} test sends 16\,KB and 64\,KB messages as runs
+of maximum-size records, five times each.
+
+\begin{table}[htbp]
+\centering
+\caption{E1, one device (PQ). Echoed: echoes returned / records sent. RTT:
+echo round trip of the latency pass. Goodput: payload echoed per second in the
+goodput pass. AES FPGA/SW: AES-GCM calls on the accelerator and in software
+during the FPGA-on run.}
+\label{tab:e1-1}
+\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}r rrrrr rrrrr r@{}}
+\toprule
+& \multicolumn{5}{c}{\textbf{FPGA off}} & \multicolumn{5}{c}{\textbf{FPGA on}} & \\
+\cmidrule(lr){2-6}\cmidrule(lr){7-11}
+& \multicolumn{3}{c}{\textbf{latency}} & \multicolumn{2}{c}{\textbf{goodput}} & \multicolumn{3}{c}{\textbf{latency}} & \multicolumn{2}{c}{\textbf{goodput}} & \textbf{AES} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}\cmidrule(lr){7-9}\cmidrule(lr){10-11}
+\textbf{Rec.\ (B)} & \textbf{Echoed} & \textbf{p50} & \textbf{p99} & \textbf{Echoed} & \textbf{MB/s} & \textbf{Echoed} & \textbf{p50} & \textbf{p99} & \textbf{Echoed} & \textbf{MB/s} & \textbf{FPGA/SW} \\
+\midrule
+256 & 200/200 & 1.53 & 12.8 & 300/300 & 0.36 & 200/200 & 1.48 & 2.6 & 300/300 & 0.36 & 0/2000 \\
+512 & 200/200 & 1.83 & 5.8 & 300/300 & 0.44 & 200/200 & 1.77 & 4.6 & 300/300 & 0.44 & 0/2000 \\
+750 & 200/200 & 2.13 & 19.0 & 300/300 & 0.46 & 200/200 & 2.13 & 18.2 & 300/300 & 0.46 & 0/2000 \\
+1\,000 & 200/200 & 2.46 & 7.9 & 300/300 & 0.48 & 200/200 & 2.47 & 6.7 & 300/300 & 0.48 & 0/2000 \\
+1\,351 & 200/200 & 3.17 & 9.0 & 300/300 & 0.49 & 200/200 & 2.96 & 4.5 & 300/300 & 0.49 & 2000/0 \\
+1\,500 & 200/200 & 3.32 & 9.1 & 300/300 & 0.49 & 200/200 & 3.11 & 23.6 & 300/300 & 0.49 & 2000/0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{E1, 16 devices (PQ). Columns as in Table~\ref{tab:e1-1}; goodput is
+the total of all devices.}
+\label{tab:e1-16}
+\small
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}r rrrrr rrrrr r@{}}
+\toprule
+& \multicolumn{5}{c}{\textbf{FPGA off}} & \multicolumn{5}{c}{\textbf{FPGA on}} & \\
+\cmidrule(lr){2-6}\cmidrule(lr){7-11}
+& \multicolumn{3}{c}{\textbf{latency}} & \multicolumn{2}{c}{\textbf{goodput}} & \multicolumn{3}{c}{\textbf{latency}} & \multicolumn{2}{c}{\textbf{goodput}} & \textbf{AES} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}\cmidrule(lr){7-9}\cmidrule(lr){10-11}
+\textbf{Rec.\ (B)} & \textbf{Echoed} & \textbf{p50} & \textbf{p99} & \textbf{Echoed} & \textbf{MB/s} & \textbf{Echoed} & \textbf{p50} & \textbf{p99} & \textbf{Echoed} & \textbf{MB/s} & \textbf{FPGA/SW} \\
+\midrule
+256 & 1600/1600 & 1.82 & 24.3 & 1010/1600 & 0.14 & 1600/1600 & 1.92 & 57.5 & 1600/1600 & 0.34 & 0/12800 \\
+512 & 1600/1600 & 2.72 & 31.2 & 1600/1600 & 0.62 & 1600/1600 & 2.90 & 50.3 & 644/1600 & 0.16 & 0/9977 \\
+750 & 1600/1600 & 4.46 & 78.0 & 1600/1600 & 0.62 & 1600/1600 & 4.53 & 67.9 & 1600/1600 & 0.79 & 0/12800 \\
+1\,000 & 1600/1600 & 7.58 & 115.8 & 1327/1600 & 0.56 & 1600/1600 & 7.32 & 65.7 & 1600/1600 & 0.89 & 0/12800 \\
+1\,351 & 1597/1600 & 17.89 & 138.3 & 1600/1600 & 0.89 & 1594/1600 & 16.83 & 89.0 & 1600/1600 & 0.73 & 12529/253 \\
+1\,500 & 1600/1600 & 18.75 & 112.9 & 1600/1600 & 0.88 & 1600/1600 & 17.66 & 40.3 & 1600/1600 & 0.90 & 12615/185 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Results.}
+\begin{itemize}
+\item \textbf{The cut-off works as designed.} With the FPGA on, records of
+1\,351 and 1\,500\,B went to the AES accelerator (all 2\,000 calls with one
+device; 98\,\% with 16 devices, the rest in software because the accelerator
+was busy) and smaller records stayed in software.
+\item \textbf{The accelerator changes neither latency nor throughput.} With
+one device, the median round trip with the FPGA on is 0.2\,ms lower for the
+two large sizes (2.96 vs 3.17\,ms and 3.11 vs 3.32\,ms) and the same for the
+others; goodput is identical (0.36--0.49\,MB/s), so it is not limited by
+AES-GCM but by the stream, which waits for each echo before sending the next
+record. Board power was 3.4\,W either way.
+\item \textbf{Bulk messages:} with one device a 16\,KB message took 35\,ms and a
+64\,KB message 134\,ms, FPGA on or off (0.5\,MB/s). With 16 devices at once,
+64\,KB took 0.64--0.67\,s per device (p50); 4 of 80 16\,KB transfers did not
+complete with the FPGA off, all 80 with it on.
+\item \textbf{Losses only when the board is saturated.} Records were lost in
+three of the 24 goodput passes with 16 devices (590, 273 and 956 of 1\,600),
+with the FPGA off and on, and at sizes the accelerator does not touch, so the
+FPGA is not the cause: 16 devices sending back to back on the same four cores
+as the gateway and servers overflow the queues. Elsewhere 3 and 6 of 1\,600
+records were lost at 1\,351\,B. \textbf{No echo was ever corrupted.}
+\end{itemize}
+
+\subsection{E2: Device Share vs Gateway Share of a Handshake}
+\label{sec:e2}
+
+\emph{Procedure.} 100 handshakes per mode from one device, repeated with three
+builds of the device's session code: \emph{small} (the ESP32's settings,
+including wolfCrypt's small curve code), \emph{sodium} (classical crypto in
+libsodium, the final device code) and \emph{fast} (optimised build). The device
+times each step of its handshake; the gateway's \texttt{[TIMING]} line gives
+its wall time and its CPU time for the same handshake. FPGA on.
+
+\begin{table}[htbp]
+\centering
+\caption{E2: handshake time split (p50, ms; p99 in brackets). Device crypto:
+time in the device's cryptographic steps; device other: the rest of the
+device's handshake (waiting for messages, stream). Gateway CPU: CPU time of the
+gateway's handshake thread.}
+\label{tab:e2}
+\small
+\begin{tabular}{@{}ll r r r r r r@{}}
+\toprule
+\textbf{Device} & \textbf{Mode} & \textbf{n (fail)} & \textbf{Device HS} & \textbf{Dev.\ crypto} & \textbf{Dev.\ other} & \textbf{Gw wall} & \textbf{Gw CPU} \\
+\midrule
+small  & classical & 100 (1) & 484.1 (489.7) & 453.4 & 25.9 & 478.8 & 3.94 (4.07) \\
+small  & PQ        & 100 (0) & 51.6 (78.5)   & 11.8  & 34.7 & 46.2  & 13.21 (26.3) \\
+sodium & classical & 100 (0) & 14.3 (35.6)   & 3.2   & 6.2  & 8.8   & 3.83 (3.97) \\
+sodium & PQ        & 100 (0) & 50.1 (99.1)   & 14.9  & 23.9 & 44.8  & 13.15 (24.0) \\
+fast   & classical & 100 (1) & 14.9 (35.6)   & 2.7   & 6.6  & 8.7   & 3.84 (3.95) \\
+fast   & PQ        & 100 (0) & 44.7 (76.3)   & 10.1  & 25.9 & 39.5  & 13.14 (29.1) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Results.}
+\begin{itemize}
+\item \textbf{The gateway's share is small and fixed:} 3.8--3.9\,ms of CPU
+per classical handshake and 13.1--13.2\,ms per PQ handshake, whatever the
+device build. The gateway's wall time follows the device, because most of it is
+spent waiting for the device's messages.
+\item \textbf{The slow classical handshake is the device, not the gateway.}
+With the small build, a classical handshake takes 484\,ms, of which 453\,ms is
+the device's curve arithmetic (identity 96, key generation 42, decapsulation
+41, certificate check 96, signing 83, verification 96\,ms), against 3.2\,ms with
+libsodium. This is the same slow curve code found on the ESP32
+(Section~\ref{sec:fixes}). With libsodium, a classical handshake takes 14\,ms
+and a PQ handshake 50\,ms.
+\item \textbf{PQ on the device:} 10--15\,ms of cryptography (most of it the
+ML-DSA signature, 6--10\,ms at p50 and up to 57\,ms at p99, because ML-DSA
+signing retries a random number of times); the other 24--35\,ms is message
+exchange.
+\item Two of 600 handshakes failed (one each in the small and fast classical
+runs); the logs do not show a cause.
+\end{itemize}
+
+\subsection{E3: Software vs FPGA for the Whole Gateway}
+\label{sec:e3}
+
+\emph{Procedure.} For each mode, FPGA off and on: 100 handshakes from one
+device and 10 rounds of 16 devices connecting at once; then records of 64 and
+1\,478\,B, 100 per device, from 1 and 16 devices.
+
+\begin{table}[htbp]
+\centering
+\caption{E3: handshakes (ms) seen by the device, and the gateway's CPU per
+handshake from its \texttt{[TIMING]} lines. No handshake failed.}
+\label{tab:e3}
+\small
+\begin{tabular}{@{}ll rr rr r r@{}}
+\toprule
+& & \multicolumn{2}{c}{\textbf{1 device}} & \multicolumn{2}{c}{\textbf{16 devices}} & & \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+\textbf{Mode} & \textbf{FPGA} & \textbf{p50} & \textbf{p99} & \textbf{p50} & \textbf{p99} & \textbf{Gw CPU p50} & \textbf{Keccak calls HW/SW} \\
+\midrule
+Classical & off & 33.4 & 35.9 & 26.4 & 187.1 & 4.06 & -- \\
+Classical & on  & 33.4 & 35.2 & 26.6 & 184.4 & 4.06 & -- \\
+PQ        & off & 55.4 & 90.3 & 102.8 & 381.3 & 18.61 & 0 / 47\,125 \\
+PQ        & on  & 49.7 & 84.1 & 96.3 & 435.3 & 13.00 & 3\,261 / 43\,459 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Results.}
+\begin{itemize}
+\item \textbf{The FPGA saves 30\,\% of the gateway's CPU per PQ handshake}
+(18.6\,$\rightarrow$\,13.0\,ms) and 10\,\% of the device-seen handshake time
+with one device (55.4\,$\rightarrow$\,49.7\,ms). Only 7\,\% of the SHA-3 calls
+reach the Keccak accelerator (those of 256\,B and more), but they are the large
+ones that dominate the hashing time. Classical handshakes use no SHA-3 and do
+not change.
+\item \textbf{Records do not change.} For all 16 record runs, the round trip
+with the FPGA on is within 0.25\,ms (one device) or 1.5\,ms (16 devices) of the
+FPGA-off value, and every record was echoed. Board power was 3.4--3.8\,W in
+both cases.
+\end{itemize}
+
+\subsection{E4: Maximum Simultaneous Sessions (Board-Local Devices)}
+\label{sec:e4-local}
+
+\emph{Procedure.} $N = 128, 256, 512$ devices per mode, all started at once;
+each sends 10 records 500\,ms apart. A step fails if fewer than 95\,\% of the
+devices connect, the handshake p99 exceeds 5\,s, or the gateway dies. FPGA on.
+
+\begin{table}[htbp]
+\centering
+\caption{E4 with the devices on the KR260. Cores: mean busy of each of the four
+cores (\%); Gw CPU: gateway, \% of one core.}
+\label{tab:e4-local}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l r r r rr r r r r r@{}}
+\toprule
+\textbf{Mode} & \textbf{N} & \textbf{Up} & \textbf{Echoed} & \textbf{HS p50} & \textbf{HS p99} & \textbf{Cores} & \textbf{Gw CPU} & \textbf{RSS (MB)} & \textbf{W} & \textbf{Gw CPU/HS} \\
+\midrule
+PQ & 128 & 128 & 1\,280/1\,280 & 769 & 1\,498 & 37 & 41 & 42.6 & 3.76 & 15.3 \\
+PQ & 256 & 256 & 2\,560/2\,560 & 1\,738 & 3\,332 & 58 & 67 & 77.4 & 4.07 & 15.1 \\
+PQ & 512 & 512 & 3\,184/5\,120 & 4\,879 & \textbf{9\,784} & 73 & 80 & 123.6 & 4.21 & 15.4 \\
+\midrule
+Classical & 128 & 128 & 1\,280/1\,280 & 480 & 946 & 32 & 31 & 33.2 & 3.75 & 5.2 \\
+Classical & 256 & 256 & 2\,560/2\,560 & 1\,585 & 2\,836 & 53 & 60 & 58.5 & 4.05 & 5.4 \\
+Classical & 512 & 512 & 3\,587/5\,120 & 4\,572 & \textbf{8\,282} & 71 & 69 & 100.2 & 4.27 & 5.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Results.} The limit is 256 devices in both modes: at 512 the handshake
+p99 exceeded 5\,s (9.8\,s PQ, 8.3\,s classical) and 30--38\,\% of the records
+were not echoed. The gateway stayed alive and never used more than 0.8 cores on
+average; the board was busy with the 512 simulated devices and their servers.
+The gateway's CPU per handshake stayed flat (15\,ms PQ, 5--6\,ms classical),
+which matches the fleet run. With the devices on a separate PC
+(Section~\ref{sec:e4}), the same gateway took 1\,024 devices in both modes, so
+256 is a limit of this rig, not of the gateway.
+
+\subsection{E5: The Hardware Queue}
+\label{sec:e5}
+
+\emph{Procedure.} 16 and 128 PQ devices, records of 64 and 1\,478\,B every
+20\,ms (100 per device with 16 devices, 40 with 128), with the queue in front of
+the accelerators on (\texttt{PQ\_HW\_QUEUE=1}, the default) and off. With the
+queue on, a call that finds the accelerator busy waits for it; with it off, the
+call runs in software.
+
+\begin{table}[htbp]
+\centering
+\caption{E5 (PQ, FPGA on). AES FPGA/SW: AES-GCM calls on the accelerator and in
+software; Waited: queued calls that had to wait (mean / max wait). No echo was
+corrupted.}
+\label{tab:e5}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}r r r r rr rr r l@{}}
+\toprule
+\textbf{Dev.} & \textbf{Queue} & \textbf{Rec.\ (B)} & \textbf{Echoed} & \textbf{HS p50} & \textbf{HS p99} & \textbf{RTT p50} & \textbf{RTT p99} & \textbf{AES FPGA/SW} & \textbf{Waited} \\
+\midrule
+16 & on  & 64    & 1\,595/1\,600 & 152 & 393 & 1.5 & 79.6 & 0/6\,385 & -- \\
+16 & on  & 1\,478 & 1\,600/1\,600 & 148 & 445 & 17.6 & 74.6 & 6\,342/58 & 401 (0.3 / 6.5\,ms) \\
+16 & off & 64    & 1\,600/1\,600 & 110 & 508 & 1.5 & 24.3 & 6\,191/209 & -- \\
+16 & off & 1\,478 & 1\,600/1\,600 & 181 & 244 & 18.1 & 73.5 & 5\,983/417 & -- \\
+\midrule
+128 & on  & 64    & 4\,215/5\,120 & 1\,514 & 2\,445 & 2\,039 & 4\,491 & 0/17\,792 & -- \\
+128 & on  & 1\,478 & 1\,982/5\,120 & 2\,030 & 3\,550 & 3\,524 & 6\,635 & 12\,394/1\,675 & 1\,024 (1.0 / 15.3\,ms) \\
+128 & off & 64    & 3\,186/5\,120 & 1\,505 & 2\,336 & 2\,251 & 4\,329 & 12\,095/2\,991 & -- \\
+128 & off & 1\,478 & 914/5\,120 & 1\,941 & 3\,680 & 4\,222 & 5\,766 & 6\,193/2\,383 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Results.}
+\begin{itemize}
+\item \textbf{The size cut-off lives in the queue.} With the queue on, 64\,B
+records stay in software (all 6\,385 calls). With the queue off, they go to the
+accelerator anyway (6\,191 of 6\,400), so turning the queue off also turns off
+the cut-off.
+\item \textbf{With 16 devices both settings work} (5 of 6\,400 records lost,
+all in one run). With the queue on, 6\,\% of the large-record calls waited for
+the accelerator, 0.3\,ms on average and 6.5\,ms at most; 1\,\% fell back to
+software. With it off, 7\,\% fell back.
+\item \textbf{With 128 devices the board is overloaded} in all four runs
+(handshake p50 1.5--2\,s, 18--82\,\% of the records not echoed), so these runs do
+not isolate the queue. The queue-on runs echoed more records (4\,215 vs 3\,186
+and 1\,982 vs 914), and the longest wait for the accelerator was 15\,ms.
+\end{itemize}
+
+\subsection{E6: CPU per Core}
+\label{sec:e6}
+
+E6 is not a separate run: during every test of the suite, a monitor logged
+each core's busy time, the gateway's CPU on each core, its memory, threads and
+open files, and board power, once a second (\texttt{cpu\_*.csv}, 45 files). The
+results are in the tables above. Three points stand out:
+\begin{itemize}
+\item With one device the gateway used 2--5\,\% of one core, with 16 devices
+8--23\,\%: the gateway is never the busy process in E1--E3.
+\item In E4 at 512 devices all four cores were 71--73\,\% busy while the
+gateway used 0.7--0.8 of one core; in the E8 stress run the cores were
+about 91\,\% busy and the gateway 1.07 cores. The rest is the simulated
+devices and servers.
+\item Board power rose from 3.4\,W (one device) to 4.2--4.4\,W (512 devices,
+E8 stress).
+\end{itemize}
+
+\subsection{E7: FPGA Fault Under Live Traffic}
+\label{sec:e7}
+
+\emph{Procedure.} A second process resets an accelerator's DMA engine (both
+channels, by writing its control register) while the gateway is using it, which
+aborts any transfer in flight. \emph{Phase A:} 16 PQ devices send
+1\,478\,B records every 10\,ms for 60\,s (all on the AES accelerator); the AES
+DMA is reset at 18\,s and again at 39\,s. \emph{Phase B:} 16 PQ devices
+reconnect in a loop (PQ handshakes, whose large SHA-3 calls go to the Keccak
+accelerator); the Keccak DMA is reset at 16\,s.
+
+\emph{Results.}
+\begin{itemize}
+\item \textbf{AES: no record lost, none corrupted, no session closed.}
+96\,000/96\,000 records echoed. At each reset the gateway logged
+\emph{``hardware backend failed (code -4); using the SW backend, re-probing the
+hardware in 1\,s''}, then the known-answer test passed and it logged
+\emph{``AES-GCM hardware is back''}. Throughput never dropped below 80\,\% of
+its normal 727 echoes/s, so the dip was under one second. Over the phase,
+364\,300 AES-GCM calls ran on the accelerator and 19\,700 in software.
+\item \textbf{Keccak: inconclusive.} No handshake failed and no echo was
+corrupted, but the devices completed only 16 handshakes in the whole phase and
+none after the reset, so the test did not exercise the Keccak accelerator after
+the fault. The gateway logged no Keccak error. This phase needs a rerun in which
+devices keep handshaking after the reset.
+\end{itemize}
+
+\subsection{E8: Soak and Stress}
+\label{sec:e8-local}
+
+\emph{Procedure.} \emph{Soak:} 16 PQ devices for 10\,min, half sending
+1\,478\,B every 100\,ms and half 64\,B every 250\,ms; every 20\,s one device is
+killed and restarted, and every 60\,s a rekey is requested. \emph{Stress:}
+85\,\% of the E4 limit, i.e.\ 217 PQ devices, each sending 64\,B every 250\,ms
+(868 records/s) for 30\,min, without restarts.
+
+\begin{table}[htbp]
+\centering
+\caption{E8 with the devices on the KR260 (PQ, FPGA on).}
+\label{tab:e8-local}
+\small
+\begin{tabular}{@{}l r r@{}}
+\toprule
+& \textbf{Soak} & \textbf{Stress} \\
+\midrule
+Devices, duration & 16, 10\,min & 217, 30\,min \\
+Restarts / rekeys (failed) & 29 / 9 (0) & 0 / 0 \\
+Handshakes at the gateway (failed) & 45 (0) & 217 (0) \\
+Records / not echoed / corrupted & 65\,671 / 0 / 0 & 1\,552\,465 / 82\,570 (5.3\,\%) / 0 \\
+Echo RTT p50, start $\rightarrow$ end & 3.0 $\rightarrow$ 3.0\,ms & 0.27 $\rightarrow$ 13.9\,s \\
+Echo RTT p99 at the end & 4.0\,ms & 40.2\,s \\
+Gateway RSS, start $\rightarrow$ end & 12.7 $\rightarrow$ 13.4\,MB & 66.8 $\rightarrow$ 67.8\,MB \\
+Threads / open files, start $\rightarrow$ end & 41 $\rightarrow$ 41 / 82 $\rightarrow$ 82 & 443 $\rightarrow$ 443 / 886 $\rightarrow$ 886 \\
+Gateway CPU (mean), board power & 13\,\%, 3.62\,W & 107\,\%, 4.39\,W \\
+Sessions closed by the gateway & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Results.}
+\begin{itemize}
+\item \textbf{Soak: clean.} Every record echoed and intact through 29 restarts
+and 9 rekeys; latency did not drift; threads and files did not grow; memory
+grew by 0.7\,MB in 10 minutes.
+\item \textbf{Stress: correct but overloaded.} The gateway stayed up, closed no
+session and corrupted nothing, and its threads, files and memory stayed flat.
+But 868 records/s was more than this rig could carry with the devices on the
+board (cores about 91\,\% busy): the round trip grew steadily from 0.27\,s to
+14\,s and 5.3\,\% of the records were not echoed. Section~\ref{sec:e8} repeats
+the hold with 870 devices on a PC, where the gateway carried about 3\,000
+records/s.
+\end{itemize}
+
+\subsection{What E1--E8 Show}
+\label{sec:e2e-conclusion}
+
+\begin{itemize}
+\item The FPGA helps the \emph{handshake}, not the records: it cuts the
+gateway's CPU per PQ handshake by 30\,\% (E3), while records are no faster with
+the AES accelerator (E1, E3) at these sizes and rates.
+\item The gateway's own cost is small: 4\,ms (classical) and 13\,ms (PQ) of CPU
+per handshake (E2), 2--23\,\% of one core with up to 16 devices (E6).
+\item A reset AES accelerator is handled without losing a record (E7); the
+Keccak case still has to be shown.
+\item On this rig, the board's limit (256 devices, E4; 868 records/s, E8) is set
+by the simulated devices sharing its CPU; the fleet tests of
+Section~\ref{sec:fleet} remove them and find 1\,024 devices and about 3\,000
+records/s.
+\end{itemize}
+
+\emph{Raw results:} \texttt{docs/hw\_runs/2026-11-23\_e2e\_e1\_e8/} (CSV files,
+\texttt{summary.json}, the build check, gateway log excerpts); the runner and
+its console log are in \texttt{docs/hw\_runs/2026-11-24\_e2e\_runner/}. A
+quick-mode attempt stopped after 17 minutes and a first attempt that failed at
+the device build are kept in \texttt{\ldots\_partial\_stopped/} and
+\texttt{\ldots\_build\_failed/}; neither is used here.
+
+% ===========================================================================
 \section{Scalability on Hardware: a PC Device Fleet against the KR260 (E4, E8, Scale)}
 \label{sec:fleet}
 
 \emph{Purpose.} The scalability tests of Section~\ref{sec:scale} ran the
 simulated devices on the same machine as the gateway, so on the KR260 the
-devices took CPU away from the gateway, and they stopped at 128 devices. The
+devices took CPU away from the gateway, and they stopped at 128 devices; the
+E4 and E8 of Section~\ref{sec:e2e} hit the board's limit at 256 devices and
+868 records/s for the same reason. The
 tests in this section move every device to a separate machine, so that the
 KR260 runs \emph{only} the gateway, as in the deployment. They answer three
 questions:
@@ -2359,6 +2820,14 @@ Position & 3 actions $\times$ 11 messages & 66 & 0 failed \\
 Flood & 4 kinds $\times$ up to 7 rates & 55 & limits found \\
 ESP32 & Boots per mode, real Wi-Fi, cloud echo & 60 & 60/60 \\
 S5 & Resources: power, energy, CPU, memory, per-step timing, code size & 2 platforms + 60 ESP32 boots & measured \\
+E1 & Record sizes 256--1\,500\,B, 1/16 devices, FPGA off/on & 48 + 8 bulk & 0 corrupted; no FPGA gain \\
+E2 & Handshake split, 3 device builds $\times$ 2 modes & 600 & 598/600 \\
+E3 & Software vs FPGA, handshakes and records & 1\,040 HS + 16 & 0 failures; $-30$\,\% gw CPU (PQ) \\
+E4 (board) & 128--512 devices on the KR260 itself & 6 steps & limit 256 \\
+E5 & Hardware queue on/off, 16 and 128 devices & 8 & measured \\
+E6 & CPU per core, logged during every E test & 45 logs & measured \\
+E7 & DMA reset under traffic: AES (2), Keccak (1) & 2 phases & AES \pass; Keccak inconclusive \\
+E8 (board) & Soak 16 devices 10\,min; stress 217 devices 30\,min & 2 & soak \pass; stress overloaded \\
 E4 & Fleet on a PC: 128--1\,024 devices per mode, KR260 gateway alone & 8 steps & 1\,024/1\,024, \pass \\
 E8 & Fleet: 870 PQ devices, 4 records/s each, 30\,min & 1 & held; overload and link drop \\
 Churn & Fleet: 870 PQ devices, one restarted per second, 10\,min & 578 restarts & 578/578, \pass \\
@@ -2406,6 +2875,11 @@ ESP32            & \texttt{esp32-20261123-151530} (classical), \texttt{esp32-202
 \end{table}
 
 The KR260 directories are also copied to \texttt{build/l2stats/kria/} on the PC.
+
+The E1--E8 suite of Section~\ref{sec:e2e} ran on the KR260 into
+\texttt{build/l2stats/e2e-20261123-225534/}; its result files are copied into the
+repository at \texttt{docs/hw\_runs/2026-11-23\_e2e\_e1\_e8/} (the 1.7\,GB of
+process logs are archived outside git).
 
 The fleet tests of Section~\ref{sec:fleet} (driven by
 \texttt{tools/pc-fleet/fleet.py}) write \texttt{build/pc-fleet/runs/<test>-<date>-<time>/}
