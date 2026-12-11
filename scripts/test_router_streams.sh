@@ -1,5 +1,5 @@
 #!/bin/bash
-# Many devices, per-stream decisions, one router gateway (make test-router-streams). Run from the repo root. P1-1 of AUDIT_FIX_PLAN.md.
+# Many devices, per-stream decisions, one router gateway (make test-router-streams). Run from the repo root.
 #
 # Three devices of different classes reach one router gateway; each opens 2-3 streams. The device hop of each is decided by its own streams:
 #   device-01  Classical-only streams (device-heartbeat, time-sync)          -> stays Classical, never rekeys

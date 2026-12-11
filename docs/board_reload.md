@@ -10,7 +10,8 @@ sudo insmod ~/stage2/udmabuf/u-dma-buf.ko udmabuf0=1048576
 echo 2 | sudo tee /sys/class/u-dma-buf/udmabuf0/sync_mode
 cat /sys/class/u-dma-buf/udmabuf0/sync_mode          # must print 2
 ```
-The module is built from ikwzm/udmabuf v5.6.0 in `~/stage2/udmabuf/` (build steps: `docs/stage2_bringup_plan.md`, Step 2).
+The module is built from ikwzm/udmabuf v5.6.0 in `~/stage2/udmabuf/` (build, no `make install`: `git clone https://github.com/ikwzm/udmabuf.git ~/stage2/udmabuf && cd ~/stage2/udmabuf && make ARCH=arm64 KERNEL_SRC=/lib/modules/$(uname -r)/build`;
+`modinfo ./u-dma-buf.ko` must show a vermagic equal to `uname -r`).
 `sync_mode` defaults to 1 after `insmod`; with 1 the first DMA call dies with SIGBUS (`dc zva` on a Device-memory mapping), and the
 HAL refuses the DMA backend unless the value is 2. Expected afterwards: `/dev/udmabuf0` exists, `size` = 1048576,
 `phys_addr` = 0x43a00000 (it was on 2026-10-22), `quirk_mmap_mode` = 2, `dma_coherent` = 0.

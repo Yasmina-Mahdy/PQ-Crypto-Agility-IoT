@@ -313,10 +313,10 @@ int ca_verify_peer_cert(session_ctx_t *ctx,
     } else {
         /* CA-issued: validating the chain needs the issuing CA's certificate
          * as a trust anchor, which this API has no way to receive yet — same
-         * outstanding limitation as ca_openssl.c (CHANGES_PLAN.md step 5c). */
+         * outstanding limitation as ca_openssl.c (planned). */
         fprintf(stderr,
                 "[ca_wolfssl] warning: peer cert is CA-issued — chain and expiry NOT "
-                "verified (no trust anchor available; CHANGES_PLAN.md step 5c)\n");
+                "verified (no trust anchor available; not implemented yet)\n");
     }
 
     return CRYPTO_OK;

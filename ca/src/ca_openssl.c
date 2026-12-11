@@ -309,11 +309,11 @@ int ca_verify_peer_cert(session_ctx_t *ctx,
         }
     } else {
         /* CA-issued: validating the chain needs the issuing CA's certificate as
-         * a trust anchor, which this API has no way to receive yet. See
-         * CHANGES_PLAN.md step 5c (X509_STORE-based X509_verify_cert). */
+         * a trust anchor, which this API has no way to receive yet. Planned: X509_STORE-based
+         * X509_verify_cert. */
         fprintf(stderr,
                 "[ca] warning: peer cert is CA-issued — chain and expiry NOT "
-                "verified (no trust anchor available; CHANGES_PLAN.md step 5c)\n");
+                "verified (no trust anchor available; not implemented yet)\n");
     }
 
     /* Prefer raw key export (works for Ed25519 and most oqs-provider keys);

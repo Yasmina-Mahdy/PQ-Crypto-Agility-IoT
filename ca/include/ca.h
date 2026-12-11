@@ -116,7 +116,7 @@ int ca_import_and_issue_cert(session_ctx_t *ctx,
  * IMPORTANT: extracting the key does NOT prove the sender holds the matching
  * private key. Callers that need proof-of-possession must additionally verify
  * a signature the peer made over session-unique data (planned MSG_CERT_VERIFY,
- * CHANGES_PLAN.md step 5d). Until then, callers should pin peer_pk_out (keyed
+ * not implemented yet). Until then, callers should pin peer_pk_out (keyed
  * by session_id or device_id) and compare on subsequent connections. */
 int ca_verify_peer_cert(session_ctx_t *ctx,
                          const uint8_t *cert_der, size_t cert_der_len,

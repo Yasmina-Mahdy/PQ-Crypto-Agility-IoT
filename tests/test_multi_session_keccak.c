@@ -1,7 +1,9 @@
 /**
  * test_multi_session_keccak.c — many threads/processes sharing the ONE Keccak accelerator (host simulation)
  *
- * (Board build without -DKECCAK_SIM: real FPGA and /run/keccak_hw.lock, see docs/stage2_bringup_plan.md section 11.)
+ * (Board build without -DKECCAK_SIM: real FPGA and /run/keccak_hw.lock; run as root, set up as in docs/board_reload.md:
+ *  gcc -O2 -std=gnu11 -Ihal_keccak -o test_multi_session_keccak_hw tests/test_multi_session_keccak.c hal_keccak/hal_keccak.c \
+ *      hal_keccak/keccak_hw.c hal_keccak/keccak_sw.c -lcrypto -lpthread)
  * Built with -DKECCAK_SIM: keccak_hw.c computes the result in software but keeps the real locking (in-process
  * mutex trylock + flock on KECCAK_LOCKFILE) and holds the "accelerator" KECCAK_SIM_DELAY_US per job, so other
  * threads find it busy. Every result is compared with OpenSSL's SHA-3/SHAKE (independent of keccak_sw.c).

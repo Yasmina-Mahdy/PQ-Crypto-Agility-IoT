@@ -301,7 +301,7 @@ static int dev_init_locked(void) {
         static _Atomic int warned;
         if (!atomic_exchange(&warned, 1))
             fprintf(stderr, "aes_gcm_dma: /sys/class/u-dma-buf/%s/sync_mode is %s, it must be %s: "
-                            "run  echo 2 > /sys/class/u-dma-buf/%s/sync_mode  (see docs/stage2_bringup_plan.md)\n",
+                            "run  echo 2 > /sys/class/u-dma-buf/%s/sync_mode  (see docs/board_reload.md)\n",
                     ub, !smode_ok ? "unreadable" : (smode == 0 ? "0" : smode == 1 ? "1" : smode == 3 ? "3" : "unsupported"),
                     "2 (write-combine)", ub);
         return CRYPTO_ERR_BACKEND;
