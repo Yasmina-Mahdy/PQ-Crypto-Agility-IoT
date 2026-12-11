@@ -1,4 +1,4 @@
-/* percall_bench.c - per-call CPU cost of the two accelerators, old path vs new path (docs/PERCALL_OVERHEAD.md). BOARD tool (needs
+/* percall_bench.c - per-call CPU cost of the two accelerators, old path vs new path (docs/hardware/PERCALL_OVERHEAD.md). BOARD tool (needs
  * /dev/mem, root); it builds on the PC too, where it only fails to open the hardware.
  *
  * For each size (default 16 64 256 1024) and each engine it times N back-to-back hardware calls (median / mean / p99 in us), counts

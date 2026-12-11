@@ -1,3 +1,7 @@
+/*
+ * rv2_manifest.c - parses a device's signed manifest and checks it: the signature, the
+ * certificate name and the expiry date.
+ */
 #include "rv2_registry.h"
 #include "../core/rv2_json.h"
 #include <stdio.h>

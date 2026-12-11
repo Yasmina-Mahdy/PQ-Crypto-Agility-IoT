@@ -26,6 +26,7 @@ typedef struct {
 
 /* NULL only on out-of-memory. err (optional) receives the reason the engine is undecided. */
 rv2_engine *rv2_engine_create(const rv2_engine_cfg *cfg, char *err, size_t errlen);
+/* Free the engine and everything it tracks. */
 void rv2_engine_destroy(rv2_engine *e);
 /* Hours between calendar re-evaluations (policy calendar_tick_hours), 0 if no policy is loaded. */
 double rv2_engine_tick_hours(rv2_engine *e);
@@ -34,12 +35,16 @@ double rv2_engine_tick_hours(rv2_engine *e);
  * (enroll_type.py --sign-manifest) makes the permission permanent. add: 0 ok (or already there), -1 bad argument / full.
  * save writes every pair as JSON; load replaces the list from such a file (0 ok, 1 file absent, -1 invalid: the list is left unchanged). */
 int  rv2_enrolled_for_add(rv2_engine *e, const char *device_id, const char *type);
+/* Return 1 if JEV enrolled this type for this device. */
 int  rv2_enrolled_for_has(rv2_engine *e, const char *device_id, const char *type);
 /* the i-th pair into two buffers of at least 64 bytes: 0, or -1 past the end. rv2_enrolled_for_save (src/adapters/enrolled_io.c, the file-writing
  * adapter: the core does no file I/O) writes every pair as JSON atomically (temp file + rename): 0 ok, -1 failed. */
 int  rv2_enrolled_for_get(rv2_engine *e, size_t i, char *device, char *type);
+/* Write the enrolled pairs to a file. */
 int  rv2_enrolled_for_save(rv2_engine *e, const char *path);
+/* Replace the enrolled pairs from a file. */
 int  rv2_enrolled_for_load(rv2_engine *e, const char *path, char *err, size_t errlen);
+/* Number of enrolled (device, type) pairs. */
 size_t rv2_enrolled_for_count(rv2_engine *e);
 int  rv2_engine_decidable(const rv2_engine *e);   /* 1 if both policy and registry are loaded */
 
@@ -82,6 +87,7 @@ int rv2_open_stream(rv2_engine *e, uint64_t sid, uint32_t stream_id, const char 
  * registry has its stream). The stream is parked even if the proposed name is already known; the caller then calls
  * rv2_resolve_pending at once, which decides a known name by rho (manifest exemption, alert) and leaves an unknown one parked. */
 #define RV2_PENDING_DECLARED_UNDEFINED 2
+/* Like rv2_open_stream, but an unknown type from a device can be parked for labelling (see allow_pending). */
 int rv2_open_stream_ex(rv2_engine *e, uint64_t sid, uint32_t stream_id, const char *type, rv2_initiator opener, int allow_pending, rv2_open_result *res);
 /* The registry now knows the type (after rv2_reload): decide the parked stream normally (rho decides; manifest check skipped; class and
  * initiator still checked, so the new entry's allowed_classes must include the device class). Returns 0 and fills res; -2 if the type is
@@ -96,6 +102,7 @@ int rv2_session_device_class(rv2_engine *e, uint64_t sid, char *out, size_t cap)
 
 /* IF-3. Never lowers the session mode. */
 int rv2_close_stream(rv2_engine *e, uint64_t sid, uint32_t stream_id);
+/* Close a session and forget its streams. */
 int rv2_close_session(rv2_engine *e, uint64_t sid);
 /* Gateway reports the escalation outcome. ok: session becomes PQ. !ok: waiting PQ streams are closed (refused). Returns 0 or -1. */
 int rv2_escalation_done(rv2_engine *e, uint64_t sid, int ok);
@@ -117,15 +124,19 @@ typedef struct {
     int entry_version; char registry_version[64];
     rv2_eval eval; int undecided; rv2_mode stream_mode; char reason[24];
 } rv2_explanation;
+/* Explain how a stream was decided. Returns 0, or -1 if there is no such stream. */
 int rv2_query_stream(rv2_engine *e, uint64_t sid, uint32_t stream_id, rv2_explanation *out);
+/* How many alerts the engine has raised. */
 uint64_t rv2_alert_count(rv2_engine *e);
 
 /* IF-5: capability report. Hop = which peer. Never lowers a committed session mode; a later stream that needs PQ is refused. */
 typedef enum { RV2_HOP_DEVICE, RV2_HOP_UPSTREAM } rv2_hop;
+/* Tell the engine whether a hop (device or upstream) can do post-quantum. */
 int rv2_set_capability(rv2_engine *e, uint64_t sid, rv2_hop hop, int can_pq);
 
 /* FR-13 / IF-8: wear accounting for the session's current key. Never changes the session mode. */
 typedef struct { rv2_wear_state state; uint64_t bytes, records; int fresh_exchange; /* policy flag D-5: 1 = run a fresh exchange, 0 = derive only */ } rv2_wear_report;
+/* Add bytes and records sent under the session key and report whether a rekey is due. */
 int rv2_account_traffic(rv2_engine *e, uint64_t sid, uint64_t bytes, uint64_t records, rv2_wear_report *out);
 int rv2_notify_rekeyed(rv2_engine *e, uint64_t sid);   /* IF-8: resets the counters */
 #endif

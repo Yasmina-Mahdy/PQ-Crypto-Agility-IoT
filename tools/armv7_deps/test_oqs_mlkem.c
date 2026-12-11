@@ -1,3 +1,6 @@
+/*
+ * test_oqs_mlkem.c - checks that the ARMv7 liboqs build can run an ML-KEM-768 key exchange, and times it.
+ */
 #include <stdio.h>
 #include <string.h>
 #include <time.h>

@@ -1,6 +1,6 @@
 # Risk Engine v2 - requirements
 
-Single source of requirement wording. Copied from `CLAUDE_CODE_RISK_V2_PROMPT.md` sections 6, 8, 9.2-9.4 (section numbers of that prompt). Goal: for every data stream decide classical X25519 vs post-quantum ML-KEM-768 per session on both hops, raise the mode live when a more sensitive stream opens, never lower it. Out of scope: DoS, hybrid mode, FPGA acceleration of the engine, device-side changes, fitting q or the curve to data. Deferred (tracked, not built): downgrade and replay resistance. Threat model: passive recorder with a future quantum computer; devices and servers trusted (A2).
+Single source of requirement wording. Goal: for every data stream decide classical X25519 vs post-quantum ML-KEM-768 per session on both hops, raise the mode live when a more sensitive stream opens, never lower it. Out of scope: DoS, hybrid mode, FPGA acceleration of the engine, device-side changes, fitting q or the curve to data. Deferred (tracked, not built): downgrade and replay resistance. Threat model: passive recorder with a future quantum computer; devices and servers trusted (A2).
 
 Assumptions: A1 passive recorder with a future quantum computer. A2 devices and servers are not compromised; gateway and its CA are trusted. A3 registry and policy files are protected and changed only by the operator. A4 prototype on a Linux PC, FPGA later. A5 the data owner configures application-specific parameters; every device is provisioned with its stream types and the gateway registry already defines them.
 

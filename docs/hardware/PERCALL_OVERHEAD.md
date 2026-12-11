@@ -48,7 +48,7 @@ accelerator's register anyway.
 
 **(d) fewer status reads.** The MM2S status wait (a read + an IOC clear write) is gone for every process: S2MM completes only after the tag, the
 tag leaves the core only after the whole input was consumed, so MM2S is finished then (a stuck MM2S would stall S2MM into the timeout). In
-polling mode the first status read waits `PQ_WAIT_US` (AES default: half the modelled job time, `hal/poll_model.h`; 0 = read at once; **Keccak: only when `PQ_WAIT_US` is set - corrected in docs/KECCAK_FASTPATH.md, its model is an unfitted estimate and the default spin added ~0.6 us to every small call**) - it saves reads
+polling mode the first status read waits `PQ_WAIT_US` (AES default: half the modelled job time, `hal/poll_model.h`; 0 = read at once; **Keccak: only when `PQ_WAIT_US` is set - corrected in docs/hardware/KECCAK_FASTPATH.md, its model is an unfitted estimate and the default spin added ~0.6 us to every small call**) - it saves reads
 only, and a job that finishes early is noticed at most one read later. No read-backs exist in the drivers (checked by reading them). The final
 `STATUS.ERR` read of AES is kept: it is a correctness check, not a read-back.
 

@@ -1,3 +1,9 @@
+/*
+ * rv2_label.c - runs JEV, the labeller, for stream types the registry does not know.
+ *
+ * Starts the labelling job, tracks it by ticket, and picks the newest valid registry
+ * file the job wrote, checking that it keeps every existing entry.
+ */
 #include "rv2_label.h"
 #include <dirent.h>
 #include <errno.h>

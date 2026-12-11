@@ -1,3 +1,7 @@
+/*
+ * rv2_relay.c - the stream layer for a gateway that sits between two hops (device and
+ * server): forwards stream opens and accepts, and escalates either hop to post-quantum.
+ */
 #include "rv2_relay.h"
 #include <string.h>
 

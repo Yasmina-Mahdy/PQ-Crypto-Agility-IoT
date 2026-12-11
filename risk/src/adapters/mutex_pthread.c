@@ -1,3 +1,6 @@
+/*
+ * mutex_pthread.c - the risk engine's lock, built on a pthread mutex.
+ */
 #include "rv2_platform.h"
 #include <pthread.h>
 #include <stdlib.h>

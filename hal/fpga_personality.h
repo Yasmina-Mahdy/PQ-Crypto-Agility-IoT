@@ -61,17 +61,22 @@ typedef struct {
 /* Start the policy thread. `initial` is what is loaded now (FPGA_NONE: unknown -> load AES first).
  * 0, or -1 (no thread). */
 int  fpga_personality_start(const fpga_ops_t *ops, const fpga_policy_t *policy, fpga_design_t initial);
+/* Stop the FPGA design manager. */
 void fpga_personality_stop(void);
+/* Return 1 if the FPGA design manager is running. */
 int  fpga_personality_active(void);
 
 /* Around the key exchange + authentication of a PQ handshake or PQ rekey. */
 void fpga_pq_begin(void);
+/* Tell the FPGA design manager that a post-quantum operation has finished. */
 void fpga_pq_end(void);
 
 /* Ask for a design now (sets manual mode); FPGA_NONE returns to automatic switching. */
 void fpga_request(fpga_design_t d);
 
+/* Copy out the FPGA design-switch statistics. */
 void fpga_get_stats(fpga_stats_t *out);
+/* Name of an FPGA design, for logs. */
 const char *fpga_design_name(fpga_design_t d);
 
 #endif /* FPGA_PERSONALITY_H */

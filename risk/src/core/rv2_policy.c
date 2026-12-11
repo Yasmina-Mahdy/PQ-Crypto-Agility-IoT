@@ -1,3 +1,6 @@
+/*
+ * rv2_policy.c - loads and checks policy.json (the numbers behind the risk decision).
+ */
 #include "rv2_core.h"
 #include "rv2_json.h"
 #include <stdio.h>

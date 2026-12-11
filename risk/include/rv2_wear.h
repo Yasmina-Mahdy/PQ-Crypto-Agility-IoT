@@ -19,6 +19,7 @@ typedef struct {
 
 /* Limits are policy values (PLACEHOLDER). fraction in (0,1]; limits >= 1. */
 void rv2_wear_init(rv2_wear *w, double bytes_limit, double records_limit, double request_fraction);
+/* Add traffic to the counters and return the state: OK, REQUEST (rekey now), PENDING or AT_LIMIT. */
 rv2_wear_state rv2_wear_add(rv2_wear *w, uint64_t bytes, uint64_t records);
 void rv2_wear_reset(rv2_wear *w);               /* IF-8: key was replaced */
 #endif

@@ -1,3 +1,6 @@
+/*
+ * der_min.c - a minimal DER reader for X.509 certificates: finds the issuer, subject, public key and signature without a full ASN.1 library.
+ */
 #include <stdio.h>
 #include <string.h>
 

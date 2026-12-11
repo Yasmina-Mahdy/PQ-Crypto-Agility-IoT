@@ -64,7 +64,7 @@
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static char g_err[256];
-static keccak_counts_t g_cnt;          /* per-call cost counters (docs/PERCALL_OVERHEAD.md); written under g_lock */
+static keccak_counts_t g_cnt;          /* per-call cost counters (docs/hardware/PERCALL_OVERHEAD.md); written under g_lock */
 void keccak_hw_counts_get(keccak_counts_t *o) { pthread_mutex_lock(&g_lock); *o = g_cnt; pthread_mutex_unlock(&g_lock); }
 void keccak_hw_counts_reset(void) { pthread_mutex_lock(&g_lock); memset(&g_cnt, 0, sizeof g_cnt); pthread_mutex_unlock(&g_lock); }
 

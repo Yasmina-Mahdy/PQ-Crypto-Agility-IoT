@@ -1,7 +1,7 @@
 /**
  * test_multi_session_keccak.c — many threads/processes sharing the ONE Keccak accelerator (host simulation)
  *
- * (Board build without -DKECCAK_SIM: real FPGA and /run/keccak_hw.lock; run as root, set up as in docs/board_reload.md:
+ * (Board build without -DKECCAK_SIM: real FPGA and /run/keccak_hw.lock; run as root, set up as in docs/hardware/board_reload.md:
  *  gcc -O2 -std=gnu11 -Ihal_keccak -o test_multi_session_keccak_hw tests/test_multi_session_keccak.c hal/keccak/hal_keccak.c \
  *      hal/keccak/keccak_hw.c hal/keccak/keccak_sw.c -lcrypto -lpthread)
  * Built with -DKECCAK_SIM: keccak_hw.c computes the result in software but keeps the real locking (in-process

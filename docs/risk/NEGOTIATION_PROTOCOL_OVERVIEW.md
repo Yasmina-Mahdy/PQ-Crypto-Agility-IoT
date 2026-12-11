@@ -1,9 +1,8 @@
 # Negotiation protocol: what it is, what each message is for, and what risk must (not) do
 
-> **Update 2026-11-02:** step 2 now uses the v2 engine (manifest + registry + rho), not v1 `risk_evaluate_ex2`; the stream layer is always on with peers that advertise `WIRE_CAP_STREAMS`. See `GATEWAY_INTEGRATION.md`.
+> Step 2 uses the risk engine (manifest, registry and rho). The stream layer is on with peers that advertise `WIRE_CAP_STREAMS`. See `GATEWAY_INTEGRATION.md`.
 
-**Audience:** a Claude chat/project (or teammate) that must understand the existing handshake/negotiation before touching risk.
-**Written:** 2026-10-31 from the code at branch `merge/hal-into-device-pq-interop`. Sources read: `gateway.c`, `server.c`, `session-management/protocol.h`, `session-management/gateway_negotiate.h`, `docs/gateway_mode_negotiation.md`.
+Read this before changing anything that touches the handshake. Sources: `apps/gateway.c`, `apps/server.c`, `session-management/protocol.h`, `session-management/gateway_negotiate.h`, `docs/protocol.md`.
 
 > ## Ground rule (read this first)
 > **We are NOT changing the negotiation protocol.** No new messages, no new fields, no changed message order, no changed policy in `gw_negotiate_modes()`. The handshake, the rekey flow and the renegotiation flow stay exactly as they are (and `session-management/` belongs to another team anyway).
@@ -133,7 +132,7 @@ For Risk v2 this means:
 
 ## 8. Open questions / discrepancies I noticed while reading (not verified by running anything)
 
-- `docs/gateway_mode_negotiation.md` says "the device side advertises classical only", while `server.c` `step1_send_gateway_hello` advertises **both** Classical and PQ. The doc may be stale for the server role, or it may describe the ESP32 firmware; check the firmware before relying on either statement.
+- `docs/protocol.md` says "the device side advertises classical only", while `server.c` `step1_send_gateway_hello` advertises **both** Classical and PQ. The doc may be stale for the server role, or it may describe the ESP32 firmware; check the firmware before relying on either statement.
 - In the code I read, step 2 still calls the v1 `risk_evaluate_ex2` for the initial recommendation. How the v2 engine feeds the initial mode in the `RISK_V2` build (via `start_pq` / declared streams at `rv2_open_session`) comes from the Risk v2 docs, and I did not trace it in `gateway.c`.
 - `RekeyRequest.reason` values (`0x01` base code vs `0x03` in the Risk v2 documents) differ between sources; neither affects behaviour.
 - Nothing here was compiled or run; this is a read-through of the code and headers.

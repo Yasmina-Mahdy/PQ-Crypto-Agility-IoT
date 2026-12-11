@@ -29,7 +29,7 @@
 #include "pq_percall.h"
 
 /* Bits added by the RTL fix (STATUS never stale, decrypt). Pending the
- * aes_gcm_regs.h update (docs/aes_gcm_regs_h.patch); these guards become
+ * aes_gcm_regs.h update (docs/data/aes_gcm_regs_h.patch); these guards become
  * no-ops once the header defines them. */
 #ifndef AES_STATUS_TAG_READY
 #define AES_STATUS_TAG_READY    (1u << 2)   /* TAG0-3 valid for last DONE */

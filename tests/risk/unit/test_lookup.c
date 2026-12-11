@@ -1,3 +1,6 @@
+/*
+ * test_lookup.c - tests manifest checks and registry lookups: valid, tampered, unknown signer, expired, withdrawn and deprecated types.
+ */
 #include "rv2_registry.h"
 #include "tm.h"
 #include "tu.h"

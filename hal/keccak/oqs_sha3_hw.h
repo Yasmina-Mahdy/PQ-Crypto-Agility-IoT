@@ -14,6 +14,7 @@
  */
 #include "hal_keccak.h"
 
+/* Plug the hardware Keccak into liboqs. Returns the backend that is now in use. */
 keccak_backend_t oqs_sha3_hw_install(keccak_backend_t requested);
 
 #endif

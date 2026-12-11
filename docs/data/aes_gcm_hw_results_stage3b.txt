@@ -2,7 +2,7 @@
 Board kria (192.168.0.145), kernel 6.8.0-1035-xilinx, git 250fc04 feat/hal-rewire, HAL unchanged from stage 2.
 Bitstream: gcm_stage3b_pipe.bit sha256 8af29de4f4d173af305d2ff579394f78ee00e20be7381c603bf46464fa17e332
   (bootgen -> gcm_stage3b_bootgen.bin sha256 539c7ce925e953afa21b93edf439fee81d6519e4be7c195dc986e6a7949e902f, loaded via fpga_manager, state: operating)
-u-dma-buf v5.6.0, udmabuf0 1048576 B at 0x43a00000, sync_mode=2.  Stage-2 file (not modified): docs/aes_gcm_hw_results.txt
+u-dma-buf v5.6.0, udmabuf0 1048576 B at 0x43a00000, sync_mode=2.  Stage-2 file (not modified): docs/data/aes_gcm_hw_results.txt
 Raw outputs: docs/hw_runs/20261022_200631_stage3b/
 
 Commands (on the board, from the repo root, as root; binaries built as in tools/run_hw_checks.sh, bench/*.c headers):
@@ -82,7 +82,7 @@ DMA vs AXI-Lite (lower latency wins):
   max latency difference 0.61% -> none over 2%
   Fit parameters: only the AXI-Lite LSQ fixed term differs by more than 2% between runs (3.14 vs 3.07 us, 2.2%); it is a 6-point intercept of a 3 us value, the 2-point fixed term is identical (3.20 us) and slopes agree to 0.01%.
 
-## Stage 3b vs stage 2 (stage-2 numbers from docs/aes_gcm_hw_results.txt; 3b = mean of runs 1 and 2)
+## Stage 3b vs stage 2 (stage-2 numbers from docs/data/aes_gcm_hw_results.txt; 3b = mean of runs 1 and 2)
 bytes    | AXI-Lite us: stage2 -> 3b (speedup) | DMA us: stage2 -> 3b (speedup)    
 16       |      7.30 ->      5.17  ( 1.41x)    |      7.90 ->      5.71  ( 1.38x)
 64       |     15.33 ->     11.06  ( 1.39x)    |     11.23 ->      5.75  ( 1.95x)

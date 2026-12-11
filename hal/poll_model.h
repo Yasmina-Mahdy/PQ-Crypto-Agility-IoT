@@ -3,7 +3,7 @@
 
 /*
  * poll_model.h -- theoretical job-time model of the two accelerators (header only, like dma_irq.h).
- * The derivation, every constant and where it comes from: docs/POLL_WINDOW.md section 2.
+ * The derivation, every constant and where it comes from: docs/hardware/POLL_WINDOW.md section 2.
  *
  *   expected(in, out) = max( setup + units x cycles_per_unit / fclk ,  max(in, out) / (axi_bytes_per_cycle x fclk) )
  *
@@ -15,7 +15,7 @@
  *   rtl_cycles    what the RTL needs by itself, counted from the .v sources (a floor, never above the truth);
  *   cycles_per_unit  what the model uses: the RTL number where it explains the measurement (Keccak), otherwise the number
  *                 fitted to the KR260 measurement (AES: ~3.0 against rtl 1.0; the difference is DMA burst / HP-port overhead,
- *                 not the core). To be re-fitted from the board run (docs/POLL_WINDOW.md section 2.4).
+ *                 not the core). To be re-fitted from the board run (docs/hardware/POLL_WINDOW.md section 2.4).
  */
 #include <string.h>
 #include "board_config.h"
@@ -44,7 +44,7 @@ static inline pq_model_t pq_model_aes(const pq_board_t *b) {
     if (!b || !b->aes_clk_hz) return m;
     m.valid = 1; m.name = "aes-gcm"; m.fclk_hz = (double)b->aes_clk_hz; m.block_bytes = 16.0;
     m.rtl_cycles = 1.0;                      /* aes_pipe.v / gcm_core.v: one 16-byte beat per clock once the pipeline is full */
-    m.cycles_per_unit = 3.0;                 /* fitted: KR260 64 KB in ~126 us (docs/POLL_WINDOW.md 2.4) */
+    m.cycles_per_unit = 3.0;                 /* fitted: KR260 64 KB in ~126 us (docs/hardware/POLL_WINDOW.md 2.4) */
     m.cycles_extra = 0.0;
     m.setup_us = 3.0;                        /* fitted with the line above; the RTL's own part (key schedule 19 + pipe 15 + J0) is ~0.4 us */
     m.axi_bytes = strcmp(b->name, "pynqz2") == 0 ? 8.0 : 16.0;

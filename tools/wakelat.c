@@ -1,5 +1,5 @@
 /*
- * wakelat.c -- measure the sleep+wake latency the poll-window strategies need (hal/pollwin.h, docs/POLL_WINDOW.md section 3).
+ * wakelat.c -- measure the sleep+wake latency the poll-window strategies need (hal/pollwin.h, docs/hardware/POLL_WINDOW.md section 3).
  *
  *   Part A (any host, needs no hardware): scheduler wake latency. A reader thread sleeps in ppoll() on a pipe, the main
  *     thread writes after a random idle gap and notes the time just before the write; latency = reader's time after
@@ -13,7 +13,7 @@
  *
  *   wakelat [--n N] [--cpu C] [--sched-only] [--size BYTES]
  * Prints a line  PQ_WAKE_US=<value>  to use as  export PQ_WAKE_US=...  (B if it ran, else A).
- * Build (board):  see docs/POLL_WINDOW.md; CMake target `wakelat` builds it on a PC.
+ * Build (board):  see docs/hardware/POLL_WINDOW.md; CMake target `wakelat` builds it on a PC.
  */
 #define _GNU_SOURCE
 #include <errno.h>

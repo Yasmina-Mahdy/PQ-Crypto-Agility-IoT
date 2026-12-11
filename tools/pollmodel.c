@@ -1,5 +1,5 @@
 /*
- * pollmodel.c -- the job-time model of docs/POLL_WINDOW.md as a table, and a simulation of every poll-window strategy
+ * pollmodel.c -- the job-time model of docs/hardware/POLL_WINDOW.md as a table, and a simulation of every poll-window strategy
  * (the very pq_pw_plan() of hal/pollwin.h, no reimplementation). No hardware.
  *
  *   pollmodel table [--board B]                       expected job time per size, with its parts

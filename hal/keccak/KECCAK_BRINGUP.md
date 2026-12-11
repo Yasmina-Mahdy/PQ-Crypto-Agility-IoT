@@ -122,7 +122,7 @@ If a stage passes with `KECCAK_SAFE=1` but fails without it, the problem is in t
 
 ### Optional AXI patches
 
-**P1: soft reset register (recovery after any failure, no need to reload the bitstream).** *Update: B's RTL implements it as CTRL at 0x10, bit 0 (not REG3/SCRATCH, which stays an ordinary register), with ID 0x18 and VERSION 0x1C; the driver uses it in recovery when the ID reads "KECC" and VERSION bit 0 is set (see `docs/hal_audit.md`, "ID / VERSION check, core soft reset and recovery"). The proposal below is kept as the original text.* In `keccak_v1_0_S00_AXI.v` add
+**P1: soft reset register (recovery after any failure, no need to reload the bitstream).** *Update: B's RTL implements it as CTRL at 0x10, bit 0 (not REG3/SCRATCH, which stays an ordinary register), with ID 0x18 and VERSION 0x1C; the driver uses it in recovery when the ID reads "KECC" and VERSION bit 0 is set. The proposal below is kept as the original text.* In `keccak_v1_0_S00_AXI.v` add
 ```verilog
 wire core_rst_n = S_AXI_ARESETN & ~slv_reg3[0];   // software writes 1 then 0 to REG3
 ```

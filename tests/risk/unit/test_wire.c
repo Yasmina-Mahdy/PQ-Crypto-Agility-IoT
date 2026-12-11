@@ -1,3 +1,6 @@
+/*
+ * test_wire.c - tests the stream record format and the one-hop stream layer.
+ */
 #include "risk.h"
 #include "rv2_wire.h"
 #include "tm.h"

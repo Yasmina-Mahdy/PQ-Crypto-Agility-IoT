@@ -38,16 +38,23 @@ typedef struct {
 /* Parse+validate. today_days is injected (NFR-10). test_mode allows fixture:true entries.
  * On failure returns -1, fills err, leaves *out untouched. Free with rv2_registry_free. */
 int  rv2_registry_parse(const char *json, int test_mode, double today_days, rv2_registry *out, char *err, size_t errlen);
+/* Read a registry file and parse it like rv2_registry_parse. */
 int  rv2_registry_load(const char *path, int test_mode, double today_days, rv2_registry *out, char *err, size_t errlen);
+/* Free a loaded registry. */
 void rv2_registry_free(rv2_registry *r);
+/* Find the entry for a stream type name. Returns NULL if there is none. */
 const rv2_entry *rv2_registry_find(const rv2_registry *r, const char *stream_type);
+/* Return 1 if the entry allows this device class. */
 int  rv2_entry_class_allowed(const rv2_entry *e, const char *device_class);
+/* Compute the mode for an entry from the policy and the current time; fills out with the numbers. */
 rv2_mode rv2_entry_eval(const rv2_policy *p, const rv2_entry *e, double now_years, rv2_eval *out);
 
 /* Active-registry holder: a bad reload leaves the old registry active (T-29).
  * ponytail: single-threaded swap; Phase 3 adds a refcount/lock for concurrent readers. */
 typedef struct { rv2_registry *cur; } rv2_registry_holder;
+/* Load a new registry file and swap it in only if it is valid. */
 int rv2_registry_holder_reload(rv2_registry_holder *h, const char *path, int test_mode, double today_days, char *err, size_t errlen);
+/* Free the holder and its registry. */
 void rv2_registry_holder_free(rv2_registry_holder *h);
 
 /* Device manifest (never carries sensitivity labels). */
@@ -57,6 +64,7 @@ typedef struct {
     char registry_version[64], issued_by[64], issued_on[11], expires_on[11];
     char signature[RV2_SIG_MAX];
 } rv2_manifest;
+/* Parse a manifest JSON text. Returns 0 on success; the reason is written to err. */
 int rv2_manifest_parse(const char *json, rv2_manifest *out, char *err, size_t errlen);
 /* Canonical bytes covered by the signature (everything except `signature`). Returns length, or 0 if buf too small. */
 size_t rv2_manifest_signed_bytes(const rv2_manifest *m, char *buf, size_t n);
@@ -75,6 +83,7 @@ typedef enum {
     /* engine-level refusals (Phase 3) */
     RV2_REJ_PEER_CANNOT_PQ, RV2_REJ_STREAM_ID_IN_USE, RV2_REJ_BAD_SESSION, RV2_REJ_ESCALATION_FAILED
 } rv2_reason;
+/* Name of a reason code, for logs. */
 const char *rv2_reason_name(rv2_reason r);
 
 /* Session-open check: signature valid and bound to the presented certificate, then not expired. */

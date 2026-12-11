@@ -1,3 +1,10 @@
+/*
+ * crypto_api.c - the crypto API on libsodium and liboqs.
+ *
+ * Implements session setup, rekey, key exchange, signatures and AES-256-GCM for the
+ * gateway and server. AES-GCM goes through the HAL, so it can run on the FPGA. The
+ * device build uses crypto_api_wolf.c instead; both follow crypto_api.h.
+ */
 #include <stdint.h>
 #include <stddef.h>
 #include <oqs/oqs.h>

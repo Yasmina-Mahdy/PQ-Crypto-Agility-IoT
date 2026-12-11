@@ -1,3 +1,6 @@
+/*
+ * rv2_json.c - a small JSON parser for the policy, registry and manifest files.
+ */
 #include "rv2_json.h"
 #include <stdio.h>
 #include <stdlib.h>

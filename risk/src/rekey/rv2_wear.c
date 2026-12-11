@@ -1,3 +1,7 @@
+/*
+ * rv2_wear.c - counts the bytes and records sent under one key and reports when the
+ * session should be rekeyed.
+ */
 #include "rv2_wear.h"
 
 static uint64_t to_u64(double d) { return d >= 18446744073709551615.0 ? UINT64_MAX : d < 1.0 ? 1 : (uint64_t)d; }

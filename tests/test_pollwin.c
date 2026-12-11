@@ -50,7 +50,7 @@ int main(void) {
     if (sodium_init() < 0) return 1;
     unsetenv("PQ_BOARD"); unsetenv("PQ_POLL_MODE"); unsetenv("PQ_DMA_OPT"); unsetenv("PQ_DMA_PROFILE"); unsetenv("AES_GCM_DMA_CACHED"); unsetenv("AES_GCM_DMA_IRQ");
 
-    printf("\n[a] job-time model (docs/POLL_WINDOW.md section 2)\n");
+    printf("\n[a] job-time model (docs/hardware/POLL_WINDOW.md section 2)\n");
     pq_model_t ka = pq_model_aes(&PQ_BOARD_KR260_COMBINED), kk = pq_model_keccak(&PQ_BOARD_KR260_COMBINED), pa = pq_model_aes(&PQ_BOARD_PYNQZ2);
     double t64 = pq_model_expected_us(&ka, 65536, 65552);
     printf("        KR260 AES 64 KB: %.1f us\n", t64);

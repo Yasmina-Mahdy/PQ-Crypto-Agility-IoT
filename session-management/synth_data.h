@@ -48,6 +48,7 @@ typedef struct {
     size_t   nfields;
 } synth_stream_t;
 
+/* Set up a synthetic patient from a seed. */
 void synth_patient_init(synth_patient_t *p, uint64_t seed);
 /* Start a deterioration (falling SpO2 and blood pressure, rising heart rate and breathing) at time `at_ms`, lasting
  * about 80 s; it raises the physiological alarms. */
@@ -58,7 +59,9 @@ void synth_patient_episode(synth_patient_t *p, uint64_t at_ms);
  * model or the fields were used, 0 if it fell back to the generic model (one random-walk value). */
 int      synth_stream_init(synth_stream_t *s, synth_patient_t *p, const char *type, const char *fields,
                            uint32_t period_override_ms, uint64_t seed, uint64_t now_ms);
+/* Time at which this stream next has a sample to send. */
 uint64_t synth_due_ms(const synth_stream_t *s);
+/* Time between samples of this stream. */
 uint32_t synth_period_ms(const synth_stream_t *s);
 /* One record. Returns its length, or 0 when there is nothing to send this time (an alarm stream with no alarm).
  * The next due time advances either way. */

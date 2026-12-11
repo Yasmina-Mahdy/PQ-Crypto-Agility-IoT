@@ -3,7 +3,7 @@
 
 /*
  * pq_percall.h -- switches and helpers that cut the CPU-side cost of one small accelerator call (header only, like
- * board_config.h; one state per process through weak symbols). Description, counts and the RTL evidence: docs/PERCALL_OVERHEAD.md.
+ * board_config.h; one state per process through weak symbols). Description, counts and the RTL evidence: docs/hardware/PERCALL_OVERHEAD.md.
  *
  *   PQ_PERCALL=old       every optimisation of this file OFF: the code behaves as before (for A/B runs on the board).
  *                        Anything else or unset: the optimisations below are available.

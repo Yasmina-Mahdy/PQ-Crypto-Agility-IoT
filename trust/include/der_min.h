@@ -36,6 +36,7 @@ int der_cert_parts(const uint8_t *der, size_t der_len,
 /* Copies the first commonName (2.5.4.3) of the issuer / subject as a
  * NUL-terminated string. Fails if none is present or it doesn't fit in cap. */
 int der_cert_issuer_cn(const uint8_t *der, size_t der_len, char *out, size_t cap);
+/* Copy the subject common name of a certificate into out. */
 int der_cert_subject_cn(const uint8_t *der, size_t der_len, char *out, size_t cap);
 
 /* Raw public key from the SubjectPublicKeyInfo BIT STRING (unused-bits byte
@@ -61,6 +62,7 @@ int der_cert_validity_epoch(const uint8_t *der, size_t der_len, int64_t *not_bef
  * SubjectPublicKeyInfo algorithm. */
 int der_cert_sig_oid(const uint8_t *der, size_t der_len,
                      const uint8_t **oid_out, size_t *oid_len_out);
+/* Read the public key algorithm identifier of a certificate. */
 int der_cert_spki_oid(const uint8_t *der, size_t der_len,
                       const uint8_t **oid_out, size_t *oid_len_out);
 

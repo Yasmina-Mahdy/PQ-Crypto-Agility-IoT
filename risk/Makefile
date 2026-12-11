@@ -28,7 +28,7 @@
 #   AND --enable-shared, so -lsodium picks the .so: the -rpath finds it at run time. For a static libsodium, add
 #   $P/libsodium/lib/libsodium.a at the start of EXTRA_LIB instead of the -L/-rpath for libsodium.
 #   Run the 19 Nov smoke test style checks with PQ_BOARD=pynqz2 if any test touches hardware; these tests do not.
-#   Verified on the PC only (HAL_OPENSSL=0 and 1 against extern/libsodium + extern/liboqs, see docs/PYNQ_BUILD.md);
+#   Verified on the PC only (HAL_OPENSSL=0 and 1 against extern/libsodium + extern/liboqs, see docs/hardware/PYNQ_BUILD.md);
 #   NOT verified on the board.
 # Core is portable C11 (no gnu extensions); root repo uses gnu11.
 CC      ?= cc

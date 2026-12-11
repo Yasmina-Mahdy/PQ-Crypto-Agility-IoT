@@ -474,7 +474,7 @@ int main(void) {
     keccak_hw_close();
     hal_keccak_shutdown();
 
-    printf("\n[i] per-call cost (docs/PERCALL_OVERHEAD.md): register accesses, flock and sync system calls per call, old vs new\n");
+    printf("\n[i] per-call cost (docs/hardware/PERCALL_OVERHEAD.md): register accesses, flock and sync system calls per call, old vs new\n");
     {
         static const size_t sz[] = { 16, 64, 256, 1024 };
         /* the limits the new path must stay under (steady state: same mode and lane count as the previous call) */

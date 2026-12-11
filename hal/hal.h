@@ -33,6 +33,7 @@ int hal_aes_gcm_encrypt(session_ctx_t *ctx,
                          const uint8_t *ad,  size_t ad_len,
                          uint8_t *ct_out,   size_t *ct_len_out);
 
+/* AES-256-GCM decrypt; the HAL picks software, AXI-Lite or DMA. */
 int hal_aes_gcm_decrypt(session_ctx_t *ctx,
                          const uint8_t *ct,  size_t ct_len,
                          const uint8_t *ad,  size_t ad_len,
@@ -47,6 +48,7 @@ int hal_aes_gcm_sw_encrypt(session_ctx_t *ctx,
                              const uint8_t *ad,  size_t ad_len,
                              uint8_t *ct_out,   size_t *ct_len_out);
 
+/* AES-256-GCM decrypt in software. */
 int hal_aes_gcm_sw_decrypt(session_ctx_t *ctx,
                              const uint8_t *ct,  size_t ct_len,
                              const uint8_t *ad,  size_t ad_len,
@@ -58,14 +60,18 @@ int hal_aes_gcm_sw_decrypt(session_ctx_t *ctx,
  * hal_sw_aes_force_libsodium_for_test(1): unit tests only, use libsodium's AES-GCM (the reference) instead of
  * OpenSSL (no-op when OpenSSL is not compiled in or libsodium's AES is unavailable). Not thread-safe. */
 const char *hal_sw_aes_backend_name(void);
+/* Return 1 if the software AES backend uses OpenSSL. */
 int  hal_sw_aes_openssl_compiled(void);
+/* Test hook: force the software AES backend to use libsodium. */
 void hal_sw_aes_force_libsodium_for_test(int on);
 
+/* AES-256-GCM encrypt on the FPGA over AXI-Lite. */
 int hal_aes_gcm_hw_encrypt(session_ctx_t *ctx,
                              const uint8_t *pt,  size_t pt_len,
                              const uint8_t *ad,  size_t ad_len,
                              uint8_t *ct_out,   size_t *ct_len_out);
 
+/* AES-256-GCM decrypt on the FPGA over AXI-Lite. */
 int hal_aes_gcm_hw_decrypt(session_ctx_t *ctx,
                              const uint8_t *ct,  size_t ct_len,
                              const uint8_t *ad,  size_t ad_len,
@@ -87,6 +93,7 @@ int hal_aes_gcm_hw_decrypt(session_ctx_t *ctx,
  * A process that never calls these keeps the old behaviour (attached from the start).
  * ================================================================ */
 void hal_aes_gcm_hw_detach_locked(void);
+/* Known-answer test of the hardware paths against the software backend. */
 int  hal_aes_gcm_hw_probe(void);
 unsigned long hal_aes_gcm_hw_reg_bad_count(void);   /* AXI-Lite register accesses refused by the offset check (nothing read or written) */
 int  hal_aes_gcm_hw_attached(void);
@@ -104,6 +111,7 @@ typedef int (*hal_hw_encrypt_fn)(session_ctx_t *ctx, const uint8_t *pt, size_t p
                                  const uint8_t *ad, size_t ad_len, uint8_t *ct_out, size_t *ct_len_out);
 typedef int (*hal_hw_decrypt_fn)(session_ctx_t *ctx, const uint8_t *ct, size_t ct_len,
                                  const uint8_t *ad, size_t ad_len, uint8_t *pt_out, size_t *pt_len_out);
+/* Test hook: replace the hardware backend with a stand-in. */
 void hal_set_hw_backend_for_test(hal_hw_encrypt_fn enc, hal_hw_decrypt_fn dec);
 
 /* Full test hook: stand-ins for BOTH hardware paths (AXI-Lite and DMA) and for the
@@ -113,6 +121,7 @@ void hal_set_hw_backend_for_test(hal_hw_encrypt_fn enc, hal_hw_decrypt_fn dec);
  * cached DMA probe result. hal_set_hw_backend_for_test() above replaces the
  * AXI-Lite path only and marks DMA unavailable. */
 typedef int (*hal_dma_init_fn)(void);
+/* Test hook: replace the AXI-Lite and DMA backends with stand-ins. */
 void hal_set_hw_backends_for_test(hal_hw_encrypt_fn axi_enc, hal_hw_decrypt_fn axi_dec,
                                   hal_hw_encrypt_fn dma_enc, hal_hw_decrypt_fn dma_dec,
                                   hal_dma_init_fn dma_init);
@@ -120,6 +129,7 @@ void hal_set_hw_backends_for_test(hal_hw_encrypt_fn axi_enc, hal_hw_decrypt_fn a
 /* Re-probe after a hardware failure (see hal.c): test hooks. hal_set_clock_for_test replaces the monotonic
  * millisecond clock the backoff uses (NULL restores the real one); hal_reprobe_count() = probes attempted. */
 void     hal_set_clock_for_test(uint64_t (*now_ms)(void));
+/* How many times the hardware was probed again after a failure. */
 unsigned hal_reprobe_count(void);
 
 /* ================================================================
@@ -131,7 +141,9 @@ unsigned hal_reprobe_count(void);
  *   HAL_LOCK_UNAVAIL (lock file cannot be opened/locked; logged once). The caller must not touch the hardware.
  * ================================================================ */
 enum { HAL_LOCK_BUSY_THREAD = 1, HAL_LOCK_BUSY_PROC = 2, HAL_LOCK_UNAVAIL = 3 };
+/* Try to take the accelerator lock without waiting. Returns 0 if taken, else a HAL_LOCK_* code. */
 int  hal_hw_lock_try(void);
+/* Release the accelerator lock. */
 void hal_hw_unlock(void);
 /* Test hook: close the lock descriptor so the next call re-reads AES_GCM_LOCKFILE; enable=0 turns the flock
  * off (hal_set_hw_backends_for_test does this), enable=1 turns it on. */
@@ -154,7 +166,9 @@ typedef struct {
     uint64_t xproc_busy_fallbacks;   /* subset of sw_fallback_*: cross-process lock held elsewhere, or lock file unusable */
 } hal_stats_t;
 enum { HAL_STAT_COUNT_ = 10 };
+/* Copy out the HAL call statistics. */
 void hal_get_stats(hal_stats_t *out);
+/* Reset the HAL call statistics. */
 void hal_reset_stats(void);
 
 /* ================================================================
@@ -167,7 +181,9 @@ void hal_reset_stats(void);
  * was busy, hw_busy_fallbacks); a call below the threshold only in sw_fallback_*.
  * ================================================================ */
 void hal_hwq_get_stats(pq_hwq_stats_t *out);
+/* Reset the hardware queue statistics. */
 void hal_hwq_reset_stats(void);
 /* Tests: use these settings (NULL = old behaviour) regardless of board and environment / forget that decision. */
 void hal_hwq_set_cfg_for_test(const pq_hwq_cfg_t *cfg);
+/* Test hook: forget the queue mode so it is read again. */
 void hal_hwq_unresolve_for_test(void);

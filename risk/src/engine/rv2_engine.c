@@ -1,3 +1,7 @@
+/*
+ * rv2_engine.c - the risk engine: tracks sessions and streams, decides the mode of each
+ * stream when it opens, escalates a session to post-quantum, and logs decisions and alerts.
+ */
 #include "rv2_engine.h"
 #include "rv2_platform.h"
 #include "../core/rv2_json.h"

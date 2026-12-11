@@ -8,7 +8,7 @@
  *            the tag matches (CRYPTO_ERR_AUTH otherwise).
  * Returns CRYPTO_ERR_UNSUPPORTED if the request does not fit the DMA buffer.
  *
- * Board setup (see docs/aes_gcm_dma_design.md):
+ * Board setup (see docs/hardware/aes_gcm_dma_design.md):
  *   - AXI DMA S_AXI_LITE at the board's dma_base (board_config.h; Vivado Address Editor)
  *   - u-dma-buf device /dev/<board's aes_udmabuf, default udmabuf0; env AES_GCM_UDMABUF overrides>
  *     (contiguous, mapped uncached via O_SYNC)
@@ -19,11 +19,13 @@
 #include "dma_prof.h"
 
 
+/* AES-256-GCM encrypt on the FPGA through the DMA path. */
 int hal_aes_gcm_dma_encrypt(session_ctx_t *ctx,
                             const uint8_t *pt,  size_t pt_len,
                             const uint8_t *ad,  size_t ad_len,
                             uint8_t *ct_out,   size_t *ct_len_out);
 
+/* AES-256-GCM decrypt on the FPGA through the DMA path. */
 int hal_aes_gcm_dma_decrypt(session_ctx_t *ctx,
                             const uint8_t *ct,  size_t ct_len,
                             const uint8_t *ad,  size_t ad_len,
@@ -41,9 +43,11 @@ int hal_aes_gcm_dma_init(void);
 int hal_aes_gcm_dma_cached(void);
 
 /* Per-call cost counters of the DMA backend, always on: register writes / reads (status polls included) and cache maintenance as system
- * calls (u-dma-buf sync_for_*) / as user-space instructions. For the access-count test and the board script (docs/PERCALL_OVERHEAD.md). */
+ * calls (u-dma-buf sync_for_*) / as user-space instructions. For the access-count test and the board script (docs/hardware/PERCALL_OVERHEAD.md). */
 typedef struct { unsigned long reg_wr, reg_rd, sync_sys, sync_user; } hal_aes_counts_t;
+/* Copy out the AES DMA call counters. */
 void hal_aes_gcm_dma_counts_get(hal_aes_counts_t *out);
+/* Reset the AES DMA call counters. */
 void hal_aes_gcm_dma_counts_reset(void);
 
 /* Forget what the DMA backend believes the AXI DMA registers hold (the register shadow of single-owner mode, hal/pq_percall.h). Called by
@@ -64,6 +68,7 @@ int hal_aes_gcm_dma_irq_encrypt(session_ctx_t *ctx,
                                 const uint8_t *pt,  size_t pt_len,
                                 const uint8_t *ad,  size_t ad_len,
                                 uint8_t *ct_out,   size_t *ct_len_out);
+/* AES-256-GCM decrypt on the FPGA, waiting for completion by interrupt. */
 int hal_aes_gcm_dma_irq_decrypt(session_ctx_t *ctx,
                                 const uint8_t *ct,  size_t ct_len,
                                 const uint8_t *ad,  size_t ad_len,
@@ -84,6 +89,8 @@ int hal_aes_gcm_dma_irq_set_mode(const char *mode, double wake_us);
 
 /* Per-call timing breakdown (PQ_DMA_PROFILE=1, hal/dma_prof.h): totals since the last reset; printed at exit when enabled. */
 int  hal_aes_gcm_dma_profile_enabled(void);
+/* Copy out the AES DMA timing profile. */
 void hal_aes_gcm_dma_profile_get(pq_dma_prof_t *out);
+/* Reset the AES DMA timing profile. */
 void hal_aes_gcm_dma_profile_reset(void);
 void hal_aes_gcm_dma_opts_reload_for_test(void);   /* tests: re-read PQ_DMA_OPT / PQ_DMA_PROFILE */
