@@ -10,7 +10,7 @@
  * Why this overlay exists: a bitstream does not program the PS clocks, only an overlay's clocking node does.
  * The AES-GCM design used to be loaded raw through /sys/class/fpga_manager with no overlay, so it ran at
  * whatever pl_clk0 was left at. After the Keccak app (keccak.dtso: 250 MHz) it ran at 2.5x its timing
- * closure, and the first register access hung the AXI bus and froze the board (docs/fpga_swap_board_hang.md).
+ * closure, and the first register access hung the AXI bus and froze the board (see the git history of this file).
  *
  * It deliberately does NOT describe the AES-GCM core or the AXI DMA: the HAL drives their registers through
  * /dev/mem, so no kernel driver (xilinx_dma) must bind to them.

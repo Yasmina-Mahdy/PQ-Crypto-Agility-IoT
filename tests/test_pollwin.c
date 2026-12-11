@@ -54,7 +54,7 @@ int main(void) {
     pq_model_t ka = pq_model_aes(&PQ_BOARD_KR260_COMBINED), kk = pq_model_keccak(&PQ_BOARD_KR260_COMBINED), pa = pq_model_aes(&PQ_BOARD_PYNQZ2);
     double t64 = pq_model_expected_us(&ka, 65536, 65552);
     printf("        KR260 AES 64 KB: %.1f us\n", t64);
-    CHECK("KR260 combined AES 64 KB is about 64 us (fitted 1.5 cycles/block at 100 MHz + 2.2 us setup, docs/KR260_TUNING_20261123.md)", near(t64, 63.7, 0.03));
+    CHECK("KR260 combined AES 64 KB is about 64 us (fitted 1.5 cycles/block at 100 MHz + 2.2 us setup, the KR260 tuning runs in docs/hw_runs/)", near(t64, 63.7, 0.03));
     double kblk = pq_model_expected_us(&kk, 136 * 11, 32) - pq_model_expected_us(&kk, 136 * 10, 32);
     printf("        Keccak: %.4f us per 136 B block\n", kblk);
     CHECK("KR260 combined Keccak is about 0.112 us per 136-byte block at 250 MHz (fitted 28 cycles)", near(kblk, 0.112, 0.01));

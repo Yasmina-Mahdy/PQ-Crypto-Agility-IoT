@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build and run every v2 test; last line is the summary STATE.md quotes.
+# Build and run every v2 test.
 # Unit tests need only a C compiler. Crypto-backed tests (real Crypto API) need libsodium + liboqs: if they are not
 # installed they are reported as SKIPPED (never as passed). Set PREFIX=/path to point at a non-standard install.
 cd "$(dirname "$0")/../.." || exit 1

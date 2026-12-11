@@ -80,17 +80,17 @@
 #define PQ_CLK_TOLERANCE_PPM            10000UL
 
 /* Size below which a call uses the uncached alias of the DMA buffer instead of cache maintenance (both engines, cached DMA mode on
- * kr260_combined). MEASURED 2026-11-23 (docs/KR260_TUNING_20261123.md, percall variants 05 vs 06): with user-space cache maintenance
+ * kr260_combined). MEASURED 2026-11-23 (the KR260 tuning runs in docs/hw_runs/, percall variants 05 vs 06): with user-space cache maintenance
  * the uncached copy is slower for AES at every size (16 B 4.82 vs 4.18 us, 64 B 6.47 vs 4.12, 256 B 13.6 vs 4.7, 1 KiB 41 vs 5.8) and
  * within noise for Keccak (+-2 % up to 256 B, 5 % slower at 1 KiB), so cached + maintenance wins everywhere: 0 = never use the alias. */
 #define PQ_SMALL_UNCACHED_BYTES_KR260_COMBINED 0UL
 
-/* Measured on the KR260 combined design (docs/KR260_TUNING_20261123.md). 0 = not set for the preset: the model defaults apply.
+/* Measured on the KR260 combined design (the KR260 tuning runs in docs/hw_runs/). 0 = not set for the preset: the model defaults apply.
  *   WAKE_US        sleep + interrupt + wake of one job (tools/wakelat part B, 65536 B job): the poll-window strategies' wake cost
  *   REG_READ_NS    one AXI-Lite register read through /dev/mem (tools/wakelat part C); information for the per-call floor
  *   MODEL_*        poll_model.h constants fitted to the DMA "wait" time of PQ_DMA_PROFILE at 16 KiB and 64 KiB (AES), and to the
  *                  Keccak call time at 16 KiB and 64 KiB minus the measured copy and cache-maintenance slope (Keccak) */
-/* Default poll-window strategy of kr260_combined (rule b of docs/KR260_TUNING_20261123.md: the only strategy inside the latency limit
+/* Default poll-window strategy of kr260_combined (rule b of the KR260 tuning runs in docs/hw_runs/: the only strategy inside the latency limit
  * in every size range; no strategy lowers the CPU per call within the limit, the ones that do cost 23-24 % latency at 64 KiB). */
 #define PQ_POLL_MODE_KR260_COMBINED             "poll"
 #define PQ_WAKE_US_KR260_COMBINED               54.0
@@ -221,7 +221,7 @@ static const pq_board_t PQ_BOARD_KR260_COMBINED = { "kr260_combined", 0xA0000000
                                           PQ_WAKE_US_KR260_COMBINED, PQ_REG_READ_NS_KR260_COMBINED,
                                           PQ_MODEL_AES_CYCLES_KR260_COMBINED, PQ_MODEL_AES_SETUP_US_KR260_COMBINED, PQ_MODEL_KECCAK_CYCLES_KR260_COMBINED,
                                           PQ_POLL_MODE_KR260_COMBINED,
-                                          1 /* lifetime lock + single-owner fast path ON by default (docs/KR260_TUNING_20261123.md) */, 1 /* Keccak memory poll ON */ };
+                                          1 /* lifetime lock + single-owner fast path ON by default (the KR260 tuning runs in docs/hw_runs/) */, 1 /* Keccak memory poll ON */ };
 /* PYNQ-Z2 COMBINED (the old AES-only bitstream, core 0x40000000 / DMA 0x40400000, is retired): AES core 0x43C00000,
  * Keccak core 0x43C10000, AES DMA 0x40400000, Keccak DMA 0x40410000; 32-bit DMAs (no *_MSB registers), udmabuf0 (AES,
  * 1 MiB), udmabuf1 (Keccak), fclk0 100 MHz. UIO as on the KR260 combined preset. */

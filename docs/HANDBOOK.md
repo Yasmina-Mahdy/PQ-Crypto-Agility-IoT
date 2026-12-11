@@ -210,8 +210,7 @@ Text is 1–40 characters of `[A-Za-z0-9 _-/&]`; a value out of range, a repeate
 integer, or a map size that does not match the content is malformed and the OPEN is refused.
 The declaration travels only inside the authenticated, encrypted records, after Finished.
 
-**Go deeper:** `rv2_wire.h`, `docs/risk_v2/PROTOCOL_5A.md`, `docs/risk_v2/DECISIONS.md` ("Stream declaration
-encoder/decoder"), `tests/risk_v2/unit/test_wire.c`, `test_unknown_type.c`.
+**Go deeper:** `rv2_wire.h`, `tests/risk_v2/unit/test_wire.c`, `test_unknown_type.c`.
 
 ---
 
@@ -268,8 +267,8 @@ Named constants (not policy): `RV2_DAYS_PER_YEAR` 365.25, `RV2_SECONDS_PER_DAY` 
 - **Decision log:** every decision is logged with all intermediate values (`[RV2] ev=... rho=... mode=...`). The
   engine never logs key material.
 
-**Go deeper:** `docs/risk_v2/ONBOARDING_RISK_MODEL.md` (from zero), `REQUIREMENTS.md`, `STATUS.md`,
-`DECISIONS.md`, `risk_v2/README.md`, tools `rv2_explain`, `rv2_registry_report`, `rv2_replay`.
+**Go deeper:** `docs/risk_v2/REQUIREMENTS.md`, `STATUS.md`,
+`risk_v2/README.md`, tools `rv2_explain`, `rv2_registry_report`, `rv2_replay`.
 
 ---
 
@@ -323,8 +322,7 @@ to start → JEV down (see below)**; 2 bad input, 4 H-strict stop, 6 invalid JEV
 | `pq` | **PQ for now**: PQ-required (escalates the session), accepted | stays queued; registry updated when JEV is back (the mode never goes down) |
 | `hold` | parked, no data | retried until JEV answers, then rho decides this same stream |
 
-**Go deeper:** `docs/risk_v2/PHASE_7_PROPOSAL.md`, `docs/risk_v2/design/JEV_ONBOARDING.md`,
-`tools/risk_v2/jev/RUN_TOMORROW.md` (how to run against the real model), `S4_ATTACK_TREE.md` (attacks on this path).
+**Go deeper:** `docs/risk_v2/RESULTS.md` (the real-model evaluation), `docs/risk_v2/S4_ATTACK_TREE.md` (attacks on this path).
 
 ---
 
@@ -421,7 +419,7 @@ Keccak; switch back after a `grace` period; keep at least a `dwell` time between
 `scripts/fpga_swap.sh aes|keccak`; state file `hal/fpga_state.h`.
 
 **Combined bitstream** (`PQ_BOARD=pynqz2` or `kr260_combined`, state `combined`): both engines are in the PL at once, so the gateway attaches both and does not switch;
-`--fpga-swap` is refused on a combined board. See `docs/fpga_swap_board_hang.md` ("Combined bitstream").
+`--fpga-swap` is refused on a combined board.
 AES-GCM records go to the hardware **by default** here (Keccak always did); `--aes-sw` keeps them in software for "FPGA off" runs, `--aes-hw`
 still forces the hardware on (any design). No state file, a single design or a non-combined preset: software unless `--aes-hw`, as before.
 The gateway prints one start-up line with the choice and why, e.g.
@@ -558,7 +556,7 @@ is never a result.
   4 unit + 1 crypto tests that fail are this one case and stay failing until the data owner decides, then update the
   expectation **or** the label, never both); D-3 (7 empty label combinations; `tests/risk_v2/fixtures/registry_full_grid.json`
   covers all 24 for testing without touching the catalogue); D-5 (`y` = 0); D-6 (horizon sources); D-7 (key age: dropped, no age limit);
-  D-8 (pure vs hybrid "PQ"); 7 label disagreements; 3 Unsure types; S3 authorship. See `docs/risk_v2/STATE.md`, `DECISIONS.md`.
+  D-8 (pure vs hybrid "PQ"); 7 label disagreements; 3 Unsure types; S3 authorship.
   `policy.json` itself is hash-frozen for the JEV evaluation (`frozen.json`), so its `_notes` were not edited; the new
   fields are documented here.
 
@@ -783,7 +781,7 @@ then start the gateway in mode A. Full steps and the error table: `docs/esp32_pq
 1. Load the designs once: `docs/BOARD_BRINGUP.md` (AES-GCM, stage 2 with DMA) and `hal/keccak/QUICKSTART.md`
    (`sudo sh hal/keccak/board/setup_on_board.sh /tmp/keccak`). Then install AES-GCM as the xmutil app `aes`, so its
    overlay sets the 100 MHz PL clock it needs: `sudo sh hal/board/setup_aes_on_board.sh`
-   (see `docs/fpga_swap_board_hang.md`). Check: `sudo scripts/fpga_swap.sh status`.
+   Check: `sudo scripts/fpga_swap.sh status`.
 2. Self-checks: `sudo tools/run_hw_checks.sh`, and the Keccak stages `sudo ./keccak_board_test`.
 3. Run the gateway with `--aes-hw` (records on the accelerator) and, with the single-design bitstreams, `--fpga-swap`
    (switch AES ↔ Keccak around PQ handshakes; `/fpga` in the console shows the state). Without `--aes-hw` records are

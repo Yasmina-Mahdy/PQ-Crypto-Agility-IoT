@@ -1,7 +1,7 @@
 /**
  * test_multi_session.c — many sessions on many threads share the ONE AES-GCM accelerator
  *
- * Contract under test (docs/hal_audit.md, F3): a session_ctx_t is used by one thread at a time; here exactly one
+ * Contract under test : a session_ctx_t is used by one thread at a time; here exactly one
  * thread per session, and that thread does both encrypt and decrypt for it (enc and dec use the same key/IV seed).
  * Different sessions run on different threads and have different keys.
  *

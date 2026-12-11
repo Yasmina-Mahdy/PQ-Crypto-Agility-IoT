@@ -30,7 +30,7 @@
 #   Run the 19 Nov smoke test style checks with PQ_BOARD=pynqz2 if any test touches hardware; these tests do not.
 #   Verified on the PC only (HAL_OPENSSL=0 and 1 against extern/libsodium + extern/liboqs, see docs/PYNQ_BUILD.md);
 #   NOT verified on the board.
-# Core is portable C11 (no gnu extensions); root repo uses gnu11 (see docs/risk_v2/REPO_MAP.md).
+# Core is portable C11 (no gnu extensions); root repo uses gnu11.
 CC      ?= cc
 CFLAGS  ?= -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -O1 -D_FILE_OFFSET_BITS=64
 ROOT    := ..

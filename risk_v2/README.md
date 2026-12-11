@@ -13,7 +13,7 @@ Per data stream, decides classical X25519 or post-quantum ML-KEM-768 for the ses
 | `src/adapters`, `optional/` | files, system clock, pthread mutex, the JEV labelling adapter (`rv2_label`); Ed25519 manifest check via the repo's Crypto API |
 | `tools/` | `rv2_explain`, `rv2_registry_report`, `rv2_manifest_tool`, `rv2_replay` |
 | `../tests/risk_v2`, `../tools/risk_v2` | tests and verification scripts |
-| `../docs/risk_v2` | `STATE.md` (start here), `STATUS.md` (tracker), `DECISIONS.md`, `PROTOCOL_5A.md`, phase reports |
+| `../docs/risk_v2` | `GATEWAY_INTEGRATION.md` (start here), `NEGOTIATION_PROTOCOL_OVERVIEW.md`, `REQUIREMENTS.md`, `STATUS.md` (tracker), `RESULTS.md` |
 
 ## Build and test
 ```
@@ -27,4 +27,4 @@ make -C risk_v2 tool-replay && risk_v2/build/rv2_replay     # hospital trace eva
 `apps/gateway.c` and `apps/server.c` always link this library (`make gateway server`). How the gateway uses it: `docs/risk_v2/GATEWAY_INTEGRATION.md`.
 
 ## Not done
-See `docs/risk_v2/STATE.md`: two-session gateway for the relay (RELAY-1), device firmware stream layer (WIRE-6), FR-9 old-context binding. The manifest is bound to the certificate by name (DECISIONS.md). Deferred: IF-11, NFR-1, NFR-2, T-25..T-28. Later: FR-14, L-1..L-10.
+Open items: two-session gateway for the relay (RELAY-1), device firmware stream layer (WIRE-6), FR-9 old-context binding. The manifest is bound to the certificate by name. Deferred: IF-11, NFR-1, NFR-2, T-25..T-28. Later: FR-14, L-1..L-10.
