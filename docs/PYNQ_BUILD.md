@@ -53,8 +53,8 @@ make gateway server \
 Why each variable (all read from the Makefile):
 - `HAL_OPENSSL=1`: set explicitly (default `auto` probes `<openssl/evp.h>`). Adds `-DHAL_SW_AES_OPENSSL` to `CFLAGS` and
   `hal/aes_gcm_sw_openssl.c` to `HAL_SRCS` (Makefile lines 49-59). `-lcrypto` is already in `LDFLAGS`.
-- `KECCAK_HW`: not set, so the Makefile default `KECCAK_HW=1` applies (`-DUSE_KECCAK_HW`, the `hal_keccak/*` sources). Add
-  `KECCAK_HW=0` only for a software-only binary: no `-DUSE_KECCAK_HW`, no `hal_keccak/*` sources; `gateway.c` and `server.c`
+- `KECCAK_HW`: not set, so the Makefile default `KECCAK_HW=1` applies (`-DUSE_KECCAK_HW`, the `hal/keccak/*` sources). Add
+  `KECCAK_HW=0` only for a software-only binary: no `-DUSE_KECCAK_HW`, no `hal/keccak/*` sources; `gateway.c` and `server.c`
   guard all Keccak code with `#ifdef USE_KECCAK_HW`, so that build is supported too.
 - `SODIUM_INC/SODIUM_LIB/OQS_INC/OQS_LIB`: the defaults point into `extern/` (lines 2-5), which does not exist on the board.
   `LIBDIRS`, `INCLUDES` and `SERVER_INCLUDES` are built from them.

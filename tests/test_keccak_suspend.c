@@ -1,6 +1,6 @@
 /**
  * test_keccak_suspend.c - hal_keccak_hw_suspend / hal_keccak_hw_resume / maybe_reenable never unmap the Keccak
- * registers under a job in flight. The REAL driver (hal_keccak/keccak_hw.c, no -DKECCAK_SIM) runs against a fake
+ * registers under a job in flight. The REAL driver (hal/keccak/keccak_hw.c, no -DKECCAK_SIM) runs against a fake
  * register window: open("/dev/mem") and mmap/munmap are replaced here, the "registers" are plain memory, munmap calls
  * are counted. hal_keccak.c is #included so the test can read and set its static state (g_suspended, g_hw_ok ...).
  *
@@ -22,7 +22,7 @@
 #include <sys/mman.h>
 #include <sys/syscall.h>
 #include "board_config.h"
-#include "../hal_keccak/hal_keccak.c"          /* static state visible to the test; keccak_hw.c / keccak_sw.c are linked */
+#include "../hal/keccak/hal_keccak.c"          /* static state visible to the test; keccak_hw.c / keccak_sw.c are linked */
 
 static int tests_run, tests_passed;
 #define CHECK(label, expr) do { tests_run++; if (expr) { tests_passed++; printf("  PASS  %s\n", label); } \

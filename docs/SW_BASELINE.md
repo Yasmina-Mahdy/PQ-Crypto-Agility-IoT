@@ -17,7 +17,7 @@ Baseline = the same plain-software reference on both boards.
 | OpenSSL 3.5.5 | **software AES-256-GCM** (the Crypto API and the HAL's software backend) | `OPENSSL_armcap=0x1` = NEON only | set + verified at process start (below) |
 | liboqs 0.15.0 | ML-KEM-768, ML-DSA-65 | NEON on; ARM AES / SHA2 / SHA3 instructions off; no OpenSSL | `tools/build_liboqs.sh`: `OQS_DIST_BUILD=OFF`, `OQS_USE_ARM_NEON_INSTRUCTIONS=ON`, `OQS_USE_ARM_{AES,SHA2,SHA3}_INSTRUCTIONS=OFF`, `OQS_USE_OPENSSL=OFF` |
 | libsodium | HKDF-SHA256, X25519, Ed25519, randombytes | none needed: these paths are portable C | audit below; its AES-GCM is **not called** any more |
-| our software Keccak (`hal_keccak/keccak_sw.c`) | SHA3/SHAKE reference | none needed: plain C, no intrinsics, no asm | audit below |
+| our software Keccak (`hal/keccak/keccak_sw.c`) | SHA3/SHAKE reference | none needed: plain C, no intrinsics, no asm | audit below |
 | wolfSSL | ESP32 / `crypto_api_wolf.c` only, not the gateway | not part of this baseline | - |
 
 Crypto API change: AES-GCM was libsodium's (AES-NI / ARM crypto where the CPU has them; OpenSSL only on a CPU without AES). Now
@@ -75,7 +75,7 @@ Note: `tools/build_deps_armv7.sh` (older) uses `PQ_DEPS=~/pq-deps/armv7` *includ
    `vsha*`, `veor3q`, `vrax1`): the AES-256-GCM implementation (`crypto_aead/aes256gcm/armcrypto`) and a SHA-3 `keccak1600_armsha3`;
    both are runtime-dispatched on `has_armcrypto`. The code paths we use (HKDF-SHA256, SHA-512 inside Ed25519, X25519, `sodium_memzero`) are portable C. The
    `extern/libsodium` submodule (1.0.23 dev) additionally has AEGIS, ipcrypt and an ARM SHA-256 (`crypto_hash/sha256/cp`), but compiled only under
-   `__ARM_FEATURE_SHA2`, which the default `gcc -O2` on aarch64 does not define. `hal_keccak/keccak_sw.c` has no intrinsics and no
+   `__ARM_FEATURE_SHA2`, which the default `gcc -O2` on aarch64 does not define. `hal/keccak/keccak_sw.c` has no intrinsics and no
    inline asm. The baseline AES path does not call libsodium's AES-GCM at all.
 2. **Binary.** `tools/check_no_cpu_crypto.sh [--allow REGEX] FILE...` disassembles an archive, object or executable and lists
    every object member / function that contains a dedicated crypto instruction (ARM: `aese aesd aesmc pmull sha1* sha256* sha512*

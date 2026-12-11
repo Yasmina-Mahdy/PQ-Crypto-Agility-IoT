@@ -1,10 +1,10 @@
 /**
- * test_keccak_irq.c - the Keccak driver's interrupt-driven completion (hal_keccak/keccak_hw.c, the REAL driver, no
+ * test_keccak_irq.c - the Keccak driver's interrupt-driven completion (hal/keccak/keccak_hw.c, the REAL driver, no
  * -DKECCAK_SIM) against a fake register window (open("/dev/mem") and mmap replaced, plain memory) and a fake UIO
  * device (fake_uio.h); plus, in the same process, the fake AES DMA (aes_gcm_dma.c built with -DAES_GCM_HW_SIM and
  * #included here) for the two-engines-at-once test.
  *   (a) normal  (b) fast  (c) lost wakeup  (d) missed interrupt  (e) stuck -> KECCAK_E_TIMEOUT, software fallback,
- *   failure recorded by hal_keccak  (f) back to back  (g) AES and Keccak waiting at the same time, own UIO each
+ *   failure recorded by hal/keccak  (f) back to back  (g) AES and Keccak waiting at the same time, own UIO each
  *   plus: polling is still the default (no IrqEn, UIO untouched), no UIO device -> KECCAK_E_NODEV / polling
  * Results are compared with keccak_sw_hash.
  */
@@ -25,7 +25,7 @@
 #include "board_config.h"
 #define AES_GCM_HW_SIM 1
 #include "../hal/aes_gcm_dma.c"                 /* the AES DMA code in simulation (its sim hooks are in fake_aes_dma.h) */
-#include "../hal_keccak/hal_keccak.c"           /* static state visible; keccak_hw.c / keccak_sw.c are linked */
+#include "../hal/keccak/hal_keccak.c"           /* static state visible; keccak_hw.c / keccak_sw.c are linked */
 
 static int tests_run, tests_passed;
 #define CHECK(label, expr) do { tests_run++; if (expr) { tests_passed++; printf("  PASS  %s\n", label); } \
@@ -228,7 +228,7 @@ int main(void) {
         w1c_stop();
         hal_keccak_get_stats(&ks);
         CHECK("hal_keccak_hash with the stuck engine: returns 0 with the correct hash (software)", hr == 0 && hash_matches(h));
-        CHECK("  ...failure recorded by hal_keccak (hw_fail 1, sw_calls 1, consecutive failures 1)", ks.hw_fail == 1 && ks.sw_calls == 1 && LD(g_fail_run) == 1);
+        CHECK("  ...failure recorded by hal/keccak (hw_fail 1, sw_calls 1, consecutive failures 1)", ks.hw_fail == 1 && ks.sw_calls == 1 && LD(g_fail_run) == 1);
         world_end();
     }
 

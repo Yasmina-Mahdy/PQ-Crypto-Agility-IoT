@@ -24,7 +24,7 @@ job in `aes_gcm_dma.c`) and Keccak (`irq_clear_ioc`, set in `irq_get` in `keccak
    the engine clears IOC itself, and the next job's `dma_irq_arm` clears it again before re-enabling.
 5. Timeout = 20 ms floor + 1 ms per KB of job (`PQ_IRQ_TIMEOUT_FLOOR_MS`; 1 MB/s assumed worst case, the engines do 100+ MB/s). On timeout the
    status is read once: done = a **missed interrupt** (counted, result correct); not done = hardware failure: AES returns
-   `CRYPTO_ERR_BACKEND` (hal.c: software fallback + the re-probe backoff of commit 5612876), Keccak returns `KECCAK_E_TIMEOUT` (hal_keccak
+   `CRYPTO_ERR_BACKEND` (hal.c: software fallback + the re-probe backoff of commit 5612876), Keccak returns `KECCAK_E_TIMEOUT` (hal/keccak
    `hw_failed`: software fallback, consecutive-failure counter, `maybe_reenable`).
 
 ## Enabling (runtime environment options, like AES_GCM_DMA_CACHED / AES_GCM_REPROBE)

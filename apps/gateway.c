@@ -112,9 +112,9 @@
 #include "session-management/protocol.h"
 #include "Crypto/include/crypto_api.h"
 #ifdef USE_KECCAK_HW
-#include "hal_keccak/oqs_sha3_hw.h"
-#include "hal_keccak/hal_keccak.h"
-#include "hal_keccak/keccak_hw.h"
+#include "hal/keccak/oqs_sha3_hw.h"
+#include "hal/keccak/hal_keccak.h"
+#include "hal/keccak/keccak_hw.h"
 #endif
 #include "hal/hal.h"
 #include "hal/fpga_state.h"

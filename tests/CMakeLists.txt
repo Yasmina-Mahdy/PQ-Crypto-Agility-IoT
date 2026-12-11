@@ -99,44 +99,44 @@ target_include_directories(test_board_config PRIVATE ${CMAKE_SOURCE_DIR}/hal ${S
 target_link_libraries(test_board_config PRIVATE Threads::Threads)
 add_test(NAME test_board_config COMMAND test_board_config)
 
-# Keccak driver (the REAL hal_keccak/keccak_hw.c, no -DKECCAK_SIM) against fake hardware: open("/dev/mem") and mmap are
+# Keccak driver (the REAL hal/keccak/keccak_hw.c, no -DKECCAK_SIM) against fake hardware: open("/dev/mem") and mmap are
 # replaced inside the test, so no register or device is touched. Board config addresses, refusal for an unset board,
 # no *_MSB writes at 32-bit DMA width, env overrides, buffer name. FORTIFY is off so open() is not redirected.
-add_executable(test_keccak_board test_keccak_board.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_hw.c)
+add_executable(test_keccak_board test_keccak_board.c ${CMAKE_SOURCE_DIR}/hal/keccak/keccak_hw.c)
 target_compile_options(test_keccak_board PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
-target_include_directories(test_keccak_board PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak)
+target_include_directories(test_keccak_board PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal/keccak)
 target_link_libraries(test_keccak_board PRIVATE Threads::Threads)
 add_test(NAME test_keccak_board COMMAND test_keccak_board)
 
 # Keccak suspend/resume/re-probe never unmap the register window under a job in flight (real driver, fake window;
 # hal_keccak.c is #included so the test can read its static state). FORTIFY off so open() is not redirected.
-add_executable(test_keccak_suspend test_keccak_suspend.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_hw.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_sw.c)
+add_executable(test_keccak_suspend test_keccak_suspend.c ${CMAKE_SOURCE_DIR}/hal/keccak/keccak_hw.c ${CMAKE_SOURCE_DIR}/hal/keccak/keccak_sw.c)
 target_compile_options(test_keccak_suspend PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
-target_include_directories(test_keccak_suspend PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak)
+target_include_directories(test_keccak_suspend PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal/keccak)
 target_link_libraries(test_keccak_suspend PRIVATE Threads::Threads)
 add_test(NAME test_keccak_suspend COMMAND test_keccak_suspend)
 
 # Keccak ID / VERSION classify and core soft reset (gating, timeout, recovery order); keccak_hw.c is #included, plain-memory registers + a bus thread
-add_executable(test_keccak_sreset test_keccak_sreset.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_sw.c)
+add_executable(test_keccak_sreset test_keccak_sreset.c ${CMAKE_SOURCE_DIR}/hal/keccak/keccak_sw.c)
 target_compile_options(test_keccak_sreset PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
-target_include_directories(test_keccak_sreset PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak)
+target_include_directories(test_keccak_sreset PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal/keccak)
 target_link_libraries(test_keccak_sreset PRIVATE Threads::Threads)
 add_test(NAME test_keccak_sreset COMMAND test_keccak_sreset)
 
 # Keccak cached DMA buffer mode (cache clean/invalidate, memcpy, board default, fallbacks) and the board-config size threshold: the REAL
 # keccak_hw.c / hal_keccak.c #included against a fake engine, a fake cache (CPU view vs DRAM) and a fake /sys/class/u-dma-buf tree; hashes
 # for every size 0..5000 and all six modes against OpenSSL.
-add_executable(test_keccak_dma_cached test_keccak_dma_cached.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_sw.c)
+add_executable(test_keccak_dma_cached test_keccak_dma_cached.c ${CMAKE_SOURCE_DIR}/hal/keccak/keccak_sw.c)
 target_compile_options(test_keccak_dma_cached PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
-target_include_directories(test_keccak_dma_cached PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak)
+target_include_directories(test_keccak_dma_cached PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal/keccak)
 target_link_libraries(test_keccak_dma_cached PRIVATE OpenSSL::Crypto Threads::Threads)
 add_test(NAME test_keccak_dma_cached COMMAND test_keccak_dma_cached)
 
 # Keccak memory poll (result marker instead of DMASR reads), arm ahead, wait default; the real keccak_hw.c / hal_keccak.c #included against a stricter fake
 # engine (reset disarms S2MM, armed length must match, short / stuck results) and a fake cache.
-add_executable(test_keccak_fastpath test_keccak_fastpath.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_sw.c)
+add_executable(test_keccak_fastpath test_keccak_fastpath.c ${CMAKE_SOURCE_DIR}/hal/keccak/keccak_sw.c)
 target_compile_options(test_keccak_fastpath PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
-target_include_directories(test_keccak_fastpath PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak)
+target_include_directories(test_keccak_fastpath PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal/keccak)
 target_link_libraries(test_keccak_fastpath PRIVATE OpenSSL::Crypto Threads::Threads)
 add_test(NAME test_keccak_fastpath COMMAND test_keccak_fastpath)
 
@@ -144,9 +144,9 @@ add_test(NAME test_keccak_fastpath COMMAND test_keccak_fastpath)
 # hal.c + the real AES DMA backend (aes_gcm_dma.c #included, fake accelerator) and hal_keccak.c over the Keccak host simulation.
 add_executable(test_lifetime_lock test_lifetime_lock.c
     ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c
-    ${CMAKE_SOURCE_DIR}/hal_keccak/hal_keccak.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_hw.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_sw.c)
+    ${CMAKE_SOURCE_DIR}/hal/keccak/hal_keccak.c ${CMAKE_SOURCE_DIR}/hal/keccak/keccak_hw.c ${CMAKE_SOURCE_DIR}/hal/keccak/keccak_sw.c)
 target_compile_definitions(test_lifetime_lock PRIVATE KECCAK_SIM)
-target_include_directories(test_lifetime_lock PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak ${SODIUM_INC})
+target_include_directories(test_lifetime_lock PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal/keccak ${SODIUM_INC})
 target_link_libraries(test_lifetime_lock PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
 add_test(NAME test_lifetime_lock COMMAND test_lifetime_lock)
 
@@ -157,9 +157,9 @@ add_library(lbr_aes_dma_sim OBJECT ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c)
 target_compile_definitions(lbr_aes_dma_sim PRIVATE AES_GCM_HW_SIM=1)
 target_include_directories(lbr_aes_dma_sim PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM_INC})
 add_executable(test_lock_before_reset test_lock_before_reset.c $<TARGET_OBJECTS:lbr_aes_dma_sim>
-    ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_sw.c)
+    ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c ${CMAKE_SOURCE_DIR}/hal/keccak/keccak_sw.c)
 target_compile_options(test_lock_before_reset PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
-target_include_directories(test_lock_before_reset PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak ${SODIUM_INC})
+target_include_directories(test_lock_before_reset PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal/keccak ${SODIUM_INC})
 target_link_libraries(test_lock_before_reset PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
 add_test(NAME test_lock_before_reset COMMAND test_lock_before_reset)
 
@@ -212,9 +212,9 @@ add_test(NAME test_wakelat_sched COMMAND wakelat --sched-only --n 100)
 # combined presets (kr260_combined, pynqz2) attach as before. FORTIFY off so open() is not redirected.
 add_executable(test_state_preset_guard test_state_preset_guard.c
     ${CMAKE_SOURCE_DIR}/hal/hal.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_dma.c
-    ${CMAKE_SOURCE_DIR}/hal_keccak/hal_keccak.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_hw.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_sw.c)
+    ${CMAKE_SOURCE_DIR}/hal/keccak/hal_keccak.c ${CMAKE_SOURCE_DIR}/hal/keccak/keccak_hw.c ${CMAKE_SOURCE_DIR}/hal/keccak/keccak_sw.c)
 target_compile_options(test_state_preset_guard PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
-target_include_directories(test_state_preset_guard PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak
+target_include_directories(test_state_preset_guard PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal/keccak
     ${CMAKE_SOURCE_DIR}/session-management ${CMAKE_SOURCE_DIR}/Crypto/include ${SODIUM_INC})
 target_link_libraries(test_state_preset_guard PRIVATE ${SODIUM_A} Threads::Threads)
 add_test(NAME test_state_preset_guard COMMAND test_state_preset_guard)
@@ -236,12 +236,12 @@ add_test(NAME test_dma_cached_mode COMMAND test_dma_cached_mode)
 # Register-offset bounds check (hal/reg_guard.h): a bad offset never reaches the hardware (the cores repeat their register map across the window)
 add_executable(test_reg_bounds test_reg_bounds.c)
 target_compile_options(test_reg_bounds PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
-target_include_directories(test_reg_bounds PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak ${SODIUM_INC})
+target_include_directories(test_reg_bounds PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal/keccak ${SODIUM_INC})
 target_link_libraries(test_reg_bounds PRIVATE Threads::Threads)
 add_test(NAME test_reg_bounds COMMAND test_reg_bounds)
 add_executable(test_reg_bounds_keccak test_reg_bounds_keccak.c)
 target_compile_options(test_reg_bounds_keccak PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
-target_include_directories(test_reg_bounds_keccak PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak)
+target_include_directories(test_reg_bounds_keccak PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal/keccak)
 target_link_libraries(test_reg_bounds_keccak PRIVATE Threads::Threads)
 add_test(NAME test_reg_bounds_keccak COMMAND test_reg_bounds_keccak)
 add_executable(test_reg_bounds_hw test_reg_bounds_hw.c)
@@ -257,9 +257,9 @@ target_include_directories(test_dma_buf PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM
 target_link_libraries(test_dma_buf PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
 add_test(NAME test_dma_buf COMMAND test_dma_buf)
 
-add_executable(test_keccak_irq test_keccak_irq.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_hw.c ${CMAKE_SOURCE_DIR}/hal_keccak/keccak_sw.c)
+add_executable(test_keccak_irq test_keccak_irq.c ${CMAKE_SOURCE_DIR}/hal/keccak/keccak_hw.c ${CMAKE_SOURCE_DIR}/hal/keccak/keccak_sw.c)
 target_compile_options(test_keccak_irq PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0)
-target_include_directories(test_keccak_irq PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal_keccak ${SODIUM_INC})
+target_include_directories(test_keccak_irq PRIVATE ${CMAKE_SOURCE_DIR}/hal ${CMAKE_SOURCE_DIR}/hal/keccak ${SODIUM_INC})
 target_link_libraries(test_keccak_irq PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
 add_test(NAME test_keccak_irq COMMAND test_keccak_irq)
 
@@ -294,7 +294,7 @@ add_test(NAME test_multi_session COMMAND test_multi_session)
 
 # Keccak: host simulation (-DKECCAK_SIM keeps the real mutex + flock), checked against OpenSSL's SHA-3/SHAKE.
 find_package(OpenSSL REQUIRED)
-set(KECCAK_DIR ${CMAKE_SOURCE_DIR}/hal_keccak)
+set(KECCAK_DIR ${CMAKE_SOURCE_DIR}/hal/keccak)
 set(KECCAK_SIM_SRCS ${KECCAK_DIR}/hal_keccak.c ${KECCAK_DIR}/keccak_hw.c ${KECCAK_DIR}/keccak_sw.c)
 add_executable(test_multi_session_keccak test_multi_session_keccak.c ${KECCAK_SIM_SRCS})
 target_compile_definitions(test_multi_session_keccak PRIVATE KECCAK_SIM)

@@ -381,7 +381,7 @@ static int kec_hw_probe_once(void) {
     }
     g_kec_ok = 1; return 1;
 }
-static int kec_sw_avail(char *why, size_t n, char *d, size_t dn) { (void)why; (void)n; snprintf(d, dn, "hal_keccak/keccak_sw.c portable sponge"); return 1; }
+static int kec_sw_avail(char *why, size_t n, char *d, size_t dn) { (void)why; (void)n; snprintf(d, dn, "hal/keccak/keccak_sw.c portable sponge"); return 1; }
 static int kec_ossl_avail(char *why, size_t n, char *d, size_t dn) { (void)why; (void)n; snprintf(d, dn, "%s EVP SHA3 (extra software reference)", OpenSSL_version(OPENSSL_VERSION)); return 1; }
 static int kec_hw_avail(char *why, size_t n, char *d, size_t dn) {
     const pq_board_t *bd = pq_board_get();
@@ -424,7 +424,7 @@ static int pq_avail(const char *name, char *why, size_t n, char *d, size_t dn) {
 #ifdef HAVE_OQS
     snprintf(d, dn, "liboqs %s", OQS_VERSION_TEXT);
     if (!strcmp(name, "liboqs_sw") || !strcmp(name, "liboqs_sw_accel")) return 1;   /* _accel: run from the second binary built with the default liboqs */
-    /* hardware on: liboqs SHA-3 callbacks routed to the Keccak HAL (hal_keccak/oqs_sha3_hw.c) */
+    /* hardware on: liboqs SHA-3 callbacks routed to the Keccak HAL (hal/keccak/oqs_sha3_hw.c) */
     snprintf(d, dn, "liboqs %s + Keccak HAL SHA-3 callbacks", OQS_VERSION_TEXT);
 #ifdef HAVE_OQS_SHA3_CB
     if (!kec_hw_probe_once()) { snprintf(why, n, "hardware-on needs the Keccak hardware: %s", g_kec_why); return 0; }

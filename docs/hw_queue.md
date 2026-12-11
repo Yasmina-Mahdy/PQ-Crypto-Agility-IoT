@@ -1,7 +1,7 @@
 # Bounded-wait hardware queue (both engines)
 
 Before: a call that found its accelerator busy went to software at once, so with many sessions the hardware served only a
-minority of calls. Now (`hal/hw_queue.h`, used by `hal/hal.c` for AES-GCM and `hal_keccak/hal_keccak.c` for Keccak):
+minority of calls. Now (`hal/hw_queue.h`, used by `hal/hal.c` for AES-GCM and `hal/keccak/hal_keccak.c` for Keccak):
 
 | situation | served by |
 |---|---|

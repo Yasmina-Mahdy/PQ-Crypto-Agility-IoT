@@ -1,5 +1,5 @@
 /**
- * test_reg_bounds_keccak.c - register-offset bounds check in the Keccak driver (hal_keccak/keccak_hw.c, #included). The Keccak core repeats its
+ * test_reg_bounds_keccak.c - register-offset bounds check in the Keccak driver (hal/keccak/keccak_hw.c, #included). The Keccak core repeats its
  * register map every 0x20 bytes (the AXI DMA block is 0x60), so a bad offset would silently hit a real register (0x30 aliases CTRL 0x10:
  * a stray soft reset). Fake /dev/mem windows of plain memory pre-filled with sentinels make "the aliased register was touched" visible.
  * Refused offsets: read 0xFFFFFFFF, write dropped, one log line, counter. Valid offsets are unchanged.
@@ -12,7 +12,7 @@
 #include <sys/mman.h>
 #include <sys/syscall.h>
 #include <unistd.h>
-#include "../hal_keccak/keccak_hw.c"
+#include "../hal/keccak/keccak_hw.c"
 
 static int tests_run, tests_passed;
 #define CHECK(label, expr) do { tests_run++; if (expr) { tests_passed++; printf("  PASS  %s\n", label); } \
@@ -67,7 +67,7 @@ int main(void) {
     t = cap_stop();
     CHECK("bad core offsets (0x30 = alias of CTRL, 0x20, unaligned 0x0D): writes never reach the window (sentinels intact, CTRL untouched)",
           W_IP[KECCAK_REG_CTRL >> 2] == (0xA5000000u | (KECCAK_REG_CTRL >> 2)) && W_IP[0x30 >> 2] == (0xA5000000u | (0x30 >> 2)) && W_IP[KECCAK_CORE_WINDOW >> 2] == (0xA5000000u | (KECCAK_CORE_WINDOW >> 2)) && W_IP[0x0D >> 2] == 0x1234 /* SCRATCH, as written above, not 0xDEAD */);
-    CHECK("  ...reads return 0xFFFFFFFF; all 6 counted; the message is printed once", r1 == 0xFFFFFFFFu && r2 == 0xFFFFFFFFu && r3 == 0xFFFFFFFFu && keccak_hw_reg_bad_count() == 6 && count_of(t, "register offset") == 1 && strstr(t, "hal_keccak core"));
+    CHECK("  ...reads return 0xFFFFFFFF; all 6 counted; the message is printed once", r1 == 0xFFFFFFFFu && r2 == 0xFFFFFFFFu && r3 == 0xFFFFFFFFu && keccak_hw_reg_bad_count() == 6 && count_of(t, "register offset") == 1 && strstr(t, "hal/keccak core"));
     unsigned long kb = keccak_hw_reg_bad_count();
     keccak_hw_reg_write(0, DMA_S2MM_LENGTH, 0x77);
     CHECK("valid DMA offset (S2MM_LENGTH 0x58) written", W_DMA[DMA_S2MM_LENGTH >> 2] == 0x77 && keccak_hw_reg_bad_count() == kb);

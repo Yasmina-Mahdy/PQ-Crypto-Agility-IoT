@@ -28,14 +28,14 @@ trust/generated/
 /rv2_manifest_tool
 /device_pc
 # Keccak HAL test programs (built on the board)
-hal_keccak/keccak_board_test
-hal_keccak/keccak_board_test_sim
-hal_keccak/keccak_nist_test
-hal_keccak/keccak_oqs_test
-hal_keccak/keccak_oqs_test_sim
-hal_keccak/keccak_oqs_bench
-hal_keccak/keccak_dma_diag
-hal_keccak/keccak_sw_test
+hal/keccak/keccak_board_test
+hal/keccak/keccak_board_test_sim
+hal/keccak/keccak_nist_test
+hal/keccak/keccak_oqs_test
+hal/keccak/keccak_oqs_test_sim
+hal/keccak/keccak_oqs_bench
+hal/keccak/keccak_dma_diag
+hal/keccak/keccak_sw_test
 
 
 # Editor files
@@ -72,10 +72,10 @@ bench/bench_sw
 bench/bench_noaccel
 
 # golden model build outputs
-golden/aes_test
-golden/gcm_test
-golden/aes_vector_dump
-golden/verify_vs_libsodium
+fpga/golden/aes_test
+fpga/golden/gcm_test
+fpga/golden/aes_vector_dump
+fpga/golden/verify_vs_libsodium
 bench/bench_hw_backends
 bench/bench_dma_phases
 /server_store
@@ -89,7 +89,7 @@ __pycache__/
 .DS_Store
 .idea/
 .claude/
-golden/aes_test
-golden/aes_vector_dump
-golden/gcm_test
+fpga/golden/aes_test
+fpga/golden/aes_vector_dump
+fpga/golden/gcm_test
 /test_risk

@@ -92,7 +92,7 @@
 #include "session-management/protocol.h"
 #include "Crypto/include/crypto_api.h"
 #ifdef USE_KECCAK_HW
-#include "hal_keccak/oqs_sha3_hw.h"
+#include "hal/keccak/oqs_sha3_hw.h"
 #endif
 #include "session-management/net_utils.h"
 #include "session-management/data_channel.h"

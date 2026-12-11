@@ -143,7 +143,7 @@
 #define PQ_HWQ_CFG(P, E) { PQ_HWQ_##P##_##E##_MIN_BYTES, PQ_HWQ_##P##_##E##_HW_FIXED_NS, PQ_HWQ_##P##_##E##_HW_NS_PER_KIB, \
                            PQ_HWQ_##P##_##E##_SW_FIXED_NS, PQ_HWQ_##P##_##E##_SW_NS_PER_KIB, PQ_HWQ_##P##_##E##_MAX_WAIT_US }
 
-/* Size below which hal_keccak serves a message in software on the kr260_combined preset. Set to the measured Keccak crossover
+/* Size below which hal/keccak serves a message in software on the kr260_combined preset. Set to the measured Keccak crossover
  * (288 B, tools/calibrate_thresholds.py on docs/hw_runs/2026-11-24_kr260_bench, lifetime lock + memory poll on; was 256 B, a hand-set
  * break-even, and 608 B before that; the same number as PQ_HWQ_KR260_COMBINED_KECCAK_MIN_BYTES, so the two cut-offs agree).
  * KECCAK_MIN_HW_BYTES=N overrides it at run time. */
@@ -180,7 +180,7 @@ typedef struct {
                                               * attributes, memcpy copies) unless KECCAK_DMA_CACHED says otherwise; 0 = uncached write-combine, as always */
     unsigned long small_uncached_below_bytes; /* cached DMA mode only: a message shorter than this goes through the UNCACHED alias of the DMA buffer,
                                               * so it needs no cache maintenance at all (hal/pq_percall.h). 0 = never. PLACEHOLDER, to be calibrated. */
-    unsigned long keccak_min_hw_bytes;       /* messages shorter than this go to software (hal_keccak); 0 = every message may use the FPGA.
+    unsigned long keccak_min_hw_bytes;       /* messages shorter than this go to software (hal/keccak); 0 = every message may use the FPGA.
                                               * KECCAK_MIN_HW_BYTES overrides it, "0" included. */
     pq_hwq_cfg_t  aes_q;           /* hardware queue settings per engine (PQ_HWQ_* above); all zero = not calibrated */
     pq_hwq_cfg_t  keccak_q;
@@ -198,9 +198,9 @@ typedef struct {
 
 /* KR260 = the default; every value is what the HAL used before this file existed.
  * fclk0: 100 MHz is the AES design's clock (the Keccak design runs at 250 MHz in its own
- * bitstream). Keccak buffer: udmabuf0 as in hal_keccak (the combined design moves it to udmabuf1). */
+ * bitstream). Keccak buffer: udmabuf0 as in hal/keccak (the combined design moves it to udmabuf1). */
 static const pq_board_t PQ_BOARD_KR260  = { "kr260",  0xA0000000UL, 0xA0010000UL, "udmabuf0", "udmabuf0", 64, 100,
-                                          /* Keccak: the values hal_keccak/keccak_regs.h always had (KECCAK_*_BASE_DEFAULT) */
+                                          /* Keccak: the values hal/keccak/keccak_regs.h always had (KECCAK_*_BASE_DEFAULT) */
                                           0xA0000000UL, 0xA0010000UL,
                                           /* UIO names the .dtbo must give its interrupt nodes (linux,uio-name); S2MM interrupt */
                                           "aes_dma", "keccak_dma", 0, 0,
@@ -382,7 +382,7 @@ static inline pq_id_class_t pq_aes_id_classify(uint32_t id)
     return PQ_ID_UNKNOWN;
 }
 
-/* ---- Keccak core ID register (hal_keccak/keccak_regs.h KECCAK_REG_ID): same classes and same warn-only rule as AES ---- */
+/* ---- Keccak core ID register (hal/keccak/keccak_regs.h KECCAK_REG_ID): same classes and same warn-only rule as AES ---- */
 #define PQ_KECCAK_ID_VALUE 0x4B454343u         /* "KECC"; keccak_hw.c asserts this equals KECCAK_ID_VALUE */
 static inline pq_id_class_t pq_keccak_id_classify(uint32_t id)
 {

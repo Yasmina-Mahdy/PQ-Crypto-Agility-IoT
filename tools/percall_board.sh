@@ -11,9 +11,9 @@ OUT="${OUT:-$REPO/docs/hw_runs/$(date +%Y%m%d)_percall}"
 SODIUM="${SODIUM_A:-$REPO/extern/libsodium/src/libsodium/.libs/libsodium.a}"
 mkdir -p "$OUT"
 echo "[percall] building into $OUT"
-gcc -O2 -Wall -pthread -I"$REPO/hal" -I"$REPO/hal_keccak" -I"$(dirname "$(dirname "$SODIUM")")/include" -o "$OUT/percall_bench" "$REPO/tools/percall_bench.c" \
+gcc -O2 -Wall -pthread -I"$REPO/hal" -I"$REPO/hal/keccak" -I"$(dirname "$(dirname "$SODIUM")")/include" -o "$OUT/percall_bench" "$REPO/tools/percall_bench.c" \
     "$REPO/hal/hal.c" "$REPO/hal/aes_gcm_sw.c" "$REPO/hal/aes_gcm_hw.c" "$REPO/hal/aes_gcm_dma.c" \
-    "$REPO/hal_keccak/keccak_hw.c" "$REPO/hal_keccak/hal_keccak.c" "$REPO/hal_keccak/keccak_sw.c" "$SODIUM" -lcrypto > "$OUT/build.log" 2>&1 || { cat "$OUT/build.log"; exit 1; }
+    "$REPO/hal/keccak/keccak_hw.c" "$REPO/hal/keccak/hal_keccak.c" "$REPO/hal/keccak/keccak_sw.c" "$SODIUM" -lcrypto > "$OUT/build.log" 2>&1 || { cat "$OUT/build.log"; exit 1; }
 { echo "# $(date -u)  git $(git -C "$REPO" rev-parse --short HEAD)  $(uname -a)";
   for f in /sys/kernel/debug/clk/pl0_ref/clk_rate /sys/kernel/debug/clk/pl1_ref/clk_rate /sys/class/u-dma-buf/udmabuf0/sync_mode /sys/class/u-dma-buf/udmabuf1/sync_mode; do
       echo "$f: $(cat $f 2>/dev/null || echo n/a)"; done; } > "$OUT/env.txt"

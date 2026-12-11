@@ -109,7 +109,7 @@ first one's. The silent wrong ciphertext is the worst outcome.
   It also reports the hardware share per N. A fallback to SW is expected under contention and is not a failure.
 
 ## Keccak accelerator: sharing between threads and processes (multi-session)
-The Keccak engine is a separate accelerator (own AXI DMA, own buffer, `hal_keccak/`). It was audited together with AES-GCM:
+The Keccak engine is a separate accelerator (own AXI DMA, own buffer, `hal/keccak/`). It was audited together with AES-GCM:
 - Before: `keccak_hw.c` had one in-process `pthread_mutex_t` (blocking). Nothing excluded a second **process**: two processes would
   each map `/dev/mem` and `/dev/udmabuf0` and drive the same DMA engine and buffer. `hal_keccak.c` also kept shared plain variables
   (`g_fail_run`, `g_warned`, `g_backend`, `g_last_probe`) that several threads write.
@@ -209,7 +209,7 @@ a real register: the defines in `aes_gcm_regs.h` and `keccak_regs.h` are exact.
   lengths afresh.
 - **Recovery after a failed or hung job**, in this order: (a) reset both DMA channels (DMACR bit 2 on MM2S and S2MM) and wait until each reads 0 (AES: 100 ms per channel;
   Keccak: `KECCAK_TIMEOUT_MS`, default 500), (b) clear the DMASR interrupt status of both channels (write 1 to clear; no UIO fd is written here, see `DMA_IRQ.md`),
-  (c) the core soft reset, only if gated in, polled until done, (d) then the existing re-probe (AES: `hal.c` backoff; Keccak: `hal_keccak` retry). DMA goes first because a
+  (c) the core soft reset, only if gated in, polled until done, (d) then the existing re-probe (AES: `hal.c` backoff; Keccak: `hal/keccak` retry). DMA goes first because a
   running DMA would feed old data into a freshly reset core. If a reset does not complete the job fails like any other hardware failure (AES: `CRYPTO_ERR_BACKEND`;
   Keccak: `KECCAK_E_SRESET` for the core, the job fails and the core stays marked dirty), so the software fallback, the failure counters and the backoff apply unchanged. If a
   DMA reset does not complete, the core is not reset.

@@ -3,7 +3,7 @@
 #
 #   scripts/fpga_swap.sh aes       AES-GCM (stage 2, with DMA): the xmutil app "aes" (hal/board/aes.dtso: 100 MHz,
 #                                  creates udmabuf0 = 1 MiB), then sync_mode 2
-#   scripts/fpga_swap.sh keccak    Keccak: the xmutil app "keccak" (hal_keccak/board/keccak.dtso: 250 MHz,
+#   scripts/fpga_swap.sh keccak    Keccak: the xmutil app "keccak" (hal/keccak/board/keccak.dtso: 250 MHz,
 #                                  creates udmabuf0 = 4 MiB)
 #   scripts/fpga_swap.sh combined  ONE bitstream with both designs (xmutil app $COMBINED_APP, default "combined"): two
 #                                  clock domains, BOTH checked (AES on pl0_ref, Keccak on pl1_ref); state "combined"
@@ -22,7 +22,7 @@
 # Prints the time the switch took. Exit status 0 = loaded.
 #
 # One-time setup on the board: sudo sh hal/board/setup_aes_on_board.sh   (installs the "aes" app)
-#                              sudo sh hal_keccak/board/setup_on_board.sh (installs the "keccak" app)
+#                              sudo sh hal/keccak/board/setup_on_board.sh (installs the "keccak" app)
 #
 # Env: PQ_FPGA_STATE_FILE (default /run/pq_fpga_personality), UDMABUF_KO (u-dma-buf.ko; default: the
 #      first of /opt/u-dma-buf/u-dma-buf.ko, ~$SUDO_USER/stage2/udmabuf/u-dma-buf.ko), AES_APP (default aes),
@@ -104,7 +104,7 @@ esac
 [ -n "${UDMABUF_KO:-}" ] && [ -f "$UDMABUF_KO" ] || die "u-dma-buf.ko not found (set UDMABUF_KO)"
 case "$1" in
     aes)      HINT="run: sudo sh hal/board/setup_aes_on_board.sh" ;;
-    keccak)   HINT="run: sudo sh hal_keccak/board/setup_on_board.sh" ;;
+    keccak)   HINT="run: sudo sh hal/keccak/board/setup_on_board.sh" ;;
     combined) HINT="install B's combined bitstream + .dtbo + shell.json there; the repo has no setup script for it, and the app name is COMBINED_APP (default combined)" ;;
 esac
 [ -d "$FW_DIR/$APP" ] || die "xmutil app '$APP' not installed in $FW_DIR/$APP ($HINT)"

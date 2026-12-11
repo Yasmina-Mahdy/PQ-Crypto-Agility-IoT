@@ -103,7 +103,7 @@ be rebuilt for 1036 (`~/udmabuf-6.8.0-1036-xilinx/` on the board).
    - an AES-GCM call that read `g_hw_attached` before the detach and used the old mapping without the lock
    - a Keccak call in a PQ handshake thread that passed the `g_hw_ok` check just before `hal_keccak_hw_suspend()`.
      The suspend waits on `keccak_hw_busy()` for at most 1 s and then closes anyway.
-   - the liboqs SHA-3 hooks (`hal_keccak/oqs_sha3_hw.c`) taking a path that skips the suspend flag
+   - the liboqs SHA-3 hooks (`hal/keccak/oqs_sha3_hw.c`) taking a path that skips the suspend flag
    - a DMA transfer still in flight when the bitstream changes. The DMA engine has no reset step before the load.
 2. **A design is used at the other design's addresses.** After a swap, a stale mapping or a cached
    `DMA_OK` state sends AES-GCM DMA register writes into the Keccak IP (same address 0xA0010000), or the

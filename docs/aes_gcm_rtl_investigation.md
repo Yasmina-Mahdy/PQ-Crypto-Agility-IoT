@@ -8,7 +8,7 @@ Branch `investigate/aes-gcm` (local, based on `origin/hal` c88eb56). Simulation 
 |---|---|
 | RTL | `GCM_SIMULATION/*.v` (mtime 2026-10-04), byte-identical to the packaged IP `gcm_sim/.../ipshared/44f2` used for the bitstream. Imported unchanged in d77df4f. |
 | HAL | `hal/aes_gcm_hw.c`, `hal/aes_gcm_regs.h` at c88eb56 (the only HAL in git history). If the board runs another version, the HAL findings apply to c88eb56 only. |
-| Oracle | pyca/cryptography 49.0.0 (`hw/aes_gcm/scripts/gen_vectors.py`), self-checked against NIST SP 800-38D TC13/TC14 from `golden/vectors.txt`; also reproduces the legacy testbench NZ1/NZ2 values. |
+| Oracle | pyca/cryptography 49.0.0 (`hw/aes_gcm/scripts/gen_vectors.py`), self-checked against NIST SP 800-38D TC13/TC14 from `fpga/golden/vectors.txt`; also reproduces the legacy testbench NZ1/NZ2 values. |
 | Simulators | Vivado XSim 2022.1 (4-state); Verilator 5.020 (2-state, user-local install in WSL `~/vl`). Results agree on every row. |
 
 ## Why it passed in simulation and failed on the board
