@@ -1,0 +1,3 @@
+mode,largest_ok,first_failing,reason
+pq,64,,"none up to 64 (ceiling --e4-max)"
+classical,64,,"none up to 64 (ceiling --e4-max)"

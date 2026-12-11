@@ -16,7 +16,7 @@
  * 128-bit tag). Messages are fed as 16-byte blocks over AXI-Lite; the last
  * AAD block and the last data block may be partial.
  *
- * Verified in RTL co-simulation: hw/aes_gcm/cosim (build with
+ * Verified in RTL co-simulation: hw/aes_gcm/cosim on branch investigate/aes-gcm (build with
  * -DAES_GCM_HW_SIM, register accesses go to the simulated AXI bus).
  */
 

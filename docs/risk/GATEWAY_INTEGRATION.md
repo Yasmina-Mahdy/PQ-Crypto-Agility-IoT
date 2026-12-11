@@ -1,7 +1,7 @@
 # Risk v2 in the gateway: how the hybrid model runs end to end
 
-Written 2026-11-02. This replaces the v1 risk engine everywhere: `risk_engine/` is gone (archived in
-`docs/risk_v1_archive/`), and `gateway.c` / `server.c` always build with `risk/` (there is no `-DRISK_V2`
+Written 2026-11-02. This replaces the v1 risk engine everywhere: `risk_engine/` is gone (archived under
+`docs/risk_v1_archive/` at git tag `risk-v1-archive`), and `gateway.c` / `server.c` always build with `risk/` (there is no `-DRISK_V2`
 switch and no `gateway_v2` / `server_v2` target any more).
 
 **Rule:** JEV classifies the data; the registry and rho decide the mode. A stream type that is in the registry is

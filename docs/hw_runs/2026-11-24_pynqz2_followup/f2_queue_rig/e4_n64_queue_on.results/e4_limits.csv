@@ -1,0 +1,3 @@
+mode,largest_ok,first_failing,reason
+pq,,64,"handshake p99 5132 ms > 5 s"
+classical,64,,"none up to 64 (ceiling --e4-max)"

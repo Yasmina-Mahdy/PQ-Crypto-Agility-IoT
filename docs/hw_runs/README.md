@@ -14,3 +14,5 @@
 | 20261115_esp32_router_cloud_pq | full chain, software crypto, hybrid-risk-architecture @ ff7a8f5 / 9b09c40 | n/a | real ESP32 (pq_kem_sig) over Wi-Fi -> KR260 router gateway -> two AWS servers; risk engine chose PQ (vitals rho 19.7); ESP32 PQ handshake ~0.63 s, echo round trip median 230 ms. See its README |
 
 `MANIFEST.txt`: bitstream hashes (the .bit/.bin files themselves are not in git).
+
+The dispatch threshold (default 32 B at 0b70930, 17 B since 03bcf50) only exists from feat/hal-dispatch on. Run folders before `20261022_220638_hd_part2` call the backends directly and do not depend on it. `20261022_220638_hd_part2/NOTE.md` says which of its results do.

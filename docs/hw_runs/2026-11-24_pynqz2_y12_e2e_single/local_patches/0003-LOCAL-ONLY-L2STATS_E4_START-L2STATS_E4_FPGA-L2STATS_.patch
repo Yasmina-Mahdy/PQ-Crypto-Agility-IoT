@@ -1,0 +1,55 @@
+From 5ec07f2d7a751fad7431f2982e635c7a00ca54e4 Mon Sep 17 00:00:00 2001
+From: Kareem <kareemelnaghy@aucegypt.edu>
+Date: Tue, 24 Nov 2026 20:54:39 +0200
+Subject: [PATCH 3/4] LOCAL ONLY: L2STATS_E4_START / L2STATS_E4_FPGA /
+ L2STATS_E4_MEM_MB for the PYNQ ramp
+
+---
+ tools/l2stats/t_e2e.py | 10 ++++++----
+ 1 file changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/tools/l2stats/t_e2e.py b/tools/l2stats/t_e2e.py
+index 226b7ad..fdfd9d9 100644
+--- a/tools/l2stats/t_e2e.py
++++ b/tools/l2stats/t_e2e.py
+@@ -533,7 +533,9 @@ RX_RESOURCE = r"Too many open files|Resource temporarily unavailable|Cannot allo
+ 
+ 
+ def e4(a, R, rig, modes=("pq", "classical")):
+-    Ns, n = [], 128
++    Ns, n = [], int(os.environ.get("L2STATS_E4_START", "128"))          # LOCAL: first fleet size (default 128, as before)
++    fpga_on = os.environ.get("L2STATS_E4_FPGA", "on") != "off"            # LOCAL: off = private state file `none` + KECCAK_MIN_HW_BYTES=1e9, no --aes-hw
++    mem_floor_mb = int(os.environ.get("L2STATS_E4_MEM_MB", "150"))        # LOCAL: break when MemAvailable falls below this (default 150)
+     top = 16 if a.quick else a.e4_max
+     if a.quick:
+         Ns = [4, 8, 16]
+@@ -547,7 +549,7 @@ def e4(a, R, rig, modes=("pq", "classical")):
+         for N in Ns:
+             rig.build(N)
+             avail0 = mem_avail_kb()
+-            env, args = fpga_cfg(R, True)
++            env, args = fpga_cfg(R, fpga_on)
+             tag = "e4_%s_%d" % (mode, N)
+             gw = rig.start("%s/%s" % (R.logs, tag), mode, extra=args, gw_env=env)
+             mon = Mon(gw.pid, "%s/%s" % (R.logs, tag), tag)
+@@ -564,7 +566,7 @@ def e4(a, R, rig, modes=("pq", "classical")):
+             gw_wall, gw_cpu = gw_timing(st)
+             with gw.lock:
+                 res_err = [l for _, l in gw.lines if re.search(RX_RESOURCE, l)][:5]
+-            row = {"mode": mode, "devices": N, **pub(c), "launch_s": t_launched - t0, "gw_alive_at_end": gw_alive,
++            row = {"mode": mode, "fpga": "on" if fpga_on else "off", "devices": N, **pub(c), "launch_s": t_launched - t0, "gw_alive_at_end": gw_alive,
+                    "gw_hs_wall_p50_ms": gw_wall.get("p50"), "gw_hs_wall_p99_ms": gw_wall.get("p99"),
+                    "gw_hs_cpu_p50_ms": gw_cpu.get("p50"), "gw_hs_cpu_p99_ms": gw_cpu.get("p99"),
+                    **cpu_cols(cs), "mem_avail_kb_before": avail0, "gw_resource_errors": " | ".join(res_err),
+@@ -579,7 +581,7 @@ def e4(a, R, rig, modes=("pq", "classical")):
+                 br.append("gateway died")
+             if res_err:
+                 br.append("gateway resource errors: %s" % res_err[0])
+-            if cs.get("mem_avail_kb_min", 1e9) < 150 * 1024:
++            if cs.get("mem_avail_kb_min", 1e9) < mem_floor_mb * 1024:
+                 br.append("board memory nearly exhausted (MemAvailable min %d MB)" % (cs["mem_avail_kb_min"] // 1024))
+             row["break"] = "; ".join(br)
+             log("E4 %-9s N=%4d: %d/%d up, hs p50 %.0f p99 %.0f ms, rtt p99 %.0f ms, gw cpu avg %.0f%% peak %.0f%% cores %s, RSS %d MB, "
+-- 
+2.53.0
+

@@ -1,0 +1,385 @@
+% ===========================================================================
+% Summary of results: layer-2 stream, end-to-end system and the PC device fleet.
+% Companion to l2_test_report.tex (methods, details and caveats are there).
+% Standalone document; compiles on Overleaf with pdfLaTeX.
+% ===========================================================================
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black}
+
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\us}{\,$\mu$s}
+\newcommand{\pass}{\textcolor{green!45!black}{pass}}
+\newcommand{\partres}{\textcolor{orange!80!black}{partial}}
+
+\title{Summary of Test Results:\\Layer-2 Stream, End-to-End System and Device Fleet}
+\author{PQ Crypto-Agility IoT --- hardware group}
+\date{Measurements of 22--24 November 2026}
+
+\begin{document}
+\maketitle
+
+\noindent This document summarises the results of every test in the report
+\emph{Layer-2 Reliable Stream and End-to-End System: Test Methodology and
+Results} (\texttt{l2\_test\_report.tex}), which describes how each test works.
+Section~\ref{sec:s-fleet} covers the newest tests, with up to 1\,024 devices on a
+separate PC and the KR260 running only the gateway; Section~\ref{sec:s-all}
+summarises all the other tests. ``PC'' is an x86\_64 workstation, ``KR260'' the
+gateway board (4$\times$ Cortex-A53), ``classical'' X25519/Ed25519 and ``PQ''
+ML-KEM-768/ML-DSA-65.
+
+% ===========================================================================
+\section{Device Fleet against the KR260 (E4, E8, Scale)}
+\label{sec:s-fleet}
+
+\paragraph{Setup in one paragraph.} Up to 1\,024 simulated devices (the ESP32's
+session code built for x86) run on a PC, each as its own process with its own
+identity and its own network port and MAC address (Linux macvlan). They reach the
+KR260 over one 1\,Gbps Ethernet cable with raw layer-2 frames. The KR260 runs
+only the router gateway (commit \texttt{198cb09}, software baseline build, AES-GCM
+and Keccak on the FPGA), which forwards every record over TCP to three echo
+servers on the PC. Devices start spread over 10\,s. The PC and the link were
+never the bottleneck (PC CPU $\le$14\,\%, link $\le$4.4\,\%).
+
+\begin{table}[htbp]
+\centering
+\caption{Fleet tests: what each test does and its outcome.}
+\small
+\begin{tabularx}{\linewidth}{@{}l L L l@{}}
+\toprule
+\textbf{Test} & \textbf{What it does} & \textbf{Main result} & \textbf{Outcome} \\
+\midrule
+E4 & Ramp 128, 256, 512, 1\,024 devices per mode; each handshakes, sends 10
+records and stays 5\,s; stop at the first step that breaks &
+1\,024/1\,024 devices up in both modes (the gateway's session limit); every
+record echoed (except 26 of 1\,280 during a link drop) & \pass \\
+\addlinespace
+E8 & 870 PQ devices, a 64-byte record every 250\,ms each (3\,480/s), 30\,min &
+Held for 30\,min with no leak; but about 3\,000 records/s is the gateway's
+forwarding limit (2.9\,\% not echoed while steady), and the board's Ethernet
+port failed in minute 26 & \partres \\
+\addlinespace
+Scale & 870 PQ devices, 1 record/s each; every second one random device is
+killed (abruptly or cleanly) and restarted, for 10\,min &
+578/578 restarts back within 0.25\,s, 0 failed handshakes, 4 of 517\,658
+records not echoed, files and threads flat & \pass \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{E4 at each step (KR260 gateway; handshake time measured by the devices; CPU in cores of 4).}
+\small
+\begin{tabular}{@{}l r r rr r r r@{}}
+\toprule
+& & & \multicolumn{2}{c}{\textbf{Handshake (ms)}} & \textbf{Gateway CPU} & \textbf{Gateway} & \textbf{Board} \\
+\cmidrule(lr){4-5}
+\textbf{Mode} & \textbf{N} & \textbf{Up} & \textbf{p50} & \textbf{p99} & \textbf{mean / peak} & \textbf{memory} & \textbf{power} \\
+\midrule
+PQ        & 128    & 128    & 58  & 1\,341$^{\ast}$ & 0.20 / 0.53 & 41.5\,MB  & 3.7\,W \\
+PQ        & 256    & 256    & 54  & 1\,435$^{\ast}$ & 0.56 / 1.26 & 75.0\,MB  & 3.9\,W \\
+PQ        & 512    & 512    & 74  & 153    & 1.06 / 1.73 & 141.5\,MB & 4.1\,W \\
+PQ        & 1\,024 & 1\,024 & 263 & 1\,398 & 1.42 / 2.25 & 264.3\,MB & 4.1\,W \\
+\midrule
+Classical & 128    & 128    & 64  & 91     & 0.14 / 0.31 & 32.2\,MB  & 3.7\,W \\
+Classical & 256    & 256    & 60  & 88     & 0.38 / 0.82 & 58.7\,MB  & 3.9\,W \\
+Classical & 512    & 512    & 65  & 95     & 0.74 / 1.19 & 106.3\,MB & 4.0\,W \\
+Classical & 1\,024 & 1\,024 & 96  & 213    & 1.01 / 1.29 & 202.2\,MB & 4.2\,W \\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\footnotesize $^{\ast}$ During a burst of link drops on the KR260's Ethernet port.
+\end{table}
+
+\paragraph{Key numbers.}
+\begin{itemize}[nosep]
+\item \textbf{Capacity:} 1\,024 simultaneous devices in both modes, the
+gateway's configured maximum. Memory per session 0.25\,MB (PQ) and 0.19\,MB
+(classical); at 1\,024 devices 3.1\,GB of the board's memory was still free, so
+memory, files and threads would allow several thousand sessions.
+\item \textbf{Gateway CPU per handshake:} 13--15\,ms (PQ), 4--5\,ms
+(classical), the same at every fleet size.
+\item \textbf{Record rate:} with 870 busy devices sending 64-byte records, the
+KR260 forwards about 3\,000 records per second, using 2.4 of its 4 cores; above
+that, queues to the servers overflow and some sessions are closed and
+re-established. This matches the 3\,600--3\,700 records/s measured earlier with
+one device.
+\item \textbf{Reconnection:} a restarted device is back within 0.20\,s (median)
+and 0.25\,s (worst) with a full PQ handshake, while 869 others keep working
+undisturbed (echo p99 19\,ms).
+\item \textbf{FPGA:} with 64-byte records the AES accelerator did 82\,\% (E8,
+overloaded) to 94\,\% (scale) of the AES-GCM work; the rest fell back to software
+because the accelerator was busy. No hardware call failed.
+\item \textbf{Power and heat:} 3.7--4.4\,W for the whole board, at most
+31\,$^\circ$C.
+\end{itemize}
+
+\paragraph{Problem found: the KR260's Ethernet port.} The board's
+\texttt{eth1} logged 142 link drops in bursts on 24 November that the PC never
+saw, and after some bursts sent nothing until the cable was replugged. It
+happened with two cables and once with no load. It caused all failed attempts
+of the day, including the last 5 minutes of E8. With Energy-Efficient Ethernet
+switched off on the PC, the 10-minute scale run had no link drop; one run is not
+yet proof.
+
+\paragraph{Still to do.} Repeat E8 with the port problem resolved and a load
+below the forwarding limit; run the churn test longer to tell whether its memory
+growth (14\,MB in 10\,min, 24\,KB per reconnection) is a leak.
+
+% ===========================================================================
+\section{All Other Tests}
+\label{sec:s-all}
+
+\begin{table}[htbp]
+\centering
+\caption{Stream correctness (unit and link tests; PC and KR260, all identical).}
+\small
+\begin{tabularx}{\linewidth}{@{}l L L l@{}}
+\toprule
+\textbf{Test} & \textbf{What it checks} & \textbf{Result} & \textbf{Outcome} \\
+\midrule
+T1 & A receiver that stops reading must not make the sender think the link is
+dead (BUSY flow control) & 10\,s pause: 6 retransmissions instead of
+$\approx$66, delivery resumes 1.74\,s after reading; sender gives up after
+exactly 60\,s if the reader never reads; 1\,MiB survives a 10\,s pause at link
+level & \pass \\
+\addlinespace
+T2 & 16-bit sequence number wrap & 70\,000 segments at 10\,\% loss, 5\,\%
+duplication, with and without tags: 0 bytes out of place & \pass \\
+\addlinespace
+T3 & Restart with late and reordered frames & 200/200 seeds intact (without the
+new dst field: 7 of 200 failed); 20/20 with keys installed & \pass \\
+\addlinespace
+T4 & Forged frames once keys exist & untagged, wrong-key, replayed and
+re-numbered frames all dropped; correct frame accepted & \pass \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Protocol overhead and stream benchmark.}
+\small
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+\toprule
+\textbf{Test} & \textbf{Result} \\
+\midrule
+Overhead & Handshake: 5\,378 protocol bytes (classical) and 22\,249 (PQ, 4.1$\times$,
+from the ML-DSA certificates and signatures); the stream adds 12\,\% and 7\,\%.
+A record costs 114 bytes plus its payload and 2.04 frames (data and
+acknowledgement). \\
+\addlinespace
+B1 Loss & 12\,KB transfers always succeed up to 60\,\% frame loss; 95\,\% at
+65\,\%, 51\,\% at 75\,\%, 0\,\% at 90\,\%. \\
+\addlinespace
+B2 Delay & Goodput is 1\,200\,bytes per round trip (stop-and-wait); every segment
+is sent twice from 150\,ms round trip; the session dies from 5\,s round trip
+(6\,s silence limit). \\
+\addlinespace
+B3 Jitter & Reordering never corrupts data; 100\,\% success up to 4\,s of
+jitter, 84\,\% at 8\,s. \\
+\addlinespace
+B4 Tag cost & Tagging and checking a frame: 3.4\us{} (PC), 27.5\us{} (KR260);
+21.9\,MB/s per KR260 core, far above device needs. \\
+\addlinespace
+B5 Reject cost & Untagged or misaddressed frames rejected in under 0.1\us{};
+a wrong tag costs 2.8\us{} (PC) or 21\us{} (KR260) per full frame, i.e.\ 47\,000
+forged full frames/s per KR260 core. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{End-to-end latency, scalability and endurance (devices on the same machine as the gateway).}
+\small
+\begin{tabularx}{\linewidth}{@{}l L L@{}}
+\toprule
+\textbf{Test} & \textbf{PC} & \textbf{KR260} \\
+\midrule
+Handshake p50 (classical / PQ) & 8.7 / 14.3\,ms & 33.3 / 56.3\,ms \\
+Echo round trip p50 & 1.1--1.2\,ms & 1.1\,ms \\
+Maximum delivered rate, one device & 14\,000--37\,000 records/s & 3\,600--3\,700 records/s \\
+\addlinespace
+Ramp to 128 devices & 128/128 up, all records echoed; all up within 0.4\,s
+(classical) and 0.6\,s (PQ) & 128/128 up, all echoed; within 1.7\,s and 2.6\,s;
+gateway 1.3 and 1.8 cores, under 47\,MB \\
+\addlinespace
+Storm: 64 devices restart at once & all back in 0.3\,s (classical), 0.4\,s (PQ),
+0 failures & all back in 0.8\,s and 1.2\,s, 0 failures \\
+\addlinespace
+Mixed fleet, risk engine & \multicolumn{2}{>{\raggedright\arraybackslash}p{0.66\linewidth}}{32/32 correct mode decisions: PQ on
+first contact, then the mode of each device's manifest.} \\
+\addlinespace
+Soak: 16 devices, 10\,min per mode & \multicolumn{2}{>{\raggedright\arraybackslash}p{0.66\linewidth}}{192\,000 records in total,
+0 lost, memory slope 0.0\,KB/min on both platforms.} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Robustness on bad links (5 attempts per value; both platforms behave alike).}
+\small
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+\toprule
+\textbf{Test} & \textbf{Result} \\
+\midrule
+Loss & $\ge$90\,\% of handshakes succeed up to 60\,\% frame loss; below 50\,\%
+from 70--80\,\%. \\
+Delay & Works up to 1.5\,s one-way delay (1.0\,s for PQ on the KR260); handshake
+time is about 8.5 round trips (classical) and 20.5 (PQ); nothing completes at
+2\,s one-way. \\
+Jitter & Works up to 1--2\,s of jitter, integrity always kept; most attempts
+time out at 4\,s. \\
+Live rekey & Classical$\rightarrow$PQ switch inside a running session completed in
+36/36 attempts at 0--50\,\% loss, never interrupting the session. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Security: on-path attacker (frame authentication on, as deployed).}
+\small
+\begin{tabularx}{\linewidth}{@{}l L l@{}}
+\toprule
+\textbf{Test} & \textbf{Result} & \textbf{Outcome} \\
+\midrule
+Attack cases A0--A14 & Modify, forge, fake restart, drop, 10\,s continuous
+tampering and full replay, in every protocol phase, 5 repetitions per platform:
+150/150 runs as expected, \textbf{0 decryption failures} & \pass \\
+\addlinespace
+Position sweep & 3 attacks at each of the 11 handshake messages (66 runs): after
+the keys exist the attack is absorbed (17 of 18 cells); before, the handshake
+detects it and retries within 1--7.6\,s; never a failure. Open item: a forged
+frame in a 1--2\,ms window forces one retry & \pass \\
+\addlinespace
+Flood of forged frames & PC: no effect up to 100\,000 frames/s. KR260: no effect
+up to 10\,000 frames/s; above about 21\,000 frames/s the board (shared with the
+attacker) saturates and latency grows to seconds. A new device could always
+connect; no forged frame was ever accepted & limit found \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Real hardware: ESP32 over Wi-Fi to the KR260 and two cloud servers (30 boots per mode).}
+\small
+\begin{tabularx}{\linewidth}{@{}L r r@{}}
+\toprule
+\textbf{Metric} & \textbf{Classical} & \textbf{PQ} \\
+\midrule
+Handshakes completed & 30/30 & 30/30 \\
+Handshake p50 / p95 & 585 / 656\,ms & 1\,095 / 1\,717\,ms \\
+\quad with wolfCrypt's slow curve code (before the fix), p50 & 6\,985\,ms & 975\,ms \\
+Record round trip to the cloud and back, p50 & 240\,ms & 250\,ms \\
+Lowest free heap & 138.2\,KB & 109.6\,KB \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{End-to-end suite E1--E8 on the KR260 (gateway, servers and devices all on the board; 23--24 Nov; Section ``End-to-End Suite'' of the report).}
+\small
+\begin{tabularx}{\linewidth}{@{}l L L l@{}}
+\toprule
+\textbf{Test} & \textbf{What it does} & \textbf{Main result} & \textbf{Outcome} \\
+\midrule
+E1 & Records of 256--1\,500\,B, 1 and 16 PQ devices, FPGA off/on; latency, goodput and 16/64\,KB bulk passes &
+Records $\ge$1\,351\,B go to the AES accelerator (98--100\,\%), smaller stay in
+software; latency and goodput unchanged by the FPGA (one device: RTT p50
+1.5--3.3\,ms, 0.36--0.49\,MB/s); 0 corrupted; losses only in 3 of 24 saturated
+16-device goodput passes & \pass \\
+\addlinespace
+E2 & 100 handshakes per mode with 3 device builds; device steps vs the gateway's \texttt{[TIMING]} &
+Gateway CPU per handshake 3.8--3.9\,ms classical, 13.1--13.2\,ms PQ for every
+build; the 484\,ms classical handshake of the ESP32-like build is 453\,ms of
+device curve code (14\,ms with libsodium); 598/600 succeeded & \pass \\
+\addlinespace
+E3 & Software vs FPGA: 1 and 16 devices, handshakes and records, both modes &
+FPGA cuts the gateway's CPU per PQ handshake 18.6\,$\rightarrow$\,13.0\,ms
+($-30$\,\%) and the 1-device PQ handshake 55\,$\rightarrow$\,50\,ms; classical
+and records unchanged; 0 failures & \pass \\
+\addlinespace
+E4 & 128, 256, 512 devices on the board, all at once &
+Limit 256 in both modes (512: handshake p99 9.8\,s PQ, 8.3\,s classical); the
+gateway used $\le$0.8 core, the simulated devices filled the CPU & limit found \\
+\addlinespace
+E5 & Hardware queue on/off, 16 and 128 devices, 64 and 1\,478\,B &
+16 devices fine either way; queue waits 0.3\,ms mean, 6.5\,ms max; with the
+queue off the size cut-off is off too; 128 devices overload the board & measured \\
+\addlinespace
+E6 & Per-core CPU, gateway CPU, memory and power, every second in every test &
+Gateway 2--5\,\% of a core with 1 device, 8--23\,\% with 16; board 3.4--4.4\,W & measured \\
+\addlinespace
+E7 & AES DMA reset twice under 16 devices' traffic; Keccak DMA reset during handshakes &
+AES: 96\,000/96\,000 echoed, 0 corrupted, 0 sessions closed, back on hardware
+after 1\,s; Keccak: no handshake after the reset, so not tested & \partres \\
+\addlinespace
+E8 & Soak: 16 devices, 10\,min, restarts every 20\,s, rekeys every 60\,s. Stress: 217 devices, 868 records/s, 30\,min &
+Soak: 65\,671 records, 0 lost, 29 restarts, 9/9 rekeys, no growth. Stress: no
+crash or leak, 0 corrupted, but 5.3\,\% not echoed and RTT 0.27\,$\rightarrow$\,14\,s
+(board CPU 91\,\% busy) & \partres \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Resource use.}
+\small
+\begin{tabularx}{\linewidth}{@{}l L@{}}
+\toprule
+\textbf{Item} & \textbf{Result} \\
+\midrule
+KR260 power & 3.24\,W idle; +0.3\,W with 128 active devices (devices on the
+board); 10\,mJ (classical) and 11\,mJ (PQ) per handshake, about 0.5\,mJ per
+record; below 35\,$^\circ$C. With the devices on a PC: 3.7--4.4\,W up to 1\,024
+devices. \\
+\addlinespace
+Gateway CPU per handshake & PC 2.6 / 4.2\,ms, KR260 6.5 / 22.6\,ms (classical /
+PQ), devices on the board; 4--5 / 13--15\,ms on the KR260 with the devices on
+a PC; 3.9 / 13.2\,ms (FPGA on) and 4.1 / 18.6\,ms (FPGA off) in E2/E3. \\
+\addlinespace
+ESP32 handshake steps & All classical cryptography 324\,ms (6\,730\,ms with
+wolfCrypt's curve code); all PQ cryptography 537\,ms, of which ML-DSA-65
+signing 157--295\,ms (p50). \\
+\addlinespace
+ESP32 firmware & 961\,KB, of which the project's code 199\,KB; 87\,KB of the
+application partition free. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Problems found by the tests.} Seven problems in the system and two in
+the test tooling were found and fixed before the final runs of
+22--23 November, among them a forged restart that could end a handshake,
+stale frames accepted after a restart (fixed with the dst field), the gateway's
+pump thread spinning at 100\,\% CPU, a device unable to reconnect after a forged
+restart, and the ESP32's classical cryptography being 12$\times$ too slow. The
+fleet tests of 24 November found three more tooling problems (all fixed) and the
+KR260 Ethernet-port problem above (open).
+
+\paragraph{Overall.} No test ever saw a tampered, forged or replayed frame
+accepted, or a record fail decryption. The stream is reliable up to 60\,\% loss,
+1.5\,s one-way delay and seconds of jitter. The KR260 gateway serves 1\,024
+devices at once in both modes and forwards about 3\,000 records per second, and
+both modes work on the real ESP32: a classical handshake takes 0.59\,s and a
+post-quantum one 1.1\,s. The FPGA's measurable gain in the full gateway is on
+the PQ handshake (30\,\% less gateway CPU), not on records.
+
+\end{document}

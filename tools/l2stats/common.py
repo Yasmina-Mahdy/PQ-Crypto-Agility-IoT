@@ -125,7 +125,7 @@ atexit.register(_cleanup)
 class Proc:
     """A child whose output lines are timestamped as they arrive (and written to logfile)."""
 
-    def __init__(self, cmd, logfile, env=None, raw=False, append=False):
+    def __init__(self, cmd, logfile, env=None, raw=False, append=False, stdin_pipe=False):
         self.cmd = cmd
         self.lines = []                       # (t, text)
         self.t_start = now()
@@ -135,7 +135,7 @@ class Proc:
         self.f = open(logfile, "a" if append else "w")
         self.raw = raw                        # the relay prefixes its own T= stamps
         self.p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=e,
-                                  stdin=subprocess.DEVNULL, start_new_session=True)
+                                  stdin=subprocess.PIPE if stdin_pipe else subprocess.DEVNULL, start_new_session=True)
         self.pid = self.p.pid
         self.lock = threading.Lock()
         self.th = threading.Thread(target=self._read, daemon=True)
@@ -178,6 +178,15 @@ class Proc:
 
     def alive(self):
         return self.p.poll() is None
+
+    def send(self, line):
+        """A line on the child's stdin (Proc(..., stdin_pipe=True)); False if it is gone."""
+        try:
+            self.p.stdin.write((line + "\n").encode())
+            self.p.stdin.flush()
+            return True
+        except (AttributeError, BrokenPipeError, OSError, ValueError):
+            return False
 
     def wait(self, timeout=None):
         try:
@@ -407,7 +416,7 @@ class Rig:
             and not getattr(self, "_relinked", False)
         # a device binary older than the compiled session code (e.g. after switching L2STATS_DEVICE_SODIUM, or a
         # source change) would run the old code: relink it
-        objs = os.path.getmtime(self.T + "/obj/.done")
+        objs = os.path.getmtime(self._odir() + "/.done")
         need = [i for i in range(1, ndev + 1) if stale or not os.path.exists(self.dev_bin(i))
                 or os.path.getmtime(self.dev_bin(i)) < objs]
         self._relinked = True
@@ -421,22 +430,37 @@ class Rig:
             for s in (1, 2, 3):
                 f.write("server-%d 127.0.0.1:%d\n" % (s, self.port0 + s))
 
-    # The device's classical crypto (X25519 / Ed25519): libsodium's ref10, as the ESP32 built with
-    # CONFIG_DEVICE_CLASSICAL_SODIUM (default here), or wolfCrypt's small code (L2STATS_DEVICE_SODIUM=0).
-    SODIUM = env_var("L2STATS_DEVICE_SODIUM", "1") != "0"
+    # The device's classical crypto (X25519 / Ed25519), L2STATS_DEVICE_FLAVOUR:
+    #   sodium  (default) libsodium's ref10, as the ESP32 built with CONFIG_DEVICE_CLASSICAL_SODIUM; wolfCrypt -O1 otherwise
+    #   small   the ESP32's wolfCrypt build: CURVE25519_SMALL, ED25519_SMALL, fe/ge_low_mem, GCM_SMALL, -O1
+    #           (also selected by the older L2STATS_DEVICE_SODIUM=0)
+    #   fast    wolfCrypt without the _SMALL options: fe/ge_operations, normal GCM, -O2 (no ESP32 builds like this)
+    FLAVOUR = env_var("L2STATS_DEVICE_FLAVOUR", "") or ("sodium" if env_var("L2STATS_DEVICE_SODIUM", "1") != "0" else "small")
+    SODIUM = FLAVOUR == "sodium"
+
+    def _odir(self):
+        return self.T + ("/obj" if self.FLAVOUR == "sodium" else "/obj_" + self.FLAVOUR)
 
     def _devflags(self):
         w = self.e["WOLFSSL_ROOT"]
-        f = ("-std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -DDEVICE_PQ_KEM -DDEVICE_PQ_SIG -I. "
-             "-I./session-management -I./Crypto/include -I./risk/include -I./esp32/components/wolfcrypt_min/include "
-             "-I./wolfcrypt_min -I%s" % w)
+        inc = ""
+        if self.FLAVOUR == "fast":            # the repo's user_settings.h, minus the size options
+            d = os.path.abspath(self.T + "/fast_inc")
+            os.makedirs(d, exist_ok=True)
+            with open(d + "/user_settings.h", "w") as fh:
+                fh.write('#include "%s/wolfcrypt_min/user_settings.h"\n#undef CURVE25519_SMALL\n#undef ED25519_SMALL\n'
+                         '#undef GCM_SMALL\n#define GCM_TABLE_4BIT\n' % os.path.abspath("."))
+            inc = "-I%s " % d
+        f = ("-std=c11 %s -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -DDEVICE_PQ_KEM -DDEVICE_PQ_SIG %s-I. "
+             "-I./session-management -I./Crypto/include -I./risk/include -I./firmware/esp32_console/components/wolfcrypt_min/include "
+             "-I./wolfcrypt_min -I%s" % ("-O2" if self.FLAVOUR == "fast" else "-O1", inc, w))
         if self.SODIUM:
             f += " -DDEVICE_CLASSICAL_SODIUM -Iextern/libsodium/install/include"
         return f
 
     def _build_device_objs(self):
-        od = self.T + "/obj"
-        flavour = "sodium" if self.SODIUM else "wolfcrypt"
+        od = self._odir()
+        flavour = self.FLAVOUR
         try:
             built = open(od + "/.done").read().strip() or "wolfcrypt"
         except OSError:
@@ -444,11 +468,14 @@ class Rig:
         if built == flavour and not os.environ.get("L2STATS_REBUILD"):
             return
         self._relink_all = True           # the objects change: every device binary must be relinked
-        log("rig: compiling the device's session code (wolfCrypt%s)" % (
-            " + libsodium X25519/Ed25519" if self.SODIUM else ", small curve code"))
+        log("rig: compiling the device's session code (%s)" % {
+            "sodium": "wolfCrypt -O1 + libsodium X25519/Ed25519", "small": "wolfCrypt -O1, small curve code (ESP32-like)",
+            "fast": "wolfCrypt -O2, fe/ge_operations, no _SMALL"}[self.FLAVOUR])
         os.makedirs(od, exist_ok=True)
         w = self.e["WOLFSSL_ROOT"]
         wc = [l.strip() for l in open("wolfcrypt_min/sources.txt") if re.match(r"^[a-z0-9_]+$", l.strip())]
+        if self.FLAVOUR == "fast":
+            wc = [{"fe_low_mem": "fe_operations", "ge_low_mem": "ge_operations"}.get(n, n) for n in wc]
         files = ["session-management/device_session.c", "risk/src/wire/rv2_wire_codec.c", "Crypto/src/crypto_api_wolf.c",
                  "session-management/l2_link.c", "session-management/l2_stream.c", "trust/src/cert_verify.c",
                  "trust/src/trust_backend_wolfssl.c"] + self.e["TRUST_CORE_SRCS"].split() + self.e["TRUST_PORT_SRC"].split() \
@@ -464,31 +491,47 @@ class Rig:
             f.write(flavour)
 
     def _link_dev(self, i):
-        sh("%s %s -I%s -I%s/dev%03d -o %s tools/l2_device_pc.c %s %s/obj/*.o %s -lm -lpthread" % (
-            self.e["CC"], self._devflags(), self.gen, self.gen, i, self.dev_bin(i), self.e["TRUST_ANCHOR_SRC"], self.T,
+        sh("%s %s -I%s -I%s/dev%03d -o %s tools/l2_device_pc.c %s %s/*.o %s -lm -lpthread" % (
+            self.e["CC"], self._devflags(), self.gen, self.gen, i, self.dev_bin(i), self.e["TRUST_ANCHOR_SRC"], self._odir(),
             "extern/libsodium/install/lib/libsodium.a" if self.SODIUM else ""))
 
     def dev_bin(self, i):
-        return "%s/device_dev%03d" % (self.T, i)
+        return "%s/device_dev%03d%s" % (self.T, i, "" if self.FLAVOUR == "sodium" else "_" + self.FLAVOUR)
 
     # run ──────────────────────────────────────────────────────────────────
     def env(self):
         return {"PQ_PKI_DIR": self.pki, "PQ_LOG_BRIEF": "1"}
 
-    def start(self, outdir, mode="classical", extra=None, tag="gw"):
-        """Servers + router gateway. mode: classical | pq | engine (risk engine with manifests in extra)."""
+    def srv_env(self, outdir):
+        """The echo servers never touch the FPGA: with the lifetime lock (kr260_combined) the first process to use an
+        engine keeps it, and that must be the gateway. A state file saying "none" keeps both HALs in software."""
+        none = os.path.abspath(outdir + "/fpga_state_none")
+        with open(none, "w") as f:
+            f.write("none\n")
+        e = self.env()
+        e.update({"KECCAK_BACKEND": "sw", "PQ_FPGA_STATE_FILE": none})
+        return e
+
+    def start(self, outdir, mode="classical", extra=None, tag="gw", gw_env=None, console=False):
+        """Servers + router gateway. mode: classical | pq | engine (risk engine with manifests in extra).
+        gw_env: extra environment for the gateway only."""
         self.run = outdir
         os.makedirs(outdir, exist_ok=True)
         self.G = "%s/g.sock" % outdir
+        se = self.srv_env(outdir)
         for s in (1, 2, 3):
             self.procs.append(Proc(["%s/server_srv%d" % (self.T, s), str(self.port0 + s), "--router", "--echo"],
-                                   "%s/srv%d.log" % (outdir, s), self.env()))
+                                   "%s/srv%d.log" % (outdir, s), se))
         args = ["%s/gateway" % self.T, "--router", "--l2", "unix:" + self.G, "--servers", self.T + "/servers.txt",
                 "--outbox", "64", "--keepalive", "30", "--idle-init", "60", "--l2-stations-cmd", "true"]
         if mode in ("classical", "pq"):
             args += ["--device-mode", mode]
         args += extra or []
-        self.gw = Proc(args, "%s/%s.log" % (outdir, tag), self.env())
+        if console:
+            args.append("--console")
+        ge = self.env()
+        ge.update(gw_env or {})
+        self.gw = Proc(args, "%s/%s.log" % (outdir, tag), ge, stdin_pipe=console)
         self.procs.append(self.gw)
         if self.gw.wait_for("listening for devices", 20) is None:
             raise RuntimeError("gateway did not start; see %s/%s.log" % (outdir, tag))
@@ -569,7 +612,7 @@ class AttackRig:
             built = min(os.path.getmtime(self.T + "/gateway"), os.path.getmtime(self.T + "/device"))
         except OSError:
             return True
-        srcs = ["gateway.c", "server.c"] + [os.path.join(d, f) for d in ("session-management", "risk/src/wire")
+        srcs = ["apps/gateway.c", "apps/server.c"] + [os.path.join(d, f) for d in ("session-management", "risk/src/wire")
                                             if os.path.isdir(d) for f in os.listdir(d) if f.endswith((".c", ".h"))]
         return any(os.path.exists(s) and os.path.getmtime(s) > built for s in srcs)
 
