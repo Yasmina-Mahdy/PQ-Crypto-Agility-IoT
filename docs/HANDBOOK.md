@@ -80,7 +80,7 @@ Device opens a stream ──registered──> look up registry labels ──> co
 | `tests/`, `tests/risk_v2/` | Unit, integration and e2e tests. |
 | `scripts/` | End-to-end test scripts, ESP32 helpers, FPGA swap script. |
 | `esp32/`, `esp32_l2spike/`, `wolfcrypt_min/` | Device firmware (ESP-IDF) and its minimal wolfCrypt. |
-| `docs/` | All documentation (index: `docs/README.md`). `docs/risk_v1_archive/` holds the retired v1 engine. |
+| `docs/` | All documentation (index: `docs/README.md`). The retired v1 risk engine is in git history (tag `risk-v1-archive`). |
 
 ---
 
