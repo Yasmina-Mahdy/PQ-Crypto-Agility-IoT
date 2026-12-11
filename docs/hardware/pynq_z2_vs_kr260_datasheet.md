@@ -113,6 +113,6 @@ Read as search results only, not opened in full:
 
 B's reports, relayed 21 Nov 2026 (report files not seen), and B's Z2 rebuild at 58.82 MHz (timing numbers relayed, report files not seen).
 
-From the project docs: `handoff_master.md` (KR260 AES Vivado report: 6,948 LUTs, 8,427 FFs, 100 MHz, WNS 4.653 ns) and `claude/pynq_z2_progress_2026-11-17.md` (Z2 100 MHz fclk0, 128 MB CMA, buffer addresses).
+From the project docs: `handoff_master.md` (KR260 AES Vivado report: 6,948 LUTs, 8,427 FFs, 100 MHz, WNS 4.653 ns) and the PYNQ-Z2 progress notes of 2026-11-17 (not in the repo) (Z2 100 MHz fclk0, 128 MB CMA, buffer addresses).
 
 Not found: the UG585 bandwidth table (the page returned no rows), so no second source for the Z2 GP/HP/ACP widths.
