@@ -60,14 +60,14 @@ enroll dev3 device-03
 
 say "building the gateway, two servers and the device stand-ins"
 B() { $CC $CFLAGS "$@" $L2_SRCS $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $LIBDIRS $LDFLAGS; }
-B $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" gateway.c $RISK_SRCS || { echo "gateway build failed"; exit 1; }
+B $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" apps/gateway.c $RISK_SRCS || { echo "gateway build failed"; exit 1; }
 for n in srva srvb dev1 dev2; do
-    B $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/$n" -o "$T/bin_$n" server.c $RISK_SRCS || { echo "build failed ($n)"; exit 1; }
+    B $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/$n" -o "$T/bin_$n" apps/server.c $RISK_SRCS || { echo "build failed ($n)"; exit 1; }
 done
 # device-03: the device firmware's own session code (session-management/device_session.c) built WITHOUT DEVICE_PQ_KEM /
 # DEVICE_PQ_SIG, i.e. the default ESP32 firmware profile: it offers Classical only.
 B $SERVER_INCLUDES -I tests/shims -I"$T/gen" -I"$T/gen/dev3" -o "$T/bin_dev3" tools/l2_device_pc.c \
-    session-management/device_session.c risk_v2/src/wire/rv2_wire_codec.c || { echo "device-03 build failed"; exit 1; }
+    session-management/device_session.c risk/src/wire/rv2_wire_codec.c || { echo "device-03 build failed"; exit 1; }
 
 say "manifests (signed; the router loads <certificate name>.json from the manifest directory)"
 M=$T/manifests
@@ -80,7 +80,7 @@ printf 'server-a 127.0.0.1:%d\nserver-b 127.0.0.1:%d\n' "$PORT_A" "$PORT_B" > "$
 export PQ_PKI_DIR="$T/pki" PQ_LOG_BRIEF=1 PQ_STATS=1 PYTHONDONTWRITEBYTECODE=1
 if [ "$JEV" = mock ]; then
     export JEV_URL="http://127.0.0.1:$MOCK_PORT/v1/systemone"
-    python3 tools/risk_v2/jev/mock_jev_server.py --port "$MOCK_PORT" >"$T/jev.log" 2>&1 & pids="$pids $!"
+    python3 tools/risk/jev/mock_jev_server.py --port "$MOCK_PORT" >"$T/jev.log" 2>&1 & pids="$pids $!"
     wait_port "$MOCK_PORT" || { echo "mock JEV did not start"; exit 1; }
 else
     : "${JEV_URL:?--jev real needs JEV_URL, the labeller on the GPU PC}"
@@ -94,7 +94,7 @@ say "the router gateway (log: $T/gw.log)"
 G="$T/gw.sock"
 stdbuf -oL -eL "$T/gateway" --router --l2 "unix:$G" --servers "$T/servers.txt" \
     --manifest-dir "$M" --manifest-issuer-pk "$M/issuer.pk" \
-    --jev-script tools/risk_v2/jev/enroll_type.py --jev-python python3 --jev-retry 2 --jev-work "$T/jev" \
+    --jev-script tools/risk/jev/enroll_type.py --jev-python python3 --jev-retry 2 --jev-work "$T/jev" \
     --now "$NOW" --aes-hw --idle-init 60 --idle-min 10 --idle-max 300 --keepalive 10 </dev/null >"$T/gw.log" 2>&1 &
 pids="$pids $!"
 wait_for "$T/gw.log" "listening for devices" 150 || { echo "gateway did not start"; tail -20 "$T/gw.log"; exit 1; }

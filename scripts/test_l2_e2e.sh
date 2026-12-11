@@ -33,7 +33,7 @@ echo "== building the wolfCrypt-only device client (the ESP32's code) for the PC
 WC_SRCS=""
 for n in $(grep -E '^[a-z0-9_]+$' wolfcrypt_min/sources.txt); do WC_SRCS="$WC_SRCS $WOLFSSL_ROOT/wolfcrypt/src/$n.c"; done
 $CC -std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -I. -I./session-management -I./risk/include -I./Crypto/include \
-    -I./esp32/components/wolfcrypt_min/include -I./wolfcrypt_min -I"$WOLFSSL_ROOT" -I"$T/gen" -I"$T/gen/client" \
+    -I./firmware/esp32_console/components/wolfcrypt_min/include -I./wolfcrypt_min -I"$WOLFSSL_ROOT" -I"$T/gen" -I"$T/gen/client" \
     -o "$T/l2_device_pc" tools/l2_device_pc.c session-management/device_session.c risk/src/wire/rv2_wire_codec.c Crypto/src/crypto_api_wolf.c \
     session-management/l2_link.c session-management/l2_stream.c trust/src/cert_verify.c \
     $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC trust/src/trust_backend_wolfssl.c $WC_SRCS \

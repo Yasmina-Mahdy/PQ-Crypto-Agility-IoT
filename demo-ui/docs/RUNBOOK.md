@@ -129,7 +129,7 @@ Open http://localhost:8080. `--var NAME=value` overrides the `{NAME}` placeholde
   through any static server (`python3 -m http.server --directory web`).
 - **Timing instrumentation** is the gateway's `PQ_STATS=1` (off by default): `[STATS] hal ...` (crypto call p50/p95),
   `[STATS] traffic ...` (bytes/records per stream), `[STATS] handshake ...` (a device's handshake time). See
-  `docs/LOG_FORMATS.md`.
+  `demo-ui/docs/LOG_FORMATS.md`.
 
 ---
 

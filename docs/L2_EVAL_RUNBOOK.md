@@ -4,8 +4,8 @@ This page explains how the full L2 evaluation was run on the KR260 on 23–24 No
 the PYNQ-Z2. The KR260 commands are the ones that were actually run. The PYNQ-Z2 notes are expectations from the code and
 the board data sheets; none of them has been tried on the board yet.
 
-Related documents: `tools/l2stats/README.md` (what each test measures), `docs/PYNQ_BUILD.md` (armv7 build),
-`docs/pynq_z2_vs_kr260_datasheet.md` (resources), `docs/SW_BASELINE.md` (the software baseline), `docs/board_reload.md`.
+Related documents: `tools/l2stats/README.md` (what each test measures), `docs/hardware/PYNQ_BUILD.md` (armv7 build),
+`docs/hardware/pynq_z2_vs_kr260_datasheet.md` (resources), `docs/hardware/SW_BASELINE.md` (the software baseline), `docs/hardware/board_reload.md`.
 
 ## 1. What runs where
 
@@ -134,7 +134,7 @@ Use one ESP32 only: `ttyUSB0`, Client-Node-01, libsodium build.
 1. Flash the autonomous firmware (`L2_SERIAL_TRIGGER` off; the demo firmware waits for serial commands instead):
    ```
    source ~/.espressif/tools/activate_idf_v6.1.sh
-   cd esp32_l2spike && idf.py -B build_sodium -DSDKCONFIG=sdkconfig_pqks_sodium -p /dev/ttyUSB0 flash
+   cd firmware/esp32_l2 && idf.py -B build_sodium -DSDKCONFIG=sdkconfig_pqks_sodium -p /dev/ttyUSB0 flash
    ```
 2. On the board, start a router gateway on the AP interface with a servers file that points at the live cloud servers:
    ```
@@ -168,7 +168,7 @@ The PC's `awk` is mawk. It buffers its input, so a `tail -F | awk` filter shows 
 ### 4.1 Steps
 
 1. **Build the dependencies for armv7:** `tools/build_deps_armv7.sh` (libsodium, liboqs, wolfSSL).
-2. **Build a static OpenSSL** with `tools/build_openssl.sh`. `docs/PYNQ_BUILD.md` uses the system OpenSSL 3.0.2, which is
+2. **Build a static OpenSSL** with `tools/build_openssl.sh`. `docs/hardware/PYNQ_BUILD.md` uses the system OpenSSL 3.0.2, which is
    **shared**. With it the baseline cannot read `OPENSSL_armcap_P`, so it prints `verified=no` and the strict build exits
    with status 70. Build liboqs without ARM AES/SHA2/SHA3; the A9 has no crypto extensions anyway, but the flags should match the
    KR260 build.
@@ -176,7 +176,7 @@ The PC's `awk` is mawk. It buffers its input, so a `tail -F | awk` filter shows 
    AES KAT afterwards. **No other PYNQ process may run after it** (no Jupyter, no `Overlay()`), because PYNQ can reprogram the
    clocks.
 4. **Write a driver** like `full_suite.sh`, with `PQ_BOARD=pynqz2` and `B=$HOME/pq-deps/armv7`. Check the variable names
-   against `docs/PYNQ_BUILD.md`: it also sets `SODIUM_*`, `OQS_*` and the two `*_MARKER` variables.
+   against `docs/hardware/PYNQ_BUILD.md`: it also sets `SODIUM_*`, `OQS_*` and the two `*_MARKER` variables.
 5. **Start with a quick run:**
    ```
    make stats-l2 STATS=e2e L2STATS_ARGS="--quick --only preflight,e2,e1"
@@ -231,7 +231,7 @@ The PC's `awk` is mawk. It buffers its input, so a `tail -F | awk` filter shows 
 10. **Build and logistics.**
     - Building liboqs and wolfCrypt natively on the A9 is slow (an hour or more). Build once and keep the build.
     - The SD card needs space: the KR260 used about 7 GB, including the device rig and results.
-    - The board may have no DNS. Bring commits with `git bundle` (`docs/board_reload.md` §4).
+    - The board may have no DNS. Bring commits with `git bundle` (`docs/hardware/board_reload.md` §4).
     - Pass `WOLFSSL_SRC_CACHE` under `sudo`, as on the KR260.
 11. **After a reboot** the bitstream, the u-dma-buf module and the state file are gone, because `/run` is tmpfs. Reload with
     `load_overlay.py` before every session, or make it load at boot (§5).

@@ -7,7 +7,7 @@ gateway sees N distinct MACs on `eth1`. The numbers then measure the gateway, no
 
 | File | What it does | Root? |
 |---|---|---|
-| `build.py` | x86 builds from a snapshot of the board's commit (default `830de06`): N device identities in two builds, `small` (ESP32-like: repo `user_settings.h`, `_SMALL`, -O1) and `fast` (no `_SMALL`, fe/ge_operations, -O2), plus 3 echo servers and an x86 gateway for the dry run. Signed by the **board rig's CA** (`build/pc-fleet/board-ca/`, copied once from the board's `build/l2s/rig/pki/ca_*`). | no |
+| `build.py` | x86 builds from a snapshot of the board's commit (default `origin/main`; the published runs used `830de06` on branch `staging`): N device identities in two builds, `small` (ESP32-like: repo `user_settings.h`, `_SMALL`, -O1) and `fast` (no `_SMALL`, fe/ge_operations, -O2), plus 3 echo servers and an x86 gateway for the dry run. Signed by the **board rig's CA** (`build/pc-fleet/board-ca/`, copied once from the board's `build/l2s/rig/pki/ca_*`). | no |
 | `mkports.sh N PARENT` / `rmports.sh` | create / remove `mvd1..mvdN`: macvlan private, fixed MAC `02:50:46:00:HH:LL`, IPv6 off, no IP, up, NetworkManager-unmanaged (udev rule). Idempotent. | yes |
 | `setcaps.sh` | `cap_net_raw+ep` on the device binaries and the x86 gateway. Run it again after every build. | yes |
 | `dryrun_veth.sh up N / down` | a veth pair `pcf-gw` <-> `pcf-dev` with the macvlans on `pcf-dev`, for a dry run without the board | yes |
@@ -26,8 +26,8 @@ python3 tools/pc-fleet/fleet.py scale --devices 512 --minutes 10 --churn-s 1
 sudo tools/pc-fleet/rmports.sh --purge
 ```
 
-Before it starts anything, `fleet.py` checks the board: the repo is at `--expect-commit` (default 3a25613:
-staging with #25, the recalibrated cut-offs, #28 exit HAL counters and #29 `[TIMING]` lines; `git fetch` first),
+Before it starts anything, `fleet.py` checks the board: the repo is at `--expect-commit` (default `origin/main`;
+`git fetch` first; the runs in `docs/paper` were made at 3a25613 on the pre-2026-12-11 history, branch `staging`),
 `build/l2s/rig/gateway` is newer than that commit, the FPGA state file says `combined`, no other
 gateway / server / device / benchmark is running, `sudo -n` works, and the board rig's CA matches the PC identities.
 It also checks that the gateway prints `verified=yes`. If any check fails, it stops.

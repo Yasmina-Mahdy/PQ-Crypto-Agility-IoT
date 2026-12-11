@@ -15,6 +15,7 @@ Run from the repo root. Results go to `build/l2stats/<test>-<date>/`:
 | `make stats-l2 STATS=impair` | #3 loss / delay / jitter sweeps through the relay, rekey under loss | 1-3 h | 6 min |
 | `make stats-l2 STATS=attacks` | #4 attack cases repeated, attack-position sweep, flood ramp | ~2 h | 20 min |
 | `make stats-l2 STATS=scale` | #5 device ramp, reconnect storm, mixed fleet, soak | ~1 h (+ soak) | 5 min |
+| `make stats-l2 STATS=e2e` | #8 E1-E8 end-to-end runs on the board (record sizes vs the FPGA cut-off, handshake split, SW vs FPGA, session ramp, HW queue, per-core CPU, DMA reset under traffic, soak/stress); run as root on the KR260, see `t_e2e.py` and `docs/L2_EVAL_RUNBOOK.md` | hours | - |
 | `make stats-l2 STATS=all` | all of the above except the ESP32 | half a day | 35 min |
 | `make stats-l2-esp32` | #7 the real ESP32 over Wi-Fi (gateway running on the board) | 30 boots ~20 min | 1.5 min |
 

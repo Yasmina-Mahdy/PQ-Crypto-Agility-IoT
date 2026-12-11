@@ -96,7 +96,7 @@ rest of the line). The event kind is the `ev` name, except that `session_stream`
 
 | kind | format (file:line) | fields | example |
 |---|---|---|---|
-| `jev_config` | `  [GW]  JEV labelling on: %s (JEV_URL=%s), work dir %s` gateway.c:482 (URL redacted); off: :484 | on | `[GW]  JEV labelling on: tools/risk_v2/jev/enroll_type.py (JEV_URL=[redacted]), ...` |
+| `jev_config` | `  [GW]  JEV labelling on: %s (JEV_URL=%s), work dir %s` gateway.c:482 (URL redacted); off: :484 | on | `[GW]  JEV labelling on: tools/risk/jev/enroll_type.py (JEV_URL=[redacted]), ...` |
 | `jev_start` | `  [GW]  stream %u ("undefined", proposed '%s') -> JEV for labelling%s` gateway.c:1438 | stream, proposed, retry | `[GW]  stream 2 ("undefined", proposed 'oxygen-saturation-trend') -> JEV for labelling` |
 | `jev_done` | `  [GW]  stream %u: %s` gateway.c:1420, text `labelled, registry updated — rho decides` (:1421) or `label unusable — stream refused` (:1423) | stream, result (ready / unusable) | `[GW]  stream 2: labelled, registry updated — rho decides` |
 | `jev_down` | `stream %u: JEV down — PQ for now ...` gateway.c:1413 (policy pq); `stream %u: JEV down — stream refused, labelling job queued` :1416 (policy queue); `JEV unavailable — stream held, request queued for a retry` :1422 (policy hold) | stream, policy | `[GW]  stream 1: JEV down — stream refused, labelling job queued` |

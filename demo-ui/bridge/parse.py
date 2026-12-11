@@ -250,7 +250,7 @@ _RULES = [
     # "[STATS] handshake peer=NAME kem=pq|classical sig=pq|classical wall_ms=X" (gateway.c, router device sessions)
     (re.compile(r"\[STATS\] handshake (.*)$"), lambda m: dict(kind="hs_time", **kv_fields(m.group(1)))),
 
-    # ── JEV work dir (label-N.log, written by tools/risk_v2/jev/enroll_type.py): JEV's answer as one JSON line ──
+    # ── JEV work dir (label-N.log, written by tools/risk/jev/enroll_type.py): JEV's answer as one JSON line ──
     (re.compile(r'^\{"stream_type":'), lambda m: dict(kind="jev_label")),
 
     # ── router: drops (gateway.c:2002, :2047, :2082, :2499, :2523, :2577, :2715) ──

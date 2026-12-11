@@ -42,7 +42,7 @@ What the gateway log shows: `Risk engine recommends KEM=Classical` → `STREAM_A
 escalating` → `New session keys active` → `STREAM_ACCEPT id=2`.
 To show JEV down: stop the JEV server before opening the stream.
 
-**D. Real ESP32 device** (manifest decision, no stream layer): `docs/esp32_pq_bringup.md`, [trust.md](trust.md).
+**D. Real ESP32 device** (manifest decision, no stream layer): [esp32.md](esp32.md), [trust.md](trust.md).
 
 **E. Router with hardware:**
 ```bash
@@ -91,7 +91,7 @@ On every machine that builds: `build-essential cmake ninja-build autoconf automa
 - [ ] the repo on the gateway, server and (PC-only) device machines
 - [ ] `python3` on the gateway machine (it runs `enroll_type.py`)
 - [ ] the gateway can reach `JEV_URL` (firewall: port 8791) and the server's port 9000
-- [ ] the KR260 has the bitstreams and `u-dma-buf` (`docs/BOARD_BRINGUP.md`, `hal/keccak/QUICKSTART.md`)
+- [ ] the KR260 has the bitstreams and `u-dma-buf` (`docs/hardware/BOARD_BRINGUP.md`, `hal/keccak/QUICKSTART.md`)
 - [ ] the clocks of the machines agree to within a day (manifests and certificates have validity dates)
 
 ### 20.3 Step 1. One PKI for all nodes
@@ -144,7 +144,7 @@ The server listens on `127.0.0.1` by default. To reach it from the gateway on th
 (`curl --fail http://<PC_IP>:8791/health`) and start the gateway with `JEV_URL=http://<PC_IP>:8791/v1/systemone`.
 Alternatively use an SSH tunnel (`ssh -L 8791:127.0.0.1:8791 <gpu-pc>` on the gateway). The gateway does not call JEV
 itself: it runs `enroll_type.py` (so the board needs `python3` and the `tools/risk/jev` and `risk/config`
-directories). The JEV server has **no authentication**, so never expose it on an open network. Details: `tools/risk/jev/RUN_TOMORROW.md`.
+directories). The JEV server has **no authentication**, so never expose it on an open network.
 Warm up before the demo: the first request loads caches and is slower. Enrolment answers are cached in
 `<jev-work>/cache`, so a type you already enrolled answers instantly.
 
@@ -245,11 +245,11 @@ yet (it sends a fixed text line); `session-management/synth_data.c` is portable 
 
 **Real ESP32 (manifest decision, no stream layer yet):** make the board join the KR260's Wi-Fi (the AP name and
 password are set in `firmware/esp32_console/main/main.c`), enrol it, flash the profile you want (`pq_kem_sig` for a full PQ session),
-then start the gateway in mode A. Full steps and the error table: `docs/esp32_pq_bringup.md`.
+then start the gateway in mode A. Full steps and the error table: [esp32.md](esp32.md).
 
 ### 20.9 Step 7. The FPGA (hardware demo)
 
-1. Load the designs once: `docs/BOARD_BRINGUP.md` (AES-GCM, stage 2 with DMA) and `hal/keccak/QUICKSTART.md`
+1. Load the designs once: `docs/hardware/BOARD_BRINGUP.md` (AES-GCM, stage 2 with DMA) and `hal/keccak/QUICKSTART.md`
    (`sudo sh hal/keccak/board/setup_on_board.sh /tmp/keccak`). Then install AES-GCM as the xmutil app `aes`, so its
    overlay sets the 100 MHz PL clock it needs: `sudo sh hal/board/setup_aes_on_board.sh`
    Check: `sudo scripts/fpga_swap.sh status`.

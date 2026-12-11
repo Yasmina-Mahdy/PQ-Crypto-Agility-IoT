@@ -124,7 +124,7 @@ done
 if [ -d "$WOLFSSL_SRC_CACHE/wolfcrypt/src" ]; then
     WOLF_SRCS=$(grep -E '^[a-z0-9_]+$' wolfcrypt_min/sources.txt | sed "s#.*#$WOLFSSL_SRC_CACHE/wolfcrypt/src/&.c#")
     WOLF_TRUST="trust/src/der_min.c trust/src/trust_verify.c trust/src/csr.c trust/src/codec.c trust/port/posix/trust_port_posix.c trust/src/trust_backend_wolfssl.c"
-    WOLF_FLAGS="-std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -I. -I./session-management -I./Crypto/include -I./esp32/components/wolfcrypt_min/include -I./wolfcrypt_min -I$WOLFSSL_SRC_CACHE"
+    WOLF_FLAGS="-std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -I. -I./session-management -I./Crypto/include -I./firmware/esp32_console/components/wolfcrypt_min/include -I./wolfcrypt_min -I$WOLFSSL_SRC_CACHE"
     for t in kdf_kat kdf_kat_pq; do
         extra=""; [ "$t" = kdf_kat_pq ] && extra="-DDEVICE_PQ_KEM -Iextern/liboqs/build/include"   # WOLF_DEV_CFLAGS in the Makefile
         cc $WOLF_FLAGS $extra -o "$KAT/test_${t}_wolf" "tests/test_${t}.c" Crypto/src/crypto_api_wolf.c $WOLF_TRUST $WOLF_SRCS -lm -lpthread \

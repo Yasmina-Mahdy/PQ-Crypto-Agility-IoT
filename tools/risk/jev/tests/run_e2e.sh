@@ -9,7 +9,7 @@ WORK=${TMPDIR:-/tmp}/rv2_e2e.$$
 mkdir -p "$WORK"
 make -s -C risk >/dev/null || { echo "FAIL build"; exit 1; }
 CFL="-std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -O1"
-cc $CFL -Wno-error=misleading-indentation -Irisk_v2/include -Irisk_v2/src/core -Itests/risk/unit -DRV2_ROOT="\"$ROOT\"" -o "$WORK/e2e" tests/risk/e2e/e2e_unknown_type.c risk/build/librisk_v2.a -lpthread -lm || { echo "FAIL compile e2e"; exit 1; }
+cc $CFL -Wno-error=misleading-indentation -Irisk/include -Irisk/src/core -Itests/risk/unit -DRV2_ROOT="\"$ROOT\"" -o "$WORK/e2e" tests/risk/e2e/e2e_unknown_type.c risk/build/librisk_v2.a -lpthread -lm || { echo "FAIL compile e2e"; exit 1; }
 python3 tools/risk/jev/mock_jev_server.py --port "$MOCK_PORT" >/dev/null 2>&1 &
 MOCK=$!
 trap 'kill $MOCK 2>/dev/null; rm -rf "$WORK"' EXIT

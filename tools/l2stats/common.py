@@ -612,7 +612,7 @@ class AttackRig:
             built = min(os.path.getmtime(self.T + "/gateway"), os.path.getmtime(self.T + "/device"))
         except OSError:
             return True
-        srcs = ["gateway.c", "server.c"] + [os.path.join(d, f) for d in ("session-management", "risk/src/wire")
+        srcs = ["apps/gateway.c", "apps/server.c"] + [os.path.join(d, f) for d in ("session-management", "risk/src/wire")
                                             if os.path.isdir(d) for f in os.listdir(d) if f.endswith((".c", ".h"))]
         return any(os.path.exists(s) and os.path.getmtime(s) > built for s in srcs)
 

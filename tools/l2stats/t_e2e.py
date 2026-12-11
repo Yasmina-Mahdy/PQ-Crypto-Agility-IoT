@@ -334,7 +334,7 @@ def preflight(a, R, rig):
         "bash tools/check_no_cpu_crypto.sh --allow '^NEVER$' %s | awk '/VIOLATION/{print $2}' | sort -u | "
         "grep -Ev '%s' ; echo '(end)'" % (gwb, allow))
     run("libsodium AES-GCM callers in the gateway sources (only hal/aes_gcm_sw.c's test hook may name it)",
-        "grep -ln crypto_aead_aes256gcm gateway.c session-management/*.c Crypto/src/*.c hal/*.c | grep -v aes_gcm_sw.c; echo '(end)'")
+        "grep -ln crypto_aead_aes256gcm apps/gateway.c session-management/*.c Crypto/src/*.c hal/*.c | grep -v aes_gcm_sw.c; echo '(end)'")
     run("FPGA state file", "cat /run/pq_fpga_personality; ls -la /run/pq_fpga_personality")
     run("PL clock", "cat /sys/kernel/debug/clk/pl0_ref/clk_rate 2>/dev/null || true")
     run("processes using crypto on the board (must be none but ours)",

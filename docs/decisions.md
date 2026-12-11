@@ -75,7 +75,7 @@ Evidence: gdb of the crash (__memset_zva64, dc zva, address inside the udmabuf m
 refusal check with mode 1 and pass with mode 2 (808/808): docs/hw_runs/20261022_171333/d4a_sync_mode_check.txt.
 Where in code: hal/aes_gcm_dma.c (sync_mode check in the init path); hal/hal.c (want_dma fallback).
 Commits: f4152f1 (check), 73f242c (board verification), 3485a1e (board_reload.md and the insmod line in the plan).
-Operational: the u-dma-buf is volatile. After every reboot redo the insmod and `echo 2 > .../sync_mode`; see docs/board_reload.md.
+Operational: the u-dma-buf is volatile. After every reboot redo the insmod and `echo 2 > .../sync_mode`; see docs/hardware/board_reload.md.
 Limit: the code still uses memset/memcpy on that mapping; a volatile aligned copy helper would remove the dependence on the mode and is not done.
 
 ## 10. Clear plaintext from the DMA buffer after a failed decrypt
@@ -101,7 +101,7 @@ xproc_busy_fallbacks. A pthread_atfork child handler closes and resets the descr
 Why: two processes could interleave key writes on the one register file and produce silently wrong ciphertext. Board measurement (Part 5c of the previous directive; recorded in docs/hal_audit.md,
 "Multi-process use"): 15 simultaneous trials of two crosscheck instances: 8 passed, 13 hit CRYPTO_ERR_BACKEND, 8 silently produced wrong HW ciphertext, 1 got AUTH on a valid pair, and the core stayed wedged until the bitstream was reloaded. The Part 5c log itself is not in the repo.
 Evidence: tests/test_hal_xproc.c: 0 interleavings with the lock, 3578 without (test_hal_xproc_nolock, registered WILL_FAIL on purpose); about 0.22 us per lock+unlock pair on the PC
-(bench/bench_hal_lock.c). Board rerun not done: no board number yet (docs/stage2_bringup_plan.md section 9).
+(bench/bench_hal_lock.c). Board rerun not done: no board number yet (stage-2 bring-up plan section 9; the plan was later removed as outdated).
 Where in code: hal/hal.c (hal_hw_lock_try, hal_hw_unlock, xproc_lock, atfork_child), hal/hal.h, hal/hal_flock.h (take_hw_lock for test_standalone, diag_nonzero, hw_error_paths, hal_hw_test, bench_dma_phases),
 tests/hw_crypto_api_crosscheck.c (--contention mode).
 Known limits: a kill -9 mid-operation can still leave the core wedged (needs a reset sequence, audit F5); non-root processes without a writable lock path run BACKEND_HW on software;
@@ -113,7 +113,7 @@ Commits: cdb22c4 (lock in hal.c), dbcf8ff (test_hal_xproc), 61f79d7 (crosscheck 
 Decision: an optional cached-buffer mode exists, default OFF (AES_GCM_DMA_CACHED=1), with sync_for_device/sync_for_cpu cache maintenance. It is not adopted.
 Why considered: copy-out through write-combine memory is 82 percent of the 64 KiB time (5.19 of 6.32 ns/B). The projected gain (about 1.5 ns/B) rests on an assumed 0.4 ns/B cached copy-out and is unproven.
 Evidence: docs/hw_runs/20261022_200631_stage3b/6_bench_dma_phases_run1.txt (copy out 340 us, 82 percent at 64 KiB) and 6_bench_hw_backends_run1.txt (DMA slope 6.32 ns/B).
-Adoption rule (docs/stage2_bringup_plan.md section 8): the soak passes completely, 64 KiB DMA latency improves by more than 25 percent, and no size above the threshold is more than 10 percent slower.
+Adoption rule (stage-2 bring-up plan section 8, since removed): the soak passes completely, 64 KiB DMA latency improves by more than 25 percent, and no size above the threshold is more than 10 percent slower.
 Status: the Part 4 logs exist only on the board and are not committed; the mode has not been validated.
 Where in code: hal/aes_gcm_dma.c (cached mode). Commits: 9828b11 (cached mode), c6a9868 (board test plan).
 
@@ -133,7 +133,7 @@ Commits: none.
 
 ## Open items
 - Part 4 (cached DMA buffer) logs to commit; the adoption decision (entry 13) waits on them.
-- Board rerun of the cross-process lock tests (docs/stage2_bringup_plan.md section 9), including the board overhead number.
+- Board rerun of the cross-process lock tests (stage-2 bring-up plan section 9), including the board overhead number.
 - Accelerator reset sequence (audit F5, options 2 and 3); a kill -9 mid-operation can still wedge the core.
 - RTL into git, tagged to bitstream hash 8af29de4.
 - A single PR for feat/hal-rewire is still to open.

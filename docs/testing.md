@@ -18,6 +18,9 @@
 | Device over L2, PQ cases, router, load | `make test-l2-e2e test-l2-e2e-pq test-router-e2e test-router-load` | updated, **not run** (need wolfSSL) |
 | Trust, enrolment, ESP32 port, HAL, Keccak | `make test-trust test-enroll test-esp32-port`, `hal/`, `hal/keccak/` | not re-run in this pass |
 | On the board | `tools/run_hw_checks.sh`, `hal/keccak` board tests | see `docs/hw_runs/` |
+| Layer-2 statistics and end-to-end E1-E8 (measurements, not pass/fail) | `make stats-l2 STATS=...` (`tools/l2stats/`, runbook `docs/L2_EVAL_RUNBOOK.md`) | KR260 23-24 Nov: `docs/hw_runs/2026-11-2*_e2e_*`, `docs/paper/l2_test_report.tex` |
+| Fleet on the real gateway (E4, E8, scale; devices on a PC) | `tools/pc-fleet/fleet.py` | `docs/paper/l2_test_report.tex`, `docs/paper/l2_results_summary.tex` |
+| Demo control panel | `python3 -m unittest discover tests` in `demo-ui/` | not re-run in this pass |
 
 ## Evaluation: what is measured, where results live
 
