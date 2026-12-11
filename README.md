@@ -1,88 +1,41 @@
 # PQ-Crypto-Agility-IoT
 
-Post-quantum cryptographic agility security gateway for IoT, implemented as HW/SW co-design on AMD Kria KR260.
+A security gateway for IoT that switches between classical (X25519) and post-quantum (ML-KEM-768, ML-DSA) cryptography per data stream, based on a risk decision. The crypto runs in software or on FPGA accelerators (AES-256-GCM and Keccak/SHA-3), and devices connect over TCP or raw layer-2 Wi-Fi frames.
 
-### Prerequisites
+**Hardware:** AMD Kria KR260 (gateway, FPGA), PYNQ-Z2 (FPGA), ESP32 (device).
 
-```bash
-sudo apt install build-essential cmake ninja-build autoconf automake libtool
-```
+## Folders
 
-## Clone
+| Folder | What is in it |
+|---|---|
+| `apps/` | `gateway`, `server` and `client` programs |
+| `session-management/` | Wire protocol, layer-2 link and stream, device handshake |
+| `risk_v2/` | Risk engine: decides classical or PQ for each stream |
+| `Crypto/` | Crypto API over libsodium, liboqs, wolfCrypt and the HAL |
+| `hal/` | Drivers for the AES-GCM and Keccak accelerators (`hal/keccak/`) |
+| `fpga/` | RTL, block designs, bitstreams and the software golden model |
+| `firmware/` | ESP32 projects: `esp32_console/`, `esp32_l2/` |
+| `trust/`, `ca/`, `pki/` | Certificates: verification, the CA and its tool, public keys |
+| `wolfcrypt_min/` | Minimal wolfCrypt setup for the devices |
+| `tests/`, `scripts/`, `bench/`, `tools/` | Tests, end-to-end scripts, benchmarks, helper tools |
+| `extern/` | liboqs and libsodium (git submodules) |
+| `docs/` | Handbook, design notes and measured board runs (`docs/hw_runs/`). Start at `docs/README.md`. |
 
-The project uses git submodules to include liboqs and libsodium source code. These are external libraries stored as references in the repo — the actual source files aren't included directly. The `--recurse-submodules` flag tells git to also pull down those library sources when cloning, not just the project code.
+Each folder has its own README.
+
+## Build
+
+Needs `build-essential cmake ninja-build autoconf automake libtool`. The gateway and layer-2 code need Linux.
 
 ```bash
 git clone --recurse-submodules https://github.com/Yasmina-Mahdy/PQ-Crypto-Agility-IoT.git
 cd PQ-Crypto-Agility-IoT
+make deps            # builds liboqs, libsodium and wolfSSL under extern/
+make pki-demo        # demo certificates, no human approval
+make server gateway client
 ```
 
-If you already cloned without `--recurse-submodules`, the `extern/liboqs/` and `extern/libsodium/` directories will be empty. Run this to fetch them:
-
-```bash
-git submodule update --init
-```
-
-## Build Libraries
-
-### liboqs (ML-KEM, ML-DSA)
-
-```bash
-cd extern/liboqs
-mkdir build && cd build
-cmake -GNinja .. \
-  -DBUILD_SHARED_LIBS=OFF \
-  -DOQS_MINIMAL_BUILD="KEM_ml_kem_512;KEM_ml_kem_768;KEM_ml_kem_1024;SIG_ml_dsa_44;SIG_ml_dsa_65;SIG_ml_dsa_87" \
-  -DOQS_BUILD_ONLY_LIB=ON
-ninja
-cd ../../..
-```
-
-### libsodium (X25519, Ed25519, AES-256-GCM)
-
-```bash
-cd extern/libsodium
-./autogen.sh -s
-./configure
-make -j$(nproc)
-cd ../..
-```
-
-### Verify builds
-
-```bash
-ls extern/liboqs/build/lib/liboqs.a
-ls extern/libsodium/src/libsodium/.libs/libsodium.a
-```
-
-Both files should exist.
-
-## Project Structure
-
-```
-PQ-Crypto-Agility-IoT/
-├── Crypto/
-│   ├── include/          ← headers (crypto_api.h, session_ctx.h)
-│   └── src/              ← implementations
-├── extern/
-│   ├── liboqs/           ← PQ crypto library (git submodule)
-│   └── libsodium/        ← classical crypto library (git submodule)
-└── README.md
-```
-
-## Libraries Used
-
-| Library | Provides | Used for |
-|---------|----------|----------|
-| [liboqs](https://github.com/open-quantum-safe/liboqs) | ML-KEM (Kyber), ML-DSA (Dilithium) | Post-quantum KEM and signatures |
-| [libsodium](https://github.com/jedisct1/libsodium) | X25519, Ed25519, AES-256-GCM | Classical key exchange, signatures, AEAD |
-
-## Build Project
-
-```bash
-cmake -B build
-cmake --build build
-```
+If you cloned without `--recurse-submodules`, run `git submodule update --init` first.
 
 ---
 
@@ -166,121 +119,11 @@ printf 'server-a 10.0.0.5:9000\n' > servers.txt
 
 ---
 
-## Simulating Anomalies (Terminal 3)
+## Contributors
 
-### TX Pattern — high packet rate (triggers rekey)
-
-Start anomaly — gateway sends 50 packets/sec instead of 1 every 2 sec:
-```bash
-pkill -USR1 gateway
-```
-
-Stop anomaly — return to normal rate:
-```bash
-pkill -USR2 gateway
-```
-
-Watch the gateway terminal. Within one scoring cycle (3 seconds) `tx=` will climb and the mode will switch to `→ PQ` and trigger `*** REKEY ***`.
-
----
-
-### TX Pattern — large packet size (spikes bw= score)
-
-Start anomaly — gateway sends ~1400-byte payloads instead of 64-byte:
-```bash
-pkill -RTMIN gateway
-```
-
-Stop anomaly — return to normal size:
-```bash
-pkill -RTMIN+1 gateway
-```
-
-This inflates the `bw=` (bandwidth) component of the ERS score.
-
----
-
-### Packet Loss
-
-Inject 15% packet loss on the loopback interface:
-```bash
-sudo tc qdisc add dev lo root netem loss 15%
-```
-
-Remove:
-```bash
-sudo tc qdisc del dev lo root
-```
-
-This raises the `anomaly=` component in the ERS output.
-
----
-
-### Packet Corruption
-
-Inject 10% bit corruption:
-```bash
-sudo tc qdisc add dev lo root netem corrupt 10%
-```
-
-Remove:
-```bash
-sudo tc qdisc del dev lo root
-```
-
----
-
-### Combined Attack Scenarios
-
-`tc netem` accepts multiple parameters in a single rule, so you can mix network faults freely. Send the `del` first if a rule is already active, then add the combined rule.
-
-**High-rate flood + packet loss** (stresses both `tx=` and `anomaly=`):
-```bash
-pkill -USR1 gateway
-sudo tc qdisc add dev lo root netem loss 15%
-```
-
-**Large packets + packet loss** (spikes `bw=` and `anomaly=`):
-```bash
-pkill -RTMIN gateway
-sudo tc qdisc add dev lo root netem loss 15%
-```
-
-**High-rate flood + large packets** (both TX anomalies, gateway-side only):
-```bash
-pkill -USR1 gateway && pkill -RTMIN gateway
-```
-
-**Full compound attack** — rate, size, loss, and corruption simultaneously:
-```bash
-pkill -USR1 gateway && pkill -RTMIN gateway
-sudo tc qdisc add dev lo root netem loss 15% corrupt 10%
-```
-
-**Swap network fault without a full del/add cycle** (use `change`):
-```bash
-sudo tc qdisc change dev lo root netem loss 20% corrupt 5%
-```
-
-**Remove all anomalies at once:**
-```bash
-pkill -USR2 gateway && pkill -RTMIN+1 gateway
-sudo tc qdisc del dev lo root
-```
-
----
-
-### ERS Score Reference
-
-| Component | What it measures | Raises ERS when… |
-|-----------|-----------------|------------------|
-| `age=`    | How long the session has been alive | Session runs longer |
-| `anomaly=`| Packet errors, drops, retransmits | `tc netem loss/corrupt` active |
-| `tx=`     | Packet rate vs learned baseline | `pkill -USR1 gateway` active |
-| `bw=`     | Bytes/sec vs learned baseline | `pkill -RTMIN gateway` active |
-
-**Thresholds (test config):**
-- ERS ≤ 25.0 → Classical mode
-- ERS > 25.0 → upgrade to PQ mode and trigger rekey (`*** REKEY ***`)
-
-Rekey is triggered by the mode upgrade itself (Classical → PQ), not a separate threshold.
+- Kareem Elnaghy
+- Yasmina Mahdy
+- Mazin Bersy
+- Rana Taher
+- Malek Mahmoud
+- Arwa Abdelkarim
