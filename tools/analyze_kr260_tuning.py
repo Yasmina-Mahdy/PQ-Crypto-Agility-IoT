@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Numbers behind docs/KR260_TUNING_20261123.md: poll-window choice (rule b), uncached cut-off (rule c), model fit (rule d).
+"""Numbers behind the KR260 tuning runs in docs/hw_runs/: poll-window choice (rule b), uncached cut-off (rule c), model fit (rule d).
    python3 tools/analyze_kr260_tuning.py docs/hw_runs/2026-11-23_kr260_combined"""
 import csv, math, re, sys
 P = sys.argv[1] if len(sys.argv) > 1 else "docs/hw_runs/2026-11-23_kr260_combined"

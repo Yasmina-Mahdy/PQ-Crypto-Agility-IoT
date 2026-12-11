@@ -92,4 +92,4 @@ modes, fresh exchange) when the key reaches the policy's byte or record limit.
   (the two-hop `rv2_relay`, RELAY-1) are not joined.
 - Wear accounting runs in single-peer sessions only. Router device hops are not counted.
 - The manifest is bound by certificate name, not by serial (see section 3).
-- Every number in `policy.json` and every registry label is still a PLACEHOLDER awaiting the data owner (see `STATE.md`).
+- Every number in `policy.json` and every registry label is still a PLACEHOLDER awaiting the data owner.

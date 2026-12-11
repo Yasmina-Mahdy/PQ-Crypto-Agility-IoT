@@ -34,7 +34,7 @@ job in `aes_gcm_dma.c`) and Keccak (`irq_clear_ioc`, set in `irq_get` in `keccak
 | `KECCAK_IRQ=1` | `keccak_hw_run/start` wait for the interrupt by default (no UIO device: polling, one line on stderr). `keccak_hw_run_irq/start_irq` force it per call |
 | `AES_GCM_UIO=<name>`, `KECCAK_UIO=<name>` | UIO device name per engine (default: the board config's `aes_uio` / `keccak_uio`, both `"aes_dma"` / `"keccak_dma"`) |
 | `PQ_IRQ_POLL_US`, `PQ_IRQ_TIMEOUT_FLOOR_MS` | poll window / timeout floor |
-| `AES_GCM_REPROBE=0` | turns OFF the AES re-probe, which is ON by default (a deliberate exception: see `hal_audit.md` F5); it runs only after a hardware failure inside a hardware session, 1 s backoff doubling to a 30 s cap |
+| `AES_GCM_REPROBE=0` | turns OFF the AES re-probe, which is ON by default (a deliberate exception); it runs only after a hardware failure inside a hardware session, 1 s backoff doubling to a 30 s cap |
 The benchmark's `dma_irq` row calls `hal_aes_gcm_dma_irq_*` directly, so it needs no option.
 
 ## Config entries (hal/board_config.h)

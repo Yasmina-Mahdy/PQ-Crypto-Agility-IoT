@@ -141,21 +141,11 @@
 #include "risk_v2/optional/manifest_verify_cryptoapi.h"
 #include <sys/stat.h>
 
-/* ── Anomaly simulation flags ─────────────────────────────────────────── */
-/* SIGUSR1  / SIGUSR2    → high TX rate on/off  (50 pps vs 1 pps)         */
-/* SIGRTMIN / SIGRTMIN+1 → large packet mode on/off (1400 B vs 64 B)      */
 #define MAX_PAYLOAD 1500
 
-static volatile int g_fast_mode  = 0;
-static volatile int g_large_mode = 0;
 static int          g_console    = 0;   /* --console: send stdin lines as records */
 static const char  *g_peer_cn    = TRUST_ROLE_SERVER; /* names the peer's cert may carry; --l2 peers are devices (TRUST_ROLE_DEVICE) */
 static l2_link_t   *g_l2_link    = NULL;  /* --l2: the layer-2 link (both modes), for l2_set_frame_keys() */
-
-static void handle_sigusr1(int sig)    { (void)sig; g_fast_mode  = 1; }
-static void handle_sigusr2(int sig)    { (void)sig; g_fast_mode  = 0; }
-static void handle_sigrtmin(int sig)   { (void)sig; g_large_mode = 1; }
-static void handle_sigrtmin1(int sig)  { (void)sig; g_large_mode = 0; }
 
 /* ── Configuration ───────────────────────────────────────────────────── */
 #define DEFAULT_PORT    9000
@@ -1633,7 +1623,7 @@ static long now_ms(void) {
 }
 
 static int data_loop(gw_ctx_t *g) {
-    /* Baseline demo traffic: ~64 B every 2 s. g_fast_mode / g_large_mode (SIGUSR1 / SIGRTMIN) change it. */
+    /* Baseline demo traffic: ~64 B every 2 s. */
     size_t base_msg_size    = 64;
     long   base_interval_us = 2000000;
 
@@ -1665,7 +1655,7 @@ static int data_loop(gw_ctx_t *g) {
     int  round        = 0;
 
     for (;;) {
-        long interval_ms = g_fast_mode ? 20 : base_interval_us / 1000;
+        long interval_ms = base_interval_us / 1000;
         if (interval_ms < 1) interval_ms = 1;
         long wait = last_send_ms + interval_ms - now_ms();
         if (wait < 0) wait = 0;
@@ -1729,30 +1719,21 @@ static int data_loop(gw_ctx_t *g) {
             round++;
             char   msg[MAX_PAYLOAD];
             size_t msg_len;
-            if (g_large_mode) {
-                /* Large-packet anomaly: fill to ~1400 bytes to spike bw= score */
-                msg_len = (size_t)snprintf(msg, sizeof(msg),
-                              "Gateway sensor data [LARGE PKT] — round %d ", round);
-                memset(msg + msg_len, 'X', MAX_PAYLOAD - 100 - msg_len);
-                msg_len = MAX_PAYLOAD - 100;
-                msg[msg_len] = '\0';
-            } else {
-                /* Pad to base_msg_size (envelope-derived, or the 64 B default).
-                 * snprintf's return value is how much it WOULD write if
-                 * unbounded, not the truncated length, so clamp explicitly
-                 * rather than trusting it as msg_len — a naive use of the
-                 * return value here would overrun into uninitialized stack
-                 * bytes for small envelopes (e.g. device-heartbeat, ~16 B). */
-                size_t target = base_msg_size;
-                if (target > sizeof(msg) - 1) target = sizeof(msg) - 1;
-                if (target < 2) target = 2;
-                int written = snprintf(msg, target + 1, "R%d", round);
-                size_t hdr_len = (written < 0) ? 0
-                                : ((size_t)written < target ? (size_t)written : target);
-                if (hdr_len < target) memset(msg + hdr_len, '.', target - hdr_len);
-                msg_len = target;
-                msg[msg_len] = '\0';
-            }
+            /* Pad to base_msg_size (envelope-derived, or the 64 B default).
+             * snprintf's return value is how much it WOULD write if
+             * unbounded, not the truncated length, so clamp explicitly
+             * rather than trusting it as msg_len — a naive use of the
+             * return value here would overrun into uninitialized stack
+             * bytes for small envelopes (e.g. device-heartbeat, ~16 B). */
+            size_t target = base_msg_size;
+            if (target > sizeof(msg) - 1) target = sizeof(msg) - 1;
+            if (target < 2) target = 2;
+            int written = snprintf(msg, target + 1, "R%d", round);
+            size_t hdr_len = (written < 0) ? 0
+                            : ((size_t)written < target ? (size_t)written : target);
+            if (hdr_len < target) memset(msg + hdr_len, '.', target - hdr_len);
+            msg_len = target;
+            msg[msg_len] = '\0';
             if (send_encrypted_payload(g, msg, msg_len) < 0) return -1;
             rv2_gw_wear(g, msg_len);
             last_send_ms = now_ms();
@@ -3418,10 +3399,6 @@ int main(int argc, char *argv[]) {
     rt_aes_report(setup_ran);
     hal_exit_stats_install(rt_stats);             /* exit and SIGTERM / SIGINT: the /stats box once more */
 
-    signal(SIGUSR1,    handle_sigusr1);
-    signal(SIGUSR2,    handle_sigusr2);
-    signal(SIGRTMIN,   handle_sigrtmin);
-    signal(SIGRTMIN+1, handle_sigrtmin1);
     signal(SIGPIPE,    SIG_IGN);   /* a dead peer must surface as EPIPE, not kill us (reconnect) */
 
     printf("╔══════════════════════════════════════╗\n");

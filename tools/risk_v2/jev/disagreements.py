@@ -13,7 +13,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--registry", default=str(ev.REPO / "risk_v2/config/registry/registry_v0.json"))
     ap.add_argument("--key", default=str(HERE / "data/answer_key_v1.csv"))
-    ap.add_argument("--out", default=str(ev.REPO / "docs/risk_v2/phase-reports/WP2_DISAGREEMENTS.md"))
+    ap.add_argument("--out", default="disagreements.md")
     a = ap.parse_args()
     p, reg = ev.load_policy(), ev.load_registry(a.registry)
     res = ev.evaluate_registry(p, reg)

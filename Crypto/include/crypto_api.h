@@ -250,9 +250,6 @@ int kdf_derive(session_ctx_t *ctx,
  * Produces NONCE_SIZE bytes of cryptographically secure random data
  * for use as a handshake nonce in kdf_derive.
  *
- * IMPLEMENTATION TODO: verify libsodium's randombytes_buf is suitable
- * for nonces (uses /dev/urandom on Linux — needs confirmation).
- *
  * @param nonce_out     output buffer (must be NONCE_SIZE bytes)
  * @return              CRYPTO_OK on success, negative error code on failure
  */
@@ -365,7 +362,7 @@ int verify(session_ctx_t *ctx,
  * (key, IV) - a catastrophic AES-GCM nonce reuse. Different sessions may be used from different threads
  * concurrently. The hardware backend is serialised inside the HAL (a busy accelerator is served by the SW
  * backend), which protects the accelerator, not the session. session_ctx_t has no lock field by design;
- * if a session is shared between threads the caller must serialise it. See docs/hal_audit.md (F3).
+ * if a session is shared between threads the caller must serialise it.
  *
  * CONTRACT (confirmed by Team C): each session is used by exactly ONE thread, and that thread does both
  * encrypt and decrypt for it. Different sessions run on different threads. Under this contract no session

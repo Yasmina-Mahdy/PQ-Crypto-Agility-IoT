@@ -307,7 +307,7 @@ The relay logic (rv2_relay) is joined to two real gateway connections (device ho
 Relay logic (module level): one engine decision per stream for both hops, PQ stream escalates both hops before anything is forwarded, ACCEPT only after the other hop accepts, nothing forwarded in Classical for a PQ stream, any hop failure closes the session.
 
 ## Phase 7: unknown stream type at open, JEV labelling at enrolment, evaluation (added 2026-11-02)
-JEV classifies the data; the registry and rho decide the mode. These IDs were added with the Phase 7 work; the design is in `PHASE_7_PROPOSAL.md`.
+JEV classifies the data; the registry and rho decide the mode. These IDs were added with the Phase 7 work;.
 
 ### UNK-1
 Unknown stream type with a description at OPEN (device-opened) is parked: no ACCEPT, no data (data_allowed 0), alert raised; the engine never calls JEV or the network.

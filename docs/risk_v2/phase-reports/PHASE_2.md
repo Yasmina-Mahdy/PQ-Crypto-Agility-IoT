@@ -1,8 +1,0 @@
-# Phase 2 report - registry, manifest, catalogue
-
-**Built:** `include/rv2_registry.h`; `src/registry/rv2_registry.c` (loader, validator, atomic holder, lookup with reason codes), `rv2_manifest.c` (parser, canonical signed bytes, `manifest_verifier` interface, session-open check); `optional/manifest_verify_cryptoapi.c` (Ed25519 adapter, syntax-checked only); `tools/rv2_registry_report.c` (resolved mode per entry); `config/registry/medical_catalogue.json` (32 types: 20 pq, 12 classical under the placeholder policy, all `PROPOSED - not reviewed by a data owner`); fixtures (`registry_with_fixture.json`, three bad registries); `tests/risk_v2/expected_modes.json`.
-**Tests:** `test_registry.c` (expected modes vs live policy with flip reporting, COV-1..6, 15 validation cases, review_by warning, fixture handling, T-29 for registry and policy) and `test_lookup.c` (manifest valid/tampered/other-cert/expired/unknown-key/sensitivity-field, every rejection reason, deprecated, withdrawn, server-initiated, `*` class). 110 checks total, also clean under ASan+UBSan (run locally, not part of `run_all_tests.sh`).
-**Tracker:** Done: FR-1, T-9, T-19, T-29, COV-1..6, REJ-1. In progress: FR-2, FR-3 (engine refusal is Phase 3).
-**Decisions to confirm** (DECISIONS.md): reason precedence, manifest check only for device-opened streams, "because/reason" rule, manifest registry_version not checked (Q-3), adapter not link-tested.
-**Review candidates flagged in the catalogue:** `physiological-alarm`, `drug-library-update` (Classical under placeholders).
-**Risks:** `equipment-asset-scan` (rho 0.77) and `cold-chain-temperature-log` (1.93) sit near the threshold, so q/curve sign-off (D-2/D-3) can flip them.

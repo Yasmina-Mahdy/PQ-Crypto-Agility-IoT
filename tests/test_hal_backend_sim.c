@@ -84,7 +84,7 @@ int main(void) {
         CHECK("dma decrypt: oversize -> UNSUPPORTED", hal_aes_gcm_dma_decrypt(&c, dummy, big + 16, NULL, 0, dummy, &ol) == CRYPTO_ERR_UNSUPPORTED);
         CHECK("seq_num untouched", c.seq_num_enc == 0 && c.seq_num_dec == 0);
         /* not tested through hal.c: the SW fallback for such a length is libsodium's, which aborts
-         * (sodium_misuse) above 2^36-32 bytes - see docs/hal_audit.md F8 */
+         * (sodium_misuse) above 2^36-32 bytes */
     }
 
     printf("\n[F5] AXI-Lite timeout / core error: clean return, no partial output, state untouched\n");

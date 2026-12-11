@@ -77,5 +77,5 @@ Rule used: every change is in `crypto_api_wolf.c` (callers: `session-management/
 | 12 | NULL `message` with length 0: libsodium accepts, wolf returns INVALID | **not fixed, ambiguous** | - | both defensible; the header says nothing; callers pass non-NULL |
 | 13 | Content of the output buffer after a failed decrypt: 0xd0 poison (libsodium) vs 0 (wolf) | **not fixed, both comply** | - | none |
 | 14 | ML-KEM-768 `kem_encapsulate` unsupported on wolf | **by design** | - | device role |
-| 15 | `ECDSA_*` header constants wrong for Ed25519; `ED25519_*`/`MLDSA65_*` undefined | **not fixed (header)** | - | see `docs/CRYPTO_API_REVIEW.md` section 4 |
+| 15 | `ECDSA_*` header constants wrong for Ed25519; `ED25519_*`/`MLDSA65_*` undefined | **not fixed (header)** | - | |
 | 16 | unknown mode: KEM -> UNSUPPORTED, signatures -> INVALID (both implementations) | **not fixed, team decision** | - | changing one changes what callers see |

@@ -13,7 +13,7 @@
 #
 # Both designs go through xmutil/dfx-mgr so that each one's overlay sets the PL clock (pl_clk0) it was built
 # for. A bitstream does not set that clock: loading AES-GCM raw after Keccak ran it at 250 MHz instead of 100 MHz
-# and its first register access hung the board (docs/fpga_swap_board_hang.md). After loading, the clock is read
+# and its first register access hung the board (see the git history of this file). After loading, the clock is read
 # back and a mismatch fails the load (the state stays "none", so no HAL touches the PL).
 #
 # Used by the gateway (--fpga-swap) to switch at run time, and by hand. The two designs are separate full

@@ -40,7 +40,7 @@ Update in the same change as the code. `Done` requires evidence (test names in b
 | NFR-8 | Cost visibility: an escalated session does two key exchanges; measure both, plus latency stream-open -> first PQ record. | Now | 6 | Done | `NFR-8_escalated_session_does_two_exchanges_one_classical_one_pq`, `NFR-8_kex_bytes_equal_exchange_counts_times_sizes`, `NFR-8_latency_measured_once_per_escalation_and_positive`, `NFR-8_cpu_time_measured_on_both_sides`; latency is CPU only (no network) |
 | NFR-9 | Portable core (plain C11, no OS-specific calls; time, files, threads behind adapters). | Now | 6 (check) | Done | `tools/risk_v2/check_portable_core.sh` (ISO headers only, strict C11 with -pedantic-errors and no feature macros, no OS calls in core); also run by run_all_tests.sh (PASS line NFR-9_core_is_iso_c11). Linux build still untested |
 | NFR-10 | Injectable time and policy. | Now | 1 | Done | `T-11_fixed_clock_gives_about_5_years`, `explain_cli_T4_date_2031_pq` |
-| NFR-11 | Documentation; RISK_SYSTEM.md stays unchanged. | Now | 6 | Done | `risk_v2/README.md`, STATE/STATUS/DECISIONS, PROTOCOL_5A, phase reports; `tools/risk_v2/verify_v1_untouched.sh` PASS covers docs/risk/RISK_SYSTEM.md |
+| NFR-11 | Documentation; RISK_SYSTEM.md stays unchanged. | Now | 6 | Done | `risk_v2/README.md`, `docs/risk_v2/STATUS.md` |
 | L-1 | Dynamic escalation signals (IDS flag, rogue AP, compliance deadline, peer gai... | Later | - | Not started | |
 | L-2 | Per-patient/ward label overrides. | Later | - | Not started | |
 | L-3 | Fitted q and curve scenarios. | Later | - | Not started | |
