@@ -8,7 +8,7 @@
 #
 # What it does
 #   - builds N device manifests from a class table (round-robin over the registry's classes, so every class is used) and signs them;
-#   - starts M servers (router mode, echo) and N `server --l2 --synth` devices, and one router gateway (P1-1) with a FIXED engine clock (--now)
+#   - starts M servers (`--router`, echo) and N `server --l2 --synth` devices, and one router gateway (P1-1) with a FIXED engine clock (--now)
 #     so the Python oracle (tools/risk/jev/rv2_eval.py) decides exactly what the gateway decides;
 #   - each device starts at a random time and opens its class's streams (2-3 known types); about a third also open ONE "undefined" stream from
 #     a list of realistic declarations (labelled by JEV: --jev mock = the keyword mock server; real = JEV_URL must already point at a running JEV).

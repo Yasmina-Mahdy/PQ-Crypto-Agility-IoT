@@ -4,7 +4,7 @@
 /*
  * outbox.h -- a per-connection send queue with its own sender thread.
  *
- * In router mode many sessions forward to each other. Without this, the thread that
+ * With --router many sessions forward to each other. Without this, the thread that
  * routes a message encrypts it and writes it to the destination socket itself, while
  * holding the router's table lock: every session then waits for every other session's
  * encryption and network write, and one slow peer (a full socket buffer, up to the send

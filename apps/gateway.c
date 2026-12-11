@@ -66,14 +66,14 @@
  *            --console   (send each stdin line to the server as a record;
  *                         "/renegotiate" instead sends a HelloRequest and runs a new handshake;
  *                         "/rekey [pq|classical]" starts the short rekey)
- *   hardware: [--aes-hw | --aes-sw] [--fpga-swap] [--fpga-loaded aes|keccak|combined] [--fpga-cmd PATH]  (as in router mode)
+ *   hardware: [--aes-hw | --aes-sw] [--fpga-swap] [--fpga-loaded aes|keccak|combined] [--fpga-cmd PATH]  (as with --router)
  *            AES-GCM records: on the hardware BY DEFAULT when the state file says "combined" and PQ_BOARD is a combined preset
  *            (kr260_combined, pynqz2); --aes-sw keeps them in software ("FPGA off" runs), --aes-hw forces the hardware on.
  *            Otherwise software unless --aes-hw. One start-up line "AES-GCM backend: ... (why)" says which.
  *   At exit (also SIGTERM / SIGINT) the gateway prints the crypto-path statistics, the same box as /stats.
  *   ./gateway --router --l2 <iface | unix:OWN> --servers FILE [--console] [...]
  *            many devices (layer 2) and many servers (TCP) at once, messages relayed hop by
- *            hop by name -- see "Router mode" below and `./gateway --router` for the options
+ *            hop by name -- see "Many devices and servers" below and `./gateway --router` for the options
  *   e.g.  ./gateway 34.201.xx.xx 9000                                    (AWS server)
  *         ./gateway 127.0.0.1 9000                                       (same-machine testing)
  *         ./gateway 127.0.0.1 9000 ecg-waveform-stream                   (declared: the session starts PQ)
@@ -251,21 +251,21 @@ typedef struct {
     int             rv2_on, rv2_esc_pending, rv2_in_rekey;
     uint32_t        rv2_trigger;
 
-    /* Router mode (--router) sets these per session; zero / NULL keeps the single-peer behaviour. */
+    /* The --router path sets these per session; zero / NULL keeps the single-peer behaviour. */
     const char     *peer_cn;            /* names the peer's cert may carry (NULL: g_peer_cn) */
     int             force_modes;        /* 1: use force_kem / force_sig instead of the risk engine's pick */
     wire_kem_mode_t force_kem;
     wire_sig_mode_t force_sig;
     int             random_sid;         /* 1: a random session id (many sessions at once) */
     char            peer_name[64];      /* the peer's certificate name, once verified */
-    void           *router_peer;        /* router mode: the rt_peer_t this session belongs to */
-    int             router_dev;         /* router mode, a DEVICE hop: it may run the stream layer (P1-1) */
+    void           *router_peer;        /* --router: the rt_peer_t this session belongs to */
+    int             router_dev;         /* --router, a DEVICE hop: it may run the stream layer (P1-1) */
     uint32_t        lab_serial;         /* labelling tickets of this session carry it, so one JEV queue serves many sessions */
     int             l2_auth_logged;     /* --l2: "layer-2 frames authenticated" was logged for this session */
     int             l2_keyed;           /* --l2: frame keys installed (once, at the first key exchange) */
 } gw_ctx_t;
 
-static int rt_route_record(void *peer, const uint8_t *pt, size_t len);   /* router mode, below */
+static int rt_route_record(void *peer, const uint8_t *pt, size_t len);   /* --router, below */
 
 /* ══════════════════════════════════════════════════════════════════════
  * Risk engine v2 (hybrid): configuration and engine-wide state
@@ -1849,7 +1849,7 @@ done:
 }
 
 /* ══════════════════════════════════════════════════════════════════════
- * Router mode (--router): many devices and many servers, hop by hop
+ * Many devices and many servers, hop by hop (--router)
  *
  *   devices ══(layer 2, one session each)══ gateway ══(TCP)══ servers
  *
@@ -3392,7 +3392,7 @@ int main(int argc, char *argv[]) {
     }
     if (rt_aes_decide() < 0) return 2;
     int setup_ran = rt_fpga_needed(fpga_swap);
-    if (setup_ran) {                              /* the same hardware set-up and guard as router mode, a combined state included */
+    if (setup_ran) {                              /* the same hardware set-up and guard as the --router path, a combined state included */
         fpga_policy_t fpol = { .dwell_ms = 2000, .grace_ms = 500, .wait_ms = 0 };
         if (rt_fpga_setup(fpga_swap, fpga_loaded, &fpol) < 0) return 1;
     }
