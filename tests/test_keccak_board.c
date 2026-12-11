@@ -1,5 +1,5 @@
 /**
- * test_keccak_board.c - the REAL Keccak driver (hal_keccak/keccak_hw.c, no -DKECCAK_SIM) against fake hardware.
+ * test_keccak_board.c - the REAL Keccak driver (hal/keccak/keccak_hw.c, no -DKECCAK_SIM) against fake hardware.
  *
  * open() of /dev/mem and mmap() are replaced (see below): the register windows and the DMA buffer are plain
  * memory, so nothing touches real hardware and no root is needed. What the driver wrote is read back from that

@@ -49,16 +49,16 @@ expected(in, out) = max(  setup + units x cycles_per_unit / fclk ,   max(in, out
 | axi_bytes per cycle | KR260 16 (DMA 128 bit, HP port 128 bit), PYNQ-Z2 8 (DMA 128 bit but the HP port is 64 bit: `PCW_S_AXI_HP0_DATA_WIDTH 64`) | 8 (DMA 64 bit) |
 | setup | 3.0 us (fitted together with the cycles) | 1.0 us (**estimate**, nothing measured) |
 
-Data widths are from `hw/bd/merged_rtl_kr260.tcl` / `merged_pynqz2.tcl` (`c_m_axi_*_data_width`, `PSU__SAXIGP2__DATA_WIDTH`).
+Data widths are from `fpga/bd/merged_rtl_kr260.tcl` / `merged_pynqz2.tcl` (`c_m_axi_*_data_width`, `PSU__SAXIGP2__DATA_WIDTH`).
 Input and output are separate AXI channels, so the bound uses the larger of the two, not the sum.
 
 ### 2.1 AES from the RTL
-`hw/aes_gcm_merge/gcm_core.v` header: unrolled AES-CTR pipeline (`aes_pipe.v`, latency 15, one block per clock) and a single-cycle GHASH
+`fpga/aes_gcm_merge/gcm_core.v` header: unrolled AES-CTR pipeline (`aes_pipe.v`, latency 15, one block per clock) and a single-cycle GHASH
 multiplier (`gcm_gmul.v`), "one 16-byte block per clock cycle". Key schedule 19 cycles. So the RTL floor is ~1 cycle/block + ~40 cycles
 start-up (0.4 us). For 64 KB that is ~42 us, which is also what the 128-bit link allows (65 552 B / 16 B / 100 MHz = 41 us).
 
 ### 2.2 Keccak from the RTL
-`hw/keccak_merge/rtl/Permute.v`: one round per clock, counter 0..23, then a done cycle: 24 rounds + start + done. `SHA3_v2.v` absorbs 1 lane
+`fpga/keccak_merge/rtl/Permute.v`: one round per clock, counter 0..23, then a done cycle: 24 rounds + start + done. `SHA3_v2.v` absorbs 1 lane
 (8 B) per cycle: a 136 B block is 17 lanes. Serial sum per rate block: 17 absorb + 1 load + 1 start + 24 rounds + 1 done/output + 1 hand-over
 = **45 cycles = 0.18 us at 250 MHz** (matches the figure the supervisor named). The header of `SHA3_v2.v` says the absorb of the next
 block overlaps the permutation of the previous one, which would give ~27 cycles/block (0.108 us) on long messages. **Not verified** (no

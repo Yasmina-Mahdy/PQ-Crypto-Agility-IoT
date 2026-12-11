@@ -698,7 +698,7 @@ static int dma_gcm_run(dma_dev_t *d, const uint8_t key[32], const uint8_t iv[12]
     gcm_wr_s(d, AES_REG_AAD_LEN, (uint32_t)aad_len, sh);
     gcm_wr_s(d, AES_REG_MSG_LEN, (uint32_t)len, sh);
     gcm_cmd(d, AES_CTRL_INIT | (decrypt ? AES_CTRL_DECRYPT : 0));
-    /* The BUSY poll between INIT and STREAM is skipped in single-owner mode. Why that is safe, from the RTL (hw/aes_gcm_merge/
+    /* The BUSY poll between INIT and STREAM is skipped in single-owner mode. Why that is safe, from the RTL (fpga/aes_gcm_merge/
      * gcm_axi_v1_0_S00_AXI.v): a STREAM edge is LATCHED, not lost, whatever the sequencer is doing (l.901 "if (stream_pulse) pend_stream <= 1",
      * outside the case statement); INIT dispatches first and leaves pend_stream alone (l.913-915, the else-if chain only dispatches
      * pend_stream when no init/next/done is pending, and pend_stream is cleared only by a new INIT edge, l.896); pend_stream is dispatched

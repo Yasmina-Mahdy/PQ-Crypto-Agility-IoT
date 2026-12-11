@@ -10,7 +10,7 @@
  *            (hal_hw_lock_try / hal_hw_unlock, i.e. the flock is part of the cost unless PQ_SINGLE_OWNER=1).
  *   Keccak : keccak_hw_run (SHA3-256, 4 lanes), which takes its own lock.
  *   gcc -O2 -Wall -pthread -Ihal -Ihal_keccak -o percall_bench tools/percall_bench.c hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c \
- *       hal/aes_gcm_dma.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/keccak_sw.c <libsodium.a> -lcrypto
+ *       hal/aes_gcm_dma.c hal/keccak/keccak_hw.c hal/keccak/hal_keccak.c hal/keccak/keccak_sw.c <libsodium.a> -lcrypto
  * Keccak rows: `keccak` = the driver (keccak_hw_run), `keccak_hal` = hal_keccak_hash (queue, statistics, copies on top of the driver), `keccak_sw` = the
  * unaccelerated software hash on this CPU, the number the FPGA has to beat. KECCAK_PROFILE=1 (driver) prints where the driver's time goes at close,
  * lock+unlock and cache maintenance included.

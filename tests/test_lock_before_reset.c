@@ -3,7 +3,7 @@
  *
  * Board finding (2026-11-24, docs/hw_runs/2026-11-24_kr260_lifetime_lock): a second process that opened the Keccak driver reset the Keccak
  * DMA in keccak_hw_open() before any lock check; the lifetime-lock holder's job in flight then timed out (hw_fail, mp_fallbacks) and was
- * redone in software. This test runs the REAL Keccak driver (hal_keccak/keccak_hw.c + hal_keccak.c #included) over fake /dev/mem register
+ * redone in software. This test runs the REAL Keccak driver (hal/keccak/keccak_hw.c + hal_keccak.c #included) over fake /dev/mem register
  * windows that live in ONE shared file, so two processes see the same registers, and the real AES DMA backend over the fake AES engine of
  * fake_aes_dma.h with every register write of the second process counted.
  *
@@ -61,8 +61,8 @@ void aes_gcm_sim_dma_write(uint32_t off, uint32_t v) { if (g_second && CTL) atom
 static void fake_fence(void);
 #define __sync_synchronize() fake_fence()
 #define KECCAK_UDMABUF_SYSFS "/tmp/test_lock_before_reset_sysfs"
-#include "../hal_keccak/keccak_hw.c"
-#include "../hal_keccak/hal_keccak.c"
+#include "../hal/keccak/keccak_hw.c"
+#include "../hal/keccak/hal_keccak.c"
 
 static int tests_run, tests_passed;
 #define CHECK(label, expr) do { tests_run++; if (expr) { tests_passed++; printf("  PASS  %s\n", label); } \

@@ -34,7 +34,7 @@ could change the registers. The shadow is dropped on every failure (`dma_gcm_run
 backend leaves the other a wrong belief. The shadow holds the session key: it is wiped (volatile) on every invalidation; the key is in the
 accelerator's register anyway.
 
-**(c) the BUSY poll between INIT and STREAM: skipped, the RTL proves it** (`hw/aes_gcm_merge/gcm_axi_v1_0_S00_AXI.v`, quoted in the code at the place):
+**(c) the BUSY poll between INIT and STREAM: skipped, the RTL proves it** (`fpga/aes_gcm_merge/gcm_axi_v1_0_S00_AXI.v`, quoted in the code at the place):
 * l.901 `if (stream_pulse) begin pend_stream <= 1'b1; ...` sits OUTSIDE the `case (gcm_state)`: a STREAM edge is latched in every state, not lost.
 * l.896 `pend_next <= 1'b0; pend_done <= 1'b0; pend_stream <= 1'b0;  // INIT supersedes queued ops` is inside `if (init_pulse)`: only an INIT edge
   clears it, and the INIT edge precedes ours.
@@ -53,7 +53,7 @@ only, and a job that finishes early is noticed at most one read later. No read-b
 `STATUS.ERR` read of AES is kept: it is a correctness check, not a read-back.
 
 **(e) per-call checks once at attach: nothing to change.** On the real-hardware paths the board lookup, ID check, clock/state check and
-mode decision already run once (at map time, `state_check_locked` once per process, `hal_keccak` re-probes only while the FPGA is down); per
+mode decision already run once (at map time, `state_check_locked` once per process, `hal/keccak` re-probes only while the FPGA is down); per
 call there is only an atomic load per switch. The simulation build repeats them at every open (that is what its tests rely on); no change.
 
 **(f) cache maintenance.**

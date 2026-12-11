@@ -4,7 +4,7 @@
 /*
  * dma_irq.h -- interrupt-driven DMA completion through a UIO device (header only on purpose: several builds list the
  * HAL sources by hand, so a new .c file would break them; see board_config.h). OFF by default: the polling waits in
- * aes_gcm_dma.c and hal_keccak/keccak_hw.c are unchanged unless AES_GCM_DMA_IRQ=1 / KECCAK_IRQ=1 (or a caller uses a
+ * aes_gcm_dma.c and hal/keccak/keccak_hw.c are unchanged unless AES_GCM_DMA_IRQ=1 / KECCAK_IRQ=1 (or a caller uses a
  * *_irq_* function directly).
  *
  * One dma_irq_t per engine (AES, Keccak): its own UIO device, its own fd, so both engines can wait at the same time
@@ -25,7 +25,7 @@
  *   4. timeout: read the status once. IOC set = the interrupt was missed: counted, the result is still correct.
  *      Not done = hardware failure: DMA_IRQ_TIMEOUT, the caller returns an error (AES: CRYPTO_ERR_BACKEND, which
  *      hal.c records in its failure path, so the software fallback and the re-probe backoff apply; Keccak:
- *      KECCAK_E_TIMEOUT, handled by hal_keccak's hw_failed).
+ *      KECCAK_E_TIMEOUT, handled by hal/keccak's hw_failed).
  * Status bits: AXI DMA (PG021) DMASR IOC_Irq = bit 12 (write 1 to clear), error bits 4..6 (DMAIntErr, DMASlvErr,
  * DMADecErr); DMACR IOC_IrqEn = bit 12.
  */

@@ -24,8 +24,8 @@
 #include "hal/hal.h"
 #include "hal/fpga_state.h"
 #include "hal/fpga_setup.h"
-#include "hal_keccak/hal_keccak.h"
-#include "hal_keccak/oqs_sha3_hw.h"
+#include "hal/keccak/hal_keccak.h"
+#include "hal/keccak/oqs_sha3_hw.h"
 
 static double now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
 

@@ -16,7 +16,7 @@
 #                   (PREFIX is ONE prefix; the board keeps each library in its own: $P/libsodium, $P/liboqs, $P/wolfssl.)
 #   Both are empty by default and then add nothing at all to the commands.
 #
-# Keccak: nothing in this Makefile uses the Keccak accelerator (no hal_keccak sources, no -DUSE_KECCAK_HW; liboqs
+# Keccak: nothing in this Makefile uses the Keccak accelerator (no hal/keccak sources, no -DUSE_KECCAK_HW; liboqs
 # uses its own SHA-3), so there is nothing to switch off. There is no Z2 Keccak bitstream yet.
 #
 # Full PYNQ command (run ON the board, in the repo checkout; P=$HOME/pq-deps/armv7 from tools/build_deps_armv7.sh):

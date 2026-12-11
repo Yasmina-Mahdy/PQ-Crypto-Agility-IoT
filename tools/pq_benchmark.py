@@ -188,7 +188,7 @@ def baseline_deps():
 
 
 def build(force=False):
-    srcs = [REPO + "/tools/pqbench/pqbench.c"] + sorted(glob.glob(REPO + "/hal/*.[ch]") + glob.glob(REPO + "/hal_keccak/*.[ch]"))
+    srcs = [REPO + "/tools/pqbench/pqbench.c"] + sorted(glob.glob(REPO + "/hal/*.[ch]") + glob.glob(REPO + "/hal/keccak/*.[ch]"))
     if (not force and os.path.exists(BIN) and not os.environ.get("PQBENCH_REBUILD")
             and os.path.getmtime(BIN) >= max(os.path.getmtime(s) for s in srcs)):
         return
@@ -197,10 +197,10 @@ def build(force=False):
     if not sod:
         sys.exit("pq_benchmark: libsodium not found (build extern/libsodium, or set SODIUM_DIR / PQ_DEPS)")
     os.makedirs(BUILD_DIR, exist_ok=True)
-    cmd = ["gcc", "-O2", "-Wall", "-D_FILE_OFFSET_BITS=64", "-DHAL_SW_AES_OPENSSL", "-I" + REPO + "/hal", "-I" + REPO + "/hal_keccak", "-I" + sod[0]]
+    cmd = ["gcc", "-O2", "-Wall", "-D_FILE_OFFSET_BITS=64", "-DHAL_SW_AES_OPENSSL", "-I" + REPO + "/hal", "-I" + REPO + "/hal/keccak", "-I" + sod[0]]
     c_files = [REPO + "/tools/pqbench/pqbench.c"] + [REPO + "/hal/" + f for f in
               ("hal.c", "aes_gcm_sw.c", "aes_gcm_sw_openssl.c", "aes_gcm_hw.c", "aes_gcm_dma.c")] + \
-              [REPO + "/hal_keccak/" + f for f in ("hal_keccak.c", "keccak_hw.c", "keccak_sw.c")]
+              [REPO + "/hal/keccak/" + f for f in ("hal_keccak.c", "keccak_hw.c", "keccak_sw.c")]
     libs = []
     cmd_accel, libs_accel, oqsd_accel = None, None, oqsd         # the secondary binary: default liboqs, system OpenSSL
     if b_ossl:                                                   # baseline OpenSSL: static (its capability word can then be verified)
@@ -212,7 +212,7 @@ def build(force=False):
     if oqsd:
         cmd += ["-DHAVE_OQS", "-I" + oqsd[0]]
         if os.path.exists(oqsd[0] + "/oqs/sha3_ops.h"):
-            cmd += ["-DHAVE_OQS_SHA3_CB"]; c_files.append(REPO + "/hal_keccak/oqs_sha3_hw.c")
+            cmd += ["-DHAVE_OQS_SHA3_CB"]; c_files.append(REPO + "/hal/keccak/oqs_sha3_hw.c")
         libs.append(oqsd[1])
     cmd_accel = list(cmd) if (b_oqs and oqsd_accel) else None
     if cmd_accel:                                                # same flags, the default liboqs headers/library, default OpenSSL
@@ -479,7 +479,7 @@ def baseline_meta(ctx):
          "liboqs_prefix": b_oqs or "not found (default liboqs: liboqs_sw is labelled accelerated)",
          "liboqs_build": ctx.info.get("liboqs_build", "?"), "liboqs_is_baseline_build": ctx.info.get("liboqs_baseline", "?"),
          "libsodium": "ACCELERATED row only (uses CPU AES where present); not part of the baseline AES path",
-         "software_keccak": "hal_keccak/keccak_sw.c, plain C (no intrinsics, no inline asm)"}
+         "software_keccak": "hal/keccak/keccak_sw.c, plain C (no intrinsics, no inline asm)"}
     if os.path.exists(BIN_ACCEL):
         try:
             p = subprocess.run([BIN_ACCEL, "list", "--board", ctx.board], env=dict(child_env(ctx), PQ_ACCEL="1"), capture_output=True, text=True, timeout=600)

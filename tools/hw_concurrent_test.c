@@ -51,7 +51,7 @@
  * lib/, e.g. extern/libsodium/install):
  *   gcc -O2 -Wall -D_FILE_OFFSET_BITS=64 -DHAL_SW_AES_OPENSSL -Ihal -I$SOD/include tools/hw_concurrent_test.c hal/hal.c \
  *       hal/aes_gcm_sw.c hal/aes_gcm_sw_openssl.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c \
- *       hal_keccak/hal_keccak.c hal_keccak/keccak_hw.c hal_keccak/keccak_sw.c \
+ *       hal/keccak/hal_keccak.c hal/keccak/keccak_hw.c hal/keccak/keccak_sw.c \
  *       $SOD/lib/libsodium.a -lcrypto -lpthread -o build/hw_concurrent_test
  *   (_GNU_SOURCE is defined in each source file, not with -D: hal.c and keccak_hw.c define it themselves and a -D
  *    on the command line only adds "redefined" warnings. Two warnings remain, both in HAL sources: hal.c:59 -Wcomment
@@ -70,7 +70,7 @@
 #include "../hal/hal.h"
 #include "../hal/aes_gcm_dma.h"
 #include "../hal/fpga_state.h"
-#include "../hal_keccak/hal_keccak.h"
+#include "../hal/keccak/hal_keccak.h"
 
 #define MAX_MSG      65536u
 #define MAX_AAD      64u

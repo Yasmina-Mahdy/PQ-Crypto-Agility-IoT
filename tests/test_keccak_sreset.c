@@ -1,5 +1,5 @@
 /**
- * test_keccak_sreset.c - Keccak core ID / VERSION classify and SOFT RESET (hal_keccak/keccak_hw.c, #included so its statics
+ * test_keccak_sreset.c - Keccak core ID / VERSION classify and SOFT RESET (hal/keccak/keccak_hw.c, #included so its statics
  * are visible) against a fake register window. open("/dev/mem") and mmap are replaced by plain memory; a "bus" thread
  * models what plain memory cannot: ID and VERSION are read-only (restored after any write), CTRL bit 0 reads 1 for a while
  * after a write and then 0 (self-clearing, never stored), and the soft reset clears STATUS and the core state but keeps
@@ -15,8 +15,8 @@
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
-#include "../hal_keccak/keccak_hw.c"
-#include "../hal_keccak/hal_keccak.c"          /* static state visible; keccak_sw.c is linked */
+#include "../hal/keccak/keccak_hw.c"
+#include "../hal/keccak/hal_keccak.c"          /* static state visible; keccak_sw.c is linked */
 
 static int tests_run, tests_passed;
 #define CHECK(label, expr) do { tests_run++; if (expr) { tests_passed++; printf("  PASS  %s\n", label); } \
@@ -245,7 +245,7 @@ int main(void) {
         cur_board = "pynqz2";
     }
 
-    printf("\n[j] hal_keccak and KECCAK_E_SRESET (a timed-out core soft reset in recovery): software, counted like any hardware failure, backoff applies\n");
+    printf("\n[j] hal/keccak and KECCAK_E_SRESET (a timed-out core soft reset in recovery): software, counted like any hardware failure, backoff applies\n");
     {
         world(ID_OK, VER_OK, NULL); bus_start(); keccak_hw_open();
         g_want_hw = 1; ST(g_hw_ok, 1); ST(g_suspended, 0); ST(g_backend, KECCAK_BACKEND_HW); g_retry_s = 2; g_min_hw = 0; ST(g_fail_run, 0);
@@ -257,12 +257,12 @@ int main(void) {
               hal_keccak_hash(KECCAK_MODE_SHA3_256, (const uint8_t *)"abc", 3, h, 32) == 0 && !memcmp(h, ref, 32) && (hal_keccak_get_stats(&ks), ks.hw_fail == 1 && ks.sw_calls == 1) && g_dirty == 1);
         atomic_store(&sr_stuck, 1); atomic_store(&sr_count, 0);
         memset(h, 0, sizeof h);
-        CHECK("job 2: recovery's soft reset times out -> KECCAK_E_SRESET inside keccak_hw; hal_keccak still returns the right hash (software)",
+        CHECK("job 2: recovery's soft reset times out -> KECCAK_E_SRESET inside keccak_hw; hal/keccak still returns the right hash (software)",
               hal_keccak_hash(KECCAK_MODE_SHA3_256, (const uint8_t *)"abc", 3, h, 32) == 0 && !memcmp(h, ref, 32) && atomic_load(&sr_count) == 1);
         CHECK("  ...counted exactly like any hardware failure (hw_fail 2, sw_calls 2, consecutive failures 2), core still dirty", (hal_keccak_get_stats(&ks), ks.hw_fail == 2 && ks.sw_calls == 2) && LD(g_fail_run) == 2 && g_dirty == 1);
         CHECK("  ...and keccak_hw itself reports KECCAK_E_SRESET for that recovery", keccak_hw_run(KECCAK_MODE_SHA3_256, (const uint8_t *)"abc", 3, h, 4) == KECCAK_E_SRESET);
-        /* that direct call was a third failure inside keccak_hw, but not through hal_keccak: counters of hal_keccak unchanged */
-        CHECK("  ...(a direct keccak_hw call does not touch hal_keccak's counters)", (hal_keccak_get_stats(&ks), ks.hw_fail == 2) && LD(g_fail_run) == 2);
+        /* that direct call was a third failure inside keccak_hw, but not through hal/keccak: counters of hal/keccak unchanged */
+        CHECK("  ...(a direct keccak_hw call does not touch hal/keccak's counters)", (hal_keccak_get_stats(&ks), ks.hw_fail == 2) && LD(g_fail_run) == 2);
         CHECK("job 3: the third consecutive failure disables the hardware (same MAX_FAILS_BEFORE_DISABLE rule), software result right",
               hal_keccak_hash(KECCAK_MODE_SHA3_256, (const uint8_t *)"abc", 3, h, 32) == 0 && !memcmp(h, ref, 32) && !HW_OK() && hal_keccak_backend() == KECCAK_BACKEND_SW);
         atomic_store(&sr_count, 0);

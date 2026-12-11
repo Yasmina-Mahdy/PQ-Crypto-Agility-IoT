@@ -1,6 +1,6 @@
 /**
  * test_keccak_fastpath.c - the Keccak driver's memory poll (PQ_KECCAK_MEMPOLL), arm-ahead (PQ_KECCAK_ARM_AHEAD) and the new wait default
- * (hal_keccak/keccak_hw.c, the REAL driver #included) against the fake engine / fake cache / fake sysfs of test_keccak_dma_cached.c, with
+ * (hal/keccak/keccak_hw.c, the REAL driver #included) against the fake engine / fake cache / fake sysfs of test_keccak_dma_cached.c, with
  * a stricter engine: a DMA channel reset clears the S2MM LENGTH (an unarmed channel does not run), an armed LENGTH that does not match the
  * job's lane count is a DMA error, and the engine can be told to deliver a short result or to produce a result equal to the marker.
  *   [a] memory poll: right results, every size 0..5000 x 6 modes (cached + alias + uncached mode), register reads per call, marker traffic
@@ -28,8 +28,8 @@
 static void fake_fence(void);
 #define __sync_synchronize() fake_fence()                 /* the engine runs here (see the header) */
 #define KECCAK_UDMABUF_SYSFS "/tmp/test_keccak_dma_cached_sysfs"
-#include "../hal_keccak/keccak_hw.c"
-#include "../hal_keccak/hal_keccak.c"                     /* static state visible; keccak_sw.c is linked */
+#include "../hal/keccak/keccak_hw.c"
+#include "../hal/keccak/hal_keccak.c"                     /* static state visible; keccak_sw.c is linked */
 
 static int tests_run, tests_passed;
 #define CHECK(label, expr) do { tests_run++; if (expr) { tests_passed++; printf("  PASS  %s\n", label); } \

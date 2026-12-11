@@ -98,7 +98,7 @@ L2_SRCS = session-management/l2_stream.c session-management/l2_link.c
 KECCAK_HW ?= 1
 ifeq ($(KECCAK_HW),1)
 CFLAGS      += -DUSE_KECCAK_HW
-CRYPTO_SRCS += hal_keccak/keccak_sw.c hal_keccak/keccak_hw.c hal_keccak/hal_keccak.c hal_keccak/oqs_sha3_hw.c
+CRYPTO_SRCS += hal/keccak/keccak_sw.c hal/keccak/keccak_hw.c hal/keccak/hal_keccak.c hal/keccak/oqs_sha3_hw.c
 endif
 
 # ── Build-time trust (see trust/include/trust_anchor.h) ────────────────────

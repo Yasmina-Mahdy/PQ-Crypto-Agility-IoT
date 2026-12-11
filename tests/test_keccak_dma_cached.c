@@ -1,6 +1,6 @@
 /**
- * test_keccak_dma_cached.c - the Keccak driver's cached DMA buffer mode (hal_keccak/keccak_hw.c, the REAL driver, no
- * -DKECCAK_SIM, #included so its statics are visible) and the board-config size threshold (hal_keccak/hal_keccak.c).
+ * test_keccak_dma_cached.c - the Keccak driver's cached DMA buffer mode (hal/keccak/keccak_hw.c, the REAL driver, no
+ * -DKECCAK_SIM, #included so its statics are visible) and the board-config size threshold (hal/keccak/hal_keccak.c).
  *
  * The hardware is modelled, not stubbed out:
  *   - registers: plain memory (open("/dev/mem") / mmap replaced). The "engine" is a function that runs inside the driver's
@@ -40,8 +40,8 @@
 static void fake_fence(void);
 #define __sync_synchronize() fake_fence()                 /* the engine runs here (see the header) */
 #define KECCAK_UDMABUF_SYSFS "/tmp/test_keccak_dma_cached_sysfs"
-#include "../hal_keccak/keccak_hw.c"
-#include "../hal_keccak/hal_keccak.c"                     /* static state visible; keccak_sw.c is linked */
+#include "../hal/keccak/keccak_hw.c"
+#include "../hal/keccak/hal_keccak.c"                     /* static state visible; keccak_sw.c is linked */
 
 static int tests_run, tests_passed;
 #define CHECK(label, expr) do { tests_run++; if (expr) { tests_passed++; printf("  PASS  %s\n", label); } \

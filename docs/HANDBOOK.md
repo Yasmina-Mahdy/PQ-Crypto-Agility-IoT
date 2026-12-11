@@ -42,7 +42,7 @@ computer ("harvest now, decrypt later").
                                           ├─ handshake + negotiation   (gateway.c, session-management/)
                                           ├─ risk engine v2            (risk_v2/: registry + rho, per stream)
                                           ├─ JEV labeller (GPU PC)     (tools/risk_v2/jev/, only for "undefined" streams)
-                                          └─ crypto via HAL            (Crypto/, hal/, hal_keccak/: FPGA or software)
+                                          └─ crypto via HAL            (Crypto/, hal/, hal/keccak/: FPGA or software)
 ```
 
 **The rule of the risk model:** *JEV classifies the data; the registry and rho decide the mode.* A known stream
@@ -73,7 +73,7 @@ Device opens a stream ──registered──> look up registry labels ──> co
 | `session-management/` | `protocol.h` (wire messages), `data_channel.h` (record layer), `gateway_negotiate.h` (mode policy), `l2_link`/`l2_stream` (layer 2), `device_session.c` (the ESP32 handshake), `route.h` (router labels), `idle_timeout.h`, `outbox.h`. |
 | `Crypto/` | `crypto_api.h`: KEM, KDF, AEAD, signatures for both modes (libsodium + liboqs; `crypto_api_wolf.c` for the device). |
 | `hal/` | AES-GCM HAL: software, FPGA AXI-Lite and FPGA DMA backends; `fpga_personality` switches bitstreams. |
-| `hal_keccak/` | Keccak (SHA-3/SHAKE) on the FPGA, plugged into liboqs. |
+| `hal/keccak/` | Keccak (SHA-3/SHAKE) on the FPGA, plugged into liboqs. |
 | `trust/`, `ca/` | Build-time trust anchors, certificate verification, CSR, CA tool (`ca_tool`), enrolment server. |
 | `risk_v2/` | The risk engine: portable C11 core, registry/manifest, session engine, stream layer (`rv2_wire`), relay logic, JEV adapter (`rv2_label`). |
 | `tools/risk_v2/jev/` | JEV tooling: `enroll_type.py`, mapping, mock server, evaluation experiments E1–E8, test sets, results. |
@@ -411,7 +411,7 @@ only without OpenSSL), FPGA **AXI-Lite**, and FPGA
 hardware is missing, fails, or is detached. The hardware is attached only after a known-answer self-test against
 the software result (`hal_aes_gcm_hw_probe`).
 
-**Keccak accelerator** (`hal_keccak/`): SHA-3/SHAKE for ML-KEM and ML-DSA, installed into liboqs at gateway start
+**Keccak accelerator** (`hal/keccak/`): SHA-3/SHAKE for ML-KEM and ML-DSA, installed into liboqs at gateway start
 (`USE_KECCAK_HW`, on by default; `make KECCAK_HW=0` builds software only). Software fallback with automatic retry.
 The handshake timing line reports the backend used (`keccak backend=FPGA|software`).
 
@@ -430,7 +430,7 @@ At exit (also on SIGTERM / Ctrl-C) it prints the crypto-path statistics, the sam
 calls and why software (below cut-off, busy, lock held elsewhere, failed), the same for Keccak, both queues, `mp_fallbacks` and the
 lifetime-lock owner line.
 
-**Board bring-up:** `docs/BOARD_BRINGUP.md` (AES-GCM, two stages: AXI-Lite then DMA), `hal_keccak/QUICKSTART.md`
+**Board bring-up:** `docs/BOARD_BRINGUP.md` (AES-GCM, two stages: AXI-Lite then DMA), `hal/keccak/QUICKSTART.md`
 and `KECCAK_BRINGUP.md`, `docs/board_reload.md`. Evidence: `docs/hw_runs/` (raw logs, see its `README.md` and
 `MANIFEST.txt`), `docs/aes_gcm_*results*.txt`.
 
@@ -515,8 +515,8 @@ device firmware without the stream layer, a foreign manifest, and no manifest).
 | Handshake + rogue peers | `make test-e2e` | all passed |
 | Negotiation policy | `make test-gateway-negotiate` | all passed |
 | Device over L2, PQ cases, router, load | `make test-l2-e2e test-l2-e2e-pq test-router-e2e test-router-load` | updated, **not run** (need wolfSSL) |
-| Trust, enrolment, ESP32 port, HAL, Keccak | `make test-trust test-enroll test-esp32-port`, `hal/`, `hal_keccak/` | not re-run in this pass |
-| On the board | `tools/run_hw_checks.sh`, `hal_keccak` board tests | see `docs/hw_runs/` |
+| Trust, enrolment, ESP32 port, HAL, Keccak | `make test-trust test-enroll test-esp32-port`, `hal/`, `hal/keccak/` | not re-run in this pass |
+| On the board | `tools/run_hw_checks.sh`, `hal/keccak` board tests | see `docs/hw_runs/` |
 
 ---
 
@@ -532,7 +532,7 @@ device firmware without the stream layer, a foreign manifest, and no manifest).
 | Determinism | E6 | `E6_*` |
 | Sensitivity to policy values | E7 | `E7_*` |
 | Cost: CPU, bytes, latency | E8; `rv2_replay` (hospital trace); handshake `[TIMING]` lines | `E8_cost.csv`, `make -C risk_v2 tool-replay` |
-| Hardware speed-up | `bench/`, `tools/bench_fpga_swap.c`, `hal_keccak/keccak_oqs_bench.c` | `docs/hw_runs/`, `docs/aes_gcm_*results*.txt` |
+| Hardware speed-up | `bench/`, `tools/bench_fpga_swap.c`, `hal/keccak/keccak_oqs_bench.c` | `docs/hw_runs/`, `docs/aes_gcm_*results*.txt` |
 | End-to-end behaviour | `make test-risk-e2e` logs | `build/test-risk-e2e/*.log` |
 
 Hygiene: tune only on S0; `freeze_hashes.py` before S1–S5; every CSV has a `.meta.json` with versions; mock output
@@ -622,7 +622,7 @@ On every machine that builds: `build-essential cmake ninja-build autoconf automa
 - [ ] the repo on the gateway, server and (PC-only) device machines
 - [ ] `python3` on the gateway machine (it runs `enroll_type.py`)
 - [ ] the gateway can reach `JEV_URL` (firewall: port 8791) and the server's port 9000
-- [ ] the KR260 has the bitstreams and `u-dma-buf` (`docs/BOARD_BRINGUP.md`, `hal_keccak/QUICKSTART.md`)
+- [ ] the KR260 has the bitstreams and `u-dma-buf` (`docs/BOARD_BRINGUP.md`, `hal/keccak/QUICKSTART.md`)
 - [ ] the clocks of the machines agree to within a day (manifests and certificates have validity dates)
 
 ### 20.3 Step 1. One PKI for all nodes
@@ -780,8 +780,8 @@ then start the gateway in mode A. Full steps and the error table: `docs/esp32_pq
 
 ### 20.9 Step 7. The FPGA (hardware demo)
 
-1. Load the designs once: `docs/BOARD_BRINGUP.md` (AES-GCM, stage 2 with DMA) and `hal_keccak/QUICKSTART.md`
-   (`sudo sh hal_keccak/board/setup_on_board.sh /tmp/keccak`). Then install AES-GCM as the xmutil app `aes`, so its
+1. Load the designs once: `docs/BOARD_BRINGUP.md` (AES-GCM, stage 2 with DMA) and `hal/keccak/QUICKSTART.md`
+   (`sudo sh hal/keccak/board/setup_on_board.sh /tmp/keccak`). Then install AES-GCM as the xmutil app `aes`, so its
    overlay sets the 100 MHz PL clock it needs: `sudo sh hal/board/setup_aes_on_board.sh`
    (see `docs/fpga_swap_board_hang.md`). Check: `sudo scripts/fpga_swap.sh status`.
 2. Self-checks: `sudo tools/run_hw_checks.sh`, and the Keccak stages `sudo ./keccak_board_test`.

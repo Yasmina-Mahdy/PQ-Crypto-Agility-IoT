@@ -63,7 +63,7 @@ Each hop is a separate encrypted session with its own keys and mode. A stream th
 |---|---|
 | `Crypto/` | `crypto_api.h`: single API for KEM (keypair/encaps/decaps), `kdf_derive` (HKDF, per direction), AEAD, `sign`/`verify`. Routes by `session_ctx_t` modes to X25519/ML-KEM-768 and Ed25519/ML-DSA-65. |
 | `extern/liboqs`, `extern/libsodium` | Git submodules: PQ and classical primitive libraries. |
-| `hal/`, `hal_keccak/`, `fpga_*` | Hardware abstraction over the KR260 FPGA accelerators (AES-GCM via AXI-Lite/DMA, Keccak), with software fallback, cross-process locking (flock) for concurrent sessions, per-process path statistics. |
+| `hal/`, `hal/keccak/`, `fpga_*` | Hardware abstraction over the KR260 FPGA accelerators (AES-GCM via AXI-Lite/DMA, Keccak), with software fallback, cross-process locking (flock) for concurrent sessions, per-process path statistics. |
 | `gateway.c` / `gateway/` | The gateway process: runs the handshake, holds the session keys, runs the live **rekey** flow (can change KEM mode mid-session), and (v1) calls the old risk engine. In router mode it relays many devices to many servers. At git HEAD it handles **one peer per process** in the v2 path (see RELAY-1). |
 | `server.c` / `server/`, `client.c` | Peer endpoints. `server.c` is the server role, and over `--l2` also plays the *device* role in tests. `client.c` is only a certificate verifier (no record layer). |
 | `esp32/`, `firmware/esp32_l2/` | Device firmware (ESP32) with PQ handshake support and on-device measurement harness. No record layer for the v2 stream protocol exists yet (WIRE-6). |

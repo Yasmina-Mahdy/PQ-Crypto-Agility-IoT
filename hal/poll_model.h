@@ -11,7 +11,7 @@
  * Keccak  : unit = one rate block absorbed (136 B = SHA3-256); a squeeze that needs more output blocks adds
  *           cycles_extra each (a permutation without the absorb).
  * fclk comes from the board config (aes_clk_hz / keccak_clk_hz: the clocks the loader checks), the data-path width
- * from the block designs (hw/bd/merged_*.tcl). The cycle counts are TWO different things, kept apart on purpose:
+ * from the block designs (fpga/bd/merged_*.tcl). The cycle counts are TWO different things, kept apart on purpose:
  *   rtl_cycles    what the RTL needs by itself, counted from the .v sources (a floor, never above the truth);
  *   cycles_per_unit  what the model uses: the RTL number where it explains the measurement (Keccak), otherwise the number
  *                 fitted to the KR260 measurement (AES: ~3.0 against rtl 1.0; the difference is DMA burst / HP-port overhead,
@@ -37,7 +37,7 @@ typedef struct {
     int         is_keccak;
 } pq_model_t;
 
-/* AES: DMA 128 bit (hw/bd/merged_*.tcl c_m_axi_*_data_width 128); the KR260's HP port (SAXIGP2) is 128 bit, the PYNQ-Z2's
+/* AES: DMA 128 bit (fpga/bd/merged_*.tcl c_m_axi_*_data_width 128); the KR260's HP port (SAXIGP2) is 128 bit, the PYNQ-Z2's
  * HP ports are 64 bit (PCW_S_AXI_HP0_DATA_WIDTH 64) so the link is 8 B/cycle there. */
 static inline pq_model_t pq_model_aes(const pq_board_t *b) {
     pq_model_t m; memset(&m, 0, sizeof m);
