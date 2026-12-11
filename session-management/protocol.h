@@ -62,7 +62,7 @@ typedef sig_mode_t wire_sig_mode_t;
 #define WIRE_KEM_CAP_PQ         0x02
 #define WIRE_SIG_CAP_CLASSICAL  0x01
 #define WIRE_SIG_CAP_PQ         0x02
-/* Also in supported_kem: the hello's sender speaks the risk-v2 stream layer (risk_v2/include/rv2_wire.h:
+/* Also in supported_kem: the hello's sender speaks the risk-v2 stream layer (risk/include/rv2_wire.h:
  * stream id inside every record plaintext). Devices without it leave the bit clear. The hello is in the
  * transcript, so the Finished MACs authenticate this bit like the rest. */
 #define WIRE_CAP_STREAMS        0x80

@@ -9,7 +9,7 @@
 # Device builds: cls = X25519 + Ed25519 only; pq = + ML-KEM-768 (DEVICE_PQ_KEM); both = + ML-DSA-65 as well
 # (DEVICE_PQ_KEM + DEVICE_PQ_SIG).
 #
-# The risk engine (risk_v2) decides from the device's signed manifest: PQ = the ML-KEM-768 key exchange, and
+# The risk engine (risk) decides from the device's signed manifest: PQ = the ML-KEM-768 key exchange, and
 # the signature follows it when the device offers PQ signatures; a device with only the PQ KEM therefore gets
 # PQ KEM + classical signatures (cases 1 and 5). "gateway_fixture" is the same binary (kept so the case
 # list reads as before). The PQ / CLASSICAL recommendation comes from the manifest the gateway is given.
@@ -44,11 +44,11 @@ for n in $(grep -E '^[a-z0-9_]+$' wolfcrypt_min/sources.txt); do WC_SRCS="$WC_SR
 for v in cls pq both; do
     EXTRA=""; [ "$v" = pq ] && EXTRA="-DDEVICE_PQ_KEM"; [ "$v" = both ] && EXTRA="-DDEVICE_PQ_KEM -DDEVICE_PQ_SIG"
     mkdir -p "$T/obj_$v"
-    for f in session-management/device_session.c risk_v2/src/wire/rv2_wire_codec.c Crypto/src/crypto_api_wolf.c session-management/l2_link.c \
+    for f in session-management/device_session.c risk/src/wire/rv2_wire_codec.c Crypto/src/crypto_api_wolf.c session-management/l2_link.c \
              session-management/l2_stream.c trust/src/cert_verify.c $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC \
              $TRUST_PORT_SRC trust/src/trust_backend_wolfssl.c $WC_SRCS; do
         o="$T/obj_$v/$(echo "$f" | tr '/' '_').o"
-        $CC -std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS $EXTRA -I. -I./session-management -I./risk_v2/include -I./Crypto/include \
+        $CC -std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS $EXTRA -I. -I./session-management -I./risk/include -I./Crypto/include \
             -I./esp32/components/wolfcrypt_min/include -I./wolfcrypt_min -I"$WOLFSSL_ROOT" -I"$T/gen" -I"$T/gen/client" \
             -c "$f" -o "$o" || { echo "device build failed: $f ($v)"; exit 1; }
     done

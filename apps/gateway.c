@@ -47,13 +47,13 @@
  * rekeys, because only it runs the risk engine. The TCP roles can be swapped at
  * startup (--listen) and a dropped session can be re-established (--reconnect).
  *
- * Risk (risk_v2/, the hybrid model): the registry and rho decide every data stream's mode, the session
+ * Risk (risk/, the hybrid model): the registry and rho decide every data stream's mode, the session
  * runs at the highest mode of its streams and the mode only goes up; JEV only labels a stream the device
- * opened as the reserved type "undefined" (see risk_v2/include/rv2_wire.h). Peers that speak the stream
+ * opened as the reserved type "undefined" (see risk/include/rv2_wire.h). Peers that speak the stream
  * layer (WIRE_CAP_STREAMS in their hello: server.c) open streams that are decided one by one; for peers
  * that do not (device firmware) the mode is the highest over the stream types in their signed manifest.
  * Both need the peer's manifest (--manifest FILE or --manifest-dir DIR) signed by --manifest-issuer-pk;
- * without one the session is refused (fail closed). See docs/risk_v2/GATEWAY_INTEGRATION.md.
+ * without one the session is refused (fail closed). See docs/risk/GATEWAY_INTEGRATION.md.
  *
  * Usage:
  *   ./gateway <server_ip> [port] [stream_type ...]
@@ -135,10 +135,10 @@
 #include "trust/include/trust_anchor.h"
 #include "trust/include/cert_verify.h"
 #include "trust/include/der_min.h"
-#include "risk_v2/include/risk_v2.h"
-#include "risk_v2/include/rv2_wire.h"
-#include "risk_v2/include/rv2_label.h"
-#include "risk_v2/optional/manifest_verify_cryptoapi.h"
+#include "risk/include/risk.h"
+#include "risk/include/rv2_wire.h"
+#include "risk/include/rv2_label.h"
+#include "risk/optional/manifest_verify_cryptoapi.h"
 #include <sys/stat.h>
 
 #define MAX_PAYLOAD 1500
@@ -239,7 +239,7 @@ typedef struct {
     int             conn_fd;
     gw_state_t      state;
 
-    /* Risk v2 (risk_v2/): the engine session and, for peers that speak it, the stream layer */
+    /* Risk v2 (risk/): the engine session and, for peers that speak it, the stream layer */
     uint64_t        rv2_sid;            /* engine session; 0 = none (yet) */
     int             rv2_bound;          /* the manifest was checked against the authenticated certificate */
     int             rv2_planned_pq;     /* the decision at connect needed PQ (completed once the handshake is done) */
@@ -273,8 +273,8 @@ static int rt_route_record(void *peer, const uint8_t *pt, size_t len);   /* rout
  * One engine for the process (thread-safe). "PQ" for a session means the ML-KEM-768
  * key exchange; the signature follows it when the peer offers PQ signatures.
  * ══════════════════════════════════════════════════════════════════════ */
-static const char *g_rv2_policy       = "risk_v2/config/policy.json";
-static const char *g_rv2_registry     = "risk_v2/config/registry/medical_catalogue.json";
+static const char *g_rv2_policy       = "risk/config/policy.json";
+static const char *g_rv2_registry     = "risk/config/registry/medical_catalogue.json";
 static double      g_now_days;                /* --now YYYY-MM-DD: a fixed engine clock (tests, demos); 0 = the system clock */
 static int         g_now_fixed;
 static char        g_now_str[16];
@@ -286,7 +286,7 @@ static char        g_rv2_registry_run[600];   /* the registry the engine really 
 static const char *g_rv2_manifest     = NULL;   /* --manifest FILE: the single peer's signed manifest */
 static const char *g_rv2_manifest_dir = NULL;   /* --manifest-dir DIR: <peer certificate name>.json */
 static const char *g_rv2_issuer_pk    = NULL;   /* --manifest-issuer-pk FILE: 64 hex chars (Ed25519) */
-static const char *g_jev_script       = "tools/risk_v2/jev/enroll_type.py";
+static const char *g_jev_script       = "tools/risk/jev/enroll_type.py";
 static const char *g_jev_python       = "python3";
 static const char *g_jev_work         = "/tmp/rv2-labels";
 static uint64_t     g_jev_timeout_ms  = 120000; /* one labelling job */
@@ -1099,7 +1099,7 @@ static int step15_send_finished(gw_ctx_t *g) {
 /* ══════════════════════════════════════════════════════════════════════
  * Risk v2 stream layer — with a peer that offers WIRE_CAP_STREAMS (server.c, including its --l2 device role).
  * Wire: stream_id (4 B LE) is the first thing inside each encrypted record's plaintext; stream 0 carries
- * OPEN/CLOSE/ACCEPT/REFUSE. Frames, AD, keys and the handshake are untouched. Logic lives in risk_v2/src/wire.
+ * OPEN/CLOSE/ACCEPT/REFUSE. Frames, AD, keys and the handshake are untouched. Logic lives in risk/src/wire.
  * ══════════════════════════════════════════════════════════════════════ */
 static long now_ms(void);
 

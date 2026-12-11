@@ -7,7 +7,7 @@
 #include "sw_baseline.h"
 
 /* The baseline enforcement (constructor, see sw_baseline.h) is compiled INTO this translation unit, so every program that
- * links this OpenSSL backend gets it, whatever hand-written source list it is built from (Makefile, CMake, risk_v2/Makefile,
+ * links this OpenSSL backend gets it, whatever hand-written source list it is built from (Makefile, CMake, risk/Makefile,
  * the board build commands in the docs). sw_baseline.c is a separate file only so that tests can compile it on its own. */
 #include "sw_baseline.c"
 

@@ -50,18 +50,18 @@ done
 
 # device-04 runs the REAL firmware session code (session-management/device_session.c, with the stream layer of P1-9) through the tools/l2_device_pc.c
 # front end; only wolfCrypt's SHA-256 is replaced by a libsodium shim (tests/shims) and the crypto backend is libsodium/liboqs, so no wolfSSL sources are needed.
-$CC $CFLAGS $SERVER_INCLUDES -I tests/shims -DDEVICE_PQ_KEM -DDEVICE_PQ_SIG -DWOLFSSL_HAVE_MLKEM -I"$T/gen" -I"$T/gen/dev4" -o "$T/bin_dev4" tools/l2_device_pc.c     session-management/device_session.c risk_v2/src/wire/rv2_wire_codec.c $L2_SRCS $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS     $LIBDIRS $LDFLAGS || { echo "firmware-session device build failed"; exit 1; }
+$CC $CFLAGS $SERVER_INCLUDES -I tests/shims -DDEVICE_PQ_KEM -DDEVICE_PQ_SIG -DWOLFSSL_HAVE_MLKEM -I"$T/gen" -I"$T/gen/dev4" -o "$T/bin_dev4" tools/l2_device_pc.c     session-management/device_session.c risk/src/wire/rv2_wire_codec.c $L2_SRCS $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS     $LIBDIRS $LDFLAGS || { echo "firmware-session device build failed"; exit 1; }
 
 echo "== manifests (signed per device; the router loads <name>.json from the manifest directory)"
 sh scripts/rv2_test_manifest.sh "$T/manifests" device-01 bedside-monitor '"device-heartbeat", "time-sync"' || exit 1
 sh scripts/rv2_test_manifest.sh "$T/manifests" device-02 bedside-monitor '"device-heartbeat", "ecg-waveform-stream"' || exit 1
 sh scripts/rv2_test_manifest.sh "$T/manifests" device-03 bedside-monitor '"device-heartbeat"' || exit 1
 sh scripts/rv2_test_manifest.sh "$T/manifests" device-04 bedside-monitor '"device-heartbeat", "ecg-waveform-stream"' || exit 1
-RISK="--manifest-dir $T/manifests --manifest-issuer-pk $T/manifests/issuer.pk --jev-script tools/risk_v2/jev/enroll_type.py --jev-python python3 --jev-retry 1 --jev-work $T/jev"
+RISK="--manifest-dir $T/manifests --manifest-issuer-pk $T/manifests/issuer.pk --jev-script tools/risk/jev/enroll_type.py --jev-python python3 --jev-retry 1 --jev-work $T/jev"
 printf 'server-a 127.0.0.1:%d\n' "$PORT" > "$T/servers.txt"
 export PQ_PKI_DIR="$T/pki" PQ_LOG_BRIEF=1 PYTHONDONTWRITEBYTECODE=1 JEV_URL="http://127.0.0.1:$MOCK_PORT/v1/systemone"
 
-python3 tools/risk_v2/jev/mock_jev_server.py --port "$MOCK_PORT" >"$T/mock.log" 2>&1 & pids="$pids $!"
+python3 tools/risk/jev/mock_jev_server.py --port "$MOCK_PORT" >"$T/mock.log" 2>&1 & pids="$pids $!"
 wait_port "$MOCK_PORT" || { echo "mock Jev did not start"; exit 1; }
 
 echo "== starting server-a (router mode, echoes every message) and the router gateway"

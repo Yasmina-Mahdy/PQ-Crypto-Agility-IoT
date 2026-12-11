@@ -13,7 +13,7 @@ rejecting the peer and closing the connection, never "HANDSHAKE COMPLETE".
 usage: test_rogue_peers.py SERVER_BIN GATEWAY_BIN PKI_DIR FOREIGN_PKI_DIR [BASE_PORT]
 PKI_DIR holds the legitimate enrolled certs and node keys (the real nodes read
 their keys from it); FOREIGN_PKI_DIR holds certs for the same node names issued
-by an unrelated CA. Run from the repo root (the gateway reads risk_v2/config/ relative to the cwd).
+by an unrelated CA. Run from the repo root (the gateway reads risk/config/ relative to the cwd).
 GATEWAY_ARGS (env): extra gateway arguments, e.g. its --manifest / --manifest-issuer-pk.
 """
 import os, pty, select, socket, subprocess, sys, time

@@ -40,8 +40,8 @@ computer ("harvest now, decrypt later").
  devices (ESP32)  ══ layer 2 / Wi-Fi ══  GATEWAY (KR260: ARM + FPGA)  ══ TCP ══  servers
                                           │
                                           ├─ handshake + negotiation   (gateway.c, session-management/)
-                                          ├─ risk engine v2            (risk_v2/: registry + rho, per stream)
-                                          ├─ JEV labeller (GPU PC)     (tools/risk_v2/jev/, only for "undefined" streams)
+                                          ├─ risk engine v2            (risk/: registry + rho, per stream)
+                                          ├─ JEV labeller (GPU PC)     (tools/risk/jev/, only for "undefined" streams)
                                           └─ crypto via HAL            (Crypto/, hal/, hal/keccak/: FPGA or software)
 ```
 
@@ -75,9 +75,9 @@ Device opens a stream ──registered──> look up registry labels ──> co
 | `hal/` | AES-GCM HAL: software, FPGA AXI-Lite and FPGA DMA backends; `fpga_personality` switches bitstreams. |
 | `hal/keccak/` | Keccak (SHA-3/SHAKE) on the FPGA, plugged into liboqs. |
 | `trust/`, `ca/` | Build-time trust anchors, certificate verification, CSR, CA tool (`ca_tool`), enrolment server. |
-| `risk_v2/` | The risk engine: portable C11 core, registry/manifest, session engine, stream layer (`rv2_wire`), relay logic, JEV adapter (`rv2_label`). |
-| `tools/risk_v2/jev/` | JEV tooling: `enroll_type.py`, mapping, mock server, evaluation experiments E1–E8, test sets, results. |
-| `tests/`, `tests/risk_v2/` | Unit, integration and e2e tests. |
+| `risk/` | The risk engine: portable C11 core, registry/manifest, session engine, stream layer (`rv2_wire`), relay logic, JEV adapter (`rv2_label`). |
+| `tools/risk/jev/` | JEV tooling: `enroll_type.py`, mapping, mock server, evaluation experiments E1–E8, test sets, results. |
+| `tests/`, `tests/risk/` | Unit, integration and e2e tests. |
 | `scripts/` | End-to-end test scripts, ESP32 helpers, FPGA swap script. |
 | `esp32/`, `firmware/esp32_l2/`, `wolfcrypt_min/` | Device firmware (ESP-IDF) and its minimal wolfCrypt. |
 | `docs/` | All documentation (index: `docs/README.md`). The retired v1 risk engine is in git history (tag `risk-v1-archive`). |
@@ -130,7 +130,7 @@ peer did not offer it, the session is rejected with `GW_ERR_PEER_KEM_CAP` / `GW_
 signatures, otherwise it stays Ed25519. Escalations change only the KEM, so no certificate change is needed.
 
 **Go deeper:** `gateway.c` steps 1–15, `docs/gateway_mode_negotiation.md`, `docs/kdf_pk_binding.md`,
-`docs/risk_v2/NEGOTIATION_PROTOCOL_OVERVIEW.md`, `tests/test_gateway_negotiate.c`, `tests/test_gateway_modes.c`.
+`docs/risk/NEGOTIATION_PROTOCOL_OVERVIEW.md`, `tests/test_gateway_negotiate.c`, `tests/test_gateway_modes.c`.
 
 ---
 
@@ -172,10 +172,10 @@ always sends it. The device session code (`session-management/device_session.c`,
 `tools/l2_device_pc.c`) sends it only after `dev_enable_streams()`: in `l2_device_pc` that is `--open-stream TYPE` /
 `--open-undefined NAME:DEVICE:FIELDS:DEPT`; in the ESP32 firmware (`firmware/esp32_l2`) it is menuconfig `L2_STREAMS`
 (+ `L2_STREAM_TYPES`, `L2_UNDEFINED_SPEC`). Without it the device has no stream layer and is decided from its manifest.
-The ESP32 build compiles only the engine-free codec `risk_v2/src/wire/rv2_wire_codec.c`; the risk engine stays on the gateway.
+The ESP32 build compiles only the engine-free codec `risk/src/wire/rv2_wire_codec.c`; the risk engine stays on the gateway.
 **Router device hops speak it too** (section 10): the record is `[stream_id][route label][payload]`.
 
-**Wire format** (`risk_v2/include/rv2_wire.h`), inside the encrypted record plaintext:
+**Wire format** (`risk/include/rv2_wire.h`), inside the encrypted record plaintext:
 ```
 record plaintext = [stream_id 4 LE][payload]          stream_id 0 = control
 OPEN   [1][id 4][initiator 1: 0 device, 1 server][type_len 1][type] ( [desc_len 2 LE][CBOR declaration] )
@@ -210,18 +210,18 @@ Text is 1–40 characters of `[A-Za-z0-9 _-/&]`; a value out of range, a repeate
 integer, or a map size that does not match the content is malformed and the OPEN is refused.
 The declaration travels only inside the authenticated, encrypted records, after Finished.
 
-**Go deeper:** `rv2_wire.h`, `tests/risk_v2/unit/test_wire.c`, `test_unknown_type.c`.
+**Go deeper:** `rv2_wire.h`, `tests/risk/unit/test_wire.c`, `test_unknown_type.c`.
 
 ---
 
 ## 7. The risk engine (hybrid model)
 
-**Inputs per stream type** (registry `risk_v2/config/registry/medical_catalogue.json`, 32 types):
+**Inputs per stream type** (registry `risk/config/registry/medical_catalogue.json`, 32 types):
 `horizon` (ephemeral / short-term / long-term / permanent), `reversibility` (recoverable / partial /
 irreversible), `aggregation` (one-off / recurring), plus `allowed_classes`, `initiator`, `status` and the
 approval fields.
 
-**The decision** (`risk_v2/src/core`):
+**The decision** (`risk/src/core`):
 ```
 tier = f(reversibility, aggregation)          low / moderate / high
 L    = horizon_years[horizon] + y             secrecy horizon + migration time
@@ -229,7 +229,7 @@ P_Q  = (F(now+L) − F(now)) / (1 − F(now))     probability a quantum computer
 rho  = P_Q / q[tier]                          q = tolerated probability for the tier
 PQ  iff  rho ≥ 1                              (saturation: when F(now) ≥ 0.99, P_Q = F(now+L))
 ```
-All numbers live in `risk_v2/config/policy.json`: curve, horizons, `y`, `q`, wear limits and tick. **Every value is
+All numbers live in `risk/config/policy.json`: curve, horizons, `y`, `q`, wear limits and tick. **Every value is
 a PLACEHOLDER until the data owner signs it off.** Optional policy fields (defaults keep every existing result):
 - `tier_rule` — `{recoverable|partial|irreversible: {one-off|recurring: low|moderate|high}}`, all 6 cells. Absent = the
   built-in rule (the higher of the two single-axis tiers). Incomplete or invalid tables are refused at load.
@@ -245,7 +245,7 @@ Named constants (not policy): `RV2_DAYS_PER_YEAR` 365.25, `RV2_SECONDS_PER_DAY` 
 2^20 records / 0.9, and the wire limits in `rv2_wire.h`. Gateway literals are now options: `--max-pending N`,
 `--bg-slots N`, `--jev-timeout`, `--jev-retry` (see section 20).
 
-**Engine rules** (`risk_v2/include/rv2_engine.h`):
+**Engine rules** (`risk/include/rv2_engine.h`):
 - Session mode = the highest mode of its streams; it **never goes down** (not on CLOSE, not on reload).
 - Exactly one escalation runs per session; other PQ streams wait for it.
 - If the engine cannot decide (no policy or registry loaded), every stream is PQ-required.
@@ -267,8 +267,8 @@ Named constants (not policy): `RV2_DAYS_PER_YEAR` 365.25, `RV2_SECONDS_PER_DAY` 
 - **Decision log:** every decision is logged with all intermediate values (`[RV2] ev=... rho=... mode=...`). The
   engine never logs key material.
 
-**Go deeper:** `docs/risk_v2/REQUIREMENTS.md`, `STATUS.md`,
-`risk_v2/README.md`, tools `rv2_explain`, `rv2_registry_report`, `rv2_replay`.
+**Go deeper:** `docs/risk/REQUIREMENTS.md`, `STATUS.md`,
+`risk/README.md`, tools `rv2_explain`, `rv2_registry_report`, `rv2_replay`.
 
 ---
 
@@ -278,7 +278,7 @@ Named constants (not policy): `RV2_DAYS_PER_YEAR` 365.25, `RV2_SECONDS_PER_DAY` 
 (`JEV_URL`, default `http://127.0.0.1:8791/v1/systemone`). It never decides a mode; it only answers questions about
 the data. Those answers are mapped to registry labels.
 
-**Flow** (gateway `rv2_gw_labels` → adapter `rv2_label` → `tools/risk_v2/jev/enroll_type.py`):
+**Flow** (gateway `rv2_gw_labels` → adapter `rv2_label` → `tools/risk/jev/enroll_type.py`):
 1. A device opens `undefined` with a declaration proposing a name. If the registry already has that name, rho
    decides at once and JEV is not called.
 2. Otherwise the stream is **parked** (no ACCEPT, no data) and a job runs `enroll_type.py` as a child process
@@ -322,7 +322,7 @@ to start → JEV down (see below)**; 2 bad input, 4 H-strict stop, 6 invalid JEV
 | `pq` | **PQ for now**: PQ-required (escalates the session), accepted | stays queued; registry updated when JEV is back (the mode never goes down) |
 | `hold` | parked, no data | retried until JEV answers, then rho decides this same stream |
 
-**Go deeper:** `docs/risk_v2/RESULTS.md` (the real-model evaluation), `docs/risk_v2/S4_ATTACK_TREE.md` (attacks on this path).
+**Go deeper:** `docs/risk/RESULTS.md` (the real-model evaluation), `docs/risk/S4_ATTACK_TREE.md` (attacks on this path).
 
 ---
 
@@ -338,7 +338,7 @@ to start → JEV down (see below)**; 2 bad input, 4 H-strict stop, 6 invalid JEV
 | no / bad / foreign manifest | — | **refused (fail closed)** | — |
 | PQ needed, peer did not offer PQ | refused with `GW_ERR_PEER_KEM_CAP` (`MSG_ERROR` to the peer) | | |
 
-**Go deeper:** `docs/risk_v2/GATEWAY_INTEGRATION.md`, `gateway.c` (`step2_evaluate_risk`, `rv2_gw_open`,
+**Go deeper:** `docs/risk/GATEWAY_INTEGRATION.md`, `gateway.c` (`step2_evaluate_risk`, `rv2_gw_open`,
 `rv2_gw_attach`, `rv2_gw_step`).
 
 ---
@@ -450,9 +450,9 @@ router tests need `make deps-wolfssl`.
 make pki-demo                                 # demo PKI (auto-approved) -> pki/, trust/generated/
 make server gateway rv2_manifest_tool ca_tool # nodes + manifest signer
 make KECCAK_HW=0 gateway                      # software-only Keccak (PC without the FPGA)
-make -C risk_v2                               # the risk library and its tools
+make -C risk                               # the risk library and its tools
 ```
-On a Windows checkout use WSL with an LF copy (`tools/risk_v2/wsl_run_all.sh` explains why).
+On a Windows checkout use WSL with an LF copy (`tools/risk/wsl_run_all.sh` explains why).
 
 ---
 
@@ -474,7 +474,7 @@ sh scripts/rv2_test_manifest.sh rv2 Client-Node-01 bedside-monitor '"device-hear
 **C. A device with both decision paths (registered stream + "undefined" stream through JEV)**, device role = `server.c`
 built with the device's trust (see `scripts/test_risk_e2e.sh`, "building"):
 ```bash
-export JEV_URL=http://<gpu-pc>:8791/v1/systemone        # or the mock: python3 tools/risk_v2/jev/mock_jev_server.py --port 8792
+export JEV_URL=http://<gpu-pc>:8791/v1/systemone        # or the mock: python3 tools/risk/jev/mock_jev_server.py --port 8792
 sudo ./gateway --l2 <iface> --manifest rv2/Client-Node-01.json --manifest-issuer-pk rv2/issuer.pk [--jev-down queue|pq|hold]
 sudo ./device  --l2 <iface> --open-stream device-heartbeat \
                             --open-undefined "oxygen-saturation-trend:bedside monitor:spo2,heart_rate,patient_id:ICU"
@@ -501,15 +501,15 @@ device firmware without the stream layer, a foreign manifest, and no manifest).
 
 | Suite | Command | Last result (2026-11-02, WSL) |
 |---|---|---|
-| Risk library: unit + crypto-backed | `tools/risk_v2/run_all_tests.sh` / `wsl_run_all.sh` | the only failures are the known `equipment-asset-scan` case (decision D-2, section 18); everything else passes |
+| Risk library: unit + crypto-backed | `tools/risk/run_all_tests.sh` / `wsl_run_all.sh` | the only failures are the known `equipment-asset-scan` case (decision D-2, section 18); everything else passes |
 | Phase 7 module e2e (real `enroll_type.py`, mock JEV) | part of the above | 10/10 |
-| JEV tooling (Python) | `python3 -m unittest discover -s tools/risk_v2/jev/tests` | 43 OK (1 skipped) |
-| Tracker consistency | `tools/risk_v2/status_check.sh` | PASS (111 IDs) |
+| JEV tooling (Python) | `python3 -m unittest discover -s tools/risk/jev/tests` | 43 OK (1 skipped) |
+| Tracker consistency | `tools/risk/status_check.sh` | PASS (111 IDs) |
 | **Whole system, real binaries** | `make test-risk-e2e` (sections A–J: streams, JEV down/up, restart keeps enrolled types, named open of an enrolled type, wear both directions, `--now` + SIGHUP reload) | all passed (2026-11-19, WSL) |
 | **Router, per-stream decisions** | `make test-router-streams` (4 devices on one router: Classical-only, known PQ, JEV-labelled PQ, and the firmware session code with the stream layer) | all passed (2026-11-19, WSL) |
 | **Fleet simulation** | `make test-fleet` (8 devices, 2 servers, 60 s: no drop, every decision equals the Python oracle, PQ only on PQ hops); `make sim-fleet FLEET_ARGS="12 3 --duration 90 --seed 7 --jev mock"` writes `build/sim-fleet/decisions.csv` + `summary.txt` | passed (2026-11-19, WSL) |
 | Synthetic demo data | `make test-synth` | passed |
-| Label space grid (24 types x 3 curves x y x dates, vs oracle) | part of the risk library unit suite (`test_grid`); writes `risk_v2/build/grid_sensitivity.csv` | 648/648 agree |
+| Label space grid (24 types x 3 curves x y x dates, vs oracle) | part of the risk library unit suite (`test_grid`); writes `risk/build/grid_sensitivity.csv` | 648/648 agree |
 | Handshake + rogue peers | `make test-e2e` | all passed |
 | Negotiation policy | `make test-gateway-negotiate` | all passed |
 | Device over L2, PQ cases, router, load | `make test-l2-e2e test-l2-e2e-pq test-router-e2e test-router-load` | updated, **not run** (need wolfSSL) |
@@ -522,14 +522,14 @@ device firmware without the stream layer, a foreign manifest, and no manifest).
 
 | Question | Experiment / tool | Result location |
 |---|---|---|
-| Does JEV + rho give the right mode for known types? | E1 (S1, 32 types), McNemar against registry v0 | `docs/risk_v2/RESULTS.md`, `tools/risk_v2/jev/results/E1_*` |
+| Does JEV + rho give the right mode for known types? | E1 (S1, 32 types), McNemar against registry v0 | `docs/risk/RESULTS.md`, `tools/risk/jev/results/E1_*` |
 | Are JEV's labels close to the registry's? | E2 | `E2_*` |
 | Can a device downgrade by lying in its declaration? | E3 (attack analysis) | `E3_attacks.csv`, `S4_ATTACK_TREE.md` |
 | Stability under new types (churn) | E4 (S2; S3 still to be written by an independent person) | `E4_*` |
 | Wording robustness | E5 (S5, 203 perturbations) | `E5_*` |
 | Determinism | E6 | `E6_*` |
 | Sensitivity to policy values | E7 | `E7_*` |
-| Cost: CPU, bytes, latency | E8; `rv2_replay` (hospital trace); handshake `[TIMING]` lines | `E8_cost.csv`, `make -C risk_v2 tool-replay` |
+| Cost: CPU, bytes, latency | E8; `rv2_replay` (hospital trace); handshake `[TIMING]` lines | `E8_cost.csv`, `make -C risk tool-replay` |
 | Hardware speed-up | `bench/`, `tools/bench_fpga_swap.c`, `hal/keccak/keccak_oqs_bench.c` | `docs/hw_runs/`, `docs/aes_gcm_*results*.txt` |
 | End-to-end behaviour | `make test-risk-e2e` logs | `build/test-risk-e2e/*.log` |
 
@@ -554,7 +554,7 @@ is never a result.
   consistent with its GRI source: F(10) is 0.54 in the shipped curve against the report's 28–49%); D-2
   (`equipment-asset-scan`: rho = 1.086 under the shipped curve, so PQ, while `expected_modes.json` says Classical; the
   4 unit + 1 crypto tests that fail are this one case and stay failing until the data owner decides, then update the
-  expectation **or** the label, never both); D-3 (7 empty label combinations; `tests/risk_v2/fixtures/registry_full_grid.json`
+  expectation **or** the label, never both); D-3 (7 empty label combinations; `tests/risk/fixtures/registry_full_grid.json`
   covers all 24 for testing without touching the catalogue); D-5 (`y` = 0); D-6 (horizon sources); D-7 (key age: dropped, no age limit);
   D-8 (pure vs hybrid "PQ"); 7 label disagreements; 3 Unsure types; S3 authorship.
   `policy.json` itself is hash-frozen for the JEV evaluation (`frozen.json`), so its `_notes` were not edited; the new
@@ -672,14 +672,14 @@ The server listens on `127.0.0.1` by default. To reach it from the gateway on th
 -Direction Inbound -Protocol TCP -LocalPort 8791 -RemoteAddress <BOARD_IP> -Action Allow`), check from the board
 (`curl --fail http://<PC_IP>:8791/health`) and start the gateway with `JEV_URL=http://<PC_IP>:8791/v1/systemone`.
 Alternatively use an SSH tunnel (`ssh -L 8791:127.0.0.1:8791 <gpu-pc>` on the gateway). The gateway does not call JEV
-itself: it runs `enroll_type.py` (so the board needs `python3` and the `tools/risk_v2/jev` and `risk_v2/config`
-directories). The JEV server has **no authentication**, so never expose it on an open network. Details: `tools/risk_v2/jev/RUN_TOMORROW.md`.
+itself: it runs `enroll_type.py` (so the board needs `python3` and the `tools/risk/jev` and `risk/config`
+directories). The JEV server has **no authentication**, so never expose it on an open network. Details: `tools/risk/jev/RUN_TOMORROW.md`.
 Warm up before the demo: the first request loads caches and is slower. Enrolment answers are cached in
 `<jev-work>/cache`, so a type you already enrolled answers instantly.
 
 **Mock (PC-only, no GPU; a keyword fake, not the model, never report its output as a result):**
 ```bash
-python3 tools/risk_v2/jev/mock_jev_server.py --port 8792 &
+python3 tools/risk/jev/mock_jev_server.py --port 8792 &
 ```
 On the **gateway machine**, point at whichever you use:
 ```bash
@@ -810,7 +810,7 @@ then start the gateway in mode A. Full steps and the error table: `docs/esp32_pq
 | 9–14 | **New device, new type**: `undefined` → JEV → registry → rho | `stream 2 ("undefined", proposed '...') -> JEV` → `labelled, registry updated — rho decides` → escalation; show the new `registry-N.json` in `--jev-work` |
 | 14–16 | **JEV down**: stop JEV, open another `undefined` stream | `JEV down — stream refused, labelling job queued` (or `PQ for now`); restart JEV → `queued job ...: JEV is back — labelled` |
 | 16–18 | **Fail closed**: wrong manifest / no manifest | `manifest is for '...' but the certificate proved '...'` |
-| 18–20 | Hardware and results | `[TIMING]` lines with `keccak backend=FPGA`; `docs/risk_v2/RESULTS.md` |
+| 18–20 | Hardware and results | `[TIMING]` lines with `keccak backend=FPGA`; `docs/risk/RESULTS.md` |
 
 **Rehearse the JEV-down step with the mock** (`kill` it, then start it again) so you do not depend on stopping the
 real GPU server. Dry-run the whole script once beforehand: `make test-risk-e2e` is the same flow without hardware

@@ -19,23 +19,23 @@ with the environment variable `KECCAK_BACKEND=sw`.
 Status legend: **VERIFIED** = run on the PC against the PC libraries (this proves the source list links; an armv7
 build was not possible); **NOT verified** = not run anywhere yet.
 
-## 1. risk_v2 crypto targets: VERIFIED on the PC (HAL_OPENSSL=0 and =1), NOT verified on the board
+## 1. risk crypto targets: VERIFIED on the PC (HAL_OPENSSL=0 and =1), NOT verified on the board
 
 ```
 P=$HOME/pq-deps/armv7
-make -C risk_v2 test-crypto HAL_OPENSSL=1 \
+make -C risk test-crypto HAL_OPENSSL=1 \
      EXTRA_INC="-I$P/libsodium/include -I$P/liboqs/include" \
      EXTRA_LIB="-L$P/libsodium/lib -L$P/liboqs/lib -Wl,-rpath,$P/libsodium/lib"
 ```
 (same variables for `tool-manifest`, `tool-replay`, `demo`). The variables are documented at the top of
-`risk_v2/Makefile`. With none of them set the commands are byte-identical to the old ones (`make -nB` diff,
+`risk/Makefile`. With none of them set the commands are byte-identical to the old ones (`make -nB` diff,
 checked for all, test, test-crypto, tool-manifest, tool-replay, demo). The `-rpath` is needed because `-lsodium`
 picks the `.so`; for a static libsodium put `$P/libsodium/lib/libsodium.a` first in `EXTRA_LIB` instead.
 
 PC check that was run (libraries in `extern/libsodium/install` and `extern/liboqs/build`):
-`make -C risk_v2 test-crypto HAL_OPENSSL=0|1 EXTRA_INC=... EXTRA_LIB=...`: both link with no undefined references
+`make -C risk test-crypto HAL_OPENSSL=0|1 EXTRA_INC=... EXTRA_LIB=...`: both link with no undefined references
 and give the same result, 57 PASS and 1 FAIL (`T-31_classical_only_population_costs_the_same_bytes_as_all_classical`,
-a failure that is already listed in `docs/risk_v2/STATUS.md`, unrelated to this switch).
+a failure that is already listed in `docs/risk/STATUS.md`, unrelated to this switch).
 
 ## 2. gateway and server (root Makefile): NOT verified (cannot be before the board session)
 

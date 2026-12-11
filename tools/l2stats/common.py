@@ -428,7 +428,7 @@ class Rig:
     def _devflags(self):
         w = self.e["WOLFSSL_ROOT"]
         f = ("-std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -DDEVICE_PQ_KEM -DDEVICE_PQ_SIG -I. "
-             "-I./session-management -I./Crypto/include -I./risk_v2/include -I./esp32/components/wolfcrypt_min/include "
+             "-I./session-management -I./Crypto/include -I./risk/include -I./esp32/components/wolfcrypt_min/include "
              "-I./wolfcrypt_min -I%s" % w)
         if self.SODIUM:
             f += " -DDEVICE_CLASSICAL_SODIUM -Iextern/libsodium/install/include"
@@ -449,7 +449,7 @@ class Rig:
         os.makedirs(od, exist_ok=True)
         w = self.e["WOLFSSL_ROOT"]
         wc = [l.strip() for l in open("wolfcrypt_min/sources.txt") if re.match(r"^[a-z0-9_]+$", l.strip())]
-        files = ["session-management/device_session.c", "risk_v2/src/wire/rv2_wire_codec.c", "Crypto/src/crypto_api_wolf.c",
+        files = ["session-management/device_session.c", "risk/src/wire/rv2_wire_codec.c", "Crypto/src/crypto_api_wolf.c",
                  "session-management/l2_link.c", "session-management/l2_stream.c", "trust/src/cert_verify.c",
                  "trust/src/trust_backend_wolfssl.c"] + self.e["TRUST_CORE_SRCS"].split() + self.e["TRUST_PORT_SRC"].split() \
             + ["%s/wolfcrypt/src/%s.c" % (w, n) for n in wc]
@@ -569,7 +569,7 @@ class AttackRig:
             built = min(os.path.getmtime(self.T + "/gateway"), os.path.getmtime(self.T + "/device"))
         except OSError:
             return True
-        srcs = ["gateway.c", "server.c"] + [os.path.join(d, f) for d in ("session-management", "risk_v2/src/wire")
+        srcs = ["gateway.c", "server.c"] + [os.path.join(d, f) for d in ("session-management", "risk/src/wire")
                                             if os.path.isdir(d) for f in os.listdir(d) if f.endswith((".c", ".h"))]
         return any(os.path.exists(s) and os.path.getmtime(s) > built for s in srcs)
 
@@ -580,7 +580,7 @@ class AttackRig:
             sh("CASES=none make test-l2-attacks", quiet=True)
         self.mock_port = mock_port or int(env_var("L2STATS_MOCK_PORT", "18794"))
         self.mock = None
-        self.risk = ["--manifest-issuer-pk", self.T + "/issuer.pk", "--jev-script", "tools/risk_v2/jev/enroll_type.py",
+        self.risk = ["--manifest-issuer-pk", self.T + "/issuer.pk", "--jev-script", "tools/risk/jev/enroll_type.py",
                      "--jev-python", "python3", "--jev-retry", "1"]
 
     def env(self):
@@ -591,7 +591,7 @@ class AttackRig:
         if self.mock and self.mock.alive():
             return
         os.makedirs(outdir, exist_ok=True)
-        self.mock = Proc([sys.executable, "tools/risk_v2/jev/mock_jev_server.py", "--port", str(self.mock_port)],
+        self.mock = Proc([sys.executable, "tools/risk/jev/mock_jev_server.py", "--port", str(self.mock_port)],
                          outdir + "/mock.log")
         time.sleep(0.8)
 

@@ -5,7 +5,7 @@
   sim_fleet_report.py report --dir DIR --devices N --servers M --today D --policy F --registry F [--assert]
                                                                        writes DIR/decisions.csv and DIR/summary.txt; with --assert exits 1 on a failed check
 
-The oracle is tools/risk_v2/jev/rv2_eval.py (an independent Python port of the rho rule): every decision the gateway logged must equal what it computes
+The oracle is tools/risk/jev/rv2_eval.py (an independent Python port of the rho rule): every decision the gateway logged must equal what it computes
 from the registry entry (base catalogue plus any registry-N.json JEV enrolled during the run) and the policy at the run's fixed date.
 """
 import argparse
@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "tools" / "risk_v2" / "jev"))
+sys.path.insert(0, str(HERE.parent / "tools" / "risk" / "jev"))
 import rv2_eval as ev  # noqa: E402
 
 # Realistic declarations a device may send as "undefined": name:device:fields:department (the --open-undefined syntax of apps/server.c).

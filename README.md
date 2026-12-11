@@ -10,7 +10,7 @@ A security gateway for IoT that switches between classical (X25519) and post-qua
 |---|---|
 | `apps/` | `gateway`, `server` and `client` programs |
 | `session-management/` | Wire protocol, layer-2 link and stream, device handshake |
-| `risk_v2/` | Risk engine: decides classical or PQ for each stream |
+| `risk/` | Risk engine: decides classical or PQ for each stream |
 | `Crypto/` | Crypto API over libsodium, liboqs, wolfCrypt and the HAL |
 | `hal/` | Drivers for the AES-GCM and Keccak accelerators (`hal/keccak/`) |
 | `fpga/` | RTL, block designs, bitstreams and the software golden model |
@@ -41,10 +41,10 @@ If you cloned without `--recurse-submodules`, run `git submodule update --init` 
 
 ## Running the Demo
 
-The gateway's risk engine is the hybrid model in `risk_v2/`: the registry and rho decide every data stream's
+The gateway's risk engine is the hybrid model in `risk/`: the registry and rho decide every data stream's
 mode (Classical X25519 or PQ ML-KEM-768), the session runs at the highest mode of its streams and never goes
 down, and JEV only labels a stream a device opens as the reserved type `undefined`. It needs the peer's signed
-manifest; without one every session is refused. Full guide: `docs/risk_v2/GATEWAY_INTEGRATION.md`.
+manifest; without one every session is refused. Full guide: `docs/risk/GATEWAY_INTEGRATION.md`.
 
 ### Build
 
