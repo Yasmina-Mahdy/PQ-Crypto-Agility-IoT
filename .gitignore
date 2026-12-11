@@ -86,3 +86,6 @@ Design Context and Prompt/thesis_JEV/Open-Jev/
 # Python bytecode
 __pycache__/
 *.pyc
+.DS_Store
+.idea/
+.claude/
