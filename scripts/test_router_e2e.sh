@@ -54,7 +54,7 @@ done
 WC_SRCS=""
 for n in $(grep -E '^[a-z0-9_]+$' wolfcrypt_min/sources.txt); do WC_SRCS="$WC_SRCS $WOLFSSL_ROOT/wolfcrypt/src/$n.c"; done
 DEVFLAGS="-std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -I. -I./session-management -I./risk/include -I./Crypto/include \
-    -I./esp32/components/wolfcrypt_min/include -I./wolfcrypt_min -I$WOLFSSL_ROOT"
+    -I./firmware/esp32_console/components/wolfcrypt_min/include -I./wolfcrypt_min -I$WOLFSSL_ROOT"
 build_device() {  # variant node
     local v=$1 node=$2 extra=""
     [ "$v" = pq ] && extra="-DDEVICE_PQ_KEM -DDEVICE_PQ_SIG"

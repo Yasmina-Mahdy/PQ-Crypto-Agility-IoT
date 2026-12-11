@@ -10,7 +10,7 @@
 | Records | AES-256-GCM | same | HAL: software (libsodium) or FPGA |
 | Transcript | SHA-256 hash; HMAC in Finished | same | libsodium |
 
-**Go deeper:** `Crypto/include/crypto_api.h`, `docs/kdf_pk_binding.md`, `tests/test_kdf_kat*.c`, `tests/pq_interop/`.
+**Go deeper:** `Crypto/include/crypto_api.h` (the `kdf_derive` comment: pk binding, gateway first), `tests/test_kdf_kat*.c`, `tests/pq_interop/`.
 
 ## kdf_derive public-key binding
 

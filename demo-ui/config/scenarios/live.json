@@ -1,0 +1,112 @@
+{
+  "_comment": "The five scenario buttons. Each 'start' is a real action: 'process' launches a device on this PC (PC rehearsal), 'stdin' sends a command to a device process a former step started, 'http' / 'serial' trigger a board. A step is done when every event in 'done' has been seen in the logs since it started, failed when an event in 'fail' shows up, its process exits first, or timeout_s runs out. {NAME} is replaced from vars (override with --var NAME=value). The 'board' starts are placeholders: fill in the hosts for the ESP32 firmware's trigger.",
+  "name": "live",
+  "vars": { "T": "build/demo-live" },
+
+  "gateway": {
+    "probe": { "kind": "unix-dgram", "path": "{T}/gw.sock" },
+    "restart": null
+  },
+
+  "steps": [
+    {
+      "id": 1, "title": "Connect device 1 · classical stream",
+      "src": "dev-1", "timeout_s": 30,
+      "start": {
+        "pc": { "kind": "process", "keep": true,
+                "argv": ["{T}/bin_dev1", "--l2", "unix:{T}/device-01.sock,{T}/gw.sock", "--synth", "--route-to", "server-a",
+                         "--cmd-stdin", "--open-stream", "device-heartbeat"],
+                "env": { "PQ_PKI_DIR": "{T}/pki" } },
+        "board": { "kind": "http", "keep": true, "method": "POST", "url": "http://ESP32_01_HOST/trigger", "body": "connect device-heartbeat" }
+      },
+      "requires": [],
+      "done": [
+        { "kind": "session_open", "device": "device-01" },
+        { "kind": "stream_accept", "device": "device-01", "type": "device-heartbeat", "mode": "classical" }
+      ],
+      "fail": [
+        { "when": { "kind": "hs_failed" }, "msg": "handshake failed" },
+        { "when": { "kind": "device_hs_failed" }, "msg": "handshake failed" },
+        { "when": { "kind": "risk_refuse", "device": "device-01" }, "msg": "refused by the gateway" },
+        { "when": { "kind": "stream_refused", "device": "device-01" }, "msg": "stream refused" }
+      ]
+    },
+    {
+      "id": 2, "title": "Device 1 · 2nd stream (stays classical)",
+      "timeout_s": 20,
+      "start": {
+        "pc": { "kind": "stdin", "step": 1, "text": "open time-sync" },
+        "board": { "kind": "http", "method": "POST", "url": "http://ESP32_01_HOST/trigger", "body": "open time-sync" }
+      },
+      "requires": [1],
+      "done": [
+        { "kind": "stream_accept", "device": "device-01", "type": "time-sync", "mode": "classical" }
+      ],
+      "fail": [
+        { "when": { "kind": "rekey_start", "device": "device-01" }, "msg": "unexpected rekey" },
+        { "when": { "kind": "stream_refused", "device": "device-01" }, "msg": "stream refused" },
+        { "when": { "kind": "device_disconnected", "device": "device-01" }, "msg": "device disconnected" }
+      ]
+    },
+    {
+      "id": 3, "title": "Device 1 · new stream → PQ escalation",
+      "timeout_s": 45,
+      "start": {
+        "pc": { "kind": "stdin", "step": 1, "text": "open ecg-waveform-stream" },
+        "board": { "kind": "http", "method": "POST", "url": "http://ESP32_01_HOST/trigger", "body": "open ecg-waveform-stream" }
+      },
+      "requires": [1],
+      "done": [
+        { "kind": "stream_open", "device": "device-01", "type": "ecg-waveform-stream", "action": "escalate" },
+        { "kind": "rekey_done", "device": "device-01", "kem": "pq" },
+        { "kind": "stream_accept", "device": "device-01", "type": "ecg-waveform-stream", "mode": "pq" }
+      ],
+      "fail": [
+        { "when": { "kind": "rekey_failed", "device": "device-01" }, "msg": "rekey failed" },
+        { "when": { "kind": "stream_refused", "device": "device-01" }, "msg": "stream refused" },
+        { "when": { "kind": "device_disconnected", "device": "device-01" }, "msg": "the connection dropped" }
+      ]
+    },
+    {
+      "id": 4, "title": "Device 2 · unknown type → JEV",
+      "src": "dev-2", "timeout_s": 90,
+      "start": {
+        "pc": { "kind": "process",
+                "argv": ["{T}/bin_dev2", "--l2", "unix:{T}/device-02.sock,{T}/gw.sock", "--synth", "--route-to", "server-b",
+                         "--open-undefined", "oxygen-saturation-trend:pulse oximeter:spo2,heart_rate,patient_id:ICU"],
+                "env": { "PQ_PKI_DIR": "{T}/pki" } },
+        "board": { "kind": "http", "method": "POST", "url": "http://ESP32_02_HOST/trigger", "body": "open-undefined oxygen-saturation-trend" }
+      },
+      "requires": [],
+      "done": [
+        { "kind": "stream_pending", "device": "device-02" },
+        { "kind": "jev_done", "result": "ready" },
+        { "kind": "stream_open", "device": "device-02", "reason": "label_ready" }
+      ],
+      "fail": [
+        { "when": { "kind": "jev_down" }, "msg": "JEV is not answering" },
+        { "when": { "kind": "jev_done", "result": "unusable" }, "msg": "JEV label unusable" },
+        { "when": { "kind": "hs_failed" }, "msg": "handshake failed" },
+        { "when": { "kind": "stream_refused", "device": "device-02" }, "msg": "stream refused" }
+      ]
+    },
+    {
+      "id": 5, "title": "Device 3 · refused (no PQ support)",
+      "src": "dev-3", "timeout_s": 30,
+      "start": {
+        "pc": { "kind": "process",
+                "argv": ["{T}/bin_dev3", "unix:{T}/device-03.sock,{T}/gw.sock", "--open-stream", "infusion-pump-status", "--to", "server-a",
+                         "--count", "5", "--interval", "1000", "--stay", "3"],
+                "env": { "PQ_PKI_DIR": "{T}/pki" } },
+        "board": { "kind": "http", "method": "POST", "url": "http://ESP32_03_HOST/trigger", "body": "connect infusion-pump-status" }
+      },
+      "requires": [],
+      "done": [
+        { "kind": "stream_refused", "device": "device-03", "reason_code": "peer_cannot_pq" }
+      ],
+      "fail": [
+        { "when": { "kind": "stream_accept", "device": "device-03" }, "msg": "the stream was accepted: it should have been refused" }
+      ]
+    }
+  ]
+}

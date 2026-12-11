@@ -1,0 +1,28 @@
+{
+  "_comment": "Display names (certificate name -> label on the screen) and where the bridge reads each log. Certificate names (cert) must match the CNs the gateway logs. Nothing here is data: roles, stream types and numbers all come from the logs. Hosts, users and paths are placeholders for the lab: fill them in (RUNBOOK.md section 2). The PC rig (scripts/demo_live.sh) passes its own --source options and ignores this block.",
+
+  "gateway": { "display": "Gateway", "board": "KR260" },
+
+  "devices": [
+    { "cert": "device-01", "display": "ESP32-01" },
+    { "cert": "device-02", "display": "ESP32-02" },
+    { "cert": "device-03", "display": "ESP32-03" }
+  ],
+
+  "servers": [
+    { "cert": "server-a", "display": "server-a" },
+    { "cert": "server-b", "display": "server-b" }
+  ],
+
+  "jev": { "display": "JEV labeller", "where": "GPU PC" },
+
+  "sources": {
+    "gateway":  { "kind": "ssh",  "host": "KR260_HOST", "user": "ubuntu", "path": "/tmp/gw.log" },
+    "server-a": { "kind": "ssh",  "host": "SERVER_A_HOST", "user": "ubuntu", "path": "/tmp/srv.log", "optional": true },
+    "server-b": { "kind": "ssh",  "host": "SERVER_B_HOST", "user": "ubuntu", "path": "/tmp/srv.log", "optional": true },
+    "jev":      { "kind": "ssh-dir", "host": "KR260_HOST", "user": "ubuntu", "path": "/home/ubuntu/jev-work", "glob": "label-*.log", "optional": true },
+    "dev-1":    { "kind": "ssh",  "host": "ESP32_01_LOG_HOST", "user": "ubuntu", "path": "/tmp/esp32-01.log", "optional": true },
+    "dev-2":    { "kind": "ssh",  "host": "ESP32_02_LOG_HOST", "user": "ubuntu", "path": "/tmp/esp32-02.log", "optional": true },
+    "dev-3":    { "kind": "ssh",  "host": "ESP32_03_LOG_HOST", "user": "ubuntu", "path": "/tmp/esp32-03.log", "optional": true }
+  }
+}

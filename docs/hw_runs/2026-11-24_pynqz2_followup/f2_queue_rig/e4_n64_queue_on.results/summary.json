@@ -1,0 +1,35 @@
+{
+ "test": "e2e",
+ "started": "2026-11-24 20:18:12",
+ "host": "pynq",
+ "machine": "armv7l",
+ "only": [
+  "e4"
+ ],
+ "env": {
+  "L2STATS_E_DEVS": "1",
+  "PQ_LIBOQS_PREFIX": "/home/xilinx/pq-deps/armv7/liboqs",
+  "L2STATS_E4_MEM_MB": "50",
+  "PQ_BOARD": "pynqz2",
+  "PQ_OPENSSL_PREFIX": "/home/xilinx/pq-deps/armv7/openssl",
+  "L2STATS_ARGS": "--only e4 --e4-max 64",
+  "L2STATS_E4_START": "64",
+  "L2STATS_E4_FPGA": "on"
+ },
+ "commit": "",
+ "e4_limits": [
+  {
+   "mode": "pq",
+   "largest_ok": null,
+   "first_failing": 64,
+   "reason": "handshake p99 5132 ms > 5 s"
+  },
+  {
+   "mode": "classical",
+   "largest_ok": 64,
+   "first_failing": null,
+   "reason": "none up to 64 (ceiling --e4-max)"
+  }
+ ],
+ "finished": "2026-11-24 20:18:58"
+}

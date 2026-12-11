@@ -1120,6 +1120,68 @@ static int rv2_gw_escalate_cb(void *ctx, uint32_t trigger) {
     return 2;
 }
 
+/* ── PQ_STATS=1 (demo UI): bytes and records per session and stream, each direction, printed once a second ──────
+ *   [STATS] traffic sess=S stream=I type=T dir=rx|tx bytes=N records=N      (totals since the stream was first seen)
+ * Off by default: one cached getenv test per record, no thread, no output. rx = device -> gateway, tx = gateway -> device. */
+#define TS_MAX 256
+typedef struct { uint64_t sid; uint32_t stream; char type[64]; uint64_t bytes[2], recs[2], printed[2]; } ts_ent_t;
+static ts_ent_t        g_ts[TS_MAX];
+static int             g_ts_n;
+static pthread_mutex_t g_ts_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_once_t  g_ts_once = PTHREAD_ONCE_INIT;
+static _Atomic int     g_ts_on = -1;
+
+static int ts_enabled(void) {
+    int v = atomic_load_explicit(&g_ts_on, memory_order_relaxed);
+    if (v < 0) { const char *e = getenv("PQ_STATS"); v = e && !strcmp(e, "1"); atomic_store(&g_ts_on, v); }
+    return v;
+}
+
+static void *ts_reporter(void *arg) {
+    (void)arg;
+    for (;;) {
+        sleep(1);
+        pthread_mutex_lock(&g_ts_mu);
+        for (int i = 0; i < g_ts_n; i++)
+            for (int d = 0; d < 2; d++) {
+                ts_ent_t *e = &g_ts[i];
+                if (e->recs[d] == e->printed[d]) continue;
+                printf("[STATS] traffic sess=%llu stream=%u type=%s dir=%s bytes=%llu records=%llu\n", (unsigned long long)e->sid,
+                       e->stream, e->type, d ? "tx" : "rx", (unsigned long long)e->bytes[d], (unsigned long long)e->recs[d]);
+                e->printed[d] = e->recs[d];
+            }
+        pthread_mutex_unlock(&g_ts_mu);
+        fflush(stdout);
+    }
+    return NULL;
+}
+static void ts_start(void) {
+    pthread_t th;
+    if (pthread_create(&th, NULL, ts_reporter, NULL) == 0) pthread_detach(th);
+}
+
+/* One record of `bytes` payload bytes on stream `stream` of g's session (dir 0 = rx, 1 = tx). */
+static void ts_add(const gw_ctx_t *g, uint32_t stream, int dir, size_t bytes) {
+    if (!ts_enabled() || !g->rv2_sid || !stream) return;
+    pthread_mutex_lock(&g_ts_mu);
+    int i;
+    for (i = 0; i < g_ts_n; i++) if (g_ts[i].sid == g->rv2_sid && g_ts[i].stream == stream) break;
+    if (i == g_ts_n) {
+        if (g_ts_n == TS_MAX) { pthread_mutex_unlock(&g_ts_mu); return; }
+        memset(&g_ts[i], 0, sizeof g_ts[i]);
+        g_ts[i].sid = g->rv2_sid; g_ts[i].stream = stream;
+        snprintf(g_ts[i].type, sizeof g_ts[i].type, "-");
+        rv2_explanation ex;                                   /* the engine knows the stream's type (no lock order issue: g_ts_mu is a leaf) */
+        if (g_rv2_eng && rv2_query_stream(g_rv2_eng, g->rv2_sid, stream, &ex) == 0 && ex.stream_type[0])
+            snprintf(g_ts[i].type, sizeof g_ts[i].type, "%s", ex.stream_type);
+        g_ts_n++;
+    }
+    g_ts[i].bytes[dir] += bytes;
+    g_ts[i].recs[dir]++;
+    pthread_mutex_unlock(&g_ts_mu);
+    pthread_once(&g_ts_once, ts_start);
+}
+
 static int rv2_gw_send_data(gw_ctx_t *g, const char *s, size_t n) {
     uint32_t id = rv2_wire_first_open(&g->rv2w);
     if (!id) return 0;                                   /* no stream open: send nothing */
@@ -1128,6 +1190,7 @@ static int rv2_gw_send_data(gw_ctx_t *g, const char *s, size_t n) {
     size_t rl = rv2_wire_put_record(rec, sizeof(rec), id, (const uint8_t *)s, n);
     uint64_t seq;
     if (!rl || dc_send(g->conn_fd, &g->sess, rec, rl, &seq) < 0) { log_err("send on stream failed"); return -1; }
+    ts_add(g, id, 1, n);
     printf("\n  [GW] → Sent on stream %u (seq=%llu, %zu B): \"%.*s%s\"\n", id, (unsigned long long)seq, n,
            (int)(n > 40 ? 40 : n), s, n > 40 ? "…" : "");
     return 0;
@@ -1136,8 +1199,10 @@ static int rv2_gw_send_data(gw_ctx_t *g, const char *s, size_t n) {
 static int rv2_gw_deliver(gw_ctx_t *g, const uint8_t *pt, size_t len, uint64_t seq) {
     uint32_t id = 0; const uint8_t *d = NULL; size_t dl = 0;
     rv2_wire_verdict v = rv2_wire_on_plaintext(&g->rv2w, pt, len, (uint64_t)now_ms(), &id, &d, &dl);
-    if (v == RV2_WIRE_DELIVER)
+    if (v == RV2_WIRE_DELIVER) {
+        ts_add(g, id, 0, dl);
         printf("  [GW] ← stream %u (seq=%llu): \"%.*s\"\n", id, (unsigned long long)seq, (int)dl, (const char *)d);
+    }
     else if (v == RV2_WIRE_DROP)
         printf("  [GW] ← record on a stream that is not open — dropped (seq=%llu)\n", (unsigned long long)seq);
     /* While our own rekey runs the peer is not reading data: replies stay queued and go out afterwards. */
@@ -2033,6 +2098,7 @@ static int rt_send(rt_peer_t *p, const uint8_t *buf, size_t len)
         if (!id) return 1;
         size_t wl = rv2_wire_put_record(wrapped, sizeof wrapped, id, buf, len);
         if (!wl) { RLOG("%s: message too large for a stream record -- dropped", p->name); return -1; }
+        ts_add(&p->g, id, 1, len);
         buf = wrapped; len = wl;
     }
     if (outbox_put(&p->out, buf, len) == 0) return 0;
@@ -2405,6 +2471,13 @@ static void *rt_device_thread(void *arg)
         free(p);
         return NULL;
     }
+    if (ts_enabled()) {                        /* PQ_STATS=1: how long this device's handshake took on the gateway */
+        struct timespec hs_t1;
+        clock_gettime(CLOCK_MONOTONIC, &hs_t1);
+        printf("[STATS] handshake peer=%s kem=%s sig=%s wall_ms=%.1f\n", g->peer_name, g->kem_mode == KEM_PQ ? "pq" : "classical",
+               g->sig_mode == SIG_PQ ? "pq" : "classical",
+               (hs_t1.tv_sec - hs_t0.tv_sec) * 1e3 + (hs_t1.tv_nsec - hs_t0.tv_nsec) / 1e6);
+    }
     rt_set_timeouts(g->conn_fd, 0);
     snprintf(p->name, sizeof(p->name), "%s", g->peer_name);
     if (rt_peer_start_out(p) < 0) {
@@ -2574,6 +2647,7 @@ static int rt_route_record(void *peer, const uint8_t *pt, size_t n)
         if (!p->g.rv2_in_rekey && rt_rv2_flush(p) < 0) return -1;
         if (v == RV2_WIRE_DROP) { RLOG("%s: record on a stream that is not open -- dropped", p->name); return 0; }
         if (v != RV2_WIRE_DELIVER) return 0;
+        ts_add(&p->g, id, 0, dl);
         pt = d; n = dl;
     }
     if (route_decode(pt, n, &m) < 0) {
@@ -3183,6 +3257,9 @@ static void rt_stats(void)
 
 static uint32_t rt_secs(const char *v) { return (uint32_t)(atof(v) * 1000.0); }
 
+static volatile sig_atomic_t g_rt_quit;
+static void rt_on_term(int sig) { g_rt_quit = sig; }
+
 static int router_main(int argc, char *argv[])
 {
     const char *l2_spec = NULL, *servers = NULL;
@@ -3300,8 +3377,22 @@ static int router_main(int argc, char *argv[])
     rt_spawn(rt_accept_thread, NULL);
     RLOG("listening for devices on %s", l2_spec);
 
+    {   /* SIGTERM / SIGINT: print the crypto-path statistics, then exit (the HAL's exit line follows) */
+        struct sigaction sa;
+        memset(&sa, 0, sizeof sa);
+        sa.sa_handler = rt_on_term;
+        sigemptyset(&sa.sa_mask);
+        sigaction(SIGTERM, &sa, NULL);
+        sigaction(SIGINT, &sa, NULL);
+    }
     int console_open = console;
     for (;;) {
+        if (g_rt_quit) {
+            RLOG("stopping (signal %d): final statistics", (int)g_rt_quit);
+            rt_stats();
+            fflush(stdout);
+            exit(0);
+        }
         struct pollfd p = { .fd = STDIN_FILENO, .events = POLLIN };
         int pr = poll(&p, console_open ? 1 : 0, 200);
         if (pr > 0 && (p.revents & (POLLIN | POLLHUP))) {

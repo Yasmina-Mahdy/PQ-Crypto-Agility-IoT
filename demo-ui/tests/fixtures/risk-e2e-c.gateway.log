@@ -1,0 +1,196 @@
+hal_keccak: FPGA unavailable (-1): open /dev/mem: Permission denied (run as root?) - using software, will retry
+╔══════════════════════════════════════╗
+║   GATEWAY  –  layer 2 (accepts)      ║
+╚══════════════════════════════════════╝
+  [GW]  Loaded Gateway identity (Classical + PQ); baked-in CA trust anchor ✓
+  Waiting for a peer on layer 2 (unix:build/test-risk-e2e/c.g.sock,build/test-risk-e2e/c.d.sock) ...
+  [GW]  registry: no registry-N.json in build/test-risk-e2e/jev_c: the base catalogue
+  [RV2] rv2 seq=1 t=20779.65634 ev=policy_warning text=the arrival curve's last point F=0.9855 is below saturation_threshold 0.99 (saturation can never trigger)
+  [RV2] rv2 seq=2 t=20779.65634 ev=engine_start decidable=1 policy=2026-10-30-literature-fit registry=2026-10-29-proposed
+  [GW]  Risk engine v2 risk_v2-phase4: policy risk_v2/config/policy.json, registry risk_v2/config/registry/medical_catalogue.json
+  [GW]  JEV labelling on: tools/risk_v2/jev/enroll_type.py (JEV_URL=http://127.0.0.1:18792/v1/systemone), work dir build/test-risk-e2e/jev_c
+  Layer-2 peer connected
+
+  [GW]  Session created at 2026-11-22 17:45:09
+
+══════════════════════════════════════
+  GATEWAY  Step 1   : Receive GatewayHello  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  GatewayHello received
+    version       : 1
+    supported KEM :  Classical (X25519)  PQ (Kyber-768)
+    supported SIG :  Classical (ECDSA)  PQ (Dilithium)
+  [GW]  Server nonce received
+
+══════════════════════════════════════
+  GATEWAY  Step 2   : Evaluate gateway identity & risk  [Internal]
+══════════════════════════════════════
+  [RV2] rv2 seq=3 t=20779.65635 ev=session_open sess=1 device=Client-Node-01 class=bedside-monitor device_pq=1 upstream_pq=1
+  [RV2] rv2 seq=4 t=20779.65635 ev=stream_open sess=1 stream=2147418113 type=device-heartbeat tier=moderate L=0.02 f_now=0.000835502 f_nowL=0.0010935 p_q=0.000258216 q=0.2 rho=0.00129108 mode=classical action=none reason=stream_open policy=2026-10-30-literature-fit registry=2026-10-29-proposed entry_v=1
+  [GW]  manifest stream device-heartbeat             -> classical
+  [RV2] rv2 seq=5 t=20779.65635 ev=stream_open sess=1 stream=2147418114 type=patient-vitals-numerics tier=high L=50 f_now=0.000835502 f_nowL=0.9855 p_q=0.985488 q=0.05 rho=19.7098 mode=pq action=escalate reason=stream_open policy=2026-10-30-literature-fit registry=2026-10-29-proposed entry_v=1 clamped=1
+  [GW]  manifest stream patient-vitals-numerics      -> pq
+  [GW]  Risk engine recommends KEM=PQ  (highest of the manifest's stream types (registry + rho))
+
+══════════════════════════════════════
+  GATEWAY  Step 3   : Send ServerHello  [Gateway → Server]
+══════════════════════════════════════
+  [GW]  Gateway nonce generated
+  [GW]  ServerHello (session_id + proposed modes) sent
+    proposed KEM : PQ
+    proposed SIG : PQ
+
+══════════════════════════════════════
+  GATEWAY  Step 4   : Receive ConfirmMode  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  Mode selection confirmed by server
+    locked KEM : PQ
+    locked SIG : PQ
+
+══════════════════════════════════════
+  GATEWAY  Step 6   : Receive KeyExchange  [Server → Gateway]
+══════════════════════════════════════
+
+══════════════════════════════════════
+  GATEWAY  Step 7   : Send KeyExchange  [Gateway → Server]
+══════════════════════════════════════
+
+══════════════════════════════════════
+  GATEWAY  Step 9   : Derive session keys via HKDF  [Internal]
+══════════════════════════════════════
+  [GW]  Session keys ready
+  [GW]  Layer-2 frame keys installed (right after the key exchange)
+
+  ┌── CERTIFICATE EXCHANGE (mutual authentication) ──────────────────────
+  │  signature mode : ML-DSA-65
+  │  trust anchor   : baked-in CA public key, 1952 B, SHA-256 651462c629be405d868c7d72bdf5e4b29850c88481d9e93d9d39f58933e4767c
+  │  own identity   : CN=Gateway-Node-01, public key SHA-256 5b47090d91266f446ff0259d383977173bc62e1f7acd8db5f4a434393f7436e8
+  │  message order  : Server cert → Gateway cert → verify → Server CertVerify → Gateway CertVerify
+  └───────────────────────────────────────────────────────────────────────
+
+══════════════════════════════════════
+  GATEWAY  Step 10  : Receive Server certificate  [Server → Gateway]
+══════════════════════════════════════
+    ← received MSG_SIGNED_CERTIFICATE (0x06): 5434 B payload (cert_len field = 5430) + 5 B frame header
+    what the Server claims to be (nothing below is trusted yet):
+    certificate   : 5430 bytes DER, SHA-256 54352beb86f18e4b28b98eaa26896e23354c382840fd77ae6b319ef8e199c6ff
+    serial        : 00961fe1e00c71b049a0f308538a1e88e6
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=Client-Node-01
+    validity      : 2026-11-22 15:43:15 UTC  ->  2027-11-22 15:43:15 UTC
+    signed with   : ML-DSA-65 (OID 2.16.840.1.101.3.4.3.18)
+    subject key   : ML-DSA-65 (OID 2.16.840.1.101.3.4.3.18), 1952 bytes raw, SHA-256 1580357db2c509e82ec8c342dde0f11a96772cd62bf11632741047b28863e898
+    transcript SHA-256 (after Server certificate): 4881b205f7455f364729faf6e0918594910c52b9a16d42fe9b35102f0cb9e9a4
+
+══════════════════════════════════════
+  GATEWAY  Step 11  : Verify Server certificate against baked-in CA public key  [Internal]
+══════════════════════════════════════
+    ┌─ certificate check — ML-DSA-65, against the baked-in CA public key
+    │  trust anchor  : CA public key, 1952 bytes, SHA-256 651462c629be405d868c7d72bdf5e4b29850c88481d9e93d9d39f58933e4767c
+    │  1. structure  : ✓ well-formed — 5430 bytes = TBSCertificate 2099 B + signatureValue 3309 B
+    │  2. issuer     : ✓ CN=IoT-Local-CA — the CA this node trusts
+    │  3. subject    : ✓ CN=Client-Node-01 — the peer we expect
+    │  4. subject key: ✓ 1952 bytes raw (ML-DSA-65 expects 1952) — SHA-256 1580357db2c509e82ec8c342dde0f11a96772cd62bf11632741047b28863e898
+    │  5. CA signature: ✓ ML-DSA-65 (OID 2.16.840.1.101.3.4.3.18), 3309-byte signature over the 2099-byte TBS verifies under the CA key
+    │  6. validity   : ✓ 2026-11-22 15:43:15 UTC -> 2027-11-22 15:43:15 UTC, now inside (364 days left)
+    └─ ACCEPTED — subject key extracted for later use
+  [GW]  Server certificate verified against baked-in CA public key ✓
+    Server's public key (1952 bytes, SHA-256 1580357db2c509e82ec8c342dde0f11a96772cd62bf11632741047b28863e898) is now the key its CertVerify must match
+
+══════════════════════════════════════
+  GATEWAY  Step 12  : Send own certificate  [Gateway → Server]  (baked-in, CA-issued)
+══════════════════════════════════════
+    presenting the baked-in ML-DSA-65 certificate (the one matching the negotiated mode);
+    it was issued by the CA at enrollment — the CA is not contacted now
+    certificate   : 5430 bytes DER, SHA-256 8ea1652919fba7b2a715a4b38c1b1de0a8c2a0e3b588cf2ea212ffc8337fb1c8
+    serial        : 4a1e563170edd49519b4094d73c6f8e5
+    issuer        : CN=IoT-Local-CA
+    subject       : CN=Gateway-Node-01
+    validity      : 2026-11-22 15:43:15 UTC  ->  2027-11-22 15:43:15 UTC
+    signed with   : ML-DSA-65 (OID 2.16.840.1.101.3.4.3.18)
+    subject key   : ML-DSA-65 (OID 2.16.840.1.101.3.4.3.18), 1952 bytes raw, SHA-256 5b47090d91266f446ff0259d383977173bc62e1f7acd8db5f4a434393f7436e8
+    → sent MSG_SIGNED_CERTIFICATE (0x06): 5434 B payload + 5 B frame header = 5439 B on the wire
+    transcript SHA-256 (after Gateway certificate): 73e0cbcdaa2c1a40faa3cfdff10c83c45560582d6584952a54a9c49014aaf5b9
+
+══════════════════════════════════════
+  GATEWAY  Step 13  : Receive CertVerify (proof of key possession)  [Server → Gateway]
+══════════════════════════════════════
+    ← received MSG_CERT_VERIFY (0x09): 3311 B payload + 5 B frame header
+    ┌─ checking the peer's proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "server" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (70 bytes)
+    │  role label     : "server" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 73e0cbcdaa2c1a40faa3cfdff10c83c45560582d6584952a54a9c49014aaf5b9
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes received
+    │  verifying key  : the key from the peer's CA-verified cert, SHA-256 1580357db2c509e82ec8c342dde0f11a96772cd62bf11632741047b28863e898
+  [GW]  Server proved possession of its certificate's key ✓
+    transcript SHA-256 (after Server CertVerify): fa63f562e41e148d18981cad226d171b89b69dd2619f01de9bd61b8deb595234
+
+══════════════════════════════════════
+  GATEWAY  Step 13  : Send CertVerify (proof of key possession)  [Gateway → Server]
+══════════════════════════════════════
+    ┌─ signing a proof of key possession
+    │  signed content : "PQ-IoT CertVerify v2" | 0x00 | "gateway" | 0x00 | "ML-DSA-65" | 0x00 | transcript hash  (71 bytes)
+    │  role label     : "gateway" (stops one side's signature being replayed to the other)
+    │  transcript     : SHA-256 fa63f562e41e148d18981cad226d171b89b69dd2619f01de9bd61b8deb595234
+    │                   covers hellos, chosen modes, both KEM keys, nonces and both certs, and the Server's CertVerify
+    │  algorithm      : ML-DSA-65
+    │  signature      : 3309 bytes, starts 8f38b145d72719f20b26edb65b1dd191...
+    → sent MSG_CERT_VERIFY (0x09): 3311 B payload + 5 B frame header = 3316 B on the wire
+    transcript SHA-256 (after Gateway CertVerify — feeds the Finished HMACs): bff7661e2e8ecceed8937b1a9eb36ed5d4dc7637a821a2d111e308714457330a
+  [GW]  Mutual authentication complete ✓ — both sides proved identity from the same CA
+
+══════════════════════════════════════
+  GATEWAY  Step 14  : Receive Finished (HMAC proof)  [Server → Gateway]
+══════════════════════════════════════
+  [GW]  Server HMAC proof verified ✓
+
+══════════════════════════════════════
+  GATEWAY  Step 15  : Send Finished (HMAC proof)  [Gateway → Server]
+══════════════════════════════════════
+  [GW]  Gateway HMAC proof sent
+  [GW]  Layer-2 frames authenticated before the handshake completed ✓
+
+  ╔══════════════════════════════════════╗
+  ║   HANDSHAKE COMPLETE ✓               ║
+  ╚══════════════════════════════════════╝
+  [TIMING] handshake ok: wall=17.6 ms  gateway-cpu=10.9 ms  keccak backend=software hw_calls=0 hw_fail=0 sw_calls=189
+  [RV2] rv2 seq=6 t=20779.65635 ev=escalation_done sess=1 ok=1 trigger=2147418114 session_mode=pq
+  [GW]  Risk decision for Client-Node-01: PQ (session runs KEM=PQ)
+  [GW]  Peer has no stream layer: the session covers every stream type in its manifest
+
+══════════════════════════════════════
+  SESSION ACTIVE  (data loop — Ctrl-C to stop)
+  Gateway PID: 3877
+  Anomaly control (from a 3rd terminal):
+    pkill -USR1 gateway              ← start high-TX rate  (50 pps)
+    pkill -USR2 gateway              ← stop  high-TX rate
+    pkill -RTMIN   gateway           ← start large packets (~1400 B)
+    pkill -RTMIN+1 gateway           ← stop  large packets
+    # Combine both TX anomalies:
+    pkill -USR1 gateway && pkill -RTMIN gateway
+    # Network faults (sudo required):
+    sudo tc qdisc add dev lo root netem loss 15%
+    sudo tc qdisc add dev lo root netem corrupt 10%
+    sudo tc qdisc add dev lo root netem loss 15% corrupt 10%
+    sudo tc qdisc del dev lo root    ← remove all faults
+══════════════════════════════════════
+
+  [GW] → Sent encrypted payload (seq=0, 64 B): "R1......................................…"
+  [GW] ← Received encrypted payload (seq=0): "Server ACK — round 1"
+
+  [GW] → Sent encrypted payload (seq=1, 64 B): "R2......................................…"
+  [GW] ← Received encrypted payload (seq=1): "Server ACK — round 2"
+
+  [GW] → Sent encrypted payload (seq=2, 64 B): "R3......................................…"
+  [GW] ← Received encrypted payload (seq=2): "Server ACK — round 3"
+
+  [GW] → Sent encrypted payload (seq=3, 64 B): "R4......................................…"
+  [GW] ← Received encrypted payload (seq=3): "Server ACK — round 4"
+
+  [GW] → Sent encrypted payload (seq=4, 64 B): "R5......................................…"
+  [GW] ← Received encrypted payload (seq=4): "Server ACK — round 5"
+
+  [GW] → Sent encrypted payload (seq=5, 64 B): "R6......................................…"
+  [GW] ← Received encrypted payload (seq=5): "Server ACK — round 6"

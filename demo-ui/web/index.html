@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PoC Demo</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="stage">
+  <div class="screen">
+    <header class="hdr">
+      <span class="d" style="font-size:24px">PoC Demo</span>
+      <div style="display:flex;align-items:center;gap:12px">
+        <div id="src-chip" class="chip-src"></div>
+        <button type="button" id="btn-reset" class="reset" title="Stop every device process and clear the screen (the gateway keeps running)">Reset</button>
+      </div>
+    </header>
+
+    <nav aria-label="Scenarios" class="scn" id="scn"></nav>
+
+    <section aria-label="Live metrics" class="metrics" id="metrics"></section>
+
+    <section aria-label="Network" class="net">
+      <div class="lab" style="left:20px;top:24px">DEVICES · STREAMS</div>
+      <div class="lab" style="left:320px;top:14px">GATEWAY · <span id="gw-board">KR260</span></div>
+      <div class="lab" style="left:760px;top:24px">SERVERS</div>
+      <div id="devs"></div>
+      <div class="gw-box"></div>
+      <div class="d gw-title">Gateway</div>
+      <div id="gw-mods"></div>
+      <div id="srvs"></div>
+      <div id="jev"></div>
+      <div id="empty" class="empty"></div>
+      <div class="legend" style="left:690px;top:536px">
+        <span><i style="width:22px;height:3px;background:#3E6FA8"></i>Classical</span>
+        <span><i style="width:22px;height:6px;background:#D9822B"></i>Post-quantum</span>
+      </div>
+      <div class="legend" style="left:810px;top:536px">
+        <span><i style="width:22px;border-top:3px dashed #7A8591"></i>Negotiating</span>
+        <span><i style="width:22px;border-top:3px dashed #A33A2E"></i>Refused</span>
+      </div>
+    </section>
+
+    <aside aria-label="Live log" class="logp">
+      <div class="logh">
+        <span class="kicker">LIVE LOG</span>
+        <span id="log-state" class="logst"></span>
+        <span id="log-filter" class="filt"></span>
+      </div>
+      <div id="log" class="log" tabindex="0"></div>
+    </aside>
+
+    <section aria-label="Status" class="bar" id="bar"></section>
+  </div>
+</div>
+<div id="conn" class="conn" hidden>Connecting to the bridge…</div>
+<script src="app.js"></script>
+</body>
+</html>

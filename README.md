@@ -17,7 +17,8 @@ A security gateway for IoT that switches between classical (X25519) and post-qua
 | `firmware/` | ESP32 projects: `esp32_console/`, `esp32_l2/` |
 | `trust/`, `ca/`, `pki/` | Certificates: verification, the CA and its tool, public keys |
 | `wolfcrypt_min/` | Minimal wolfCrypt setup for the devices |
-| `tests/`, `scripts/`, `bench/`, `tools/` | Tests, end-to-end scripts, benchmarks, helper tools |
+| `tests/`, `scripts/`, `bench/`, `tools/` | Tests, end-to-end scripts, benchmarks, helper tools (incl. the `tools/l2stats/` evaluation suite and `tools/pc-fleet/`) |
+| `demo-ui/` | The live demo control panel (`make demo-live`, then http://localhost:8080) |
 | `extern/` | liboqs and libsodium (git submodules) |
 | `docs/` | One document per component, hardware notes and measured board runs. Start at `docs/README.md`. |
 
@@ -36,7 +37,8 @@ Each folder has its own README.
 | FPGA accelerators and HAL | [docs/hardware.md](docs/hardware.md) |
 | ESP32 device | [docs/esp32.md](docs/esp32.md) |
 | Build, run, setup | [docs/build-and-run.md](docs/build-and-run.md) |
-| Tests and evaluation | [docs/testing.md](docs/testing.md) |
+| Tests and evaluation | [docs/testing.md](docs/testing.md), [docs/L2_EVAL_RUNBOOK.md](docs/L2_EVAL_RUNBOOK.md) |
+| Why each design decision was made | [docs/decisions.md](docs/decisions.md) |
 
 ## Build
 

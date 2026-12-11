@@ -175,7 +175,7 @@ WOLFSSL_SRC_CACHE := $(HOME)/.cache/pq-crypto-agility-iot/wolfssl-src
 # ── Targets ───────────────────────────────────────────────────────────────────
 .PHONY: all server server_store gateway device_pc client client_store ca_tool rv2_manifest_tool clean \
         deps deps-liboqs deps-libsodium deps-oqsprovider deps-wolfssl clean-deps \
-        run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-pq-interop test-gateway-negotiate test-wolf-mlkem test-wolf-mldsa test-pq-certs test-cert-verify-v2 test-l2-pq-messages test-router-units test-router-e2e test-router-streams sim-fleet test-fleet test-router-load bench-fpga-swap test-kdf-kat-pq test-l2-e2e-pq test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
+        run-gateway run-server pki-demo test-l2 test-l2-e2e test-kdf-kat test-pq-interop test-gateway-negotiate test-wolf-mlkem test-wolf-mldsa test-pq-certs test-cert-verify-v2 test-l2-pq-messages test-router-units test-router-e2e test-router-streams sim-fleet test-fleet demo-full demo-live test-router-load bench-fpga-swap test-kdf-kat-pq test-l2-e2e-pq test-trust test-enroll test-e2e test-esp32-port test-ca-interop \
         test-risk-e2e test-l2-attacks stats-l2 stats-l2-bench stats-l2-esp32 synth_demo test-synth
 
 # `client` is not in `all`: it needs wolfSSL (`make deps-wolfssl`), which the
@@ -444,6 +444,15 @@ FLEET_ENV = CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)
 sim-fleet: ca_tool rv2_manifest_tool
 	$(FLEET_ENV) ./scripts/sim_fleet.sh $(FLEET_ARGS)
 
+# The full PoC demo as one continuous run (demo-ui/docs/RUNBOOK.md): `make demo-full DEMO_ARGS="--record full-demo-pc"`.
+DEMO_ARGS ?=
+demo-full: ca_tool rv2_manifest_tool
+	$(FLEET_ENV) ./scripts/demo_full.sh $(DEMO_ARGS)
+
+# The live demo rig: gateway + servers + JEV, devices started by the UI's buttons (demo-ui/docs/RUNBOOK.md).
+demo-live: ca_tool rv2_manifest_tool
+	$(FLEET_ENV) ./scripts/demo_live.sh $(DEMO_ARGS)
+
 test-fleet: ca_tool rv2_manifest_tool
 	$(FLEET_ENV) ./scripts/sim_fleet.sh 8 2 --duration 60 --assert
 
@@ -492,7 +501,7 @@ test-kdf-kat: $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	    $(LIBDIRS) -Wl,-Bstatic -lsodium -Wl,-Bdynamic
 	./build/test_kdf_kat_sodium
 	$(CC) -std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -I. -I./session-management -I./Crypto/include \
-	    -I./esp32/components/wolfcrypt_min/include -I./wolfcrypt_min -I$(abspath $(WOLFSSL_SRC_CACHE)) \
+	    -I./firmware/esp32_console/components/wolfcrypt_min/include -I./wolfcrypt_min -I$(abspath $(WOLFSSL_SRC_CACHE)) \
 	    -o build/test_kdf_kat_wolf tests/test_kdf_kat.c Crypto/src/crypto_api_wolf.c \
 	    $(TRUST_CORE_SRCS) $(TRUST_PORT_POSIX) trust/src/trust_backend_wolfssl.c \
 	    $(addprefix $(abspath $(WOLFSSL_SRC_CACHE))/wolfcrypt/src/,$(addsuffix .c,$(shell grep -E '^[a-z0-9_]+$$' wolfcrypt_min/sources.txt))) \
@@ -530,7 +539,7 @@ test-gateway-negotiate: apps/gateway.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SR
 # public values on both implementations. Needs the wolfSSL source cache (deps-wolfssl).
 WOLF_DEV_SRCS = $(addprefix $(abspath $(WOLFSSL_SRC_CACHE))/wolfcrypt/src/,$(addsuffix .c,$(shell grep -E '^[a-z0-9_]+$$' wolfcrypt_min/sources.txt)))
 WOLF_DEV_CFLAGS = -std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -DDEVICE_PQ_KEM -I. -I./session-management -I./Crypto/include \
-    -I./esp32/components/wolfcrypt_min/include -I./wolfcrypt_min -I$(abspath $(WOLFSSL_SRC_CACHE)) -I$(OQS_INC)
+    -I./firmware/esp32_console/components/wolfcrypt_min/include -I./wolfcrypt_min -I$(abspath $(WOLFSSL_SRC_CACHE)) -I$(OQS_INC)
 test-wolf-mlkem: $(LIBOQS_MARKER) tests/test_wolf_mlkem.c
 	@mkdir -p build
 	$(CC) $(WOLF_DEV_CFLAGS) -Wl,--wrap=malloc,--wrap=free -o build/test_wolf_mlkem tests/test_wolf_mlkem.c Crypto/src/crypto_api_wolf.c \
