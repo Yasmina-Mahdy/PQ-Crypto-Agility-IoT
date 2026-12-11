@@ -89,3 +89,7 @@ __pycache__/
 .DS_Store
 .idea/
 .claude/
+golden/aes_test
+golden/aes_vector_dump
+golden/gcm_test
+/test_risk
