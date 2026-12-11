@@ -14,7 +14,7 @@ Everything needed to understand, run and evaluate the system end to end, in one 
 7. [The risk engine (hybrid model)](#7-the-risk-engine-hybrid-model)
 8. [JEV: labelling streams the registry does not know](#8-jev-labelling-streams-the-registry-does-not-know)
 9. [How risk drives negotiation, end to end](#9-how-risk-drives-negotiation-end-to-end)
-10. [Router mode: many devices, many servers](#10-router-mode-many-devices-many-servers)
+10. [Many devices, many servers](#10-many-devices-many-servers)
 11. [Transports: TCP and layer 2](#11-transports-tcp-and-layer-2)
 12. [Cryptography](#12-cryptography)
 13. [Hardware: KR260 FPGA (AES-GCM, Keccak) and ESP32 devices](#13-hardware-kr260-fpga-aes-gcm-keccak-and-esp32-devices)
@@ -67,8 +67,8 @@ Device opens a stream ──registered──> look up registry labels ──> co
 
 | Path | What |
 |---|---|
-| `gateway.c` | The gateway: single-peer mode (one server over TCP, or one device over L2) and **router mode** (many devices + many servers). Handshake steps, negotiation, data loop, rekey/renegotiation, risk v2 integration. |
-| `server.c` | The server role (TCP), or the **device role** with `--l2`. Speaks the stream layer. Router mode with `--router`. |
+| `gateway.c` | The gateway: one server over TCP or one device over L2 (single-peer), and many devices + many servers (`--router`). Handshake steps, negotiation, data loop, rekey/renegotiation, risk v2 integration. |
+| `server.c` | The server role (TCP), or the **device role** with `--l2`. Speaks the stream layer. Many devices with `--router`. |
 | `client.c`, `client_console.*` | wolfCrypt-only client (trust and enrolment console). |
 | `session-management/` | `protocol.h` (wire messages), `data_channel.h` (record layer), `gateway_negotiate.h` (mode policy), `l2_link`/`l2_stream` (layer 2), `device_session.c` (the ESP32 handshake), `route.h` (router labels), `idle_timeout.h`, `outbox.h`. |
 | `Crypto/` | `crypto_api.h`: KEM, KDF, AEAD, signatures for both modes (libsodium + liboqs; `crypto_api_wolf.c` for the device). |
@@ -152,7 +152,7 @@ Records sent under the old keys before the ACK are still delivered.
 whole handshake runs again. The gateway picks the modes from the risk engine's committed mode, which never goes
 down.
 
-**Lifecycle:** single-peer mode runs one session at a time (`--reconnect` re-dials with backoff). Router mode runs
+**Lifecycle:** single-peer mode runs one session at a time (`--reconnect` re-dials with backoff). `--router` runs
 one session per device and up to two per server (section 10). Session end closes the risk engine session.
 
 **Console** (`--console`): a typed line is sent as a record. Gateway only: `/rekey [pq|classical]`, `/renegotiate`.
@@ -343,7 +343,7 @@ to start → JEV down (see below)**; 2 bad input, 4 H-strict stop, 6 invalid JEV
 
 ---
 
-## 10. Router mode: many devices, many servers
+## 10. Many devices, many servers
 
 `gateway --router --l2 <iface> --servers FILE`: devices connect over layer 2 (one session each); servers are
 reached over TCP with **at most one Classical and one PQ connection per server**, opened when first needed.
@@ -370,7 +370,7 @@ re-encrypts on the destination's session.
   AES ↔ Keccak bitstreams); router and single-peer mode take the same flags. With the combined design (state file
   `combined`, `PQ_BOARD=kr260_combined` or `pynqz2`) AES-GCM is on the hardware **by default**; `--aes-sw` turns it off.
 
-**Go deeper:** `README.md` ("Router Mode"), `session-management/route.h`, `idle_timeout.h`, `scripts/test_router_e2e.sh`, `test_router_load.sh`, **`scripts/test_router_streams.sh`** (`make test-router-streams`: 4 devices, per-stream decisions, JEV behind the router), **`scripts/sim_fleet.sh`** (`make sim-fleet`, `make test-fleet`).
+**Go deeper:** `README.md` ("Many Devices and Servers"), `session-management/route.h`, `idle_timeout.h`, `scripts/test_router_e2e.sh`, `test_router_load.sh`, **`scripts/test_router_streams.sh`** (`make test-router-streams`: 4 devices, per-stream decisions, JEV behind the router), **`scripts/sim_fleet.sh`** (`make sim-fleet`, `make test-fleet`).
 
 ---
 
@@ -577,7 +577,7 @@ is never a result.
 | JEV | Open-Jev-9B labeller on the GPU PC; classifies the data, never decides the mode |
 | Escalation | a live rekey of a session from Classical to PQ |
 | Wear | bytes / records sent under one key; at the limit, a same-mode rekey |
-| Router mode | one gateway serving many devices and servers with name-based routing |
+| `--router` | one gateway serving many devices and servers with name-based routing |
 | HAL | hardware abstraction layer: FPGA or software, chosen per call |
 
 ---

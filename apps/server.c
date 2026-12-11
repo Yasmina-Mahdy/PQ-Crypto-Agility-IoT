@@ -1082,7 +1082,7 @@ static int run_enrollment(const char *hostport, int listen_port, int interactive
 #endif
 
 /* ════════════════════════════════════════════════════════════════════════
- * Router mode (--router): this server talks to many devices through gateways
+ * --router: this server talks to many devices through gateways
  *
  * Each gateway opens up to two connections here, one CLASSICAL and one PQ (the
  * gateway fixes the type), and every message on them carries a route.h label:
@@ -1405,7 +1405,7 @@ static int server_router(const srv_ctx_t *identity, int port, int console)
     SR.tmpl = *identity;
     int lfd = conn_listen(port);
     if (lfd < 0) return 1;
-    SLOG("router mode: name %s, listening on port %d for gateways%s", trust_node_cn(), port, SR.echo ? " (echoing to devices)" : "");
+    SLOG("--router: name %s, listening on port %d for gateways%s", trust_node_cn(), port, SR.echo ? " (echoing to devices)" : "");
     int console_open = console;
     for (;;) {
         struct pollfd p[2] = { { .fd = lfd, .events = POLLIN }, { .fd = STDIN_FILENO, .events = POLLIN } };

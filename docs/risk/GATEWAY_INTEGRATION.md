@@ -88,7 +88,7 @@ modes, fresh exchange) when the key reaches the policy's byte or record limit.
 
 - Device firmware (ESP32, `device_session.c`) does not speak the stream layer yet (WIRE-6), so those devices use the
   manifest rule and cannot open `undefined`. Once they set `WIRE_CAP_STREAMS` and send OPENs, nothing on the gateway changes.
-- Router mode relays route-labelled records and does not run the stream layer. Per-stream decisions inside the router
+- The `--router` path relays route-labelled records and does not run the stream layer. Per-stream decisions inside the router
   (the two-hop `rv2_relay`, RELAY-1) are not joined.
 - Wear accounting runs in single-peer sessions only. Router device hops are not counted.
 - The manifest is bound by certificate name, not by serial (see section 3).

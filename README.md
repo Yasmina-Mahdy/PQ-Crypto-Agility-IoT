@@ -79,7 +79,7 @@ device opening an `undefined` stream that JEV (mock) labels and JEV being down, 
 
 ---
 
-## Router Mode: Many Devices and Servers
+## Many Devices and Servers
 
 The gateway can relay between many devices (over layer 2, as their Wi-Fi AP) and many servers
 (over TCP), hop by hop. Every node has its own certificate name, which is also its address:

@@ -64,7 +64,7 @@ export PQ_PKI_DIR="$T/pki" PQ_LOG_BRIEF=1 PYTHONDONTWRITEBYTECODE=1 JEV_URL="htt
 python3 tools/risk/jev/mock_jev_server.py --port "$MOCK_PORT" >"$T/mock.log" 2>&1 & pids="$pids $!"
 wait_port "$MOCK_PORT" || { echo "mock Jev did not start"; exit 1; }
 
-echo "== starting server-a (router mode, echoes every message) and the router gateway"
+echo "== starting server-a (--router, echoes every message) and the router gateway"
 "$T/bin_srva" "$PORT" --router --echo </dev/null >"$T/srv.log" 2>&1 & pids="$pids $!"
 G="$T/gw.sock"
 "$T/gateway" --router --l2 "unix:$G" --servers "$T/servers.txt" $RISK --idle-init 30 --idle-min 5 --idle-max 120 --keepalive 5 </dev/null >"$T/g.log" 2>&1 &
