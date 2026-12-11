@@ -1201,9 +1201,9 @@ def main():
     ap.add_argument("--no-aes-hw", action="store_true")
     ap.add_argument("--pc-ip", default=None, help="where the board reaches the echo servers (default: route to --board)")
     ap.add_argument("--gw-extra", default="", help="extra gateway arguments")
-    ap.add_argument("--expect-commit", default="3a25613",
-                    help="the board repo must be at this commit ('' = no check). Default 3a25613 = staging with #25, the "
-                         "recalibrated cut-offs, #28 (exit HAL counters) and #29 ([TIMING] lines)")
+    ap.add_argument("--expect-commit", default="origin/main",
+                    help="the board repo must be at this commit ('' = no check). Default origin/main. The fleet runs in "
+                         "docs/paper were made at 3a25613 on the pre-2026-12-11 history (branch staging)")
     ap.add_argument("--force", action="store_true", help="continue past a non-'combined' state file / other processes")
     ap.add_argument("--smoke", action="store_true", help="skip the verified=yes check")
     # dry run

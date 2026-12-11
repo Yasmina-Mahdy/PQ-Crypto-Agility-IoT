@@ -27,12 +27,12 @@ At exit (also on SIGTERM / Ctrl-C) it prints the crypto-path statistics, the sam
 calls and why software (below cut-off, busy, lock held elsewhere, failed), the same for Keccak, both queues, `mp_fallbacks` and the
 lifetime-lock owner line.
 
-**Board bring-up:** `docs/BOARD_BRINGUP.md` (AES-GCM, two stages: AXI-Lite then DMA), `hal/keccak/QUICKSTART.md`
-and `KECCAK_BRINGUP.md`, `docs/board_reload.md`. Evidence: `docs/hw_runs/` (raw logs, see its `README.md` and
+**Board bring-up:** `docs/hardware/BOARD_BRINGUP.md` (AES-GCM, two stages: AXI-Lite then DMA), `hal/keccak/QUICKSTART.md`
+and `KECCAK_BRINGUP.md`, `docs/hardware/board_reload.md`. Evidence: `docs/hw_runs/` (raw logs, see its `README.md` and
 `MANIFEST.txt`), `docs/aes_gcm_*results*.txt`.
 
 **ESP32 devices:** `esp32/` (ESP-IDF; `device_session.c` + `crypto_api_wolf.c` + minimal wolfCrypt; secure boot
 profiles); PQ KEM/SIG builds with `DEVICE_PQ_KEM` / `DEVICE_PQ_SIG`. Bring-up and gateway commands:
-`docs/esp32_pq_bringup.md`. PC stand-in for a device: `tools/l2_device_pc.c`. The firmware's stream layer (WIRE-6) is
+[esp32.md](esp32.md). PC stand-in for a device: `tools/l2_device_pc.c`. The firmware's stream layer (WIRE-6) is
 off by default (menuconfig `L2_STREAMS`): without it a device is decided from its manifest ([risk.md](risk.md)), with it each stream is
 decided when it opens ([protocol.md](protocol.md)). Verified on a PC, not yet on an ESP32 ([architecture.md](architecture.md)).

@@ -18,7 +18,7 @@ first, and the Gateway decides the modes.
 | 13b–c | both | `CERT_VERIFY` (0x09) | signature over the transcript hash: proves possession of the cert's key |
 | 14–15 | both | `FINISHED` (0x07) | HMAC over the transcript: both sides saw the same handshake (capability bits included, so they cannot be stripped unnoticed) |
 
-**Negotiation policy** (`gateway_negotiate.h`, `docs/gateway_mode_negotiation.md`): the recommended mode is
+**Negotiation policy** (`session-management/gateway_negotiate.h`): the recommended mode is
 **mandatory**. The gateway proposes exactly it if the peer offered it; it never falls back to a weaker mode. If the
 peer did not offer it, the session is rejected with `GW_ERR_PEER_KEM_CAP` / `GW_ERR_PEER_SIG_CAP`, and a
 `MSG_ERROR` is sent first. The same policy applies at connect, at renegotiation and on both rekey directions.
@@ -26,7 +26,7 @@ peer did not offer it, the session is rejected with `GW_ERR_PEER_KEM_CAP` / `GW_
 **"PQ" means the ML-KEM-768 key exchange.** The signature follows it (ML-DSA-65) when the peer offers PQ
 signatures, otherwise it stays Ed25519. Escalations change only the KEM, so no certificate change is needed.
 
-**Go deeper:** `gateway.c` steps 1–15, `docs/gateway_mode_negotiation.md`, `docs/kdf_pk_binding.md`,
+**Go deeper:** `apps/gateway.c` steps 1–15, [crypto.md](crypto.md#kdf_derive-public-key-binding) (key binding),
 `docs/risk/NEGOTIATION_PROTOCOL_OVERVIEW.md`, `tests/test_gateway_negotiate.c`, `tests/test_gateway_modes.c`.
 
 ## Session management: records, rekey, renegotiation

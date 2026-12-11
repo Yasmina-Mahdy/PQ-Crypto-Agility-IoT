@@ -170,7 +170,7 @@ class Safety(unittest.TestCase):
             self.assertTrue(is_secret(ln))
 
     def test_jev_url_redacted(self):
-        ev = P("  [GW]  JEV labelling on: tools/risk_v2/jev/enroll_type.py (JEV_URL=http://10.0.0.9:8791/v1/systemone), work dir w")
+        ev = P("  [GW]  JEV labelling on: tools/risk/jev/enroll_type.py (JEV_URL=http://10.0.0.9:8791/v1/systemone), work dir w")
         self.assertEqual(ev["kind"], "jev_config")
         self.assertNotIn("10.0.0.9", ev["raw"])
         self.assertNotIn("http", redact("see http://a.b/c and https://x"))

@@ -54,7 +54,7 @@ done
 WC_SRCS=""
 for n in $(grep -E '^[a-z0-9_]+$' wolfcrypt_min/sources.txt); do WC_SRCS="$WC_SRCS $WOLFSSL_ROOT/wolfcrypt/src/$n.c"; done
 DEVFLAGS="-std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -I. -I./session-management -I./Crypto/include -I./risk/include \
-    -I./esp32/components/wolfcrypt_min/include -I./wolfcrypt_min -I$WOLFSSL_ROOT"
+    -I./firmware/esp32_console/components/wolfcrypt_min/include -I./wolfcrypt_min -I$WOLFSSL_ROOT"
 mkdir -p "$T/obj"
 for f in session-management/device_session.c Crypto/src/crypto_api_wolf.c session-management/l2_link.c \
          session-management/l2_stream.c risk/src/wire/rv2_wire_codec.c trust/src/cert_verify.c $TRUST_CORE_SRCS $TRUST_PORT_SRC \

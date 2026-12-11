@@ -1,5 +1,8 @@
 # AES-GCM accelerator: DMA data path (design, phase 1 done)
 
+> **Where the files are:** the RTL, testbenches and scripts named here (`hw/aes_gcm/...`, `scripts/cosim.sh`, `scripts/sim_dma.sh`)
+> are on branch `investigate/aes-gcm`, not on `main`. The AES-GCM RTL in the released bitstreams is `fpga/aes_gcm_merge/`.
+
 Status: accelerator stream mode, Xilinx AXI DMA integration and the HAL DMA backend are implemented and verified in simulation. Block design and board bring-up are not done.
 
 | Piece | Verification |

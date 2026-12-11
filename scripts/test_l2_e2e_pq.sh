@@ -49,12 +49,12 @@ for v in cls pq both; do
              $TRUST_PORT_SRC trust/src/trust_backend_wolfssl.c $WC_SRCS; do
         o="$T/obj_$v/$(echo "$f" | tr '/' '_').o"
         $CC -std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS $EXTRA -I. -I./session-management -I./risk/include -I./Crypto/include \
-            -I./esp32/components/wolfcrypt_min/include -I./wolfcrypt_min -I"$WOLFSSL_ROOT" -I"$T/gen" -I"$T/gen/client" \
+            -I./firmware/esp32_console/components/wolfcrypt_min/include -I./wolfcrypt_min -I"$WOLFSSL_ROOT" -I"$T/gen" -I"$T/gen/client" \
             -c "$f" -o "$o" || { echo "device build failed: $f ($v)"; exit 1; }
     done
     for tool in l2_device_pc l2_device_pc_tamper; do
         $CC -std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS $EXTRA -I. -I./session-management -I./Crypto/include \
-            -I./esp32/components/wolfcrypt_min/include -I./wolfcrypt_min -I"$WOLFSSL_ROOT" -I"$T/gen" -I"$T/gen/client" \
+            -I./firmware/esp32_console/components/wolfcrypt_min/include -I./wolfcrypt_min -I"$WOLFSSL_ROOT" -I"$T/gen" -I"$T/gen/client" \
             -o "$T/${tool}_$v" tools/$tool.c "$T"/obj_$v/*.o -lm -lpthread || { echo "$tool ($v) build failed"; exit 1; }
     done
 done

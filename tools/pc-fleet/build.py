@@ -3,7 +3,7 @@
 Build the PC side of the fleet rig (x86): N device identities in two device builds, the 3 echo servers, and an x86
 router gateway (only used by the veth dry run; on the real rig the gateway runs on the board).
 
-  python3 tools/pc-fleet/build.py [--devices 1024] [--flavours small,fast] [--ref 830de06]
+  python3 tools/pc-fleet/build.py [--devices 1024] [--flavours small,fast] [--ref origin/main]
 
   small  the ESP32's wolfCrypt build: the repo's user_settings.h (CURVE25519_SMALL, ED25519_SMALL, fe/ge_low_mem,
          GCM_SMALL), -O1                                   -> rig/device_devNNN_small
@@ -99,7 +99,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--devices", type=int, default=1024)
     ap.add_argument("--flavours", default="small,fast")
-    ap.add_argument("--ref", default="830de06", help="commit to build from (the board's rig commit)")
+    ap.add_argument("--ref", default="origin/main", help="commit to build from (the board's rig commit; the published runs used 830de06 on branch staging)")
     ap.add_argument("--out", default=os.path.join(REPO, "build", "pc-fleet"))
     ap.add_argument("--ca", default=None, help="the board rig's CA files (default OUT/board-ca)")
     ap.add_argument("--extern", default=None, help="built deps (default: the main checkout's extern/)")

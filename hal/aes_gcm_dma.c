@@ -17,7 +17,7 @@
  * Completion: polling by default. hal_aes_gcm_dma_irq_encrypt/decrypt use the same sequence but set IOC_IrqEn on the
  * S2MM channel and wait with dma_irq_wait() (short poll, then sleep on the engine's UIO device; see dma_irq.h).
  *
- * Built with -DAES_GCM_HW_SIM for co-simulation (hw/aes_gcm/cosim): register
+ * Built with -DAES_GCM_HW_SIM for co-simulation (hw/aes_gcm/cosim, branch investigate/aes-gcm): register
  * accesses and the buffer are provided by the harness.
  */
 

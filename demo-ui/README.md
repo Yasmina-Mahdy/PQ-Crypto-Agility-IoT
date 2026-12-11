@@ -15,9 +15,8 @@ python3 -m unittest discover tests                  # (in demo-ui/) tests on rea
 | [docs/RUNBOOK.md](docs/RUNBOOK.md) | how to start everything (PC rehearsal and the lab hardware), what each button does, troubleshooting: **start here** |
 | [docs/LOG_FORMATS.md](docs/LOG_FORMATS.md) | every log line the bridge reads, with its source file:line |
 | [docs/mockup.html](docs/mockup.html) | the approved design of the stage (the stage layout is kept) |
-| [docs/DEMO_UI_IMPLEMENTATION_BRIEF.md](docs/DEMO_UI_IMPLEMENTATION_BRIEF.md) | the original brief (the playback / story design in it is superseded by the live control panel) |
 | [docs/screens/](docs/screens/) | screenshots of the live panel (all five buttons done; gateway stopped: a failed button with the real error) |
-| `../docs/HANDBOOK.md` | the system (sections 4–10, 13, 15, 20, 21) |
+| [../docs/architecture.md](../docs/architecture.md), [../docs/gateway.md](../docs/gateway.md) | the system the screen shows |
 
 ```
 bridge/   parse.py (line -> event), state.py (reducer), facts.py (one-line facts, log colours), live.py (the core:

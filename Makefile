@@ -501,7 +501,7 @@ test-kdf-kat: $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	    $(LIBDIRS) -Wl,-Bstatic -lsodium -Wl,-Bdynamic
 	./build/test_kdf_kat_sodium
 	$(CC) -std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -I. -I./session-management -I./Crypto/include \
-	    -I./esp32/components/wolfcrypt_min/include -I./wolfcrypt_min -I$(abspath $(WOLFSSL_SRC_CACHE)) \
+	    -I./firmware/esp32_console/components/wolfcrypt_min/include -I./wolfcrypt_min -I$(abspath $(WOLFSSL_SRC_CACHE)) \
 	    -o build/test_kdf_kat_wolf tests/test_kdf_kat.c Crypto/src/crypto_api_wolf.c \
 	    $(TRUST_CORE_SRCS) $(TRUST_PORT_POSIX) trust/src/trust_backend_wolfssl.c \
 	    $(addprefix $(abspath $(WOLFSSL_SRC_CACHE))/wolfcrypt/src/,$(addsuffix .c,$(shell grep -E '^[a-z0-9_]+$$' wolfcrypt_min/sources.txt))) \
@@ -539,7 +539,7 @@ test-gateway-negotiate: apps/gateway.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SR
 # public values on both implementations. Needs the wolfSSL source cache (deps-wolfssl).
 WOLF_DEV_SRCS = $(addprefix $(abspath $(WOLFSSL_SRC_CACHE))/wolfcrypt/src/,$(addsuffix .c,$(shell grep -E '^[a-z0-9_]+$$' wolfcrypt_min/sources.txt)))
 WOLF_DEV_CFLAGS = -std=c11 -O1 -w -D_GNU_SOURCE -DWOLFSSL_USER_SETTINGS -DDEVICE_PQ_KEM -I. -I./session-management -I./Crypto/include \
-    -I./esp32/components/wolfcrypt_min/include -I./wolfcrypt_min -I$(abspath $(WOLFSSL_SRC_CACHE)) -I$(OQS_INC)
+    -I./firmware/esp32_console/components/wolfcrypt_min/include -I./wolfcrypt_min -I$(abspath $(WOLFSSL_SRC_CACHE)) -I$(OQS_INC)
 test-wolf-mlkem: $(LIBOQS_MARKER) tests/test_wolf_mlkem.c
 	@mkdir -p build
 	$(CC) $(WOLF_DEV_CFLAGS) -Wl,--wrap=malloc,--wrap=free -o build/test_wolf_mlkem tests/test_wolf_mlkem.c Crypto/src/crypto_api_wolf.c \
