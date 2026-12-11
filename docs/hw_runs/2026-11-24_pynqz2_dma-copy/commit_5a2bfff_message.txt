@@ -10,5 +10,3 @@ the re-probe backoff (5612876, AES_GCM_REPROBE=0 opt-out); soft reset still bloc
 Callers of the changed code: hal_aes_gcm_dma_encrypt/decrypt and the interrupt variants (hal.c, tools/pqbench); nothing above.
 Downstream impact: none observable (same bytes, same return codes); the DMA buffer sees word accesses only.
 
-Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
-
