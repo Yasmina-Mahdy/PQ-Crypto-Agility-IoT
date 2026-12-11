@@ -20,7 +20,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "tools" / "risk_v2" / "jev"))
 import rv2_eval as ev  # noqa: E402
 
-# Realistic declarations a device may send as "undefined": name:device:fields:department (the --open-undefined syntax of server.c).
+# Realistic declarations a device may send as "undefined": name:device:fields:department (the --open-undefined syntax of apps/server.c).
 UNDEFINED = [
     "infusion-dose-trend:infusion pump:drug_name,rate,patient_id:Oncology",
     "ward-bed-occupancy:bed sensor:bed_id,occupied,patient_id:Ward",

@@ -45,10 +45,10 @@ for s in 1 2 3; do enroll "srv$s" "server-$s"; done
 for i in $(seq -w 1 "$N"); do enroll "dev$i" "device-$i"; done
 
 echo "== building"
-$CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" gateway.c $L2_SRCS \
+$CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" apps/gateway.c $L2_SRCS \
     $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "gateway build failed"; exit 1; }
 for s in 1 2 3; do
-    $CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/srv$s" -o "$T/server_srv$s" server.c $L2_SRCS \
+    $CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/srv$s" -o "$T/server_srv$s" apps/server.c $L2_SRCS \
         $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "server build failed"; exit 1; }
 done
 WC_SRCS=""

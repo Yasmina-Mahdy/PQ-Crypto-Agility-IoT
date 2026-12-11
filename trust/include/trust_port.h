@@ -12,7 +12,7 @@
  *
  *   trust/port/posix/trust_port_posix.c   files under $PQ_PKI_DIR (server, gateway, host client)
  *   trust/port/none/trust_port_none.c     no key storage (a verify-only node)
- *   esp32/components/pq_trust/trust_port_esp32.c   a dedicated flash partition (the ESP32 client)
+ *   firmware/esp32_console/components/pq_trust/trust_port_esp32.c   a dedicated flash partition (the ESP32 client)
  *
  * A device with a secure element or NVS adds its own file implementing these
  * functions.

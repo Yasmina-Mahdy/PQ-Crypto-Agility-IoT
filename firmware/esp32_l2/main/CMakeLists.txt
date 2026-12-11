@@ -1,4 +1,4 @@
-get_filename_component(REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+get_filename_component(REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 idf_component_register(SRCS "main.c" "pq_bench.c"
                             "${REPO_ROOT}/session-management/l2_stream.c"
                             "${REPO_ROOT}/session-management/device_session.c"

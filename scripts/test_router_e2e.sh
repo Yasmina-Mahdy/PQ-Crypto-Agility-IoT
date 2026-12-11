@@ -45,10 +45,10 @@ enroll dev2 device-02
 enroll dev3 device-03
 
 echo "== building the gateway, the servers and the device clients"
-$CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" gateway.c $L2_SRCS \
+$CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" apps/gateway.c $L2_SRCS \
     $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "gateway build failed"; exit 1; }
 for n in srva srvb; do
-    $CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/$n" -o "$T/server_$n" server.c $L2_SRCS \
+    $CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/$n" -o "$T/server_$n" apps/server.c $L2_SRCS \
         $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "server build failed ($n)"; exit 1; }
 done
 WC_SRCS=""

@@ -2,7 +2,7 @@
 # The hybrid risk model end to end through the REAL gateway / server binaries (make test-risk-e2e). Run from the repo root.
 #
 # JEV classifies the data; the registry and rho decide the mode. In a scratch dir: a CA, the gateway, a server and a
-# device (server.c in its --l2 device role, built with the device's certificate), an issuer key that signs the
+# device (apps/server.c in its --l2 device role, built with the device's certificate), an issuer key that signs the
 # device / server manifests, and the MOCK Jev server (a keyword fake, NOT the model). Then:
 #   A. device with the stream layer: a known stream is decided by registry + rho (Classical, accepted); an "undefined"
 #      stream is labelled by enroll_type.py (mock Jev), added to the registry, decided PQ by rho, and the session is
@@ -38,11 +38,11 @@ for n in server gateway client; do
 done
 
 echo "== building the gateway, the server and the device"
-$CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" gateway.c \
+$CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" apps/gateway.c \
     $L2_SRCS $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "gateway build failed"; exit 1; }
 for n in server client; do
     out=$T/server; [ $n = client ] && out=$T/device
-    $CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/$n" -o "$out" server.c \
+    $CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/$n" -o "$out" apps/server.c \
         $L2_SRCS $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "$n build failed"; exit 1; }
 done
 

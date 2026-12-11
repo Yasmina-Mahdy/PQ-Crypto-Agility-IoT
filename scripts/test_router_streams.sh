@@ -9,7 +9,7 @@
 # Checks: only the devices with a PQ-needing stream escalate; no session drops; PQ data goes only over the PQ server connection; the replies
 # come back on a stream; labelling works for a device behind the router; wear counts both directions on a router hop.
 #
-# Env (set by the Makefile): same as scripts/test_risk_e2e.sh. The devices are server.c in its --l2 device role (libsodium/liboqs only).
+# Env (set by the Makefile): same as scripts/test_risk_e2e.sh. The devices are apps/server.c in its --l2 device role (libsodium/liboqs only).
 set -u
 
 T=build/test-router-streams
@@ -41,10 +41,10 @@ enroll dev3 device-03
 enroll dev4 device-04
 
 echo "== building the gateway, the server and three device stand-ins"
-$CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" gateway.c $L2_SRCS \
+$CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" apps/gateway.c $L2_SRCS \
     $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "gateway build failed"; exit 1; }
 for n in srva dev1 dev2 dev3; do
-    $CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/$n" -o "$T/bin_$n" server.c $L2_SRCS \
+    $CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/$n" -o "$T/bin_$n" apps/server.c $L2_SRCS \
         $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "build failed ($n)"; exit 1; }
 done
 

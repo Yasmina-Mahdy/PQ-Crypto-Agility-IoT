@@ -64,7 +64,7 @@ reconnect. *soak*: steady traffic for `--soak-min` minutes: gateway RSS slope (K
 
 **esp32 (#7).** Resets the ESP32 through the serial port R times and parses its log (its own ms clock):
 association, handshake time, modes, RSSI, echo RTT, free heap after the handshake, lowest free heap,
-unused task stack (needs the `mem` log line in `esp32_l2spike/main/main.c`: reflash once). Fix the
+unused task stack (needs the `mem` log line in `firmware/esp32_l2/main/main.c`: reflash once). Fix the
 mode with the gateway's `--device-mode classical|pq` and run once per mode. Not measured: energy (needs
 a USB power meter).
 

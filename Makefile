@@ -31,7 +31,7 @@ CFLAGS  = -Wall -Wextra -std=gnu11 -D_FILE_OFFSET_BITS=64 $(OSSL_INC)
 ifneq ($(PQ_OPENSSL_PREFIX),)
 CFLAGS += -DPQ_BASELINE_STRICT=1
 endif
-# -lcrypto here is NOT for ca.h/X.509 (server.c has no ca.h dependency at all
+# -lcrypto here is NOT for ca.h/X.509 (apps/server.c has no ca.h dependency at all
 # — see below) — it's because this project's liboqs build has
 # OQS_USE_SHA2_OPENSSL=ON, so liboqs itself links libcrypto for SHA2
 # acceleration. That's an orthogonal, pre-existing characteristic of the
@@ -48,7 +48,7 @@ INCLUDES = \
     -I$(SODIUM_INC) \
     -I$(OQS_INC)
 
-# server.c has zero ca.h/X.509 dependency (see server.c's header comment) —
+# apps/server.c has zero ca.h/X.509 dependency (see apps/server.c's header comment) —
 # no -I./ca/include needed for it.
 SERVER_INCLUDES = \
     -I. \
@@ -155,7 +155,7 @@ OQSPROV_BUILD   := $(OQSPROV_DIR)/_build
 OQSPROV_MODULE  := $(OQSPROV_BUILD)/lib/oqsprovider.so
 
 # wolfSSL backs ca_wolfssl.c (see ca/src/ca_wolfssl.c) — the constrained/IoT
-# client backend, as opposed to ca_openssl.c which server.c/gateway.c use.
+# client backend, as opposed to ca_openssl.c which apps/server.c/gateway.c use.
 # Built via wolfSSL's CMake build (not autotools/autogen.sh: that needs
 # libtool, which this project's other deps don't otherwise require). ML-DSA-65
 # is native to wolfCrypt here — no liboqs/oqsprovider bridge needed, wolfSSL
@@ -203,15 +203,15 @@ $(TRUST_GEN)/%/node_cert.h:
 	@echo "  or, for a local demo with NO human approval: make pki-demo" >&2
 	@false
 
-server: server.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS) \
+server: apps/server.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS) \
         $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/server/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	$(CC) $(CFLAGS) $(SERVER_INCLUDES) -I$(TRUST_GEN) -I$(TRUST_GEN)/server -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
 
-# A PC stand-in for a device that speaks the risk-v2 stream layer: server.c in its --l2 device role, built with the
+# A PC stand-in for a device that speaks the risk-v2 stream layer: apps/server.c in its --l2 device role, built with the
 # DEVICE's certificate (node "client", CN Client-Node-01). Opens known streams (--open-stream) and "undefined" ones
 # (--open-undefined NAME:DEVICE:FIELD,FIELD:DEPARTMENT) so both risk decision paths can be shown. Reads its key from
 # $$PQ_PKI_DIR/client_identity_*.key.
-device_pc: server.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS)         $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/client/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
+device_pc: apps/server.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS)         $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/client/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	$(CC) $(CFLAGS) $(SERVER_INCLUDES) -I$(TRUST_GEN) -I$(TRUST_GEN)/client -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
 
 # Synthetic demo data (session-management/synth_data.c): print what a stream type would send, and its unit test. No
@@ -227,13 +227,13 @@ test-synth: tests/test_synth.c session-management/synth_data.c
 # certificate is NOT compiled in — only the CA public key and node_id.h (`ca_tool embed --node server
 # --ca-only`). `./server_store --enroll <host>[:port]` makes its keys, sends its request to
 # ca/tools/enroll_server.py and installs the issued certs under $$PQ_PKI_DIR. Same handshake otherwise.
-server_store: server.c client_console.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS) \
+server_store: apps/server.c apps/client_console.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS) \
         $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/server/node_id.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	$(CC) $(CFLAGS) -DTRUST_NODE_CERT_STORE $(SERVER_INCLUDES) -I$(TRUST_GEN) -I$(TRUST_GEN)/server -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
 
 # The Gateway no longer links ca.h / ca_openssl.c: it runs no CA and issues
 # nothing (that is ca_tool's job) — it just carries its own baked-in cert.
-gateway: gateway.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS) \
+gateway: apps/gateway.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS) \
          $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/gateway/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	$(CC) $(CFLAGS) $(INCLUDES) -I$(TRUST_GEN) -I$(TRUST_GEN)/gateway -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
 
@@ -243,7 +243,7 @@ tools/bench_fpga_swap: tools/bench_fpga_swap.c $(CRYPTO_SRCS) $(LIBOQS_MARKER) $
 	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
 
 # Client: wolfCrypt-only trust-anchor verifier (no liboqs/libsodium/OpenSSL).
-client: client.c client_console.c $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_WOLF_SRC) \
+client: apps/client.c apps/client_console.c $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_WOLF_SRC) \
         $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/client/node_cert.h $(WOLFSSL_MARKER)
 	$(CC) $(CFLAGS) -I. -I./session-management -I$(WOLFSSL_INC) -I$(TRUST_GEN) -I$(TRUST_GEN)/client \
 	    -o $@ $(filter %.c,$^) -L$(WOLFSSL_LIB) -lwolfssl -lm -lpthread
@@ -251,7 +251,7 @@ client: client.c client_console.c $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST
 # Client that generates its own keys and stores the CA-issued cert (the flow the ESP32
 # runs): -DTRUST_NODE_CERT_STORE, so only the CA public key and node_id.h are compiled in.
 # Keys and certs live as files under $PQ_PKI_DIR (trust_port_posix.c). For testing on a PC.
-client_store: client.c client_console.c $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_WOLF_SRC) \
+client_store: apps/client.c apps/client_console.c $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_WOLF_SRC) \
         $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/client/node_id.h $(WOLFSSL_MARKER)
 	$(CC) $(CFLAGS) -DTRUST_NODE_CERT_STORE -I. -I./session-management -I$(WOLFSSL_INC) -I$(TRUST_GEN) -I$(TRUST_GEN)/client \
 	    -o $@ $(filter %.c,$^) -L$(WOLFSSL_LIB) -lwolfssl -lm -lpthread
@@ -287,7 +287,7 @@ test_ca_wolfssl: ca/tests/test_ca.c ca/src/ca_wolfssl.c Crypto/src/crypto_api.c 
 	    -L$(WOLFSSL_LIB) -lwolfssl -lm -lpthread
 
 # Runs both backends against each other's output — a self-contained regression
-# check for cross-library PQ cert interop, no client.c required to exercise it.
+# check for cross-library PQ cert interop, no apps/client.c required to exercise it.
 test-ca-interop: test_ca_openssl test_ca_wolfssl
 	@mkdir -p /tmp/ca-interop
 	@echo "-- generating (openssl) --"; \
@@ -417,9 +417,9 @@ test-enroll: ca_tool
 # dead-peer detection, and the socketpair pump over AF_UNIX datagrams.
 test-l2:
 	@mkdir -p build
-	$(CC) $(CFLAGS) -I. -o build/test_l2_stream test_l2_stream.c session-management/l2_stream.c
+	$(CC) $(CFLAGS) -I. -o build/test_l2_stream tests/test_l2_stream.c session-management/l2_stream.c
 	./build/test_l2_stream
-	$(CC) $(CFLAGS) -I. -o build/test_l2_link test_l2_link.c $(L2_SRCS) -lpthread
+	$(CC) $(CFLAGS) -I. -o build/test_l2_link tests/test_l2_link.c $(L2_SRCS) -lpthread
 	./build/test_l2_link
 	$(CC) $(CFLAGS) -I. -o build/test_l2_stale tests/test_l2_stale.c session-management/l2_stream.c -lpthread
 	./build/test_l2_stale
@@ -433,7 +433,7 @@ test-router-units:
 # Devices <-> gateway (--router) <-> servers (--router) on this PC: names from certificates, labels,
 # the classical / PQ connections per server, idle timeouts, finding an offline device, queues.
 # One router gateway, three devices of different classes, per-stream decisions on each device hop (P1-1). PC only: the
-# devices are server.c in its --l2 device role, so no wolfSSL is needed.
+# devices are apps/server.c in its --l2 device role, so no wolfSSL is needed.
 test-router-streams: ca_tool rv2_manifest_tool
 	CC="$(CC)" CFLAGS="$(CFLAGS)" CA_ENV="$(CA_ENV)" L2_SRCS="$(L2_SRCS)" 	INCLUDES="$(INCLUDES)" SERVER_INCLUDES="$(SERVER_INCLUDES)" LIBDIRS="$(LIBDIRS)" LDFLAGS="$(LDFLAGS)" 	CRYPTO_SRCS="$(CRYPTO_SRCS)" RISK_SRCS="$(RISK_SRCS)" 	TRUST_CORE_SRCS="$(TRUST_CORE_SRCS)" TRUST_ANCHOR_SRC="$(TRUST_ANCHOR_SRC)" TRUST_CAPI_SRCS="$(TRUST_CAPI_SRCS)" 	TRUST_PORT_SRC="$(TRUST_PORT_POSIX)" 	./scripts/test_router_streams.sh
 
@@ -513,8 +513,8 @@ test-pq-interop: $(LIBOQS_MARKER) $(WOLFSSL_MARKER) tests/pq_interop/pq_interop_
 	./build/pq_interop_dsa
 
 # Gateway mode negotiation: the policy helper (pure unit test) and the handshake-level tests that
-# drive gateway.c's step4 / rekey functions over a socketpair (gateway.c is #included, main renamed).
-test-gateway-negotiate: gateway.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS) \
+# drive apps/gateway.c's step4 / rekey functions over a socketpair (apps/gateway.c is #included, main renamed).
+test-gateway-negotiate: apps/gateway.c $(L2_SRCS) $(CRYPTO_SRCS) $(TRUST_CORE_SRCS) $(TRUST_ANCHOR_SRC) $(TRUST_PORT_POSIX) $(TRUST_CAPI_SRCS) $(RISK_SRCS) \
         tests/test_gateway_negotiate.c tests/test_gateway_modes.c \
         $(TRUST_GEN)/ca_pk.h $(TRUST_GEN)/gateway/node_cert.h $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	@mkdir -p build

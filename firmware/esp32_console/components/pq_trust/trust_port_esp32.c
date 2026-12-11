@@ -2,7 +2,7 @@
  * trust_port_esp32.c — keys and certificates in a dedicated flash partition,
  * randomness from the ESP32's hardware RNG. See trust/include/trust_port.h.
  *
- * The partition "pq_keys" (esp32/partitions.csv, data subtype 0x40, flagged
+ * The partition "pq_keys" (firmware/esp32_console/partitions.csv, data subtype 0x40, flagged
  * `encrypted`) holds four records, each in its own flash sectors:
  *
  *   0x0000  Ed25519 key   pk||sk        (4 KB)
@@ -49,7 +49,7 @@ static const esp_partition_t *keys_part(void)
     static const esp_partition_t *p;
     if (!p) {
         p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, KEYS_SUBTYPE, KEYS_LABEL);
-        if (!p) fprintf(stderr, "  [trust] flash partition '%s' not found — is esp32/partitions.csv in use?\n", KEYS_LABEL);
+        if (!p) fprintf(stderr, "  [trust] flash partition '%s' not found — is firmware/esp32_console/partitions.csv in use?\n", KEYS_LABEL);
     }
     return p;
 }

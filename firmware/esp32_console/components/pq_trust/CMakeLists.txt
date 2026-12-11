@@ -1,9 +1,9 @@
 # The portable trust module + client console, compiled from the repo's own
-# sources (no copies): trust/, client_console.c. Platform port: trust_port_esp32.c —
+# sources (no copies): trust/, apps/client_console.c. Platform port: trust_port_esp32.c —
 # the device generates its own keys and keeps them, plus the certificate the CA
-# issues, in the "pq_keys" flash partition (esp32/partitions.csv). Only the CA
+# issues, in the "pq_keys" flash partition (firmware/esp32_console/partitions.csv). Only the CA
 # public key and the device's name/CN are compiled in (TRUST_NODE_CERT_STORE).
-get_filename_component(REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+get_filename_component(REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../.." ABSOLUTE)
 set(GEN "${REPO_ROOT}/trust/generated")
 
 if(NOT EXISTS "${GEN}/ca_pk.h" OR NOT EXISTS "${GEN}/client/node_id.h")
@@ -15,7 +15,7 @@ if(NOT EXISTS "${GEN}/ca_pk.h" OR NOT EXISTS "${GEN}/client/node_id.h")
 endif()
 
 idf_component_register(
-    SRCS "${REPO_ROOT}/client_console.c"
+    SRCS "${REPO_ROOT}/apps/client_console.c"
          "${REPO_ROOT}/trust/src/der_min.c"
          "${REPO_ROOT}/trust/src/trust_verify.c"
          "${REPO_ROOT}/trust/src/trust_anchor.c"
@@ -23,7 +23,7 @@ idf_component_register(
          "${REPO_ROOT}/trust/src/csr.c"
          "${REPO_ROOT}/trust/src/codec.c"
          "trust_port_esp32.c"
-    INCLUDE_DIRS "include" "${REPO_ROOT}" "${GEN}" "${GEN}/client"
+    INCLUDE_DIRS "include" "${REPO_ROOT}" "${REPO_ROOT}/apps" "${GEN}" "${GEN}/client"
     REQUIRES wolfcrypt_min sodium_classical esp_partition esp_hw_support esp_rom efuse bootloader_support)
 
 # the cert comes from the flash partition, not from the firmware image

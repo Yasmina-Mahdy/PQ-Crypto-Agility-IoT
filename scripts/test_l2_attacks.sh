@@ -2,7 +2,7 @@
 # An on-path attacker between the REAL gateway and the REAL device over layer 2 (make test-l2-attacks).
 # Run from the repo root.
 #
-#   device (server.c --l2, device role)  <->  tools/l2_mitm.py  <->  gateway --l2
+#   device (apps/server.c --l2, device role)  <->  tools/l2_mitm.py  <->  gateway --l2
 #
 # Frame authentication is on, as deployed. At each phase of a session (before the keys, during
 # the handshake, during data, during a live rekey to PQ, and across a device crash) the relay
@@ -33,9 +33,9 @@ for n in server gateway client; do
 done
 
 echo "== building the gateway and the device"
-$CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" gateway.c \
+$CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" apps/gateway.c \
     $L2_SRCS $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "gateway build failed"; exit 1; }
-$CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/client" -o "$T/device" server.c \
+$CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/client" -o "$T/device" apps/server.c \
     $L2_SRCS $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "device build failed"; exit 1; }
 
 echo "== manifest"

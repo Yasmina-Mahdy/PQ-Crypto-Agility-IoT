@@ -3,7 +3,7 @@ Shared helpers for the layer-2 / end-to-end statistics and stress tests (tools/l
 
   Rig            builds (once, cached) a CA, the router gateway, 3 echo servers and N device
                  identities running the ESP32's session code (tools/l2_device_pc.c, wolfCrypt).
-  AttackRig      the single-session gateway + server.c device built by `make test-l2-attacks`.
+  AttackRig      the single-session gateway + apps/server.c device built by `make test-l2-attacks`.
   Proc           a child process whose output lines are timestamped as they arrive (wall clock,
                  the same clock as the relay's T= lines) and written to a log file.
   Sampler        CPU % and resident memory of a process, from /proc, every 0.25 s.
@@ -396,10 +396,10 @@ class Rig:
                                         e["TRUST_PORT_SRC"], e["TRUST_CAPI_SRCS"])
         if not os.path.exists(T + "/gateway") or os.environ.get("L2STATS_REBUILD"):
             log("rig: building the gateway and 3 servers")
-            sh("%s %s %s -I%s -I%s/gateway -o %s/gateway gateway.c %s %s %s %s" % (
+            sh("%s %s %s -I%s -I%s/gateway -o %s/gateway apps/gateway.c %s %s %s %s" % (
                 e["CC"], e["CFLAGS"], e["INCLUDES"], self.gen, self.gen, T, common, e["RISK_SRCS"], e["LIBDIRS"], e["LDFLAGS"]))
             for s in (1, 2, 3):
-                sh("%s %s %s -I%s -I%s/srv%d -o %s/server_srv%d server.c %s %s %s %s" % (
+                sh("%s %s %s -I%s -I%s/srv%d -o %s/server_srv%d apps/server.c %s %s %s %s" % (
                     e["CC"], e["CFLAGS"], e["SERVER_INCLUDES"], self.gen, self.gen, s, T, s, common, e["RISK_SRCS"],
                     e["LIBDIRS"], e["LDFLAGS"]))
         self._build_device_objs()
@@ -558,7 +558,7 @@ def device_metrics(p, t_ref=None):
 
 # ── single-session gateway rig (test-l2-attacks build) ──────────────────────
 class AttackRig:
-    """The real single-session gateway and the server.c device, as built by make test-l2-attacks."""
+    """The real single-session gateway and the apps/server.c device, as built by make test-l2-attacks."""
     T = "build/test-l2-attacks"
     UNDEF = "oxygen-saturation-trend:bedside monitor:spo2,heart_rate,patient_id:ICU"
 

@@ -12,7 +12,7 @@
  * initialised risk engine and a live peer; they call the same negotiate_modes() tested here.
  */
 #define main gateway_main
-#include "gateway.c"
+#include "apps/gateway.c"
 #undef main
 
 #include <sys/socket.h>

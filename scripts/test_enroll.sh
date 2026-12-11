@@ -26,7 +26,7 @@ echo "== a CA with a passphrase, and the device console built against it"
 printf '%s\n%s\n' "$PASS" "$PASS" | $CA init --pki-dir "$T/pki" >/dev/null 2>&1 || { echo "ca_tool init failed"; exit 1; }
 ./ca_tool embed --node client --ca-only --pki-dir "$T/pki" --gen-dir "$T/gen" >/dev/null || { echo "embed failed"; exit 1; }
 $CC $CFLAGS -DTRUST_NODE_CERT_STORE -I. -I./session-management -I"$WOLFSSL_INC" -I"$T/gen" -I"$T/gen/client" \
-    -o "$T/client_store" client.c client_console.c trust/src/der_min.c trust/src/trust_verify.c trust/src/trust_anchor.c \
+    -o "$T/client_store" apps/client.c apps/client_console.c trust/src/der_min.c trust/src/trust_verify.c trust/src/trust_anchor.c \
     trust/src/csr.c trust/src/codec.c "$TRUST_PORT_SRC" trust/src/trust_backend_wolfssl.c \
     -L"$WOLFSSL_LIB" -lwolfssl -lm -lpthread || { echo "client_store build failed"; exit 1; }
 

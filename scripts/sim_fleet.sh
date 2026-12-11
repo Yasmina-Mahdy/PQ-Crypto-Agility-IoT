@@ -58,7 +58,7 @@ enroll gateway Gateway-Node-01
 for m in $(seq 1 "$M"); do enroll "srv$m" "server-$m"; done
 while IFS='|' read -r idx did cls types und; do enroll "dev$idx" "$did"; done < "$T/plan.txt"
 
-echo "== building: shared objects once, then the gateway, the servers and the devices (one server.c compile per node: its certificate is embedded)"
+echo "== building: shared objects once, then the gateway, the servers and the devices (one apps/server.c compile per node: its certificate is embedded)"
 mkdir -p "$T/obj"
 SHARED="$L2_SRCS $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS"   # the trust anchor holds the node's own certificate: compiled per node
 objs=""
@@ -67,9 +67,9 @@ for f in $SHARED; do
     $CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/gateway" -c "$f" -o "$o" 2>/dev/null || $CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -c "$f" -o "$o" || { echo "compile failed: $f"; exit 1; }
     objs="$objs $o"
 done
-$CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" gateway.c $TRUST_ANCHOR_SRC $objs $LIBDIRS $LDFLAGS || { echo "gateway build failed"; exit 1; }
+$CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" apps/gateway.c $TRUST_ANCHOR_SRC $objs $LIBDIRS $LDFLAGS || { echo "gateway build failed"; exit 1; }
 build_node() {  # node out
-    $CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/$1" -o "$2" server.c $TRUST_ANCHOR_SRC $objs $LIBDIRS $LDFLAGS || { echo "build failed ($1)"; exit 1; }
+    $CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/$1" -o "$2" apps/server.c $TRUST_ANCHOR_SRC $objs $LIBDIRS $LDFLAGS || { echo "build failed ($1)"; exit 1; }
 }
 for m in $(seq 1 "$M"); do build_node "srv$m" "$T/bin_srv$m"; done
 while IFS='|' read -r idx did cls types und; do build_node "dev$idx" "$T/bin_dev$idx"; done < "$T/plan.txt"

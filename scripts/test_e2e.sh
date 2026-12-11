@@ -36,9 +36,9 @@ for n in server gateway; do
 done
 
 echo "== building server and gateway with that trust baked in"
-$CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/server" -o "$T/server" server.c \
+$CC $CFLAGS $SERVER_INCLUDES -I"$T/gen" -I"$T/gen/server" -o "$T/server" apps/server.c \
     ${L2_SRCS:-} $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "server build failed"; exit 1; }
-$CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" gateway.c \
+$CC $CFLAGS $INCLUDES -I"$T/gen" -I"$T/gen/gateway" -o "$T/gateway" apps/gateway.c \
     ${L2_SRCS:-} $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS $LIBDIRS $LDFLAGS || { echo "gateway build failed"; exit 1; }
 
 # the gateway's risk engine needs the server's signed manifest (bound to its certificate name)

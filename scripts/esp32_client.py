@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Drive the PQ-IoT client over a serial port (ESP32 or any device running
-client_console.c). Standard library only (Linux / macOS).
+apps/client_console.c). Standard library only (Linux / macOS).
 
   esp32_client.py PORT selftest
   esp32_client.py PORT info [--full]

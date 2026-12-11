@@ -4,7 +4,7 @@
 /*
  * enroll_net_posix.h — host-side transport for the console's `enroll` /
  * `enroll-fetch` commands (client_console.h), shared by client.c and server.c.
- * The ESP32 uses Wi-Fi instead (esp32/main/net_enroll.c). Include from exactly
+ * The ESP32 uses Wi-Fi instead (firmware/esp32_console/main/net_enroll.c). Include from exactly
  * one translation unit per program: the functions are static.
  *
  * The enrollment service (ca/tools/enroll_server.py) is at
