@@ -5,11 +5,11 @@ Start with `HANDBOOK.md`: the whole system from negotiation to testing, with poi
 ## Risk
 | File | What it covers |
 |---|---|
-| `risk_v2/GATEWAY_INTEGRATION.md` | How the gateway and server use the risk engine, command line, tests |
-| `risk_v2/NEGOTIATION_PROTOCOL_OVERVIEW.md` | The handshake messages and what risk may and may not do |
-| `risk_v2/RESULTS.md` | The real-model (Open-Jev-9B) evaluation |
-| `risk_v2/REQUIREMENTS.md`, `risk_v2/STATUS.md` | Requirement IDs and their status; `tools/risk_v2/status_check.sh` checks them against the tests |
-| `risk_v2/S4_ATTACK_TREE.md` | Attacks on stream declaration |
+| `risk/GATEWAY_INTEGRATION.md` | How the gateway and server use the risk engine, command line, tests |
+| `risk/NEGOTIATION_PROTOCOL_OVERVIEW.md` | The handshake messages and what risk may and may not do |
+| `risk/RESULTS.md` | The real-model (Open-Jev-9B) evaluation |
+| `risk/REQUIREMENTS.md`, `risk/STATUS.md` | Requirement IDs and their status; `tools/risk/status_check.sh` checks them against the tests |
+| `risk/S4_ATTACK_TREE.md` | Attacks on stream declaration |
 
 ## Hardware, crypto and protocol
 - Bring-up: `BOARD_BRINGUP.md`, `board_reload.md`, `PYNQ_BUILD.md`, `esp32_pq_bringup.md`

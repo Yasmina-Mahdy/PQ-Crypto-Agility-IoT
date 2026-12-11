@@ -59,7 +59,7 @@ Results on this PC (wolfSSL 5.9.2, stock install; also run against the device co
 
 ## 4. Mismatches: fixed / not fixed
 
-Rule used: every change is in `crypto_api_wolf.c` (callers: `session-management/device_session.c`, `firmware/esp32_l2`, `tests/test_kdf_kat*.c`, `test_wolf_mlkem.c`, `test_wolf_mldsa.c`, `test_cert_verify_v2.c`; the gateway, server, risk_v2, benchmark never link it). `crypto_api.c`, `crypto_api.h` and `session_ctx.h` were **not changed**. After each fix: the full suite, the conformance tests (stock wolfSSL and the device configuration) and the five wolf downstream tests (replayed from the Makefile commands without running make) were re-run, all green.
+Rule used: every change is in `crypto_api_wolf.c` (callers: `session-management/device_session.c`, `firmware/esp32_l2`, `tests/test_kdf_kat*.c`, `test_wolf_mlkem.c`, `test_wolf_mldsa.c`, `test_cert_verify_v2.c`; the gateway, server, risk, benchmark never link it). `crypto_api.c`, `crypto_api.h` and `session_ctx.h` were **not changed**. After each fix: the full suite, the conformance tests (stock wolfSSL and the device configuration) and the five wolf downstream tests (replayed from the Makefile commands without running make) were re-run, all green.
 
 | # | Mismatch | Status | Commit | Downstream impact |
 |---|---|---|---|---|
@@ -72,7 +72,7 @@ Rule used: every change is in `crypto_api_wolf.c` (callers: `session-management/
 | 7 | wolf sign/verify/sig_keygen accept an unknown `sig_mode` | **fixed** (INVALID) | `2d94130` | only out-of-range values |
 | 8 | wolf X25519 fails (MISSING_RNG_E) on a stock wolfSSL | **fixed** (`#ifndef WC_NO_RNG`) | `01081f6` | none for the device config |
 | 9 | `crypto_set_default_backend` missing in wolf | **fixed** (no-op) | `086587c` | new symbol |
-| 10 | libsodium `verify()` ignores `signature_len` | **not fixed** | - | header silent; a fix (`len != 64 -> AUTH`) could change what callers observe if one passes a larger length; callers: `trust_backend_cryptoapi.c`, `manifest_verify_cryptoapi.c`, risk_v2 tests; they would have to be checked to pass exactly 64 |
+| 10 | libsodium `verify()` ignores `signature_len` | **not fixed** | - | header silent; a fix (`len != 64 -> AUTH`) could change what callers observe if one passes a larger length; callers: `trust_backend_cryptoapi.c`, `manifest_verify_cryptoapi.c`, risk tests; they would have to be checked to pass exactly 64 |
 | 11 | libsodium `sign/verify/sig_keygen`: no NULL checks (crash), wolf returns INVALID | **not fixed** | - | crash vs error only for NULL input; fix = NULL checks in crypto_api.c (no valid caller affected) |
 | 12 | NULL `message` with length 0: libsodium accepts, wolf returns INVALID | **not fixed, ambiguous** | - | both defensible; the header says nothing; callers pass non-NULL |
 | 13 | Content of the output buffer after a failed decrypt: 0xd0 poison (libsodium) vs 0 (wolf) | **not fixed, both comply** | - | none |

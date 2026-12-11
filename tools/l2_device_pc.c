@@ -33,7 +33,7 @@
 #include "session-management/device_session.h"
 #include "session-management/l2_link.h"
 #include "session-management/route.h"
-#include "risk_v2/include/rv2_wire.h"
+#include "risk/include/rv2_wire.h"
 #include "trust/include/trust_anchor.h"
 #include "Crypto/include/crypto_api.h"        /* hmac_sha256, for the layer-2 frame tags */
 

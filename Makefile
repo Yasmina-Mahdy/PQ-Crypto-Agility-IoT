@@ -42,8 +42,8 @@ INCLUDES = \
     -I. \
     -I./session-management \
     -I./ca/include \
-    -I./risk_v2/include \
-    -I./risk_v2/optional \
+    -I./risk/include \
+    -I./risk/optional \
     -I./Crypto/include \
     -I$(SODIUM_INC) \
     -I$(OQS_INC)
@@ -53,8 +53,8 @@ INCLUDES = \
 SERVER_INCLUDES = \
     -I. \
     -I./session-management \
-    -I./risk_v2/include \
-    -I./risk_v2/optional \
+    -I./risk/include \
+    -I./risk/optional \
     -I./Crypto/include \
     -I$(SODIUM_INC) \
     -I$(OQS_INC)
@@ -118,8 +118,8 @@ TRUST_CAPI_SRCS  := trust/src/trust_backend_cryptoapi.c trust/src/cert_verify.c
 TRUST_WOLF_SRC   := trust/src/trust_backend_wolfssl.c
 
 # Risk engine v2 (hybrid: registry + rho decide every stream, JEV labels "undefined" ones). Linked into the
-# gateway (decides) and the server (stream layer). Its own tests: tools/risk_v2/run_all_tests.sh.
-RISK_SRCS = $(wildcard risk_v2/src/*/*.c) risk_v2/optional/manifest_verify_cryptoapi.c
+# gateway (decides) and the server (stream layer). Its own tests: tools/risk/run_all_tests.sh.
+RISK_SRCS = $(wildcard risk/src/*/*.c) risk/optional/manifest_verify_cryptoapi.c
 
 # ── External dependency builds (liboqs, libsodium, oqsprovider) ────────────
 #
@@ -265,7 +265,7 @@ ca_tool: ca/tools/ca_tool.c ca/src/ca_openssl.c $(CRYPTO_SRCS) $(TRUST_CORE_SRCS
 
 # Signs device manifests for the gateway's risk engine (dev/demo: the issuer key is a plain file):
 #   ./rv2_manifest_tool keygen issuer ; ./rv2_manifest_tool sign issuer.sk manifest.json > signed.json
-rv2_manifest_tool: risk_v2/tools/rv2_manifest_tool.c $(CRYPTO_SRCS) $(RISK_SRCS) $(LIBOQS_MARKER) $(SODIUM_MARKER)
+rv2_manifest_tool: risk/tools/rv2_manifest_tool.c $(CRYPTO_SRCS) $(RISK_SRCS) $(LIBOQS_MARKER) $(SODIUM_MARKER)
 	$(CC) $(CFLAGS) $(INCLUDES) -o $@ $(filter %.c,$^) $(LIBDIRS) $(LDFLAGS)
 
 # ── ca.h backend cross-check ────────────────────────────────────────────────

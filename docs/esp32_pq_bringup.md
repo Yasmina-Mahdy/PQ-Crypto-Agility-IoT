@@ -73,7 +73,7 @@ Build the gateway with the same PKI the device was enrolled against, then run it
 joins (raw frames need root):
 ```sh
 make pki-demo && make gateway rv2_manifest_tool  # or your own PKI via ca_tool
-# the risk engine (risk_v2) decides from the device's signed manifest: the highest mode over its stream types
+# the risk engine (risk) decides from the device's signed manifest: the highest mode over its stream types
 sh scripts/rv2_test_manifest.sh rv2 Client-Node-01 bedside-monitor '"device-heartbeat", "time-sync"' rv2/cls.json
 sh scripts/rv2_test_manifest.sh rv2 Client-Node-01 bedside-monitor '"patient-vitals-numerics"' rv2/pq.json
 sudo PQ_PKI_DIR=pki ./gateway --l2 <interface> --manifest rv2/cls.json --manifest-issuer-pk rv2/issuer.pk   # Classical

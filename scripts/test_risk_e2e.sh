@@ -60,9 +60,9 @@ manifest "$T/device.json"   "Client-Node-01" "bedside-monitor" '"device-heartbea
 manifest "$T/device_cls.json" "Client-Node-01" "bedside-monitor" '"device-heartbeat", "time-sync"'
 manifest "$T/other.json"    "device-someone-else" "bedside-monitor" '"device-heartbeat"'
 manifest "$T/server.json"   "Server-Node-01" "cloud-server" '"device-heartbeat"'
-RISK="--manifest-issuer-pk $T/issuer.pk --jev-script tools/risk_v2/jev/enroll_type.py --jev-python python3 --jev-retry 1"
+RISK="--manifest-issuer-pk $T/issuer.pk --jev-script tools/risk/jev/enroll_type.py --jev-python python3 --jev-retry 1"
 
-start_mock() { python3 tools/risk_v2/jev/mock_jev_server.py --port "$MOCK_PORT" >"$T/mock.log" 2>&1 & MOCK=$!; wait_port "$MOCK_PORT" || { echo "mock Jev did not start"; exit 1; }; }
+start_mock() { python3 tools/risk/jev/mock_jev_server.py --port "$MOCK_PORT" >"$T/mock.log" 2>&1 & MOCK=$!; wait_port "$MOCK_PORT" || { echo "mock Jev did not start"; exit 1; }; }
 MOCK=
 trap '[ -n "$MOCK" ] && kill $MOCK 2>/dev/null' EXIT
 export JEV_URL="http://127.0.0.1:$MOCK_PORT/v1/systemone" PYTHONDONTWRITEBYTECODE=1 PQ_LOG_BRIEF=1
@@ -99,7 +99,7 @@ ls "$T/jev_a"/registry-*.json >/dev/null 2>&1 && ok "A new registry file written
 kill $MOCK 2>/dev/null; wait $MOCK 2>/dev/null; MOCK=
 
 gw_of() { pgrep -P "$1" -x gateway || echo "$1"; }   # the gateway under a `timeout` wrapper
-jev_late() { ( sleep "$1"; python3 tools/risk_v2/jev/mock_jev_server.py --port "$MOCK_PORT" >"$T/mock_late.log" 2>&1 ) & late=$!; }
+jev_late() { ( sleep "$1"; python3 tools/risk/jev/mock_jev_server.py --port "$MOCK_PORT" >"$T/mock_late.log" 2>&1 ) & late=$!; }
 jev_stop() { pkill -f "mock_jev_server.py --port $MOCK_PORT" 2>/dev/null; kill $late 2>/dev/null; sleep 0.3; }
 
 echo "== B1. JEV down, --jev-down queue (default): refuse the stream, queue the labelling job"
@@ -199,7 +199,7 @@ hasnt "$T/h3.gw.log"  "unlisted_type_enrolled"                           "H3 gat
 has   "$T/h3.dev.log" "STREAM_ACCEPT id=1"                               "H3 device: the enrolled type is accepted by name"
 
 echo "== I. wear counts what the gateway RECEIVES; only the gateway starts the wear rekey (P0-4)"
-sed 's/"bytes_limit": 4294967296/"bytes_limit": 8000/; s/"request_fraction": 0.9/"request_fraction": 0.5/' risk_v2/config/policy.json > "$T/policy_wear.json"
+sed 's/"bytes_limit": 4294967296/"bytes_limit": 8000/; s/"request_fraction": 0.9/"request_fraction": 0.5/' risk/config/policy.json > "$T/policy_wear.json"
 grep -q '"bytes_limit": 8000' "$T/policy_wear.json" && ok "I test policy: 8000-byte wear limit" || bad "I test policy: 8000-byte wear limit"
 # I1: only the gateway has the small limit. It sends 64 B a second (~900 B in the run), the device ~450 B/s: the gateway's own sends cannot reach the 4000 B request point.
 l2_pair i1 30 --manifest "$T/device.json" $RISK --policy "$T/policy_wear.json" --jev-work "$T/jev_i1" -- --synth --synth-speed 20 --open-stream device-heartbeat
@@ -210,7 +210,7 @@ hasnt "$T/i1.gw.log"  "Rekey request from the peer refused"            "I1 gatew
 
 echo "== J. fixed clock (--now) and a live policy reload (SIGHUP): a type just below rho = 1 escalates with reason policy_reload (P1-5)"
 manifest "$T/asset.json" "Client-Node-01" "asset-tag" '"equipment-asset-scan"'
-sed 's/"low": 0.50/"low": 0.55/' risk_v2/config/policy.json > "$T/policy_live.json"     # rho of equipment-asset-scan: 0.988 (Classical)
+sed 's/"low": 0.50/"low": 0.55/' risk/config/policy.json > "$T/policy_live.json"     # rho of equipment-asset-scan: 0.988 (Classical)
 JG="$T/j.g.sock"; JD="$T/j.d.sock"
 PQ_PKI_DIR="$T/pki" timeout 40 "$T/gateway" --l2 "unix:$JG,$JD" --manifest "$T/asset.json" $RISK --policy "$T/policy_live.json" --now 2026-11-19 --jev-work "$T/jev_j" >"$T/j.gw.log" 2>&1 &
 jgw=$!

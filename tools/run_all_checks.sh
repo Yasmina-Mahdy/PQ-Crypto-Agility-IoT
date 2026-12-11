@@ -109,7 +109,7 @@ grep -E "^(RESULT|SKIPPED|checked|CONFORMANCE)" "$SCRATCH/conformance.log"
 echo "[checks] kdf_derive known-answer tests (test-kdf-kat, test-kdf-kat-pq; libsodium and wolfCrypt)"
 cd "$SCRATCH"
 KAT="$SCRATCH/build/kdf_kat"; mkdir -p "$KAT"
-KAT_INC="-I. -I./session-management -I./ca/include -I./risk_v2/include -I./risk_v2/optional -I./Crypto/include -Iextern/libsodium/install/include -Iextern/liboqs/build/include"
+KAT_INC="-I. -I./session-management -I./ca/include -I./risk/include -I./risk/optional -I./Crypto/include -Iextern/libsodium/install/include -Iextern/liboqs/build/include"
 WOLFSSL_SRC_CACHE="${WOLFSSL_SRC_CACHE:-$HOME/.cache/pq-crypto-agility-iot/wolfssl-src}"
 kat_run() {   # name binary: run it, show its last line, fail the checks on a non-zero exit
     "$2" >"$KAT/$1.log" 2>&1 || { tail -30 "$KAT/$1.log"; echo "[checks] FAIL: $1"; exit 1; }

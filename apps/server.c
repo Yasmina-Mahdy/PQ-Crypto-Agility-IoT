@@ -100,8 +100,8 @@
 #include "session-management/l2_link.h"
 #include "trust/include/trust_anchor.h"
 #include "trust/include/cert_verify.h"
-#include "risk_v2/include/rv2_wire.h"
-#include "risk_v2/include/rv2_core.h"
+#include "risk/include/rv2_wire.h"
+#include "risk/include/rv2_core.h"
 #include "trust/include/der_min.h"
 #include "session-management/route.h"
 #include "session-management/outbox.h"
@@ -608,7 +608,7 @@ static int step15_recv_finished(srv_ctx_t *s) {
  * This peer opens streams (--open-stream <type>, repeatable) and sends every record on an accepted stream.
  * In --l2 mode the peer is the "device" (opens device-initiated streams, and may open the reserved type
  * "undefined" with a declaration: --open-undefined NAME:DEVICE:FIELD,FIELD:DEPARTMENT, which the gateway
- * has JEV label); otherwise it is the Server (opens server-initiated streams). Logic lives in risk_v2/src/wire.
+ * has JEV label); otherwise it is the Server (opens server-initiated streams). Logic lives in risk/src/wire.
  * ══════════════════════════════════════════════════════════════════════ */
 /* "name:device:field,field:department" -> name + declaration. 0 ok, -1 malformed. */
 #define rv2_parse_undefined rv2_wire_parse_undefined_spec

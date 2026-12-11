@@ -9,7 +9,7 @@
 # What it does
 #   - builds N device manifests from a class table (round-robin over the registry's classes, so every class is used) and signs them;
 #   - starts M servers (router mode, echo) and N `server --l2 --synth` devices, and one router gateway (P1-1) with a FIXED engine clock (--now)
-#     so the Python oracle (tools/risk_v2/jev/rv2_eval.py) decides exactly what the gateway decides;
+#     so the Python oracle (tools/risk/jev/rv2_eval.py) decides exactly what the gateway decides;
 #   - each device starts at a random time and opens its class's streams (2-3 known types); about a third also open ONE "undefined" stream from
 #     a list of realistic declarations (labelled by JEV: --jev mock = the keyword mock server; real = JEV_URL must already point at a running JEV).
 # Output (DIR, default build/sim-fleet):
@@ -43,7 +43,7 @@ RANDOM=$SEED
 TODAY=$(date -u +%Y-%m-%d)
 
 echo "== fleet: $N devices, $M servers, ${DURATION}s, seed $SEED, JEV $JEV, engine clock fixed at $TODAY"
-python3 scripts/sim_fleet_report.py plan --registry risk_v2/config/registry/medical_catalogue.json --devices "$N" --seed "$SEED" > "$T/plan.txt" || { echo "planning failed"; exit 1; }
+python3 scripts/sim_fleet_report.py plan --registry risk/config/registry/medical_catalogue.json --devices "$N" --seed "$SEED" > "$T/plan.txt" || { echo "planning failed"; exit 1; }
 # plan.txt: one line per device: index|device_id|class|known types (comma list)|undefined spec (or -)
 cat "$T/plan.txt" | head -3 | sed 's/^/   /'; echo "   ..."
 
@@ -79,13 +79,13 @@ while IFS='|' read -r idx did cls types und; do
     q=$(echo "$types" | sed 's/[^,]*/"&"/g; s/,/, /g')
     sh scripts/rv2_test_manifest.sh "$T/manifests" "$did" "$cls" "$q" || exit 1
 done < "$T/plan.txt"
-RISK="--manifest-dir $T/manifests --manifest-issuer-pk $T/manifests/issuer.pk --jev-script tools/risk_v2/jev/enroll_type.py --jev-python python3 --jev-retry 1 --jev-work $T/jev"
+RISK="--manifest-dir $T/manifests --manifest-issuer-pk $T/manifests/issuer.pk --jev-script tools/risk/jev/enroll_type.py --jev-python python3 --jev-retry 1 --jev-work $T/jev"
 : > "$T/servers.txt"
 for m in $(seq 1 "$M"); do printf 'server-%d 127.0.0.1:%d\n' "$m" $((BASEPORT + m)) >> "$T/servers.txt"; done
 export PQ_PKI_DIR="$T/pki" PQ_LOG_BRIEF=1 PYTHONDONTWRITEBYTECODE=1
 if [ "$JEV" = mock ]; then
     export JEV_URL="http://127.0.0.1:$MOCK_PORT/v1/systemone"
-    python3 tools/risk_v2/jev/mock_jev_server.py --port "$MOCK_PORT" >"$T/mock.log" 2>&1 & pids="$pids $!"
+    python3 tools/risk/jev/mock_jev_server.py --port "$MOCK_PORT" >"$T/mock.log" 2>&1 & pids="$pids $!"
     wait_port "$MOCK_PORT" || { echo "mock Jev did not start"; exit 1; }
 fi
 
@@ -113,6 +113,6 @@ cp "$T/gw.log" "$T/gw.final.log"
 
 echo "== report"
 A=""; [ "$ASSERT" = 1 ] && A="--assert"
-python3 scripts/sim_fleet_report.py report --dir "$T" --devices "$N" --servers "$M" --today "$TODAY" --policy risk_v2/config/policy.json \
-    --registry risk_v2/config/registry/medical_catalogue.json $A
+python3 scripts/sim_fleet_report.py report --dir "$T" --devices "$N" --servers "$M" --today "$TODAY" --policy risk/config/policy.json \
+    --registry risk/config/registry/medical_catalogue.json $A
 exit $?

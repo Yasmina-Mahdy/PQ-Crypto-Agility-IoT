@@ -18,7 +18,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "session-management/session_ctx.h"
-#include "risk_v2/include/rv2_wire.h"      /* the stream layer codec (risk_v2/src/wire/rv2_wire_codec.c: no engine needed) */
+#include "risk/include/rv2_wire.h"      /* the stream layer codec (risk/src/wire/rv2_wire_codec.c: no engine needed) */
 
 typedef struct {
     /* write all len bytes; 0 on success */

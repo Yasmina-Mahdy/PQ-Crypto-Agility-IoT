@@ -46,9 +46,9 @@ cat > "$T/m.json" <<EOF
   "registry_version": "2026-10-29-proposed", "issued_by": "test-issuer", "issued_on": "$TODAY", "expires_on": "$NEXT", "signature": "x" }
 EOF
 ./rv2_manifest_tool sign "$T/issuer.sk" "$T/m.json" > "$T/device.json" || { echo "manifest signing failed"; exit 1; }
-RISK="--manifest-issuer-pk $T/issuer.pk --jev-script tools/risk_v2/jev/enroll_type.py --jev-python python3 --jev-retry 1"
+RISK="--manifest-issuer-pk $T/issuer.pk --jev-script tools/risk/jev/enroll_type.py --jev-python python3 --jev-retry 1"
 
-python3 tools/risk_v2/jev/mock_jev_server.py --port "$MOCK_PORT" >"$T/mock.log" 2>&1 & MOCK=$!
+python3 tools/risk/jev/mock_jev_server.py --port "$MOCK_PORT" >"$T/mock.log" 2>&1 & MOCK=$!
 wait_port "$MOCK_PORT" || { echo "mock Jev did not start"; exit 1; }
 cleanup() { kill $MOCK 2>/dev/null; pkill -f "$T/gateway" 2>/dev/null; pkill -f "$T/device" 2>/dev/null; pkill -f "l2_mitm.py --dev-sock $T" 2>/dev/null; }
 trap cleanup EXIT
