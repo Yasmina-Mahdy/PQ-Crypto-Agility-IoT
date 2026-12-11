@@ -35,13 +35,13 @@ done
 
 echo "== building the client (portable core + 'none' port) with it"
 $CC $CFLAGS -DWOLFSSL_USER_SETTINGS -I. -I./session-management $INC -I"$T/gen" -I"$T/gen/client" \
-    -o "$T/client" client.c client_console.c trust/src/der_min.c trust/src/trust_verify.c trust/src/trust_anchor.c trust/src/csr.c trust/src/codec.c \
+    -o "$T/client" apps/client.c apps/client_console.c trust/src/der_min.c trust/src/trust_verify.c trust/src/trust_anchor.c trust/src/csr.c trust/src/codec.c \
     trust/port/none/trust_port_none.c trust/src/trust_backend_wolfssl.c "$T"/obj/*.o || { echo "client build failed"; exit 1; }
 
 echo "== building the self-provisioning client (TRUST_NODE_CERT_STORE, posix port) with it"
 ./ca_tool embed --node client --ca-only --pki-dir "$T/pki" --gen-dir "$T/gen_store" >/dev/null || { echo "embed --ca-only failed"; exit 1; }
 $CC $CFLAGS -DWOLFSSL_USER_SETTINGS -DTRUST_NODE_CERT_STORE -I. -I./session-management $INC -I"$T/gen_store" -I"$T/gen_store/client" \
-    -o "$T/client_store" client.c client_console.c trust/src/der_min.c trust/src/trust_verify.c trust/src/trust_anchor.c trust/src/csr.c trust/src/codec.c \
+    -o "$T/client_store" apps/client.c apps/client_console.c trust/src/der_min.c trust/src/trust_verify.c trust/src/trust_anchor.c trust/src/csr.c trust/src/codec.c \
     trust/port/posix/trust_port_posix.c trust/src/trust_backend_wolfssl.c "$T"/obj/*.o || { echo "client_store build failed"; exit 1; }
 
 pem()  { echo "-----BEGIN CERTIFICATE-----"; base64 -w64 "$1"; echo "-----END CERTIFICATE-----"; }

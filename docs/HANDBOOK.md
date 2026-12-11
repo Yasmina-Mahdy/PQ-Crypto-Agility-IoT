@@ -79,7 +79,7 @@ Device opens a stream ──registered──> look up registry labels ──> co
 | `tools/risk_v2/jev/` | JEV tooling: `enroll_type.py`, mapping, mock server, evaluation experiments E1–E8, test sets, results. |
 | `tests/`, `tests/risk_v2/` | Unit, integration and e2e tests. |
 | `scripts/` | End-to-end test scripts, ESP32 helpers, FPGA swap script. |
-| `esp32/`, `esp32_l2spike/`, `wolfcrypt_min/` | Device firmware (ESP-IDF) and its minimal wolfCrypt. |
+| `esp32/`, `firmware/esp32_l2/`, `wolfcrypt_min/` | Device firmware (ESP-IDF) and its minimal wolfCrypt. |
 | `docs/` | All documentation (index: `docs/README.md`). The retired v1 risk engine is in git history (tag `risk-v1-archive`). |
 
 ---
@@ -170,7 +170,7 @@ sensitivity. This is how one connection can mix a heartbeat (Classical is enough
 **When the stream layer is on:** both ends speak it, i.e. the peer's hello carries `WIRE_CAP_STREAMS`. `server.c`
 always sends it. The device session code (`session-management/device_session.c`, used by the ESP32 firmware and by
 `tools/l2_device_pc.c`) sends it only after `dev_enable_streams()`: in `l2_device_pc` that is `--open-stream TYPE` /
-`--open-undefined NAME:DEVICE:FIELDS:DEPT`; in the ESP32 firmware (`esp32_l2spike`) it is menuconfig `L2_STREAMS`
+`--open-undefined NAME:DEVICE:FIELDS:DEPT`; in the ESP32 firmware (`firmware/esp32_l2`) it is menuconfig `L2_STREAMS`
 (+ `L2_STREAM_TYPES`, `L2_UNDEFINED_SPEC`). Without it the device has no stream layer and is decided from its manifest.
 The ESP32 build compiles only the engine-free codec `risk_v2/src/wire/rv2_wire_codec.c`; the risk engine stays on the gateway.
 **Router device hops speak it too** (section 10): the record is `[stream_id][route label][payload]`.
@@ -542,7 +542,7 @@ is never a result.
 
 ## 18. Known limits and open decisions
 
-- **ESP32 firmware stream layer (WIRE-6):** implemented in `device_session.c` and `esp32_l2spike` (menuconfig
+- **ESP32 firmware stream layer (WIRE-6):** implemented in `device_session.c` and `firmware/esp32_l2` (menuconfig
   `L2_STREAMS`, off by default). It has been run **on a PC** (`make test-router-streams`, device-04 = the real firmware
   session code with a libsodium shim for SHA-256), **not on an ESP32**: building and flashing it needs ESP-IDF and the
   wolfSSL sources, which this repository's checks do not include.
@@ -775,7 +775,7 @@ invented for demonstration: nothing is a clinical model and it is not a result.*
 yet (it sends a fixed text line); `session-management/synth_data.c` is portable and can be linked into it.
 
 **Real ESP32 (manifest decision, no stream layer yet):** make the board join the KR260's Wi-Fi (the AP name and
-password are set in `esp32/main/main.c`), enrol it, flash the profile you want (`pq_kem_sig` for a full PQ session),
+password are set in `firmware/esp32_console/main/main.c`), enrol it, flash the profile you want (`pq_kem_sig` for a full PQ session),
 then start the gateway in mode A. Full steps and the error table: `docs/esp32_pq_bringup.md`.
 
 ### 20.9 Step 7. The FPGA (hardware demo)

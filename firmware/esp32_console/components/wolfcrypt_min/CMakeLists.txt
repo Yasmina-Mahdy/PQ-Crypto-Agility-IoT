@@ -1,7 +1,7 @@
 # Minimal wolfCrypt (verify-only Ed25519 + ML-DSA-65 + SHA-256) built straight
 # from the wolfSSL sources — no esp-wolfssl component needed. Which files and
 # which settings: wolfcrypt_min/sources.txt and wolfcrypt_min/user_settings.h.
-get_filename_component(REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+get_filename_component(REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../.." ABSOLUTE)
 
 # wolfSSL sources: `make deps-wolfssl` clones them to this cache directory.
 # Override with  idf.py -DWOLFSSL_ROOT=/path/to/wolfssl build  or the WOLFSSL_ROOT env var.

@@ -2,7 +2,7 @@
 # builds from (extern/libsodium), for a device built with CONFIG_DEVICE_CLASSICAL_SODIUM. On Xtensa wolfSSL
 # forces its small, slow curve code; this is the fast ref10 implementation. ML-KEM / ML-DSA / AES / SHA-256 /
 # HKDF stay on wolfCrypt (wolfcrypt_min). sodium_shim.c supplies the two helpers these files need.
-get_filename_component(REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+get_filename_component(REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../.." ABSOLUTE)
 set(S "${REPO_ROOT}/extern/libsodium/src/libsodium")
 
 if(NOT CONFIG_DEVICE_CLASSICAL_SODIUM)

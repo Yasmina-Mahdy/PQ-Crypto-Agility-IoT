@@ -59,7 +59,7 @@ Results on this PC (wolfSSL 5.9.2, stock install; also run against the device co
 
 ## 4. Mismatches: fixed / not fixed
 
-Rule used: every change is in `crypto_api_wolf.c` (callers: `session-management/device_session.c`, `esp32_l2spike`, `tests/test_kdf_kat*.c`, `test_wolf_mlkem.c`, `test_wolf_mldsa.c`, `test_cert_verify_v2.c`; the gateway, server, risk_v2, benchmark never link it). `crypto_api.c`, `crypto_api.h` and `session_ctx.h` were **not changed**. After each fix: the full suite, the conformance tests (stock wolfSSL and the device configuration) and the five wolf downstream tests (replayed from the Makefile commands without running make) were re-run, all green.
+Rule used: every change is in `crypto_api_wolf.c` (callers: `session-management/device_session.c`, `firmware/esp32_l2`, `tests/test_kdf_kat*.c`, `test_wolf_mlkem.c`, `test_wolf_mldsa.c`, `test_cert_verify_v2.c`; the gateway, server, risk_v2, benchmark never link it). `crypto_api.c`, `crypto_api.h` and `session_ctx.h` were **not changed**. After each fix: the full suite, the conformance tests (stock wolfSSL and the device configuration) and the five wolf downstream tests (replayed from the Makefile commands without running make) were re-run, all green.
 
 | # | Mismatch | Status | Commit | Downstream impact |
 |---|---|---|---|---|

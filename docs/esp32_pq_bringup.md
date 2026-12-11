@@ -27,7 +27,7 @@ two Ed25519 verifies 4.1 s, one sign 1.8 s) against roughly 0.5 to 1.3 s for the
 verifies 0.15 s, one sign 0.1 to 1.1 s), before hashing and Wi-Fi time.
 
 ## What is being tested
-The device (`esp32_l2spike/`, code in `session-management/device_session.c`, `Crypto/src/crypto_api_wolf.c`)
+The device (`firmware/esp32_l2/`, code in `session-management/device_session.c`, `Crypto/src/crypto_api_wolf.c`)
 does the gateway's handshake over layer 2 (EtherType 0x88B5). Three build profiles:
 
 | Profile | Offers | Image (measured, `idf.py size`) | Static RAM |
@@ -51,7 +51,7 @@ signatures. When it recommends PQ, a device must offer both ML-KEM and ML-DSA or
 . ~/.espressif/tools/activate_idf_v6.1.sh          # ESP-IDF v6.1.0, xtensa-esp-elf GCC 15.2.0
 # the CA public key and the device's node id must be generated first (once per PKI):
 #   ./ca_tool embed --node client --ca-only        # writes trust/generated/ca_pk.h and client/node_id.h
-cd esp32_l2spike
+cd firmware/esp32_l2
 idf.py -B build_bench -DSDKCONFIG=sdkconfig_bench \
        -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.profile.pq_bench" set-target esp32
 idf.py -B build_bench -DSDKCONFIG=sdkconfig_bench build

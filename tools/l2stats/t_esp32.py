@@ -1,5 +1,5 @@
 """
-#7 The real device: an ESP32 (esp32_l2spike firmware) over Wi-Fi to the gateway on the KR260.
+#7 The real device: an ESP32 (firmware/esp32_l2 firmware) over Wi-Fi to the gateway on the KR260.
 
 The gateway must already be running (e.g. the router gateway on the board). The ESP32 is reset R
 times through the serial port (RTS); each boot is followed for --secs seconds. From the ESP32's own

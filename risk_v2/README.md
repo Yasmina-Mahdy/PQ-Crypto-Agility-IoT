@@ -24,7 +24,7 @@ tools/risk_v2/check_portable_core.sh      # NFR-9: core is plain ISO C11
 make test-risk-e2e                        # (repo root) the whole system with the real gateway/server binaries + mock Jev
 make -C risk_v2 tool-replay && risk_v2/build/rv2_replay     # hospital trace evaluation (T-31, NFR-8)
 ```
-`gateway.c` and `server.c` always link this library (`make gateway server`). How the gateway uses it: `docs/risk_v2/GATEWAY_INTEGRATION.md`.
+`apps/gateway.c` and `apps/server.c` always link this library (`make gateway server`). How the gateway uses it: `docs/risk_v2/GATEWAY_INTEGRATION.md`.
 
 ## Not done
 See `docs/risk_v2/STATE.md`: two-session gateway for the relay (RELAY-1), device firmware stream layer (WIRE-6), FR-9 old-context binding. The manifest is bound to the certificate by name (DECISIONS.md). Deferred: IF-11, NFR-1, NFR-2, T-25..T-28. Later: FR-14, L-1..L-10.

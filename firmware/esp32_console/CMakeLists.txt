@@ -1,6 +1,6 @@
 # ESP-IDF project: the PQ-IoT verify-only client on an ESP32.
-# Build:  . $IDF_PATH/export.sh && cd esp32 && idf.py set-target esp32 && idf.py build flash monitor
-# See esp32/README.md for the one-time enrollment (baking in the CA key + this device's cert).
+# Build:  . $IDF_PATH/export.sh && cd firmware/esp32_console && idf.py set-target esp32 && idf.py build flash monitor
+# See firmware/esp32_console/README.md for the one-time enrollment (baking in the CA key + this device's cert).
 cmake_minimum_required(VERSION 3.16)
 
 # the two components below live next to main/, not in ESP-IDF

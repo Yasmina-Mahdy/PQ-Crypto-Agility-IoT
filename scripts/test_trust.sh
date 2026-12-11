@@ -33,13 +33,13 @@ $CA_TOOL sign "$T/foreign/client.csr" --pki-dir "$T/foreign" --assume-yes >/dev/
 
 echo "== building the client with the scratch trust baked in"
 $CC $CFLAGS -I. -I./session-management -I"$WOLFSSL_INC" -I"$T/gen" -I"$T/gen/client" \
-    -o "$T/client" client.c client_console.c trust/src/der_min.c trust/src/trust_verify.c trust/src/trust_anchor.c trust/src/csr.c trust/src/codec.c \
+    -o "$T/client" apps/client.c apps/client_console.c trust/src/der_min.c trust/src/trust_verify.c trust/src/trust_anchor.c trust/src/csr.c trust/src/codec.c \
     "$TRUST_PORT_SRC" trust/src/trust_backend_wolfssl.c -L"$WOLFSSL_LIB" -lwolfssl -lm -lpthread || { echo "client build failed"; exit 1; }
 
 echo "== building the self-provisioning client (TRUST_NODE_CERT_STORE) with the full wolfSSL"
 ./ca_tool embed --node client --ca-only --pki-dir "$T/pki" --gen-dir "$T/gen_store" >/dev/null || { echo "embed --ca-only failed"; exit 1; }
 $CC $CFLAGS -DTRUST_NODE_CERT_STORE -I. -I./session-management -I"$WOLFSSL_INC" -I"$T/gen_store" -I"$T/gen_store/client" \
-    -o "$T/client_store" client.c client_console.c trust/src/der_min.c trust/src/trust_verify.c trust/src/trust_anchor.c trust/src/csr.c trust/src/codec.c \
+    -o "$T/client_store" apps/client.c apps/client_console.c trust/src/der_min.c trust/src/trust_verify.c trust/src/trust_anchor.c trust/src/csr.c trust/src/codec.c \
     "$TRUST_PORT_SRC" trust/src/trust_backend_wolfssl.c -L"$WOLFSSL_LIB" -lwolfssl -lm -lpthread || { echo "client_store build failed"; exit 1; }
 
 flip_byte() { # file offset -> tampered copy at file.bad

@@ -35,7 +35,7 @@ done
 echo "== building the gateway (production) and the fixture gateway"
 GWFLAGS="$CFLAGS $INCLUDES -I$T/gen -I$T/gen/gateway"
 GWSRCS="$L2_SRCS $CRYPTO_SRCS $TRUST_CORE_SRCS $TRUST_ANCHOR_SRC $TRUST_PORT_SRC $TRUST_CAPI_SRCS $RISK_SRCS"
-$CC $GWFLAGS -o "$T/gateway" gateway.c $GWSRCS $LIBDIRS $LDFLAGS || { echo "gateway build failed"; exit 1; }
+$CC $GWFLAGS -o "$T/gateway" apps/gateway.c $GWSRCS $LIBDIRS $LDFLAGS || { echo "gateway build failed"; exit 1; }
 cp "$T/gateway" "$T/gateway_fixture"
 
 echo "== building the device clients: classical-only and PQ-KEM builds, plain and tamper"

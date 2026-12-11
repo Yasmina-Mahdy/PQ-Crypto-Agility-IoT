@@ -27,7 +27,7 @@
 #define CONSOLE_UART   UART_NUM_0
 #define RX_BUFFER_SIZE 8192      /* a PQ certificate pasted as hex is ~11 KB on one line */
 /* ML-DSA-65 verification measured ~9 KB heap and <8 KB stack; key generation and signing
- * (keygen, csr, selftest) need more — see esp32/README.md for the measured high-water mark. */
+ * (keygen, csr, selftest) need more — see firmware/esp32_console/README.md for the measured high-water mark. */
 #define TASK_STACK     (24 * 1024)
 
 #if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
