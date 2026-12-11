@@ -29,5 +29,5 @@ One document per part of the system. Start with `architecture.md`.
 
 `main`'s history was rewritten on 2026-12-11 (cleanup and folder restructure), so the commit hashes quoted in these
 documents and in `hw_runs/` (and the paths they name, such as `gateway.c` or `hal_keccak/`) are from the earlier
-history. That history is on the `staging` branch and the older feature branches; `git show <hash>` works in a clone
+history. That history is kept at the tag `history-pre-rewrite` (and on `staging` and the older feature branches); `git show <hash>` works in a clone
 that has fetched them.
