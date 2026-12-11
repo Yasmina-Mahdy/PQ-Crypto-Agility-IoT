@@ -1,6 +1,6 @@
 PQ combined AES-GCM + Keccak bitstreams - MANIFEST
 ====================================================
-Written 2026-11-21 by Person B (with Claude Code).
+Written 2026-11-21 by Person B.
 
 Source commit (PQ-Crypto-Agility-IoT, branch hw-combined-bitstreams):
   84639971db476b19369bd460d29b4859ea83fc54
