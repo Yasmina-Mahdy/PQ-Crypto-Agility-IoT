@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tonight's board run for the per-call overhead work (docs/PERCALL_OVERHEAD.md section 6). KR260, PQ_BOARD=kr260_combined.
+# Tonight's board run for the per-call overhead work (docs/hardware/PERCALL_OVERHEAD.md section 6). KR260, PQ_BOARD=kr260_combined.
 # Per-call time and register / flock / cache-sync counts at 16, 64, 256, 1024 B, both engines, old path vs new path. Needs root and
 # the combined bitstream loaded (as for the k12 runs). Output: one CSV per variant and a summary in $OUT. Nothing here is run by the
 # tests. Usage:  sudo tools/percall_board.sh [N=2000]      (SIZES="16 64 ..." overrides the size list)
@@ -66,5 +66,5 @@ for f in sorted(glob.glob(os.path.join(out, "*.csv"))):
     print("   FPGA driver beats software from: %s B;  through the HAL: %s B\n" % (win_d or "never (up to the largest size)", win_h or "never (up to the largest size)"))
 PY
 echo "[percall] FPGA vs software:"; cat "$OUT/vs_software.txt"
-echo "[percall] also run:  sudo env PQ_BOARD=kr260_combined $REPO/tools/wakelat ...  (register READ cost: fills the floor formula, docs/PERCALL_OVERHEAD.md section 5)"
+echo "[percall] also run:  sudo env PQ_BOARD=kr260_combined $REPO/tools/wakelat ...  (register READ cost: fills the floor formula, docs/hardware/PERCALL_OVERHEAD.md section 5)"
 exit $rc

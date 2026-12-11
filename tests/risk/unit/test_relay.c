@@ -1,3 +1,6 @@
+/*
+ * test_relay.c - tests the two-hop relay: forwarding opens, dropping early data, accepts and escalation.
+ */
 #include "risk.h"
 #include "rv2_relay.h"
 #include "tm.h"

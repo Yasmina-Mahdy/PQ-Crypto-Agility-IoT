@@ -1,6 +1,6 @@
 /**
  * test_percall_aes.c - per-call cost of the AES DMA backend (hal/aes_gcm_dma.c in simulation, #included) and of hal.c's lock, against
- * the fake accelerator of fake_aes_dma.h (docs/PERCALL_OVERHEAD.md). Register accesses are COUNTED (hal_aes_gcm_dma_counts_get); the test
+ * the fake accelerator of fake_aes_dma.h (docs/hardware/PERCALL_OVERHEAD.md). Register accesses are COUNTED (hal_aes_gcm_dma_counts_get); the test
  * fails if they grow back above the limits below.
  *   [a] counts per call at 16/64/256/1024 B, steady state (same key and size as the call before): old (PQ_PERCALL=old), new, new in
  *       single-owner mode; encrypt and decrypt

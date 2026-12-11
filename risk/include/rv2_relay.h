@@ -50,7 +50,9 @@ int  rv2_relay_hop_escalated(rv2_relay *r, rv2_hop hop, int ok, uint64_t now_ms)
 int  rv2_relay_poll(rv2_relay *r, uint64_t now_ms);          /* held / unanswered streams past the timeout are refused; returns count */
 int  rv2_relay_stream_open(const rv2_relay *r, uint32_t id); /* 1 if open on both hops */
 size_t rv2_relay_out_count(const rv2_relay *r, rv2_hop hop);
+/* The i-th message queued for a hop, or NULL past the end. */
 const uint8_t *rv2_relay_out_get(const rv2_relay *r, rv2_hop hop, size_t i, size_t *len);
+/* Drop the messages queued for a hop. */
 void rv2_relay_out_clear(rv2_relay *r, rv2_hop hop);
 void rv2_relay_close(rv2_relay *r);                          /* closes the engine session */
 #endif

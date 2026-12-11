@@ -51,6 +51,7 @@ int trust_cn_matches(const char *cn, const char *pattern);
 /* Raw key sizes: Ed25519 (libsodium: 32 B pk / 64 B sk) and ML-DSA-65
  * (liboqs: 1952 B pk / 4032 B sk). */
 size_t trust_sig_pk_len(sig_mode_t mode);
+/* Length of a signing secret key for the given signature mode. */
 size_t trust_sig_sk_len(sig_mode_t mode);
 
 /* Signature backend. Returns 0 iff `sig` is a valid signature over `msg`
@@ -84,6 +85,7 @@ int trust_backend_sha256(const uint8_t *data, size_t len, uint8_t out[32]);
  * narrates what it signs / verifies. Purely descriptive: nothing here affects
  * the accept/reject decision. */
 void  trust_set_trace(FILE *f);
+/* The file that trust tracing writes to. */
 FILE *trust_trace_file(void);
 
 /* Lowercase hex of n bytes into out (needs 2n+1 bytes). */
@@ -98,6 +100,7 @@ const char *trust_mode_name(sig_mode_t mode);
  * when PQ_LOG_BRIEF is set (ML-DSA-65 certs are ~5.4 KB, so the dump is long).
  * Only PUBLIC material is ever dumped — secret keys are never logged. */
 void trust_set_dump(int on);
+/* Return 1 if trust dumps are enabled. */
 int  trust_dump_enabled(void);
 
 /* Hex dump, 32 bytes per line with a byte offset, each line prefixed with `indent`. */
@@ -137,6 +140,7 @@ int trust_verify_cert_with_pk(sig_mode_t mode,
  *
  * NULL restores the default. Tests use this to move the clock. */
 typedef int (*trust_clock_fn)(int64_t *now);
+/* Set the function used to read the time (for tests and devices without a clock). */
 void trust_set_clock(trust_clock_fn fn);
 
 #ifndef TRUST_CLOCK_FLOOR
@@ -154,10 +158,12 @@ void trust_set_clock(trust_clock_fn fn);
  * gets NULL (len 0) while none is installed. The pointer stays valid until the
  * next call for the same mode. */
 const uint8_t *trust_ca_pk(sig_mode_t mode, size_t *len_out);
+/* This node's certificate for the given mode, and its length. */
 const uint8_t *trust_node_cert(sig_mode_t mode, size_t *len_out);
 
 /* This node's short name ("server", "gateway", "client") and expected CN. */
 const char *trust_node_name(void);
+/* This node's certificate name (common name). */
 const char *trust_node_cn(void);
 
 /* trust_verify_cert_with_pk() against the baked CA public key. */

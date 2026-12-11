@@ -45,7 +45,7 @@ Checked and found correct: register byte/word order (KEY0/BLOCK0/TAG0 = most sig
 | | 4 BUSY (new) | Command pending or in progress |
 | | 5 ERR (new) | NEXT/DONE without an open session, or no response from the core; cleared by INIT |
 
-`aes_gcm_regs.h` is **unchanged** (shared contract). The new bits are defined in `aes_gcm_hw.c` under `#ifndef` guards; the proposed header change is `docs/aes_gcm_regs_h.patch` and needs sign-off from both owners. The block-design ports of the IP are unchanged; `gcm.v` gained an internal `core_status` output.
+`aes_gcm_regs.h` is **unchanged** (shared contract). The new bits are defined in `aes_gcm_hw.c` under `#ifndef` guards; the proposed header change is `docs/data/aes_gcm_regs_h.patch` and needs sign-off from both owners. The block-design ports of the IP are unchanged; `gcm.v` gained an internal `core_status` output.
 
 Required HAL sequence: KEY0-7, NONCE0-2 = IV, NONCE3 = 1 -> CTRL = INIT[|DECRYPT], CTRL = 0, wait BUSY = 0 -> BLOCK0-3 -> CTRL = NEXT, CTRL = 0, wait VALID, read BLOCK -> CTRL = DONE, CTRL = 0, wait TAG_READY, read TAG. Abort on ERR.
 
@@ -72,7 +72,7 @@ wsl -d Ubuntu -- bash scripts/cosim.sh 0 1 0       # real HAL vs RTL: lat seed r
 ## Open items
 
 1. **Board run.** Rebuild the bitstream from `hw/aes_gcm/rtl` (copy into the IP repo, re-package/refresh `gcm_axi_v1_0`, regenerate), deploy the HAL from this branch, then run `hal_test` and HW-encrypt / SW-decrypt (libsodium) on random vectors. Not done here.
-2. **`aes_gcm_regs.h`**: apply `docs/aes_gcm_regs_h.patch` once both owners agree; then the `#ifndef` block in `aes_gcm_hw.c` can go.
+2. **`aes_gcm_regs.h`**: apply `docs/data/aes_gcm_regs_h.patch` once both owners agree; then the `#ifndef` block in `aes_gcm_hw.c` can go.
 3. **Coverage** (line/branch/FSM): deferred as requested. The testbench already prints wrapper/core state-visit histograms (`HIST` lines).
-4. **Now in HW** (31c85e7): AAD, multi-block, partial blocks, empty PT; verified on 880 CAVP/Wycheproof/random vectors. Still not supported: non-96-bit IV, tags shorter than 128 bits. DMA/stream path: `docs/aes_gcm_dma_design.md`.
+4. **Now in HW** (31c85e7): AAD, multi-block, partial blocks, empty PT; verified on 880 CAVP/Wycheproof/random vectors. Still not supported: non-96-bit IV, tags shorter than 128 bits. DMA/stream path: `docs/hardware/aes_gcm_dma_design.md`.
 5. **Hypothesis, not verified**: the actual PS-to-PL AXI latency on the KR260 relative to the ~13-cycle threshold. It no longer matters with fixes 2-4, but it would explain any earlier "sometimes works" observations.

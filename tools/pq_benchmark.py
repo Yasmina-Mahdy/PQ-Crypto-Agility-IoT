@@ -3,7 +3,7 @@
 W10 benchmark: AES-256-GCM (libsodium, wolfCrypt, OpenSSL, AXI-Lite, DMA poll, DMA IRQ), Keccak, ML-KEM-768 / ML-DSA-65.
 
 ======================================================================================================================
-QUEUE MODE (--queue): the multi-session run with the bounded-wait hardware queue ON (docs/hw_queue.md). The normal benchmark forces
+QUEUE MODE (--queue): the multi-session run with the bounded-wait hardware queue ON (docs/hardware/hw_queue.md). The normal benchmark forces
 PQ_HW_QUEUE=0 so its rows are the raw hardware; `--queue` is the explicit opt-in. It runs only the session sweep (sections aes_grid and
 keccak) with the backends hw_queue / keccak_hw_queue, which call the HAL entry points directly (no benchmark mutex in front) so the HAL
 queue decides, with the thresholds of the board config (hal/board_config.h PQ_HWQ_*, written by tools/calibrate_thresholds.py). A board
@@ -108,7 +108,7 @@ def parse_sessions(text):
 AES_BACKENDS = ["libsodium", "wolfcrypt", "openssl", "openssl_accel", "openssl_scalar", "axi_lite", "dma_poll", "dma_irq"]
 QUEUE_AES, QUEUE_KECCAK = "hw_queue", "keccak_hw_queue"      # --queue only: HAL entry points with the bounded-wait queue ON
 QUEUE_SECTIONS = ["aes_grid", "keccak"]
-# ---- software baseline (docs/SW_BASELINE.md): the results LEAD with the UNACCELERATED software rows (no dedicated CPU AES/PMULL/SHA
+# ---- software baseline (docs/hardware/SW_BASELINE.md): the results LEAD with the UNACCELERATED software rows (no dedicated CPU AES/PMULL/SHA
 # instructions, NEON on); accelerated software rows are secondary. `tier` says which a row is.
 AES_ENV = {"openssl_accel": {"PQ_ACCEL": "1"}, "openssl_scalar": {"OPENSSL_armcap": "0", "PQ_ACCEL": "1"}}   # everything else runs in baseline mode
 BASELINE_SPEED_ENV = {"OPENSSL_armcap": "0x1"}      # `openssl speed` anchor of the baseline row (ARM); on x86 the PC mask of hal/sw_baseline.c
@@ -649,14 +649,14 @@ def make_readme(ctx, outdir, summ, meta):
           "  time; total MB/s = all bytes / wall time. Hardware calls are serialised (see `hw_lock_note` in the metadata).",
           "- Baseline rule: where `openssl speed` and the in-harness OpenSSL row agree within %s%%, the baseline is `openssl speed`; otherwise the" % ctx.args.baseline_tolerance,
           "  in-harness OpenSSL row. Software AES backend of the HAL on this board: **%s**." % meta["hal_sw_aes_backend"],
-          "- **Software baseline (docs/SW_BASELINE.md): the results lead with the UNACCELERATED software rows** (`tier=baseline`: OpenSSL AES-GCM, our",
+          "- **Software baseline (docs/hardware/SW_BASELINE.md): the results lead with the UNACCELERATED software rows** (`tier=baseline`: OpenSSL AES-GCM, our",
           "  software Keccak, liboqs built without CPU crypto instructions; NEON on, no dedicated AES/PMULL/SHA instructions). `tier=accelerated` rows",
           "  (libsodium AES, default OpenSSL = `openssl_accel`, default liboqs = `liboqs_sw_accel`) are SECONDARY. `tier=hardware` = the FPGA paths.",
           "  Speedups are against the baseline rows. Baseline in this run: `%s`" % (meta["baseline"].get("process", "?")),
           "  (OpenSSL baseline prefix: %s; liboqs baseline prefix: %s; liboqs build: %s)." % (meta["baseline"].get("openssl_prefix"), meta["baseline"].get("liboqs_prefix"), meta["baseline"].get("liboqs_build")), ""]
     if ctx.queue:
         L += ["- **QUEUE RUN (`--queue`)**: the bounded-wait hardware queue was ON (hal/hw_queue.h), with the thresholds of the board config",
-              "  (`thr_*` columns; docs/hw_queue.md). All rows are `tier=hardware, mode=queue`. Per row: `hw_share` = calls the hardware served /",
+              "  (`thr_*` columns; docs/hardware/hw_queue.md). All rows are `tier=hardware, mode=queue`. Per row: `hw_share` = calls the hardware served /",
               "  (served + fallbacks + below threshold), `waited_calls`, `fallbacks` (busy and not worth waiting, or the cap ran out),",
               "  `below_threshold_calls` (software by size), `avg_wait_us` / `max_wait_us`, `ops_per_s`; `value` = MB/s; `cpu_fraction` as usual.",
               "  These are NOT raw-hardware calibration rows: never feed this folder to tools/calibrate_thresholds.py.", ""]
@@ -748,7 +748,7 @@ def main():
     ap.add_argument("--out", help="output folder (default docs/hw_runs/<date>_<board>, pc: <date>_pc_dryrun)")
     ap.add_argument("--validate", metavar="DIR", help="check an existing run folder and exit")
     ap.add_argument("--smoke", action="store_true", help="tiny pc run into a temp folder + validation (used by run_all_checks.sh)")
-    ap.add_argument("--queue", action="store_true", help="session sweep with the bounded-wait hardware queue ON (board-config thresholds); rows tier=hardware, mode=queue with queue counters. Default: queue off. See docs/hw_queue.md")
+    ap.add_argument("--queue", action="store_true", help="session sweep with the bounded-wait hardware queue ON (board-config thresholds); rows tier=hardware, mode=queue with queue counters. Default: queue off. See docs/hardware/hw_queue.md")
     ap.add_argument("--no-build", action="store_true")
     args = ap.parse_args()
     if args.poll_mode:                                        # validated here, so a typo stops the run before any hardware is touched

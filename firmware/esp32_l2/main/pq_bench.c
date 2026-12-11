@@ -4,7 +4,7 @@
  * Every operation runs in its own FreeRTOS task of BENCH_STACK bytes at the IDLE priority, so that
  *  - the stack high-water mark read at the end is that operation's own peak stack, and
  *  - the idle task still gets time slices during a multi-second operation (the task watchdog watches
- *    both idle tasks; see docs/esp32_pq_bringup.md for what happens in the real handshake, which runs in
+ *    both idle tasks; see docs/esp32.md for what happens in the real handshake, which runs in
  *    the main task at a higher priority).
  * Timings are esp_timer microseconds, shown in milliseconds.
  */

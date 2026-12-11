@@ -19,9 +19,24 @@ A security gateway for IoT that switches between classical (X25519) and post-qua
 | `wolfcrypt_min/` | Minimal wolfCrypt setup for the devices |
 | `tests/`, `scripts/`, `bench/`, `tools/` | Tests, end-to-end scripts, benchmarks, helper tools |
 | `extern/` | liboqs and libsodium (git submodules) |
-| `docs/` | Handbook, design notes and measured board runs (`docs/hw_runs/`). Start at `docs/README.md`. |
+| `docs/` | One document per component, hardware notes and measured board runs. Start at `docs/README.md`. |
 
 Each folder has its own README.
+
+## How it works
+
+| Part | Document |
+|---|---|
+| Whole system | [docs/architecture.md](docs/architecture.md) |
+| Handshake, sessions, streams | [docs/protocol.md](docs/protocol.md) |
+| Gateway and server | [docs/gateway.md](docs/gateway.md) |
+| Risk engine and JEV | [docs/risk.md](docs/risk.md) |
+| Certificates and enrolment | [docs/trust.md](docs/trust.md) |
+| Crypto API | [docs/crypto.md](docs/crypto.md) |
+| FPGA accelerators and HAL | [docs/hardware.md](docs/hardware.md) |
+| ESP32 device | [docs/esp32.md](docs/esp32.md) |
+| Build, run, setup | [docs/build-and-run.md](docs/build-and-run.md) |
+| Tests and evaluation | [docs/testing.md](docs/testing.md) |
 
 ## Build
 

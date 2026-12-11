@@ -47,10 +47,12 @@ typedef void *ca_pubkey_t;
  * OpenSSL's default modules dir. ca_wolfssl.c: initializes a process-wide RNG;
  * both algorithms are compiled in natively, no plugin discovery needed.) */
 int  ca_global_init(void);
+/* Release what ca_global_init set up. Call once at exit. */
 void ca_global_cleanup(void);
 
 /* Generates a fresh keypair matching ctx->sig_mode (ED25519 or ML-DSA-65). */
 int  ca_generate_identity(session_ctx_t *ctx, ca_identity_t **out_id);
+/* Free a CA identity and wipe its private key. */
 void ca_free_identity(ca_identity_t *id);
 
 /* Reconstructs a full (signing-capable) identity from a raw public+private

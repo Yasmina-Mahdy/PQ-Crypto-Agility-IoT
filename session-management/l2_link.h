@@ -50,12 +50,14 @@ typedef struct {
 
 /* Open the link. Returns NULL (and prints why) on failure. */
 l2_link_t *l2_open(const char *spec);
+/* Close the layer-2 link and free it. */
 void       l2_close(l2_link_t *l);
 
 /* Wait for a peer to announce itself and start a session. Returns the app-side
  * fd, or -1 on error. timeout_ms < 0 waits forever; 0 -> -1 with errno EAGAIN on timeout.
  * l2_accept_from() also returns the peer's address. */
 int l2_accept(l2_link_t *l, int timeout_ms);
+/* Wait up to timeout_ms for a peer to start a session. The peer address goes into peer_out. */
 int l2_accept_from(l2_link_t *l, int timeout_ms, l2_addr_t *peer_out);
 
 /* Announce ourselves and start a session without waiting for the peer to speak first.
@@ -65,6 +67,7 @@ int l2_accept_from(l2_link_t *l, int timeout_ms, l2_addr_t *peer_out);
  * Returns the app-side fd, or -1. Whether anyone answered shows up as data (or a timeout)
  * on the fd. */
 int l2_dial(l2_link_t *l);
+/* Start a session with the peer at this address. */
 int l2_dial_addr(l2_link_t *l, const l2_addr_t *peer);
 
 /* Number of open sessions (accepted, pending or dialled). */
@@ -84,7 +87,9 @@ int l2_session_authenticated(l2_link_t *l, int fd);
 
 /* "aa:bb:cc:dd:ee:ff" or "unix:/path" (a bare "/path" too). 0 / -1. */
 int  l2_parse_addr(const char *s, l2_addr_t *out);
+/* Write an address as text (aa:bb:cc:dd:ee:ff, or unix:PATH) into out. */
 void l2_format_addr(const l2_addr_t *a, char *out, size_t cap);
+/* Return 1 if the two addresses are the same. */
 int  l2_addr_equal(const l2_addr_t *a, const l2_addr_t *b);
 
 #endif /* L2_LINK_H */

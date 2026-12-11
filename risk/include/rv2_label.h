@@ -60,5 +60,6 @@ int        rv2_label_jev_unavailable(const rv2_label_done *done);
 int        rv2_label_pick_registry(const char *work_dir, const char *base_path, int test_mode, double today_days,
                                    char *out, size_t outlen, char *why, size_t whylen);
 enum { RV2_LABEL_READY, RV2_LABEL_RETRY, RV2_LABEL_FAILED };
+/* Handle a finished labelling job. Returns RV2_LABEL_READY, RV2_LABEL_RETRY or RV2_LABEL_FAILED. */
 int        rv2_label_finish(rv2_label *l, rv2_engine *eng, rv2_wire *w, const rv2_label_done *done, uint64_t now_ms, uint64_t backoff_ms);
 #endif

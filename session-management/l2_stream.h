@@ -212,6 +212,7 @@ void   l2s_hello(l2s_t *s);
 
 /* Queue bytes for sending. Returns how many were accepted (0..len). */
 size_t l2s_write(l2s_t *s, const uint8_t *data, size_t len);
+/* How many bytes can still be queued for sending. */
 size_t l2s_tx_space(const l2s_t *s);
 
 /* Take received bytes. Returns how many were copied (0..max). */
@@ -242,6 +243,7 @@ void   l2s_tick(l2s_t *s);
  * restarts. Call l2s_add_old_epoch() right after l2s_init() to carry them over from an
  * earlier l2s_t for the same peer (l2s_init() forgets them). The last L2S_OLD_EPOCHS are kept. */
 void   l2s_add_old_epoch(l2s_t *s, uint32_t epoch);
+/* Return 1 if this epoch is older than the current one (a late frame from before a rekey). */
 int    l2s_is_old_epoch(const l2s_t *s, uint32_t epoch);
 
 /* 1 once, after the peer restarted (new epoch). */

@@ -1,4 +1,41 @@
-# Crypto API conformance: `crypto_api.c` (libsodium/liboqs) vs `crypto_api_wolf.c` (wolfCrypt)
+# Crypto API
+
+## Cryptography
+
+| Purpose | Classical | PQ | Library |
+|---|---|---|---|
+| Key exchange | X25519 | ML-KEM-768 (Kyber) | libsodium / liboqs (device: wolfCrypt) |
+| Signatures (certs, CertVerify) | Ed25519 | ML-DSA-65 (Dilithium) | libsodium / liboqs |
+| Key derivation | HKDF-SHA256, per direction; info = label ‖ nonce_gw ‖ nonce_peer ‖ pk_gateway ‖ pk_peer | same | libsodium |
+| Records | AES-256-GCM | same | HAL: software (libsodium) or FPGA |
+| Transcript | SHA-256 hash; HMAC in Finished | same | libsodium |
+
+**Go deeper:** `Crypto/include/crypto_api.h`, `docs/kdf_pk_binding.md`, `tests/test_kdf_kat*.c`, `tests/pq_interop/`.
+
+## kdf_derive public-key binding
+
+HKDF info (per direction) = `label || nonce_gw || nonce_peer || pk_gateway || pk_peer`.
+
+- Order is fixed, gateway first, on both sides. Never local-then-peer: a mixed order
+  gives different keys and every packet fails with `CRYPTO_ERR_AUTH`.
+- `pk_gateway` = the gateway's KEM contribution as sent on the wire (`kem_ct`):
+  X25519 ephemeral pk (32 B) or ML-KEM-768 ciphertext (1088 B).
+- `pk_peer` = the server's KEM public key (32 B or 1184 B).
+- Lengths follow `kem_mode` (`X25519_*` / `KYBER768_*`). NULL or length 0 or
+  > `KYBER768_PK_SIZE` returns `CRYPTO_ERR_INVALID`. `session_id` is not used.
+- Gateway: `kem_ct` + saved `peer_kem_pk` (gateway.c). Server: saved `gw_kem_ct` + own
+  `local_pk` (server.c).
+
+```c
+int kdf_derive(session_ctx_t *ctx, uint8_t *shared_secret, size_t secret_len,
+               uint8_t *nonce_gw, uint8_t *nonce_peer,
+               const uint8_t *pk_gateway, size_t pk_gateway_len,
+               const uint8_t *pk_peer, size_t pk_peer_len, party_t party);
+```
+
+Tests: `Crypto/tests/test_kdf_binding.c` (X25519 and ML-KEM-768).
+
+## Crypto API conformance: `crypto_api.c` (libsodium/liboqs) vs `crypto_api_wolf.c` (wolfCrypt)
 
 Reference order: the header's documented behaviour first; where the header is silent, `crypto_api.c` (the default path the demo uses);
 the wolf file was changed to match. Tests: `tests/conformance/conformance.c`, one source linked twice (`tools/run_conformance.sh`),
@@ -10,7 +47,7 @@ Results on this PC (wolfSSL 5.9.2, stock install; also run against the device co
 - Known answers: NIST CAVP AES-256-GCM 75 encrypt + 75 decrypt vectors (33 FAIL), SP 800-38D TC13/14, 112 OpenSSL AEAD vectors (AAD, non-zero `seq_num`), 16 KDF vectors (independent HKDF), 10 HMAC (RFC 4231 + extras), RFC 7748 6.1, RFC 8032 test 1.
 - Before the fixes below the wolf half failed 49 checks and **crashed** (segmentation fault) on a huge plaintext length.
 
-## 1. Function surface
+### 1. Function surface
 
 | Item | Header | crypto_api.c | crypto_api_wolf.c | Same? | Impact | Who is affected |
 |---|---|---|---|---|---|---|
@@ -19,7 +56,7 @@ Results on this PC (wolfSSL 5.9.2, stock install; also run against the device co
 | Extra exported symbols | - | none | none | yes | - | - |
 | Constants (35 values: return codes, sizes, enums, `sizeof/offsetof(session_ctx_t)`) | - | identical | identical | yes | - | all |
 
-## 2. Behaviour
+### 2. Behaviour
 
 | Item | Header | crypto_api.c | crypto_api_wolf.c | Same? | Impact | Who is affected |
 |---|---|---|---|---|---|---|
@@ -45,7 +82,7 @@ Results on this PC (wolfSSL 5.9.2, stock install; also run against the device co
 | `crypto_set_default_backend` | HW sessions via HAL | stores the backend | no-op (no HAL; always `BACKEND_SW`) | **no, by design** | a wolf build can never run record encryption on the accelerator | none |
 | `generate_nonce` | NONCE_SIZE random bytes | randombytes | `trust_port_random` | yes (two calls differ, exact length) | - | - |
 
-## 3. Non-function aspects
+### 3. Non-function aspects
 
 | Item | crypto_api.c | crypto_api_wolf.c | Same? | Impact |
 |---|---|---|---|---|
@@ -57,7 +94,7 @@ Results on this PC (wolfSSL 5.9.2, stock install; also run against the device co
 | Memory | `kdf_derive` 2.5 KB of stack | 2.5 KB heap per call | cosmetic | ESP32 stack |
 | Wolf build configuration | n/a | stock wolfSSL (blinding needs an RNG: fixed) and the device `wolfcrypt_min` config (`WC_NO_RNG`) both pass | yes | - |
 
-## 4. Mismatches: fixed / not fixed
+### 4. Mismatches: fixed / not fixed
 
 Rule used: every change is in `crypto_api_wolf.c` (callers: `session-management/device_session.c`, `firmware/esp32_l2`, `tests/test_kdf_kat*.c`, `test_wolf_mlkem.c`, `test_wolf_mldsa.c`, `test_cert_verify_v2.c`; the gateway, server, risk, benchmark never link it). `crypto_api.c`, `crypto_api.h` and `session_ctx.h` were **not changed**. After each fix: the full suite, the conformance tests (stock wolfSSL and the device configuration) and the five wolf downstream tests (replayed from the Makefile commands without running make) were re-run, all green.
 

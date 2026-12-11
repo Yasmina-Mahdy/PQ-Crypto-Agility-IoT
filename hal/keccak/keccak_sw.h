@@ -22,7 +22,9 @@ typedef struct {
 /* mode = KECCAK_MODE_* from keccak_regs.h */
 int  keccak_sw_init(keccak_sw_ctx *c, int mode);               /* 0 ok, -1 bad mode */
 void keccak_sw_absorb(keccak_sw_ctx *c, const uint8_t *in, size_t len);
+/* Finish absorbing in the software Keccak. */
 void keccak_sw_finalize(keccak_sw_ctx *c);
+/* Read len output bytes from the software Keccak. */
 void keccak_sw_squeeze(keccak_sw_ctx *c, uint8_t *out, size_t len);
 
 /* one-shot helper */

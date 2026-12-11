@@ -2,8 +2,8 @@
  * fpga/golden/aes_vector_dump.c
  * Prints test vectors to stdout. Person B pastes this into their testbench.
  *
- * Usage: ./aes_vector_dump > vectors.txt
- *        then send vectors.txt to Person B.
+ * Usage: ./aes_vector_dump > fpga/golden/vectors.txt
+ *        then send fpga/golden/vectors.txt to Person B.
  *
  * Sections:
  *   1. ECB vector (FIPS 197 C.3)     — Person B uses for Phase 1 testbench debug

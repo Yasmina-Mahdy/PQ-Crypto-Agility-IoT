@@ -1,19 +1,24 @@
 # docs/
 
-Start with `HANDBOOK.md`: the whole system from negotiation to testing, with pointers to the rest.
+One document per part of the system. Start with `architecture.md`.
 
-## Risk
-| File | What it covers |
+| Document | What it explains |
 |---|---|
-| `risk/GATEWAY_INTEGRATION.md` | How the gateway and server use the risk engine, command line, tests |
-| `risk/NEGOTIATION_PROTOCOL_OVERVIEW.md` | The handshake messages and what risk may and may not do |
-| `risk/RESULTS.md` | The real-model (Open-Jev-9B) evaluation |
-| `risk/REQUIREMENTS.md`, `risk/STATUS.md` | Requirement IDs and their status; `tools/risk/status_check.sh` checks them against the tests |
-| `risk/S4_ATTACK_TREE.md` | Attacks on stream declaration |
+| [architecture.md](architecture.md) | The system in one page, known limits, glossary |
+| [protocol.md](protocol.md) | Handshake, mode negotiation, sessions, rekey, data streams, TCP and layer 2 |
+| [gateway.md](gateway.md) | The gateway and server programs, and many devices and servers at once |
+| [risk.md](risk.md) | The risk engine, JEV labelling, and how risk drives negotiation |
+| [trust.md](trust.md) | Certificates, the CA, enrolment |
+| [crypto.md](crypto.md) | The crypto API, key derivation, and backend conformance |
+| [hardware.md](hardware.md) | The FPGA accelerators, the HAL, the boards |
+| [esp32.md](esp32.md) | Bringing up the ESP32 device |
+| [build-and-run.md](build-and-run.md) | Building, running the demo, full setup guide, troubleshooting |
+| [testing.md](testing.md) | The tests and the evaluation |
 
-## Hardware, crypto and protocol
-- Bring-up: `BOARD_BRINGUP.md`, `board_reload.md`, `PYNQ_BUILD.md`, `esp32_pq_bringup.md`
-- Design: `aes_gcm_dma_design.md`, `aes_gcm_rtl_investigation.md`, `DMA_IRQ.md`, `hw_queue.md`, `KECCAK_FASTPATH.md`, `PERCALL_OVERHEAD.md`, `POLL_WINDOW.md`, `kdf_pk_binding.md`, `gateway_mode_negotiation.md`
-- Comparison and baseline: `pynq_z2_vs_kr260_datasheet.md`, `SW_BASELINE.md`, `CRYPTO_API_CONFORMANCE.md`
-- Results: `aes_gcm_*results*.txt`, `libsodium_hw_aes_check.txt`, `vectors.txt`, and `hw_runs/` (measured board runs, kept as evidence)
-- Paper sources: `paper/`
+## More detail
+
+- `risk/`: gateway integration, negotiation overview, requirements and status, real-model results, attack tree.
+- `hardware/`: board bring-up and reload, DMA and interrupts, the poll window, per-call overhead, the hardware queue, the software baseline, board comparison.
+- `data/`: raw result files and test vectors.
+- `hw_runs/`: measured board runs, kept as evidence.
+- `paper/`: LaTeX sources for the paper.

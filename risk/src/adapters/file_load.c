@@ -1,3 +1,6 @@
+/*
+ * file_load.c - reads a whole file into memory (up to 1 MiB) for policy and registry loading.
+ */
 #include "rv2_core.h"
 #include <stdio.h>
 #include <stdlib.h>

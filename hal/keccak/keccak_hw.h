@@ -32,14 +32,16 @@ int      keccak_hw_core_reset(void);           /* 0 = reset done, 1 = skipped (n
 int      keccak_hw_soft_reset_supported(void); /* 1 = ID MATCH and VERSION bit 0 set */
 /* Per-call cost counters, always on (a few increments per register access): register writes / reads (the status polls included),
  * flock() calls (lock + unlock), cache maintenance as system calls (u-dma-buf sync_for_*) and as user-space instructions. For the
- * access-count test and the board script; docs/PERCALL_OVERHEAD.md. Zero in the simulation build. */
+ * access-count test and the board script; docs/hardware/PERCALL_OVERHEAD.md. Zero in the simulation build. */
 typedef struct { unsigned long reg_wr, reg_rd, flock, sync_sys, sync_user,
                  mem_rd,        /* result-marker loads (PQ_KECCAK_MEMPOLL): memory reads that replaced status-register reads */
                  mp_fallbacks,  /* memory polls that ran out of budget and went to the register path (marker value collision, short transfer, error) */
                  arm_hits,      /* calls whose S2MM LENGTH was already armed by the previous call (PQ_KECCAK_ARM_AHEAD) */
                  arm_resets;    /* armed transfers that had to be cancelled (other lane count, drain) */
                } keccak_counts_t;
+/* Copy out the Keccak hardware call counters. */
 void keccak_hw_counts_get(keccak_counts_t *out);
+/* Reset the Keccak hardware call counters. */
 void keccak_hw_counts_reset(void);
 unsigned long keccak_hw_reg_bad_count(void);  /* register accesses refused by the offset check (bad offset: nothing read or written; hal/reg_guard.h) */
 uint32_t keccak_hw_version(void);              /* VERSION read once at open (0 if not read) */
@@ -54,6 +56,7 @@ void keccak_hw_close(void);      /* unconditional: unmaps even under a job in fl
  * keccak_hw_finish still completes the job. A synchronous keccak_hw_run holds the lock for the whole job, so this
  * waits for it (at most one transfer timeout). */
 int  keccak_hw_close_if_idle(void);
+/* Return 1 if the Keccak hardware is open. */
 int  keccak_hw_is_open(void);
 int  keccak_hw_busy(void);       /* 1 while a started job has not been finished */
 
@@ -79,7 +82,9 @@ int  keccak_hw_run(int mode, const uint8_t *in, size_t inlen,
  * Every successful start must be followed by exactly one finish.
  */
 int  keccak_hw_start(int mode, const uint8_t *in, size_t inlen, unsigned out_lanes);
+/* Check whether the running job has finished. */
 int  keccak_hw_poll(void);
+/* Read the result of the finished job into out. */
 int  keccak_hw_finish(uint8_t *out);
 
 /* Interrupt-driven completion (opt-in: KECCAK_IRQ=1 makes keccak_hw_run/start use it by default; these force it for
@@ -88,8 +93,11 @@ int  keccak_hw_finish(uint8_t *out);
  * records it as an FPGA failure and serves the call in software); done-but-no-interrupt is counted as "missed".
  * KECCAK_E_NODEV if the UIO device is missing. keccak_hw_finish completes a job started with either. */
 int  keccak_hw_run_irq(int mode, const uint8_t *in, size_t inlen, uint8_t *out, unsigned out_lanes);
+/* Start a job and signal completion by interrupt. */
 int  keccak_hw_start_irq(int mode, const uint8_t *in, size_t inlen, unsigned out_lanes);
+/* Return 1 if interrupt-driven completion is available. */
 int  keccak_hw_irq_available(void);
+/* Copy out the interrupt statistics. */
 void keccak_hw_irq_get_stats(dma_irq_stats_t *out);
 /* Tests: see hal_aes_gcm_dma_irq_reset_for_test */
 void keccak_hw_irq_reset_for_test(int fd, unsigned poll_us, unsigned floor_ms, unsigned bytes_per_ms,
@@ -103,8 +111,11 @@ const char *keccak_hw_last_error(void);
 
 /* Debug helpers used by keccak_board_test */
 uint32_t keccak_hw_reg_read(int block /*0=dma 1=ip*/, unsigned off);
+/* Write one register of the accelerator (for tests and diagnostics). */
 void     keccak_hw_reg_write(int block, unsigned off, uint32_t v);
+/* Reset the Keccak DMA engine. */
 void     keccak_hw_dma_reset(void);
+/* Physical address of the DMA buffer. */
 uintptr_t keccak_hw_buf_phys(void);
 
 #endif

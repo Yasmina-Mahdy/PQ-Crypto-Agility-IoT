@@ -14,9 +14,13 @@
 #define PQ_BENCH_H
 
 #ifdef CONFIG_PQ_BENCH
+/* Time the crypto operations on the device and print the results. */
 void pq_bench_crypto(void);
+/* Start timing a handshake. */
 void pq_bench_hs_begin(void);
+/* Stop timing the handshake; rc is the handshake result. */
 void pq_bench_hs_end(int rc);
+/* Print the benchmark results. */
 void pq_bench_report(void);
 #else
 static inline void pq_bench_crypto(void) {}

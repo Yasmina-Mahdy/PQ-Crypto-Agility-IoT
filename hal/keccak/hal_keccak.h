@@ -58,6 +58,7 @@ typedef struct {
 
 /* Returns the backend actually in use (HW or SW). Safe to call repeatedly. */
 keccak_backend_t hal_keccak_init(keccak_backend_t requested);
+/* Close the Keccak accelerator and free its resources. */
 void             hal_keccak_shutdown(void);
 /* Bitstream switching (hal/fpga_personality.c): stop using the FPGA (calls go to software; a job in progress
  * gets ~1 s to finish) / open and self-test it again once the Keccak design is loaded.
@@ -67,7 +68,9 @@ void             hal_keccak_shutdown(void);
 int              hal_keccak_hw_suspend(void);
 int              hal_keccak_hw_resume(void);   /* KECCAK_OK = FPGA in use again; KECCAK_E_BUSY = job in flight, nothing changed */
 keccak_backend_t hal_keccak_backend(void);
+/* Copy out the Keccak call statistics. */
 void             hal_keccak_get_stats(hal_keccak_stats *s);
+/* Reset the Keccak call statistics. */
 void             hal_keccak_reset_stats(void);
 
 /* One-shot. mode = KECCAK_MODE_*. outlen is arbitrary (SHAKE) or the digest
@@ -100,6 +103,7 @@ typedef struct hal_keccak_job {
     uint8_t        tmp[KECCAK_MAX_OUT_BYTES];
 } hal_keccak_job;
 
+/* Start one hash or XOF job (mode selects SHA3 or SHAKE variant) without waiting for the result. */
 int hal_keccak_submit(hal_keccak_job *j, int mode, const uint8_t *in, size_t inlen,
                       uint8_t *out, size_t outlen);
 int hal_keccak_poll(hal_keccak_job *j);   /* 1 = result ready, 0 = still running */
@@ -115,12 +119,19 @@ unsigned long hal_keccak_async_reclaims(void);
 /* Incremental. Absorb is buffered; the FPGA runs at the first squeeze. */
 typedef struct hal_keccak_ctx hal_keccak_ctx;
 
+/* Create a hashing context for the given mode. */
 hal_keccak_ctx *hal_keccak_ctx_new(int mode);
+/* Free a hashing context. */
 void            hal_keccak_ctx_free(hal_keccak_ctx *c);
+/* Copy a hashing context. */
 hal_keccak_ctx *hal_keccak_ctx_clone(const hal_keccak_ctx *c);
+/* Reset a hashing context to its starting state. */
 void            hal_keccak_ctx_reset(hal_keccak_ctx *c);
+/* Feed input bytes into the hash. */
 void            hal_keccak_absorb(hal_keccak_ctx *c, const uint8_t *in, size_t len);
+/* Finish absorbing; the hash can now be read. */
 void            hal_keccak_finalize(hal_keccak_ctx *c);
+/* Read len output bytes from the finished hash. */
 void            hal_keccak_squeeze(hal_keccak_ctx *c, uint8_t *out, size_t len);
 
 /* Bounded-wait hardware queue for the one-shot, incremental and asynchronous paths (hal/hw_queue.h; thresholds and timings in hal/board_config.h
@@ -131,6 +142,7 @@ void            hal_keccak_squeeze(hal_keccak_ctx *c, uint8_t *out, size_t len);
  * the same rules instead of falling to software at once; a caller that already holds a job itself goes to software at once (waiting for
  * itself could never succeed). Counters since the last reset (average wait = wait_ns_total / waited_calls). */
 void hal_keccak_hwq_get_stats(pq_hwq_stats_t *out);
+/* Reset the Keccak hardware queue statistics. */
 void hal_keccak_hwq_reset_stats(void);
 void hal_keccak_hwq_set_cfg_for_test(const pq_hwq_cfg_t *cfg);   /* NULL = old behaviour; ignores board and environment */
 void hal_keccak_hwq_unresolve_for_test(void);

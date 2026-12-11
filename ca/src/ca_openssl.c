@@ -1,3 +1,9 @@
+/*
+ * ca_openssl.c - the certificate authority on OpenSSL.
+ *
+ * Creates and imports the CA identity, issues node certificates and verifies a peer's
+ * certificate (classical and post-quantum). ca_wolfssl.c is the same API on wolfSSL.
+ */
 #ifndef _DEFAULT_SOURCE
 #define _DEFAULT_SOURCE   /* setenv under -std=c11 */
 #endif

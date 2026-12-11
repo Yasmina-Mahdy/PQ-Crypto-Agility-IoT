@@ -1,3 +1,6 @@
+/*
+ * test_registry.c - checks every entry of the medical catalogue against the policy and the expected mode.
+ */
 #include "rv2_registry.h"
 #include "rv2_json.h"
 #include "tu.h"

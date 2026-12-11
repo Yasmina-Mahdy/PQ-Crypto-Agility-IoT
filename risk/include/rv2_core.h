@@ -21,12 +21,19 @@ typedef enum { RV2_MODE_CLASSICAL, RV2_MODE_PQ } rv2_mode;
 
 /* Enum <-> string. parse returns 0 on success, -1 on unknown value. */
 int rv2_horizon_parse(const char *s, rv2_horizon *out);
+/* Parse a reversibility name. Returns 0 on success, -1 if unknown. */
 int rv2_reversibility_parse(const char *s, rv2_reversibility *out);
+/* Parse an aggregation name. Returns 0 on success, -1 if unknown. */
 int rv2_aggregation_parse(const char *s, rv2_aggregation *out);
+/* Name of a horizon, for logs and files. */
 const char *rv2_horizon_name(rv2_horizon h);
+/* Name of a reversibility value. */
 const char *rv2_reversibility_name(rv2_reversibility r);
+/* Name of an aggregation value. */
 const char *rv2_aggregation_name(rv2_aggregation a);
+/* Name of a tier. */
 const char *rv2_tier_name(rv2_tier t);
+/* Name of a mode ("classical" or "pq"). */
 const char *rv2_mode_name(rv2_mode m);
 
 /* Policy (config/policy.json). Every number is a PLACEHOLDER until the owner signs off. */
@@ -54,6 +61,7 @@ typedef struct {
 /* Parse+validate. Returns 0 on success; on any error returns -1, writes a message to err
  * and leaves *out untouched (never a partial load). */
 int rv2_policy_parse(const char *json, rv2_policy *out, char *err, size_t errlen);
+/* Read a policy file and parse it like rv2_policy_parse. */
 int rv2_policy_load(const char *path, rv2_policy *out, char *err, size_t errlen);
 
 /* Arrival curve F(t): piecewise-linear; t<=0 -> 0; t>last -> last value. *clamped set to 1

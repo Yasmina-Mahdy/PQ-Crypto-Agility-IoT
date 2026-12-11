@@ -1,3 +1,6 @@
+/*
+ * test_engine.c - tests the risk engine: opening streams, escalation to PQ, data holding during escalation, and session mode.
+ */
 #include "tm.h"
 
 #define D RV2_INIT_DEVICE

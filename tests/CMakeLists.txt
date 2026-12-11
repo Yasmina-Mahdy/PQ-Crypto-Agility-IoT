@@ -187,7 +187,7 @@ target_include_directories(test_pollwin PRIVATE ${CMAKE_SOURCE_DIR}/hal ${SODIUM
 target_link_libraries(test_pollwin PRIVATE ${SODIUM_A} OpenSSL::Crypto Threads::Threads)
 add_test(NAME test_pollwin COMMAND test_pollwin)
 
-# Per-call overhead (docs/PERCALL_OVERHEAD.md): counted register accesses per call (old vs new vs single owner), the register shadow, user-space
+# Per-call overhead (docs/hardware/PERCALL_OVERHEAD.md): counted register accesses per call (old vs new vs single owner), the register shadow, user-space
 # cache maintenance with a fake cache and the small-call uncached alias, hal.c's lock. aes_gcm_dma.c and hal.c are #included (statics visible).
 add_executable(test_percall_aes test_percall_aes.c
     ${CMAKE_SOURCE_DIR}/hal/aes_gcm_sw.c ${CMAKE_SOURCE_DIR}/hal/aes_gcm_hw.c)

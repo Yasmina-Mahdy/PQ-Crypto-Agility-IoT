@@ -16,7 +16,7 @@
  *
  * W = measured sleep+wake latency (PQ_WAKE_US; tools/wakelat measures it on the board). P = poll_model.h.
  * pq_pw_plan() is a pure function (no clock, no device), so the decision logic is unit-tested on a PC and the
- * simulation in tools/pollmodel.c runs the very same code. See docs/POLL_WINDOW.md.
+ * simulation in tools/pollmodel.c runs the very same code. See docs/hardware/POLL_WINDOW.md.
  */
 #include <stdint.h>
 #include <stdio.h>

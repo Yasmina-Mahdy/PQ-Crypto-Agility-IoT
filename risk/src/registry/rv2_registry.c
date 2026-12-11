@@ -1,3 +1,7 @@
+/*
+ * rv2_registry.c - loads the registry of stream types (horizon, reversibility,
+ * aggregation, status) and looks entries up by name.
+ */
 #include "rv2_registry.h"
 #include "../core/rv2_json.h"
 #include <ctype.h>

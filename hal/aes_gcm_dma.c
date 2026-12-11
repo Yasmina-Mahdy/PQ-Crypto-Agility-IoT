@@ -161,7 +161,7 @@ typedef struct {
     pq_prof_call_t *pc;               /* per-call profile (PQ_DMA_PROFILE=1), NULL = off; set by the caller on its own copy */
 } dma_dev_t;
 
-/* Always-on cost counters (docs/PERCALL_OVERHEAD.md): plain increments, the HAL hardware lock serialises the callers. */
+/* Always-on cost counters (docs/hardware/PERCALL_OVERHEAD.md): plain increments, the HAL hardware lock serialises the callers. */
 static hal_aes_counts_t g_aes_cnt;
 void hal_aes_gcm_dma_counts_get(hal_aes_counts_t *o) { *o = g_aes_cnt; }
 void hal_aes_gcm_dma_counts_reset(void) { memset(&g_aes_cnt, 0, sizeof g_aes_cnt); }
@@ -301,7 +301,7 @@ static int dev_init_locked(void) {
         static _Atomic int warned;
         if (!atomic_exchange(&warned, 1))
             fprintf(stderr, "aes_gcm_dma: /sys/class/u-dma-buf/%s/sync_mode is %s, it must be %s: "
-                            "run  echo 2 > /sys/class/u-dma-buf/%s/sync_mode  (see docs/board_reload.md)\n",
+                            "run  echo 2 > /sys/class/u-dma-buf/%s/sync_mode  (see docs/hardware/board_reload.md)\n",
                     ub, !smode_ok ? "unreadable" : (smode == 0 ? "0" : smode == 1 ? "1" : smode == 3 ? "3" : "unsupported"),
                     "2 (write-combine)", ub);
         return CRYPTO_ERR_BACKEND;

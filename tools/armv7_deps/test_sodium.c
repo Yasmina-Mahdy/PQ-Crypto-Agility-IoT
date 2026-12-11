@@ -1,3 +1,6 @@
+/*
+ * test_sodium.c - checks that the ARMv7 libsodium build works: AES-256-GCM availability and a ChaCha20-Poly1305 round trip.
+ */
 #include <stdio.h>
 #include <string.h>
 #include <sodium.h>

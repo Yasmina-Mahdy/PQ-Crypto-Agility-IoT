@@ -1,3 +1,7 @@
+/*
+ * rv2_core.c - the risk maths: the horizon curve, tiers, and the rho value that decides
+ * whether a stream needs post-quantum. Pure C11, no I/O.
+ */
 #include "rv2_core.h"
 #include <stdio.h>
 #include <string.h>

@@ -1,3 +1,6 @@
+/*
+ * clock_sys.c - the real clock for the risk engine: today's date in days since 1970.
+ */
 #include "rv2_core.h"
 #include <time.h>
 

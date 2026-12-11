@@ -9,7 +9,6 @@ Everything needed is on GitHub, branch **`investigate/aes-gcm`** of `https://git
 - the GitHub branch;
 - the exported bitstream files.
 
-Background (why each change exists, what was found and fixed): `AES_GCM_HANDOFF.md` at the repository root of the same branch.
 
 | Part | Where | Needs | Output |
 |---|---|---|---|
@@ -519,7 +518,7 @@ On a copy of the Vivado project, Vivado 2022.1, with the RTL at commit `5181737`
 | First stage-2 attempt (before commit `5181737`) | synthesis failed in the SmartConnect netlist (`` `default_nettype none `` leaking from the AES/GHASH files); fixed, see section 1.1 |
 | Fallback new project (Appendix A) | stage 1 `WNS +4.088 / WHS +0.011 ns`; stage 2 `WNS +3.787 / WHS +0.009 ns`; both `BUILD_TIMING_MET` |
 
-In simulation (details in `AES_GCM_HANDOFF.md`):
+In simulation:
 - HDL regression: 13 pass, 0 fail, 2 expected fail (XSim and Verilator).
 - The real `aes_gcm_hw.c` and `aes_gcm_dma.c` in Verilator co-simulation: 4629/4629 checks over 880 NIST CAVP, Wycheproof and random vectors.
 - The real Xilinx AXI DMA 7.1 IP with this exact configuration plus the accelerator in XSim: 358/358 operations.
@@ -617,7 +616,7 @@ Two failures happened on the way, both environmental, neither a design problem:
 
 ## Appendix B. The register interface the new HAL relies on (for the HAL person)
 
-The AXI-Lite base is `0xA0000000`. Existing offsets and bit positions are unchanged; new items are additive. The shared header `hal/aes_gcm_regs.h` is **unchanged** on this branch; the new bits are defined locally in `hal/aes_gcm_hw.c` / `hal/aes_gcm_dma.c` under `#ifndef`. The proposed header update is `docs/aes_gcm_regs_h.patch`, to be applied once both owners agree (`git apply docs/aes_gcm_regs_h.patch`).
+The AXI-Lite base is `0xA0000000`. Existing offsets and bit positions are unchanged; new items are additive. The shared header `hal/aes_gcm_regs.h` is **unchanged** on this branch; the new bits are defined locally in `hal/aes_gcm_hw.c` / `hal/aes_gcm_dma.c` under `#ifndef`. The proposed header update is `docs/data/aes_gcm_regs_h.patch`, to be applied once both owners agree (`git apply docs/data/aes_gcm_regs_h.patch`).
 
 | Offset | Name | Meaning |
 |---|---|---|
@@ -665,9 +664,8 @@ IV: `iv = iv_seed; iv[4+i] ^= byte i of seq_num` (i = 0..7), identical to `build
 | `couldn't read file "C:/Xilinx/...tcl"` for a file that exists | intermittent Vivado problem on the original PC: run the step again |
 | `Path length exceeds 260-Byte maximum` | move the project to a shorter path (1.0) |
 | Synthesis error `net type must be explicitly specified ... default_nettype is none` | old RTL files are still in the IP folder: copy all nine (1.1), re-package (1.2), upgrade again (2) |
-| Board test FAIL lines | keep the seed and the full output. The seed replays the same vectors. The same kinds of vectors run in simulation in `hw/aes_gcm` (`scripts/cosim.sh`, see `AES_GCM_HANDOFF.md` B5), which separates RTL/HAL bugs from board/integration problems |
+| Board test FAIL lines | keep the seed and the full output. The seed replays the same vectors. The same kinds of vectors run in simulation in `hw/aes_gcm` (`scripts/cosim.sh`), which separates RTL/HAL bugs from board/integration problems |
 | Everything fails at once on the board (TC13/TC14 fail, -4 everywhere) | the old bitstream or the old HAL is in use: re-check 3.1 (grep, hashes) and that the new bitstream was really loaded |
-| Want to know why something is the way it is | `AES_GCM_HANDOFF.md` (repo root): every change, decision and test, with reasons |
 | Going back to the previous state | restore `GCM_SIMULATION_backup` (1.0); the old bitstream is in its `gcm_sim\gcm_sim.runs\impl_1\` |
 
 Where everything is on the branch:
@@ -679,4 +677,3 @@ Where everything is on the branch:
 | `hal/` | HAL (hardware backends, board test) |
 | `hw/aes_gcm/tb`, `hw/aes_gcm/cosim`, `hw/aes_gcm/scripts` | simulation |
 | `docs/` | this file, design notes, header patch |
-| `AES_GCM_HANDOFF.md` | complete background |

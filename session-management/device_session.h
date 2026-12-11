@@ -41,6 +41,7 @@ typedef struct dev_session dev_session_t;
 
 /* Allocates the session. Returns NULL if out of memory. */
 dev_session_t *dev_new(const dev_io_t *io);
+/* Free the device session and wipe its keys. */
 void           dev_free(dev_session_t *d);
 
 /* Runs the whole handshake (steps 1-15). Returns 0, or a negative step-specific code
@@ -54,6 +55,7 @@ int  dev_handshake(dev_session_t *d);
  *           returns 0 at once, so the caller can carry on sending -- 0 means "nothing to show".
  *           -1 on error / closed (also after a failed rekey: the keys may be half switched). */
 int  dev_send(dev_session_t *d, const uint8_t *pt, size_t len);
+/* Receive one record. Control records are handled inside and return 0; a data record is decrypted into pt and its length returned. */
 int  dev_recv(dev_session_t *d, uint8_t *pt, size_t cap);
 
 /* ---- Risk v2 stream layer (P1-9) ------------------------------------------------------------------------------------
@@ -70,13 +72,20 @@ int  dev_recv(dev_session_t *d, uint8_t *pt, size_t cap);
  *                              data record is returned without its stream id; dev_last_stream() tells which stream it came on.
  * Ids are 1..8 (device-opened ids have the top bit clear). */
 void     dev_enable_streams(dev_session_t *d);
+/* Open a stream of a registered type. Returns 0 on success. */
 int      dev_stream_open(dev_session_t *d, uint32_t id, const char *type);
+/* Open a stream of the reserved type "undefined" with a proposed name and description, so JEV can label it. */
 int      dev_stream_open_undefined(dev_session_t *d, uint32_t id, const char *proposed_name, const rv2_wire_desc *desc);
+/* 0 if the stream is unknown or not answered yet, 1 if accepted, 2 if refused. */
 int      dev_stream_state(const dev_session_t *d, uint32_t id);
+/* The id of the first stream the gateway accepted. */
 uint32_t dev_stream_first_accepted(const dev_session_t *d);
+/* Send data on an accepted stream. Returns -1 if the stream is not accepted. */
 int      dev_stream_send(dev_session_t *d, uint32_t id, const uint8_t *data, size_t len);
+/* The id of the stream the last received data record came on. */
 uint32_t dev_last_stream(const dev_session_t *d);
 
+/* Text for a dev_* error code. */
 const char *dev_strerror(int code);
 
 /* The modes of the established session (KEM_CLASSICAL / KEM_PQ, SIG_CLASSICAL / SIG_PQ). */

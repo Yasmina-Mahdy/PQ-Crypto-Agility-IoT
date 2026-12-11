@@ -37,5 +37,6 @@
 #include "rv2_wear.h"
 #include "rv2_engine.h"
 
+/* Version string of the risk library. */
 const char *rv2_version(void);
 #endif

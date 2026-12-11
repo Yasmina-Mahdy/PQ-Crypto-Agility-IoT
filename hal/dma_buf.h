@@ -19,6 +19,7 @@
 #include <string.h>
 
 #ifdef PQ_DMABUF_TRACE
+/* Debug hook: log an access to the DMA buffer (is_write is 1 for a write). */
 void pq_dmabuf_trace(const volatile void *addr, unsigned size, int is_write);
 #define PQ_DMABUF_NOTE(a, s, w) pq_dmabuf_trace((a), (s), (w))
 #else

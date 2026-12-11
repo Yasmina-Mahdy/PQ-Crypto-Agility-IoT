@@ -18,7 +18,7 @@
  * A fallback to SW (busy accelerator) is normal and is reported as the "hardware share", not as a failure.
  *
  * Board build (-DMS_REAL_HW, run as root): no stand-ins, no temporary lock file; BACKEND_HW sessions use the
- * real accelerator and /run/aes_gcm_hw.lock. Set up the bitstream and u-dma-buf first (docs/board_reload.md).
+ * real accelerator and /run/aes_gcm_hw.lock. Set up the bitstream and u-dma-buf first (docs/hardware/board_reload.md).
  *   gcc -O2 -std=gnu11 -DMS_REAL_HW -Ihal -Iextern/libsodium/src/libsodium/include -o test_multi_session_hw tests/test_multi_session.c \
  *       hal/hal.c hal/aes_gcm_sw.c hal/aes_gcm_hw.c hal/aes_gcm_dma.c extern/libsodium/src/libsodium/.libs/libsodium.a -lpthread
  */

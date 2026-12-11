@@ -79,6 +79,7 @@ enum {
     RV2_WR_LABEL_UNAVAILABLE,   /* JEV did not answer within the (optional) label timeout */
     RV2_WR_COUNT
 };
+/* Name of a refuse reason code. */
 const char *rv2_wire_reason_name(unsigned r);
 
 /* ---- codec (both ends) ---- */
@@ -87,8 +88,11 @@ size_t rv2_wire_put_record(uint8_t *out, size_t cap, uint32_t stream_id, const u
 int    rv2_wire_get_record(const uint8_t *pt, size_t len, uint32_t *stream_id, const uint8_t **data, size_t *dlen);   /* -1 if < 4 B */
 /* Each builder writes a complete record plaintext (stream-0 prefix included); returns bytes or 0 if cap too small / bad arg. */
 size_t rv2_wire_build_open(uint8_t *out, size_t cap, uint32_t id, int initiator_server, const char *type);
+/* Write a CLOSE message for a stream into out. Returns its length, or 0 if cap is too small. */
 size_t rv2_wire_build_close(uint8_t *out, size_t cap, uint32_t id);
+/* Write an ACCEPT message for a stream into out. Returns its length, or 0 if cap is too small. */
 size_t rv2_wire_build_accept(uint8_t *out, size_t cap, uint32_t id);
+/* Write a REFUSE message with a reason into out. Returns its length, or 0 if cap is too small. */
 size_t rv2_wire_build_refuse(uint8_t *out, size_t cap, uint32_t id, uint8_t reason);
 /* The facts a device declares about an unknown type. JEV classifies the data; the registry and rho decide the mode. */
 typedef struct {
@@ -131,6 +135,7 @@ typedef struct {
     uint8_t out[RV2_WIRE_OUT_MAX][RV2_WIRE_CTL_MAX]; size_t out_len[RV2_WIRE_OUT_MAX]; size_t n_out;
 } rv2_wire;
 
+/* Set up the stream layer for one session with one peer. */
 void rv2_wire_init(rv2_wire *w, rv2_engine *eng, uint64_t sid, rv2_peer_role peer, rv2_wire_escalate_fn esc, void *esc_ctx);
 
 typedef enum { RV2_WIRE_DELIVER, RV2_WIRE_CONSUMED, RV2_WIRE_DROP, RV2_WIRE_FATAL } rv2_wire_verdict;
@@ -151,12 +156,15 @@ int  rv2_wire_label_retry(rv2_wire *w, uint32_t id, uint64_t retry_at_ms); /* JE
  *   refuse: the stream is refused now (label_unavailable); the device may open it again once the registry knows the type;
  *   PQ for now: the stream is PQ-required (tier unknown), escalating the session if needed; it never goes back down. 0, or -1 */
 int  rv2_wire_label_refuse(rv2_wire *w, uint32_t id);
+/* Mark a parked stream as PQ-required while labelling is unavailable. */
 int  rv2_wire_label_pq_for_now(rv2_wire *w, uint32_t id, uint64_t now_ms);
 int  rv2_wire_escalation_finished(rv2_wire *w, int ok, uint64_t now_ms);   /* completes an async (callback returned 2) escalation */
 int  rv2_wire_stream_open(const rv2_wire *w, uint32_t id);            /* 1 if data may be sent/accepted on this stream */
 uint32_t rv2_wire_first_open(const rv2_wire *w);                      /* 0 if none */
 size_t rv2_wire_out_count(const rv2_wire *w);
+/* The i-th message queued for the peer, or NULL past the end. */
 const uint8_t *rv2_wire_out_get(const rv2_wire *w, size_t i, size_t *len);
+/* Drop the queued messages. */
 void rv2_wire_out_clear(rv2_wire *w);
 void rv2_wire_close(rv2_wire *w);                                     /* session end: closes the engine session */
 
@@ -165,7 +173,9 @@ typedef struct { uint32_t id[8]; uint8_t st[8]; size_t n; } rv2_wire_peer;   /* 
 void rv2_wire_peer_note_request(rv2_wire_peer *p, uint32_t id);
 /* Feed a received control payload; updates state for ACCEPT/REFUSE of requested ids. Returns the op, or -1 if malformed/unknown id. */
 int  rv2_wire_peer_on_ctl(rv2_wire_peer *p, const uint8_t *payload, size_t len, rv2_wire_ctl *out);
+/* The id of the first stream the peer accepted. */
 uint32_t rv2_wire_peer_first_accepted(const rv2_wire_peer *p);
+/* Return 1 if the peer accepted this stream. */
 int  rv2_wire_peer_accepted(const rv2_wire_peer *p, uint32_t id);
 /* "NAME:DEVICE:FIELD,FIELD:DEPARTMENT" -> the proposed name and a declaration (present = 1). 0 ok, -1 malformed. */
 int  rv2_wire_parse_undefined_spec(const char *spec, char *name, size_t cap, rv2_wire_desc *d);
