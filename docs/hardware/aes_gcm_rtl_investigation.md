@@ -1,7 +1,7 @@
 # AES-256-GCM accelerator: RTL + HAL investigation
 
 > **Where the files are:** the RTL, testbenches and scripts named here (`hw/aes_gcm/...`, `scripts/cosim.sh`, `scripts/sim_dma.sh`)
-> are on branch `investigate/aes-gcm`, not on `main`. The AES-GCM RTL in the released bitstreams is `fpga/aes_gcm_merge/`.
+> are at tag `archive/investigate-aes-gcm` (the former branch `investigate/aes-gcm`), not on `main`. The AES-GCM RTL in the released bitstreams is `fpga/aes_gcm_merge/`.
 
 Branch `investigate/aes-gcm` (local, based on `origin/hal` c88eb56). Simulation only; nothing was run on the KR260.
 

@@ -2,9 +2,9 @@
 
 **For:** whoever builds the bitstream and runs the hardware test (the "HAL tester").
 
-**Read online:** https://github.com/Yasmina-Mahdy/PQ-Crypto-Agility-IoT/blob/investigate/aes-gcm/docs/BOARD_BRINGUP.md
+**Read online:** https://github.com/Yasmina-Mahdy/PQ-Crypto-Agility-IoT/blob/archive/investigate-aes-gcm/docs/BOARD_BRINGUP.md
 
-Everything needed is on GitHub, branch **`investigate/aes-gcm`** of `https://github.com/Yasmina-Mahdy/PQ-Crypto-Agility-IoT`, with one exception: the Vivado project. It is not in the repository, so the first part must run on the PC that has it. After the bitstream export, the board side needs only:
+Everything needed is on GitHub, tag **`archive/investigate-aes-gcm`** (the former branch `investigate/aes-gcm`) of `https://github.com/Yasmina-Mahdy/PQ-Crypto-Agility-IoT`, with one exception: the Vivado project. It is not in the repository, so the first part must run on the PC that has it. After the bitstream export, the board side needs only:
 
 - the GitHub branch;
 - the exported bitstream files.
@@ -73,14 +73,14 @@ Starting from scratch is only needed if the existing project is lost or broken. 
 On any machine with git:
 
 ```
-git clone --branch investigate/aes-gcm --single-branch https://github.com/Yasmina-Mahdy/PQ-Crypto-Agility-IoT.git aes-gcm
+git clone --branch archive/investigate-aes-gcm --single-branch https://github.com/Yasmina-Mahdy/PQ-Crypto-Agility-IoT.git aes-gcm
 cd aes-gcm
 git log --oneline -1          # shows the commit you are on; put it in your report
 ```
 
 No submodules are needed (`extern/` is not used by anything below).
 
-Without git, download https://github.com/Yasmina-Mahdy/PQ-Crypto-Agility-IoT/archive/refs/heads/investigate/aes-gcm.zip and unzip it.
+Without git, download https://github.com/Yasmina-Mahdy/PQ-Crypto-Agility-IoT/archive/refs/tags/archive/investigate-aes-gcm.zip and unzip it.
 
 **The repository is private** (checked 2026-10-22: anonymous access returns 404). You need a GitHub account with access to it:
 - reading this page: be logged in to github.com in the browser;
@@ -361,7 +361,7 @@ Each stage is about 17 MB (`.bit` + `.bin` + `.xsa`). Then `git pull` on the boa
 On the board:
 
 ```
-git clone --branch investigate/aes-gcm --single-branch https://github.com/Yasmina-Mahdy/PQ-Crypto-Agility-IoT.git ~/aes-gcm
+git clone --branch archive/investigate-aes-gcm --single-branch https://github.com/Yasmina-Mahdy/PQ-Crypto-Agility-IoT.git ~/aes-gcm
 cd ~/aes-gcm
 git log --oneline -1
 grep -c "wait_status(&dev, AES_STATUS_BUSY, 0)" hal/aes_gcm_hw.c     # must print 1 (the old HAL does not have it)
